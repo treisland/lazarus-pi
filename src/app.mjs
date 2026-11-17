@@ -50,7 +50,7 @@ async function saveProject(){
  projectPath=r.path;isDraftProject=false;if(revision===rev)dirty=false;updateSave();return true;
 }
 async function maySwitch(){clearTimeout(saveTimer);await pending;if(dirty){if(projectPath){try{return await persist();}catch(e){return confirm(e.message+' Reopen from disk and discard unsaved changes?');}}return confirm('Discard unsaved changes and switch projects?');}return true;}
-function load(result){if(!result)return;narrationUI.stop();project=initializeTags(validateProject(result.project));activeBoardId=project.boards[0].id;navigation=[];navigationIndex=-1;projectPath=result.path;isDraftProject=!!result.isDraft;dirty=false;history=new History();selection=[];connectFrom=null;assetCache.clear();viewIndex=0;step=1;renderAll();setTimeout(fitBoard,30);}
+function load(result){if(!result)return;if(presenting){presenting=false;run(()=>window.desktop.stopPresentation());}narrationUI.stop();sourceAbort?.abort();sourceCleanup?.();sourceCleanup=null;sourceAbort=null;panel='board';mode='research';search='';$('#search').value='';project=initializeTags(validateProject(result.project));activeBoardId=project.boards[0].id;navigation=[];navigationIndex=-1;projectPath=result.path;isDraftProject=!!result.isDraft;dirty=false;history=new History();selection=[];connectFrom=null;assetCache.clear();viewIndex=0;step=1;renderAll();setTimeout(fitBoard,30);}
 function form(title,fields,submit='Continue'){
  return new Promise(resolve=>{
  const d=$('#input-dialog');$('#dialog-title').textContent=title;$('#dialog-submit').textContent=submit;
@@ -152,7 +152,7 @@ function renderAll(){
  initializeTags(project);tagUI.filters(filteredCards(),mode==='research'&&['board','list'].includes(panel));tagUI.render();
  $('#project-title').textContent=project.title;$('#source-count').textContent=project.sources.length;updateSave();$('#undo').disabled=!history.past.length;$('#redo').disabled=!history.future.length;
  $('#research-nav').classList.toggle('hidden',mode==='story');$('#story-nav').classList.toggle('hidden',mode!=='story');$$('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
- $('#board-tools').classList.toggle('hidden',mode==='story'||panel!=='board');
+ $('#board-tools').classList.toggle('hidden',mode==='story');for(const id of ['connect','fit'])$('#'+id).classList.toggle('hidden',panel!=='board');
  if(panel!=='preview'){sourceAbort?.abort();sourceAbort=null;sourceCleanup?.();sourceCleanup=null;}
  renderBoards();renderTimeline();researchUI.render();updateNavigationButtons();bookmarksUI.render();folderUI.render();
  const names={research:['Keep the investigation current.','Review source changes before adding evidence.'],preview:['Inspect the source.','Read in context, then return to the evidence.'],timeline:['Put events in context.','Keep uncertain dates and competing accounts visible.'],board:['Follow the evidence.','Collect the details. Connect the accounts. Find the story.'],sources:['Every story starts somewhere.','Keep original sources and precise citations together.'],notebook:['Room to think.','Private observations, research questions, and next steps.'],list:['Evidence, in reach.','A searchable, keyboard-accessible view of your investigation.']};
