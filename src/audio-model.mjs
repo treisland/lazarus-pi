@@ -1,11 +1,11 @@
 const finite=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
 export const MAX_RECORDING_SECONDS=300,MAX_WAVEFORM_SECONDS=600;
 export function timestamp(value){const n=Math.max(0,Number(value)||0),m=Math.floor(n/60);return m+':'+(n%60).toFixed(1).padStart(4,'0');}
-function time(s){const parts=s.trim().replace(',','.').split(':').map(Number);if(parts.some(n=>!Number.isFinite(n)||n<0)||parts.length<2||parts.length>3)throw Error('Invalid transcript timestamp.');return parts.reduce((a,n)=>a*60+n,0);}
+function time(s){const match=/^(?:(\d{2,6}):)?([0-5]\d):([0-5]\d)[.,](\d{3})$/.exec(s.trim());if(!match)throw Error('Invalid transcript timestamp. Use HH:MM:SS.mmm or MM:SS.mmm with minutes and seconds from 00 to 59.');return Number(match[1]||0)*3600+Number(match[2])*60+Number(match[3])+Number(match[4])/1000;}
 export function parseTranscript(text,name='Transcript.txt'){
  if(typeof text!=='string'||text.length>500000)throw Error('Transcript limit: 500,000 characters.');
  const format=/\.srt$/i.test(name)?'srt':/\.vtt$/i.test(name)?'vtt':'text',cues=[];
- if(format!=='text')for(const block of text.replace(/\r/g,'').split(/\n\s*\n/)){const lines=block.split('\n'),index=lines.findIndex(l=>l.includes('-->'));if(index<0)continue;const [a,b]=lines[index].split('-->'),start=time(a),end=time(b.trim().split(/\s+/)[0]);const content=lines.slice(index+1).join('\n').trim();if(end<=start||end>1e7)throw Error('Transcript cue ends before its start or exceeds the supported range.');if(content.length>20000)throw Error('Transcript cue limit: 20,000 characters.');if(content)cues.push({start,end,text:content});}
+ if(format!=='text')for(const block of text.replace(/\r/g,'').split(/\n\s*\n/)){const lines=block.split('\n'),index=lines.findIndex(l=>l.includes('-->'));if(index<0)continue;const timing=lines[index].split('-->');if(timing.length!==2)throw Error('Invalid transcript timestamp range.');const [a,b]=timing,start=time(a),end=time(b.trim().split(/\s+/)[0]);const content=lines.slice(index+1).join('\n').trim();if(end<=start||end>1e7)throw Error('Transcript cue ends before its start or exceeds the supported range.');if(content.length>20000)throw Error('Transcript cue limit: 20,000 characters.');if(content)cues.push({start,end,text:content});}
  if(format!=='text'&&!cues.length)throw Error('No timestamped transcript cues found. Choose a valid SRT/VTT file or import plain text.');
  if(cues.length>5000)throw Error('Transcript limit: 5,000 cues.');return {name:name.slice(0,200),format,text,cues};
 }

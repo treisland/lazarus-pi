@@ -3,6 +3,7 @@ function element(tag,text,className){const n=document.createElement(tag);if(text
 
 // Render only local bytes. No PDF annotations, actions, scripting or remote resources.
 export async function mountSourcePreview(container,source,desktop,onExcerpt,initialPage=1,initialRange=null,signal=null,options={}){
+  if(signal?.aborted)return ()=>{};
   container.replaceChildren();let cleanup=()=>{},disposed=false;
   signal?.addEventListener('abort',()=>{disposed=true;cleanup();},{once:true});
   const heading=element('h2',source.title);container.append(heading);
@@ -10,10 +11,10 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
   const body=element('div',undefined,'source-reader');container.append(body);
   const controls=element('div',undefined,'reader-actions');container.append(controls);
   const status=element('p','','muted');status.setAttribute('role','status');container.append(status);
-  const button=(title,fn)=>{const b=element('button',title);b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(e=>status.textContent=e.message);controls.append(b);return b;};
+  const button=(title,fn)=>{const b=element('button',title);b.type='button';b.onclick=()=>Promise.resolve().then(()=>{if(!disposed)return fn();}).catch(e=>{if(!disposed)status.textContent=e.message;});controls.append(b);return b;};
   let currentPage=1,transcript='';
   const selectedText=()=>{const selection=window.getSelection();return selection&&body.contains(selection.anchorNode)&&body.contains(selection.focusNode)?selection.toString().trim():'';};
-  const excerpt=()=>{const text=selectedText();if(!text){status.textContent='Select a passage in this preview first.';return;}if(text.length>20000){status.textContent='Select an excerpt under 20,000 characters.';return;}onExcerpt({text,sourceId:source.id,locator:body.querySelector('canvas')?'Page '+currentPage:'Selected passage',...(body.querySelector('canvas')?{page:currentPage}:{})});};
+  const excerpt=()=>{if(disposed)return;const text=selectedText();if(!text){status.textContent='Select a passage in this preview first.';return;}if(text.length>20000){status.textContent='Select an excerpt under 20,000 characters.';return;}onExcerpt({text,sourceId:source.id,locator:body.querySelector('canvas')?'Page '+currentPage:'Selected passage',...(body.querySelector('canvas')?{page:currentPage}:{})});};
   try{
     if(source.kind==='video'){const data=await desktop.readAsset(source.id);if(disposed)return cleanup;const video=element('video');video.controls=true;video.src=data;video.preload='metadata';body.append(video);button('Create video evidence',()=>onExcerpt({sourceId:source.id,type:'source',mediaKind:'video',text:source.description||'',locator:'Full video'}));cleanup=()=>{video.pause();video.removeAttribute('src');video.load();};}
     else if(source.kind==='image'){
@@ -41,24 +42,25 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
         const text=element('pre','','document-text pdf-text');text.setAttribute('aria-label','Selectable PDF page text');body.append(text);
         let generation=0,renderTask;
         async function show(pageNumber){
+          if(disposed)return;
           const token=++generation;renderTask?.cancel();currentPage=pageNumber;
           const page=await pdf.getPage(pageNumber);if(disposed||token!==generation)return;
           const base=page.getViewport({scale:1});const scale=Math.min(1.4,1100/base.width,Math.sqrt(2000000/(base.width*base.height)));const viewport=page.getViewport({scale});
           canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
           renderTask=page.render({canvasContext:canvas.getContext('2d'),viewport});
           await renderTask.promise;if(disposed||token!==generation)return;
-          const content=await page.getTextContent();if(token!==generation)return;
+          const content=await page.getTextContent();if(disposed||token!==generation)return;
           transcript=content.items.map(item=>item.str+(item.hasEOL?'\n':' ')).join('');text.textContent=transcript;
           count.textContent='Page '+pageNumber+' of '+pdf.numPages;previous.disabled=pageNumber<=1;next.disabled=pageNumber>=pdf.numPages;status.textContent='Select text below the page to create a cited excerpt.';
         }
-        previous.onclick=()=>show(Math.max(1,currentPage-1)).catch(e=>{if(e.name!=='RenderingCancelledException')status.textContent=e.message;});
-        next.onclick=()=>show(Math.min(pdf.numPages,currentPage+1)).catch(e=>{if(e.name!=='RenderingCancelledException')status.textContent=e.message;});
+        previous.onclick=()=>show(Math.max(1,currentPage-1)).catch(e=>{if(!disposed&&e.name!=='RenderingCancelledException')status.textContent=e.message;});
+        next.onclick=()=>show(Math.min(pdf.numPages,currentPage+1)).catch(e=>{if(!disposed&&e.name!=='RenderingCancelledException')status.textContent=e.message;});
         button('Create cited excerpt from selection',excerpt);await show(Math.max(1,Math.min(pdf.numPages,initialPage)));
       }
     }else{
       body.append(element('pre',source.description||'Reference metadata only. Import or link the original file for a full preview.','document-text'));
       button('Create cited excerpt from selection',excerpt);
     }
-  }catch(e){status.textContent='Source unavailable. '+e.message;}
+  }catch(e){if(!disposed)status.textContent='Source unavailable. '+e.message;}
   return ()=>{disposed=true;cleanup();};
 }
