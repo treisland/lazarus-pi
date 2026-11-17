@@ -7,7 +7,7 @@ const root=process.cwd(),pkg=JSON.parse(await fs.readFile('package.json','utf8')
 const output=path.join(root,'release','True Holmes-'+process.platform+'-'+process.arch);
 const executable=process.env.TH_PACKAGED_EXE||path.join(output,process.platform==='win32'?'True Holmes.exe':process.platform==='darwin'?'True Holmes.app/Contents/MacOS/True Holmes':'True Holmes');
 await fs.access(executable).catch(()=>{throw Error('Build the portable application first with npm run package. Missing: '+executable);});
-const suites=['app.test.mjs','card-menu.test.mjs','foundations.test.mjs','media-regressions.test.mjs','tags-ui.test.mjs','connectors-app.test.mjs','research-watches-app.test.mjs','audio-ui.test.mjs','people-app.test.mjs','presentation-app.test.mjs','large-board.test.mjs'];
+const suites=['app.test.mjs','card-menu.test.mjs','foundations.test.mjs','media-regressions.test.mjs','tags-ui.test.mjs','connectors-app.test.mjs','research-watches-app.test.mjs','audio-ui.test.mjs','people-app.test.mjs','presentation-app.test.mjs','large-board.test.mjs','demo-app.test.mjs','audio-regressions.test.mjs'];
 // Later waves add their actual suite here; absence is recorded rather than counted as passing.
 const report={version:pkg.version,commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),executable,executableSha256:createHash('sha256').update(await fs.readFile(executable)).digest('hex'),startedAt:new Date().toISOString(),suites:[],missingSuites:[]};
 await fs.mkdir('test-results',{recursive:true});
