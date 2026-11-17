@@ -15,7 +15,8 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
   const selectedText=()=>{const selection=window.getSelection();return selection&&body.contains(selection.anchorNode)&&body.contains(selection.focusNode)?selection.toString().trim():'';};
   const excerpt=()=>{const text=selectedText();if(!text){status.textContent='Select a passage in this preview first.';return;}if(text.length>20000){status.textContent='Select an excerpt under 20,000 characters.';return;}onExcerpt({text,sourceId:source.id,locator:body.querySelector('canvas')?'Page '+currentPage:'Selected passage',...(body.querySelector('canvas')?{page:currentPage}:{})});};
   try{
-    if(source.kind==='image'){
+    if(source.kind==='video'){const data=await desktop.readAsset(source.id);if(disposed)return cleanup;const video=element('video');video.controls=true;video.src=data;video.preload='metadata';body.append(video);button('Create video evidence',()=>onExcerpt({sourceId:source.id,type:'source',mediaKind:'video',text:source.description||'',locator:'Full video'}));cleanup=()=>{video.pause();video.removeAttribute('src');video.load();};}
+    else if(source.kind==='image'){
       const data=await desktop.readAsset(source.id);if(disposed)return cleanup;
       const image=element('img');image.src=data;image.alt=source.title;body.append(image);
       button('Create image evidence',()=>onExcerpt({sourceId:source.id,type:'image',text:source.description||'',locator:'Full image'}));

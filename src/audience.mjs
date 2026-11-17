@@ -4,6 +4,6 @@ window.audience.onView(d=>{document.getElementById('audience-project').textConte
 window.addEventListener('resize',()=>resize?.());
 document.getElementById('audience-prev').onclick=()=>window.audience.command('previous');
 document.getElementById('audience-next').onclick=()=>window.audience.command('next');
-window.addEventListener('keydown',e=>{if(['ArrowRight',' ','PageDown'].includes(e.key)){e.preventDefault();window.audience.command('next');}if(['ArrowLeft','PageUp'].includes(e.key))window.audience.command('previous');if(e.key==='Escape')window.audience.command('close');if(e.key.toLowerCase()==='f'){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen();}});
+window.addEventListener('keydown',e=>{if(e.target.closest('audio,video,input,select'))return;if(['ArrowRight',' ','PageDown'].includes(e.key)){e.preventDefault();window.audience.command('next');}if(['ArrowLeft','PageUp'].includes(e.key))window.audience.command('previous');if(e.key==='Escape')window.audience.command('close');if(e.key.toLowerCase()==='f'){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen();}});
 window.audience.ready();
 document.getElementById('audience-reset').onclick=()=>resize?.reset?.();

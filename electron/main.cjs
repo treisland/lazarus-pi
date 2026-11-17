@@ -3,6 +3,9 @@ const path=require('node:path'),fs=require('node:fs/promises'),{pathToFileURL}=r
 const {Store,atomicWrite}=require('./storage.cjs');
 const {Drafts}=require('./drafts.cjs');
 const {runWatch}=require('./research-fetch.cjs');
+const {prepareMedia}=require('./prepared-media.cjs');
+const {boundedRead}=require('./presentation-media.cjs');
+const {audienceHTML}=require('./audience-export.cjs');
 let researchBusy=false;
 handle('research:open-url',async value=>{const u=new URL(value);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Invalid source URL.');const r=await dialog.showMessageBox(editor,{type:'question',message:'Open this research source in your browser?',detail:u.href,buttons:['Cancel','Open source'],defaultId:0,cancelId:0});if(r.response===1)await shell.openExternal(u.href);});
 handle('research:run',async watch=>{if(researchBusy)throw Error('Another research check is running.');researchBusy=true;try{return await runWatch(watch);}finally{researchBusy=false;}});
@@ -43,8 +46,8 @@ handle('project:recover',async()=>{
  if(!process.env.TH_TEST_DIR){const r=await dialog.showMessageBox(editor,{type:'warning',buttons:['Cancel','Restore previous save'],defaultId:0,cancelId:0,message:'Restore the previous saved state?',detail:'Current changes will be replaced. The current saved state will become the new recovery copy.'});if(r.response!==1)return null;}
  const p=await store.load(store.dir,true);await store.save(p,{force:true});current=p;return {project:p,path:store.dir,isDraft:drafts.isManaged()};
 });
-const sourceExtensions={image:['png','jpg','jpeg','webp','gif'],audio:['mp3','wav','ogg','m4a']};
-function allowedExtensions(kind){return sourceExtensions[kind]||['png','jpg','jpeg','webp','gif','mp3','wav','ogg','m4a','pdf','txt'];}
+const sourceExtensions={image:['png','jpg','jpeg','webp','gif'],audio:['mp3','wav','ogg','m4a'],video:['mp4','webm','mov']};
+function allowedExtensions(kind){return sourceExtensions[kind]||['png','jpg','jpeg','webp','gif','mp3','wav','ogg','m4a','mp4','webm','mov','pdf','txt'];}
 function checkFileKind(file,kind){if(!allowedExtensions(kind).includes(path.extname(file).slice(1).toLowerCase()))throw Error('Choose a supported '+(kind||'source')+' file.');}
 handle('source:import',async(options={})=>{
  (await core()).validateProject(options.project);
@@ -55,29 +58,29 @@ handle('source:import',async(options={})=>{
 });
 async function linkFile(sourceId,options={}){
  let file=process.env.TH_TEST_ASSET;
- if(!file){const r=await dialog.showOpenDialog(editor,{title:'Link a local source file',properties:['openFile'],filters:[{name:'Sources',extensions:['png','jpg','jpeg','webp','gif','mp3','wav','ogg','m4a','pdf','txt']}]});if(r.canceled)return null;file=r.filePaths[0];}
- const expected=sourceId?current?.sources.find(s=>s.id===sourceId)?.kind:options.kind;checkFileKind(file,['image','audio'].includes(expected)?expected:undefined);
+ if(!file){const r=await dialog.showOpenDialog(editor,{title:'Link a local source file',properties:['openFile'],filters:[{name:'Sources',extensions:['png','jpg','jpeg','webp','gif','mp3','wav','ogg','m4a','mp4','webm','mov','pdf','txt']}]});if(r.canceled)return null;file=r.filePaths[0];}
+ const expected=sourceId?current?.sources.find(s=>s.id===sourceId)?.kind:options.kind;checkFileKind(file,['image','audio','video'].includes(expected)?expected:undefined);
  if(!sourceId){(await core()).validateProject(options.project);await drafts.ensure(options.project);current=options.project;}
  const ext=path.extname(file).toLowerCase();
  const id=sourceId||crypto.randomUUID();linkGrants[grantKey(id)]=await fs.realpath(file);await writeGrants();
- return {id,name:path.basename(file),linked:true,projectPath:store.dir,isDraft:drafts.isManaged(),kind:['.png','.jpg','.jpeg','.webp','.gif'].includes(ext)?'image':['.mp3','.wav','.ogg','.m4a'].includes(ext)?'audio':'document'};
+ return {id,name:path.basename(file),linked:true,projectPath:store.dir,isDraft:drafts.isManaged(),kind:['.png','.jpg','.jpeg','.webp','.gif'].includes(ext)?'image':['.mp3','.wav','.ogg','.m4a'].includes(ext)?'audio':['.mp4','.webm','.mov'].includes(ext)?'video':'document'};
 }
 handle('source:link',options=>linkFile(null,options));
 handle('source:relink',async id=>{const s=current?.sources.find(s=>s.id===id&&s.linked);if(!s)throw Error('Linked source not found.');return linkFile(id);});
 handle('source:read',async id=>{
  const s=current?.sources.find(s=>s.id===id);if(!s||(!s.asset&&!s.linked))return null;
- if(!['image','audio'].includes(s.kind))return null;
+ if(!['image','audio','video'].includes(s.kind))return null;
  const file=await sourcePath(s),stat=await fs.stat(file);if(stat.size>50*1024*1024)throw Error('Preview exceeds 50 MB.');
- const ext=path.extname(file).toLowerCase();const types={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.mp3':'audio/mpeg','.wav':'audio/wav','.ogg':'audio/ogg','.m4a':'audio/mp4'};
+ const ext=path.extname(file).toLowerCase();const types={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.mp3':'audio/mpeg','.wav':'audio/wav','.ogg':'audio/ogg','.m4a':'audio/mp4','.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime'};
  if(!types[ext])throw Error('Unsupported preview.');
- return 'data:'+types[ext]+';base64,'+(await fs.readFile(file)).toString('base64');
+ return 'data:'+types[ext]+';base64,'+(await boundedRead(file)).toString('base64');
 });
 handle('source:document',async id=>{
  const source=current?.sources.find(s=>s.id===id);if(!source||source.kind!=='document')throw Error('Document source not found.');
  const file=await sourcePath(source),stat=await fs.stat(file);if(stat.size>20*1024*1024)throw Error('Document preview limit: 20 MB.');
  const ext=path.extname(file).toLowerCase();
- if(ext==='.txt'){if(stat.size>2*1024*1024)throw Error('Text preview limit: 2 MB.');return {format:'text',text:await fs.readFile(file,'utf8')};}
- if(ext==='.pdf'){const data=await fs.readFile(file);if(!data.subarray(0,5).equals(Buffer.from('%PDF-')))throw Error('This file is not a PDF.');return {format:'pdf',data:data.toString('base64')};}
+ if(ext==='.txt'){if(stat.size>2*1024*1024)throw Error('Text preview limit: 2 MB.');return {format:'text',text:(await boundedRead(file,2*1024*1024)).toString('utf8')};}
+ if(ext==='.pdf'){const data=await boundedRead(file,20*1024*1024);if(!data.subarray(0,5).equals(Buffer.from('%PDF-')))throw Error('This file is not a PDF.');return {format:'pdf',data:data.toString('base64')};}
  throw Error('Only PDF and plain-text documents can be previewed.');
 });
 handle('audio:begin-recording',async()=>{
@@ -101,10 +104,11 @@ handle('audio:import-transcript',async id=>{
  const file=result.filePaths[0];if(!/\.(txt|srt|vtt)$/i.test(file)||(await fs.stat(file)).size>2*1024*1024)throw Error('Choose a TXT, SRT or VTT transcript under 2 MB.');
  const text=await fs.readFile(file,'utf8');if(text.length>500000)throw Error('Transcript limit: 500,000 characters.');return {name:path.basename(file),text};
 });
-handle('source:approve-audio',async id=>{const source=current?.sources.find(s=>s.id===id&&s.kind==='audio');if(!source)throw Error('Choose an audio source first.');const file=await sourcePath(source);if((await fs.stat(file)).size>50*1024*1024)throw Error('Audio exceeds 50 MB.');return {hash:crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex')};});
-handle('source:approve-image',async id=>{const source=current?.sources.find(s=>s.id===id&&s.kind==='image');if(!source)throw Error('Select an image source first.');const file=await sourcePath(source),stat=await fs.stat(file);if(stat.size>20*1024*1024)throw Error('Audience image limit: 20 MB.');return {hash:crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex')};});
+handle('source:approve-audio',async id=>{const source=current?.sources.find(s=>s.id===id&&s.kind==='audio');if(!source)throw Error('Choose an audio source first.');const file=await sourcePath(source);if((await fs.stat(file)).size>50*1024*1024)throw Error('Audio exceeds 50 MB.');return {hash:crypto.createHash('sha256').update(await boundedRead(file)).digest('hex')};});
+handle('source:approve-image',async id=>{const source=current?.sources.find(s=>s.id===id&&s.kind==='image');if(!source)throw Error('Select an image source first.');const file=await sourcePath(source),stat=await fs.stat(file);if(stat.size>20*1024*1024)throw Error('Audience image limit: 20 MB.');return {hash:crypto.createHash('sha256').update(await boundedRead(file)).digest('hex')};});
+handle('source:approve-media',async id=>{const source=current?.sources.find(s=>s.id===id&&['audio','video'].includes(s.kind));if(!source)throw Error('Attach a playable audio/video source first.');if(current.evidence.some(e=>e.sourceId===id&&e.private))throw Error('This source is attached to private research.');const file=await sourcePath(source),stat=await fs.stat(file);if(stat.size>50*1024*1024)throw Error('Audience source limit: 50 MB.');return {hash:crypto.createHash('sha256').update(await boundedRead(file)).digest('hex')};});
 const imageCache=new Map();
-async function preparedView(project,viewId){
+async function preparedView(project,viewId,{signal}={}){
  (await core()).validateProject(project);const projection=(await core()).audienceProjection(project,viewId);
  for(const target of projection.cards.filter(c=>c.imageApproved)){
  const placement=project.cards.find(c=>c.id===target.id),evidence=project.evidence.find(e=>e.id===placement.evidenceId);
@@ -113,21 +117,24 @@ async function preparedView(project,viewId){
  if(!source||source.kind!=='image')throw Error('No image source attached.');
  const file=await sourcePath(source),stat=await fs.stat(file);
  if(!/\.(png|jpe?g|webp|gif)$/i.test(file)||stat.size>20*1024*1024)throw Error('Image is not supported or exceeds 20 MB.');
- const hash=crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');if(hash!==evidence.audienceImageHash)throw Error('Image content changed; approve the current image again.');
+ const hash=crypto.createHash('sha256').update(await boundedRead(file)).digest('hex');if(hash!==evidence.audienceImageHash)throw Error('Image content changed; approve the current image again.');
  const key=hash;
  let png=imageCache.get(key);
- if(!png){const thumbnail=await nativeImage.createThumbnailFromPath(file,{width:1600,height:1200});if(thumbnail.isEmpty())throw Error('Image unavailable.');if(crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex')!==hash)throw Error('Image changed while preparing.');png='data:image/png;base64,'+thumbnail.toPNG().toString('base64');if(imageCache.size>=20)imageCache.delete(imageCache.keys().next().value);imageCache.set(key,png);}
+ if(!png){const thumbnail=await nativeImage.createThumbnailFromPath(file,{width:1600,height:1200});if(thumbnail.isEmpty())throw Error('Image unavailable.');if(crypto.createHash('sha256').update(await boundedRead(file)).digest('hex')!==hash)throw Error('Image changed while preparing.');png='data:image/png;base64,'+thumbnail.toPNG().toString('base64');if(imageCache.size>=20)imageCache.delete(imageCache.keys().next().value);imageCache.set(key,png);}
  target.image=png;
  }catch{target.imageApproved=false;target.imageError='Image unavailable or changed. Check and reapprove the source in Research.';}
  }
- return projection;
+ return prepareMedia(project,projection,viewId,sourcePath,path.join(app.getPath('userData'),'media-render'),{signal});
 }
+let audienceExportController=null;
+handle('audience:cancel-export',()=>{audienceExportController?.abort();return true;});
+handle('audience:export',async project=>{if(audienceExportController)throw Error('An audience export is already running.');(await core()).validateProject(project);if(!project.views.length)throw Error('Save a story view first.');const r=await dialog.showSaveDialog(editor,{title:'Export audience-only offline story',defaultPath:project.title.replace(/[^a-zA-Z0-9 -]/g,'')+'-audience.html',filters:[{name:'Offline audience story',extensions:['html']}]});if(r.canceled||!r.filePath)return null;audienceExportController=new AbortController();const signal=audienceExportController.signal;try{const deck=[];let deckBytes=0;for(const chapter of project.chapters)for(const view of project.views.filter(v=>v.chapterId===chapter.id)){if(signal.aborted)throw Error('Audience export cancelled.');const data=await preparedView(project,view.id,{signal});if(data.cards.length){deckBytes+=(data.narration?.data?.length||0)+data.cards.reduce((n,c)=>n+(c.image?.length||0)+(c.media?.length||0)+Buffer.byteLength(c.text||'')+1000,0);if(deckBytes>200*1024*1024)throw Error('Audience export exceeds the media budget. Use fewer or shorter views.');deck.push(data);}}if(signal.aborted)throw Error('Audience export cancelled.');const html=await audienceHTML(deck);await atomicWrite(r.filePath,html);return {path:r.filePath,views:deck.length};}finally{audienceExportController=null;}});
 handle('audience:prepare',d=>preparedView(d.project,d.viewId));
 handle('source:open',async id=>{
  const s=current?.sources.find(s=>s.id===id);if(!s)throw Error('Source not found.');
  if(s.url){const u=new URL(s.url);if(!['https:','http:'].includes(u.protocol))throw Error('Only HTTP and HTTPS links can be opened.');
  const r=await dialog.showMessageBox(editor,{type:'question',message:'Open external website?',detail:u.href,buttons:['Cancel','Open browser'],defaultId:0,cancelId:0});if(r.response===1)await shell.openExternal(u.href);
- }else if(s.asset||s.linked){const file=await sourcePath(s);if(!/\.(png|jpe?g|webp|gif|mp3|wav|ogg|m4a|pdf|txt)$/i.test(file))throw Error('This file type cannot be opened.');const r=await dialog.showMessageBox(editor,{type:'question',message:'Open source in its default application?',detail:path.basename(file),buttons:['Cancel','Open file'],defaultId:0,cancelId:0});if(r.response===1){const err=await shell.openPath(file);if(err)throw Error(err);}}
+ }else if(s.asset||s.linked){const file=await sourcePath(s);if(!/\.(png|jpe?g|webp|gif|mp3|wav|ogg|m4a|mp4|webm|mov|pdf|txt)$/i.test(file))throw Error('This file type cannot be opened.');const r=await dialog.showMessageBox(editor,{type:'question',message:'Open source in its default application?',detail:path.basename(file),buttons:['Cancel','Open file'],defaultId:0,cancelId:0});if(r.response===1){const err=await shell.openPath(file);if(err)throw Error(err);}}
 });
 handle('project:export',async p=>{
  (await core()).validateProject(p);if(!store.dir)throw Error('Save this project first.');
@@ -144,7 +151,11 @@ handle('project:import',async()=>{
  await store.attach(dir,b.project.id);await store.save(b.project);current=b.project;await drafts.clear();return {project:current,path:dir};
 });
 handle('audience:show',async d=>{
- const request=++audienceRequest;const projection=await preparedView(d.project,d.viewId);if(request!==audienceRequest)return false;
+ const request=++audienceRequest;const model=await core();model.validateProject(d.project);const immediate=model.audienceProjection(d.project,d.viewId);
+ const privateSource=id=>d.project.evidence.some(e=>e.private&&e.sourceId===id);
+ const revoked=lastAudience&&lastAudience.viewId===d.viewId&&(lastAudience.cards.some(old=>{const next=immediate.cards.find(c=>c.id===old.id),placement=d.project.cards.find(c=>c.id===old.id),e=d.project.evidence.find(e=>e.id===placement?.evidenceId);return !next||old.imageApproved&&!next.imageApproved||old.mediaApproved&&(!next.mediaApproved||privateSource(e?.sourceId));})||lastAudience.narration&&(!d.project.views.find(v=>v.id===d.viewId)?.narration?.approved||privateSource(d.project.views.find(v=>v.id===d.viewId)?.narration?.sourceId)));
+ if(revoked&&audience&&!audience.isDestroyed()){lastAudience={...immediate,step:Math.max(1,Math.min(5000,Math.floor(Number(d.step)||1))),reduced:!!d.reduced};audience.webContents.send('audience:view',lastAudience);}
+ const projection=await preparedView(d.project,d.viewId);if(request!==audienceRequest)return false;
  lastAudience={...projection,step:Math.max(1,Math.min(5000,Math.floor(Number(d.step)||1))),reduced:!!d.reduced};
  if(!audience||audience.isDestroyed()){
  const displays=screen.getAllDisplays(),primary=screen.getDisplayMatching(editor.getBounds()),other=displays.find(d=>d.id!==primary.id);

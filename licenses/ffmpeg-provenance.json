@@ -1,0 +1,15 @@
+{
+  "package": "ffmpeg-static",
+  "packageVersion": "5.3.0",
+  "packageLicense": "GPL-3.0-or-later",
+  "packageRegistryIntegrity": "sha512-H+K6sW6TiIX6VGend0KQwthe+kaceeH/luE8dIZyOP35ik7ahYojDuqlTV1bOrtEwl01sy2HFNGQfi5IDJvotg==",
+  "packageRepository": "https://github.com/eugeneware/ffmpeg-static",
+  "binaryRelease": "https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1",
+  "binaryVersion": "6.1.1-essentials_build-www.gyan.dev",
+  "binaryLicense": "GPL v3",
+  "binarySHA256": "04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00",
+  "binarySupplier": "https://www.gyan.dev/ffmpeg/builds/",
+  "ffmpegSourceCommit": "https://github.com/FFmpeg/FFmpeg/commit/e38092ef93",
+  "ffmpegSourceArchive": "https://github.com/FFmpeg/FFmpeg/archive/e38092ef93.tar.gz",
+  "buildConfiguration": "See ffmpeg-windows-build.txt; installer-supplied exact build information, dependencies, compiler and enabled libraries are retained."
+}

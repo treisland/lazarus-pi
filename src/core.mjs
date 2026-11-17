@@ -1,6 +1,7 @@
 import {captureConnections,compositionConnections,validateConnectionLayout} from './story-layout.mjs';
 import {validateAudioResearch} from './audio-model.mjs';
 import {validatePeople} from './people.mjs';
+import {presentationSettings,validatePresentation} from './presentation-model.mjs';
 import {validateBookmarks} from './bookmarks.mjs';
 import {initializeTags,validateTags} from './tags.mjs';
 import {duplicateConnectorNetwork,projectConnections} from './connectors.mjs';
@@ -107,8 +108,8 @@ export function validateProject(p,{legacy=false}={}) {
  assert(number(c.x,-100000,100000)&&number(c.y,-100000,100000)&&number(c.width,160,1200)&&number(c.height,120,1200),'Invalid card geometry.');
  assert(!c.sectionId||(sections.has(c.sectionId)&&sections.get(c.sectionId).boardId===c.boardId),'Missing section.');
  }
- for(const s of p.sources){assert(str(s.title,200)&&['reference','url','image','audio','document'].includes(s.kind)&&(!s.asset||/^assets\/[a-zA-Z0-9_.-]+$/.test(s.asset))&&(!s.url||str(s.url,4000))&&(!s.description||str(s.description)),'Invalid source.');
- if(s.asset)assert(/\.(png|jpe?g|webp|gif|mp3|wav|ogg|m4a|pdf|txt)$/i.test(s.asset),'Unsupported asset file type.');
+ for(const s of p.sources){assert(str(s.title,200)&&['reference','url','image','audio','video','document'].includes(s.kind)&&(!s.asset||/^assets\/[a-zA-Z0-9_.-]+$/.test(s.asset))&&(!s.url||str(s.url,4000))&&(!s.description||str(s.description)),'Invalid source.');
+ if(s.asset)assert(/\.(png|jpe?g|webp|gif|mp3|wav|ogg|m4a|mp4|webm|mov|pdf|txt)$/i.test(s.asset),'Unsupported asset file type.');
  }
  const anchors=['top','right','bottom','left'];
  for(const c of p.connections){
@@ -128,9 +129,9 @@ export function validateProject(p,{legacy=false}={}) {
  if(v.layout){assert(Array.isArray(v.layout)&&v.layout.length===v.cardIds.length&&v.layout.length<=5000&&new Set(v.layout.map(x=>x.id)).size===v.layout.length,'Invalid view layout.');for(const c of v.layout)assert(v.cardIds.includes(c.id)&&number(c.x,-100000,100000)&&number(c.y,-100000,100000)&&number(c.width,160,1200)&&number(c.height,120,1200),'Invalid view geometry.');}
  if(v.frame)assert(number(v.frame.x,-100000,100000)&&number(v.frame.y,-100000,100000)&&number(v.frame.width,100,200000)&&number(v.frame.height,100,200000),'Invalid frame.');
  if(v.highlightId)assert(v.cardIds.includes(v.highlightId),'Invalid highlight target.');
- if(v.transition!==undefined)assert(['cut','fade'].includes(v.transition),'Invalid transition.');
+ if(v.transition!==undefined)assert(['cut','fade','slide','zoom'].includes(v.transition),'Invalid transition.');
  }
- validateBookmarks(p);validatePeople(p);return p;
+ validateBookmarks(p);validatePeople(p);validatePresentation(p);return p;
 }
 export function removeCard(p,cardId){
  for(const b of p.bookmarks||[])if(b.cardId===cardId)b.cardId=null;
@@ -159,7 +160,8 @@ export function audienceProjection(p,viewId){
  const visible=allCards(p).filter(c=>order.has(c.id)&&!c.private).sort((a,b)=>order.get(a.id)-order.get(b.id));
  const ids=new Set(visible.map(c=>c.id));
  return {title:p.title,viewId:v.id,viewTitle:v.title,highlightId:ids.has(v.highlightId)?v.highlightId:null,reveal:v.reveal,transition:v.transition||'fade',frame:v.frame?clone(v.frame):null,
- cards:visible.map(c=>{const position=v.layout?.find(x=>x.id===c.id)||c;return {id:c.id,type:c.type,title:c.title,text:c.text,x:position.x,y:position.y,width:position.width,height:position.height,color:c.color,status:c.status,
+ ...presentationSettings(p,v),cards:visible.map(c=>{const position=v.layout?.find(x=>x.id===c.id)||c;return {id:c.id,type:c.type,title:c.title,text:c.text,x:position.x,y:position.y,width:position.width,height:position.height,color:c.color,status:c.status,
+ mediaKind:c.type==='audio'?'audio':c.attributes?.mediaKind==='video'?'video':null,mediaApproved:!!c.audienceMedia,mediaStart:Number(c.attributes?.audioStart)||0,mediaEnd:Number(c.attributes?.audioEnd)||300,
  imageApproved:c.type==='image'&&p.evidence.find(e=>e.id===c.evidenceId)?.audienceImage===true,
  citations:c.citations.map(ci=>({title:p.sources.find(s=>s.id===ci.sourceId)?.title||'Source',locator:ci.locator}))};}),
  ...projectConnections(compositionConnections(p,v),ids)};

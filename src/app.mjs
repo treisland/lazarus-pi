@@ -1,5 +1,6 @@
 import {entityKind,supportingEvidence,switchPeopleLayout,relationshipCertainty} from './people.mjs';
 import {profileMarkup,personInspector,mountPeopleUI} from './people-ui.mjs';
+import {revealGroups,audienceBounds} from './presentation-model.mjs';
 import {mountSourceBacklinks} from './source-links.mjs';
 import {narrationMarkup,setupNarration} from './audio-narration.mjs';
 import {openAudioRecorder} from './audio-recorder.mjs';
@@ -23,7 +24,7 @@ const uid=()=>crypto.randomUUID();
 let project=sampleProject(),history=new History(),selection=[],selectedKind='card',panel='board',mode='research',projectPath=null,dirty=false,revision=0,saveTimer,pending=Promise.resolve(),viewIndex=0,step=1,presenting=false,connectFrom=null,search='',viewport={x:20,y:10,zoom:.85},drag=null,stageResize,assetCache=new Map();
 const icons=Object.fromEntries(CARD_GROUPS.flatMap(group=>group.items.map(item=>[item.type,icon(item.type)])));
 const researchUI=setupResearchUI({getProject:()=>project,getBoard:()=>activeBoardId,mutate,form,toast,jumpCard,showPanel:()=>{panel='research';mode='research';selection=[];renderAll();}});
-let isDraftProject=false;
+let isDraftProject=false,exportingAudience=false;
 let activeBoardId=project.boards[0].id,storyToken=0,navigation=[],navigationIndex=-1;
 const narrationUI=setupNarration({getProject:()=>project,getView:()=>project.views[viewIndex],mutate,persist,desktop:window.desktop,toast});
 const statuses=['Unreviewed','Reported','Documented','Interpretation','Open question'];
@@ -120,28 +121,17 @@ async function addBend(){
 }
 
 
-function viewBounds(v){
- const positions=(v.layout||[]).filter(c=>v.cardIds.includes(c.id));
- if(!positions.length)return {x:0,y:0,width:960,height:540};
- const x=Math.min(...positions.map(c=>c.x))-30,y=Math.min(...positions.map(c=>c.y))-30;
- return {x,y,width:Math.max(...positions.map(c=>c.x+c.width))-x+30,height:Math.max(...positions.map(c=>c.y+c.height))-y+30};
-}
-function recordAudio(purpose='research'){
- const narrationView=purpose==='narration'?project.views[viewIndex]:null;
- openAudioRecorder({desktop:window.desktop,getProject:()=>clone(project),purpose,onSaved:async result=>{
- projectPath=result.projectPath;isDraftProject=!!result.isDraft;
- const source={id:uid(),title:result.name,kind:'audio',asset:result.asset,description:'Recorded locally with microphone permission.',author:'',date:new Date().toISOString().slice(0,10),url:'',audioResearch:{duration:result.duration,markers:[]}};
- mutate(()=>{project.sources.push(source);if(narrationView){narrationView.narration={sourceId:source.id,start:0,end:result.duration,delay:0,volume:1,autoplay:false,approved:false};}else{const c=card('audio',200,180);c.title=source.title;c.sourceId=source.id;c.private=true;c.width=340;c.height=230;c.citations=[{sourceId:source.id,locator:'Original microphone recording'}];addEvidence(project,c,activeBoardId);selection=[c.id];selectedKind='card';mode='research';panel='board';}},{render:false});await persist();renderAll();
- }});
-}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-story-order]');if(!b)return;const v=project.views[viewIndex],at=v.cardIds.indexOf(b.dataset.storyOrder),to=at+Number(b.dataset.direction);if(to<0||to>=v.cardIds.length)return;mutate(()=>{[v.cardIds[at],v.cardIds[to]]=[v.cardIds[to],v.cardIds[at]];});});
+function viewBounds(v){return audienceBounds(audienceProjection(project,v.id));}
+
 function viewControls(v){
  const frame=v.frame||viewBounds(v);
- return '<div class="inspector-block"><h3>Saved composition</h3><p class="inspector-help">Board movement does not change this layout. Refresh deliberately after arranging the board.</p><button class="secondary wide" data-action="refresh-layout">Refresh layout from board</button><button class="secondary wide" data-action="frame-layout">Frame saved evidence</button><button class="secondary wide" data-action="frame-auto">Fit all evidence automatically</button><div class="frame-fields">'+['x','y','width','height'].map(k=>label('Frame '+k,input('frame-'+k,frame[k],'number'))).join('')+'</div>'+label('Transition',options('view-transition',v.transition||'fade',['cut','fade']))+label('Highlight',options('view-highlight',v.highlightId||'',[{value:'',label:'No highlight'},...allCards(project).filter(c=>v.cardIds.includes(c.id)&&!c.private).map(c=>({value:c.id,label:c.title}))]))+'<button class="secondary wide" data-action="story-reset">Return preview to saved framing</button></div>'+narrationMarkup(project,v);
+ return '<div class="inspector-block"><h3>Saved composition</h3><p class="inspector-help">Board movement does not change this layout. Refresh deliberately after arranging the board.</p><button class="secondary wide" data-action="refresh-layout">Refresh layout from board</button><button class="secondary wide" data-action="frame-layout">Frame saved evidence</button><button class="secondary wide" data-action="frame-auto">Fit all evidence automatically</button><div class="frame-fields">'+['x','y','width','height'].map(k=>label('Frame '+k,input('frame-'+k,frame[k],'number'))).join('')+'</div>'+label('Transition',options('view-transition',v.transition||'fade',['cut','fade','slide','zoom']))+label('Animation duration (milliseconds)',input('view-duration',v.transitionDuration??350,'number'))+label('Reveal by',options('view-reveal-mode',v.revealMode||'card',[{value:'card',label:'Individual cards'},{value:'section',label:'Whole sections'}]))+label('Highlight',options('view-highlight',v.highlightId||'',[{value:'',label:'No highlight'},...allCards(project).filter(c=>v.cardIds.includes(c.id)&&!c.private).map(c=>({value:c.id,label:c.title}))]))+'<button class="secondary wide" data-action="export-audience" '+(exportingAudience?'disabled':'')+'>Export offline audience story…</button><button class="secondary wide" data-action="cancel-audience-export" '+(exportingAudience?'':'hidden')+'>Cancel audience export</button><button class="secondary wide" data-action="story-reset">Return preview to saved framing</button></div>'+narrationMarkup(project,v);
 }
 function hydrateBoardImages(){
  if(!projectPath)return;
  const identity=project.id;
- for(const sourceId of new Set(filteredCards().flatMap(c=>[...(['image','audio'].includes(c.type)?[c.sourceId]:[]),c.attributes?.portraitSourceId]).filter(id=>id&&!assetCache.has(id)))){
+ for(const sourceId of new Set(filteredCards().flatMap(c=>[...((['image','audio'].includes(c.type)||c.attributes?.mediaKind==='video')?[c.sourceId]:[]),c.attributes?.portraitSourceId]).filter(id=>id&&!assetCache.has(id)))){
  assetCache.set(sourceId,null);
  window.desktop.readAsset(sourceId).then(data=>{if(identity===project.id){assetCache.set(sourceId,data||{error:true});renderBoard();}}).catch(()=>{if(identity===project.id){assetCache.set(sourceId,{error:true});renderBoard();}});
  }
@@ -180,7 +170,7 @@ function renderBoard(){
  return '<article class="evidence-card '+c.type+(!previousCardIds.has(c.id)?' entering':'')+(selection.includes(c.id)?' selected':'')+(c.private?' private-card':'')+'" tabindex="0" role="button" aria-label="'+esc(c.title)+', '+esc(c.type)+(c.private?', private':'')+'" data-card="'+c.id+'" style="left:'+c.x+'px;top:'+c.y+'px;width:'+c.width+'px;height:'+c.height+'px;background:'+c.color+'"><div class="card-meta"><span class="card-kind">'+icons[c.type]+' '+esc(c.type==='person'?entityKind(c):c.type)+'</span><span class="status-chip">'+esc(c.status)+'</span></div>'+
  (c.type==='person'?profileMarkup(project,c,assetCache):'')+
 
- '<h3>'+esc(c.title)+'</h3>'+mediaMarkup(c)+(c.text||!['image','audio'].includes(c.type)?'<p>'+esc(c.text||'Add details in the inspector…')+'</p>':'')+tagChips(project,c)+'<footer>'+ (c.private?'<span class="private-label">◈ Private</span>':c.citations.length?'<span>▤ '+esc(project.sources.find(s=>s.id===c.citations[0].sourceId)?.title)+' · '+esc(c.citations[0].locator)+'</span>':'<span class="uncited">No citation yet</span>')+'</footer>'+['top','right','bottom','left'].map(side=>'<button type="button" class="pin '+side+'" data-pin="'+side+'" data-pin-card="'+c.id+'" aria-label="Connect '+esc(c.title)+' from '+side+' pin"></button>').join('')+'<span class="resize-handle" data-resize="'+c.id+'" title="Resize card"></span></article>';
+ '<h3>'+esc(c.title)+'</h3>'+mediaMarkup(c)+(c.text||!(['image','audio'].includes(c.type)||c.attributes?.mediaKind==='video')?'<p>'+esc(c.text||'Add details in the inspector…')+'</p>':'')+tagChips(project,c)+'<footer>'+ (c.private?'<span class="private-label">◈ Private</span>':c.citations.length?'<span>▤ '+esc(project.sources.find(s=>s.id===c.citations[0].sourceId)?.title)+' · '+esc(c.citations[0].locator)+'</span>':'<span class="uncited">No citation yet</span>')+'</footer>'+['top','right','bottom','left'].map(side=>'<button type="button" class="pin '+side+'" data-pin="'+side+'" data-pin-card="'+c.id+'" aria-label="Connect '+esc(c.title)+' from '+side+' pin"></button>').join('')+'<span class="resize-handle" data-resize="'+c.id+'" title="Resize card"></span></article>';
  }).join('');
  const layer=$('#cards-layer'),template=document.createElement('template');template.innerHTML=markup;
  const current=new Map([...layer.children].map(node=>[node.dataset.card,node])),wanted=new Set(cards.map(c=>c.id)),index=new Map(cards.map(c=>[c.id,c]));
@@ -231,7 +221,7 @@ function renderInspector(){
  const subject=mode==='story'?'view:'+project.views[viewIndex]?.id:selectedKind+':'+selection.join(',');if(el.dataset.subject!==subject){el.scrollTop=0;el.dataset.subject=subject;}
  if(mode==='story'){
  const v=project.views[viewIndex];
- el.innerHTML='<div class="inspector-title">View settings</div>'+(v?label('View title',input('view-title',v.title))+label('Chapter',options('view-chapter',v.chapterId,project.chapters.map(c=>({value:c.id,label:c.title}))))+viewControls(v)+'<label class="check-field"><input type="checkbox" data-field="view-reveal" '+(v.reveal?'checked':'')+'> Reveal cards one at a time</label><div class="inspector-block"><h3>Included evidence</h3>'+allCards(project).filter(c=>c.boardId===v.boardId).map(c=>'<label class="check-field"><input type="checkbox" data-view-card="'+c.id+'" '+(v.cardIds.includes(c.id)?'checked':'')+' '+(c.private?'disabled':'')+'>'+esc(c.title)+(c.private?' · Private':'')+'</label>').join('')+'</div><p class="inspector-help">Approved images are rendered without source metadata. Private cards and original files are excluded.</p><button class="secondary wide" data-action="view-up">↑ Move view earlier</button><button class="secondary wide" data-action="view-down">↓ Move view later</button><button class="danger-text" data-action="delete-view">Delete view</button>':'<p class="inspector-help">Save a board view to begin your story.</p>');
+ el.innerHTML='<div class="inspector-title">View settings</div>'+(v?label('View title',input('view-title',v.title))+label('Chapter',options('view-chapter',v.chapterId,project.chapters.map(c=>({value:c.id,label:c.title}))))+viewControls(v)+'<label class="check-field"><input type="checkbox" data-field="view-reveal" '+(v.reveal?'checked':'')+'> Reveal evidence in steps</label><div class="inspector-block"><h3>Reveal order</h3>'+v.cardIds.map((id,i)=>'<div class="story-order-row"><span>'+esc(resolvedCard(project,id)?.title)+'</span><button data-story-order="'+id+'" data-direction="-1" '+(!i?'disabled':'')+' aria-label="Move evidence earlier">↑</button><button data-story-order="'+id+'" data-direction="1" '+(i===v.cardIds.length-1?'disabled':'')+' aria-label="Move evidence later">↓</button></div>').join('')+'<h3>Included evidence</h3>'+allCards(project).filter(c=>c.boardId===v.boardId).map(c=>'<label class="check-field"><input type="checkbox" data-view-card="'+c.id+'" '+(v.cardIds.includes(c.id)?'checked':'')+' '+(c.private?'disabled':'')+'>'+esc(c.title)+(c.private?' · Private':'')+'</label>').join('')+'</div><p class="inspector-help">Approved images, audio and video are rendered without source metadata. Private cards and original files are excluded.</p><button class="secondary wide" data-action="view-up">↑ Move view earlier</button><button class="secondary wide" data-action="view-down">↓ Move view later</button><button class="danger-text" data-action="delete-view">Delete view</button>':'<p class="inspector-help">Save a board view to begin your story.</p>');
  return;
  }
  if(!s){el.innerHTML='<div class="inspector-title">Your investigation</div><div class="inspector-welcome"><div class="welcome-mark">⌁</div><h2>Details make the difference.</h2><p>Select a card, connection, or section to inspect its attributes.</p></div><div class="inspector-stats"><div><b>'+project.evidence.length+'</b>Evidence items</div><div><b>'+project.connections.length+'</b>Connections</div><div><b>'+project.sources.length+'</b>Sources</div></div><div class="inspector-block"><h3>Start with a question</h3><p class="inspector-help">Add what you know, cite where it came from, and keep interpretation distinct from the source.</p><button class="secondary wide" data-action="add-question">＋ Open question</button></div><p class="inspector-help">Sample material is fictional. “Documented” describes a source record, not a guarantee of truth.</p>';return;}
@@ -242,6 +232,7 @@ function renderInspector(){
  label('Section',options('sectionId',s.sectionId||'',[{value:'',label:'No section'},...project.sections.filter(s=>s.boardId===activeBoardId).map(x=>({value:x.id,label:x.title}))]))+
  '<label class="check-field"><input type="checkbox" data-field="private" '+(s.private?'checked':'')+'> Private research only</label>'+citationEditor(s);
  body+=label('Original source',options('sourceId',s.sourceId||'',[{value:'',label:'No original file'},...project.sources.map(source=>({value:source.id,label:source.title}))]));
+ if(s.type==='audio'||s.attributes?.mediaKind==='video')body+='<label class="check-field"><input type="checkbox" data-field="audienceMedia" '+(s.audienceMedia?'checked':'')+'> Approve rendered audio/video for audience delivery</label><p class="inspector-help">Review the entire selected clip. Audience delivery strips file metadata and includes up to five minutes; private sources are blocked.</p>';
  if(s.type==='image')body+='<label class="check-field"><input type="checkbox" data-field="audienceImage" '+(s.audienceImage?'checked':'')+'> Allow the whole rendered image in audience views</label><p class="inspector-help">Only enable this after checking the image for private details. Source metadata and original bytes stay out of the audience window.</p>';
  if(s.type==='person')body+=label('Role',input('attr-role',s.attributes.role||''))+label('Aliases',input('attr-aliases',s.attributes.aliases||''))+personInspector(project,s);
  if(s.type==='event')body+=label('Date / earliest date',input('attr-dateStart',s.attributes.dateStart||'','date'))+label('Latest date (optional)',input('attr-dateEnd',s.attributes.dateEnd||'','date'))+label('Date certainty',options('attr-datePrecision',s.attributes.datePrecision||'unknown',['unknown','exact','approximate','range','disputed']))+label('Location',input('attr-location',s.attributes.location||''));
@@ -271,10 +262,10 @@ function renderStory(){
  const token=++storyToken,v=project.views[viewIndex];
  if(!v){$('#story-stage').innerHTML='<div class="stage-empty"><h2>Your research has a story.</h2><p>Save a view of your board to start building it.</p></div>';$('#presenter-notes').value='';$('#view-strip').innerHTML='';return;}
  const data=audienceProjection(project,v.id);
- stageResize=buildStage($('#story-stage'),data,step);$('#view-position').textContent='View '+(viewIndex+1)+' of '+project.views.length+' · '+v.title;
+ if(mode!=='story')stageResize=buildStage($('#story-stage'),data,step);$('#view-position').textContent='View '+(viewIndex+1)+' of '+project.views.length+' · '+v.title;
  if(document.activeElement!==$('#presenter-notes'))$('#presenter-notes').value=v.notes;
  $('#view-strip').innerHTML=project.views.map((v,i)=>'<button class="view-thumb '+(i===viewIndex?'active':'')+'" data-view="'+i+'"><span class="thumb-art"><i></i><i></i><i></i></span><strong>'+(i+1)+'. '+esc(v.title)+'</strong></button>').join('');
- $('#reveal-next').textContent=v.reveal&&step<data.cards.length?'Reveal next →':'Next view →';
+ $('#reveal-next').textContent=v.reveal&&step<revealGroups(data).length?'Reveal next →':'Next view →';
  if(mode==='story'){
    window.desktop.prepareView({project:clone(project),viewId:v.id}).then(prepared=>{if(token===storyToken)stageResize=buildStage($('#story-stage'),prepared,step);}).catch(e=>toast(e.message,true));
  }
@@ -363,9 +354,9 @@ async function importSource(linked=false){
  toast(linked?'Source linked. The original file stays in its current location.':isDraftProject?'Source imported into a local draft. Save project to choose a folder.':'Source copied into the project.');
 }
 async function attachMedia(placementId){
- const existing=resolvedCard(project,placementId);if(!existing||!['image','audio'].includes(existing.type))return;
- const source=await pickSource({kind:existing.type});if(!source)return;
- mutate(()=>{project.sources.push(source);const evidence=evidenceFor(project,placementId);evidence.sourceId=source.id;delete evidence.attributes.audioStart;delete evidence.attributes.audioEnd;evidence.audienceImage=false;delete evidence.audienceImageHash;evidence.citations.push({sourceId:source.id,locator:'Original source'});},{render:false});
+ const existing=resolvedCard(project,placementId);if(!existing||!['image','audio'].includes(existing.type)&&existing.attributes?.mediaKind!=='video')return;
+ const source=await pickSource({kind:existing.attributes?.mediaKind==='video'?'video':existing.type});if(!source)return;
+ mutate(()=>{project.sources.push(source);const evidence=evidenceFor(project,placementId);evidence.sourceId=source.id;delete evidence.attributes.audioStart;delete evidence.attributes.audioEnd;evidence.audienceImage=false;delete evidence.audienceImageHash;evidence.audienceMedia=false;delete evidence.audienceMediaHash;evidence.citations.push({sourceId:source.id,locator:'Original source'});},{render:false});
  await persist();select(placementId);hydrateBoardImages();
 }
 
@@ -382,7 +373,7 @@ async function preview(id,{remember=true,page=1,range=null}={}){
    for(const k of ['page','start','end'])if(excerpt[k]!==undefined)citation[k]=excerpt[k];
    c.citations=[citation];
    if(excerpt.type==='audio')c.attributes={...c.attributes,audioStart:excerpt.start,audioEnd:excerpt.end};
-   if(excerpt.type==='image')c.height=300;
+   if(excerpt.type==='image')c.height=300;if(excerpt.mediaKind==='video'){c.attributes.mediaKind='video';c.width=360;c.height=330;}
    mutate(()=>addEvidence(project,c,activeBoardId));jumpCard(c.id);
  },page,range,controller.signal,{onAudioUpdate:value=>{if(project.id!==identity)return;const target=project.sources.find(s=>s.id===id);if(target)mutate(()=>target.audioResearch=value,{render:false});}});
  if(project.id===identity&&panel==='preview'&&selection[0]===id){sourceCleanup=cleanup;mountSourceBacklinks(target,project,id,{onEvidence:jumpCard,onConnection:jumpConnection});}else cleanup();
@@ -390,7 +381,7 @@ async function preview(id,{remember=true,page=1,range=null}={}){
 
 function jumpConnection(id){const c=project.connections.find(c=>c.id===id);if(!c)return;rememberLocation();activeBoardId=c.boardId;mode='research';panel='board';selection=[id];selectedKind='connection';renderAll();fitBoard();finishLocation();}
 function addSourceCard(id){
- const s=project.sources.find(s=>s.id===id);if(!s)return;const c=card(['image','audio'].includes(s.kind)?s.kind:'source',200,180);c.title=s.title;c.text=s.description;c.sourceId=id;if(c.type==='image'){c.width=300;c.height=320;}if(c.type==='audio'){c.width=340;c.height=230;}c.citations=[{sourceId:id,locator:'Original source'}];mutate(()=>addEvidence(project,c,activeBoardId));jumpCard(c.id);
+ const s=project.sources.find(s=>s.id===id);if(!s)return;const c=card(['image','audio'].includes(s.kind)?s.kind:'source',200,180);if(s.kind==='video'){c.attributes.mediaKind='video';c.width=360;c.height=330;}c.title=s.title;c.text=s.description;c.sourceId=id;if(c.type==='image'){c.width=300;c.height=320;}if(c.type==='audio'){c.width=340;c.height=230;}c.citations=[{sourceId:id,locator:'Original source'}];mutate(()=>addEvidence(project,c,activeBoardId));jumpCard(c.id);
 }
 async function saveView(){
  const r=await form('Save a story view',[{name:'title',label:'View title',value:'New view',required:true},{name:'chapterId',label:'Chapter',type:'select',options:project.chapters.map(c=>({value:c.id,label:c.title}))}],'Save view');if(!r)return;
@@ -399,7 +390,8 @@ async function saveView(){
  viewIndex=project.views.length-1;step=1;mode='story';renderAll();
 }
 function chooseView(index){narrationUI.stop();viewIndex=Math.max(0,Math.min(project.views.length-1,index));step=1;renderChapters();renderStory();renderInspector();}
-function next(){const v=project.views[viewIndex];if(!v)return;const d=audienceProjection(project,v.id);if(v.reveal&&step<d.cards.length){step++;renderStory();}else if(viewIndex<project.views.length-1)chooseView(viewIndex+1);else toast('End of story.');}
+function previousStep(){if(step>1){step--;renderStory();}else chooseView(viewIndex-1);}
+function next(){const v=project.views[viewIndex];if(!v)return;const d=audienceProjection(project,v.id);if(v.reveal&&step<revealGroups(d).length){step++;renderStory();}else if(viewIndex<project.views.length-1)chooseView(viewIndex+1);else toast('End of story.');}
 async function deleteSelection(){
  const s=selected();if(!s)return;
  if(!confirm('Delete '+(selection.length>1?selection.length+' selected cards':s.title||s.label)+'? This can be undone.'))return;
@@ -418,13 +410,16 @@ $('#inspector').addEventListener('change',e=>{
  if(selectedKind==='connection'&&['fromAnchor','toAnchor'].includes(field)){mutate(()=>{s[field]=value;delete s[field.replace('Anchor','Detail')];});return;}
  if(field.startsWith('attr-')){const item=evidenceFor(project,selection[0]);if(!item)return;const key=field.slice(5);const next={...item.attributes,[key]:value};if(next.dateStart&&next.dateEnd&&next.dateStart>next.dateEnd){toast('End date must not precede start date.',true);renderInspector();return;}mutate(()=>item.attributes=next);return;}
  if(field.startsWith('frame-')&&v){const key=field.slice(6),n=Number(value);if(!Number.isFinite(n)||(key==='width'||key==='height'?n<100||n>200000:Math.abs(n)>100000)){toast('Choose a frame value within the board limits.',true);renderInspector();return;}mutate(()=>{v.frame={...viewBounds(v),...v.frame,[key]:n};});return;}
+ if(field==='view-duration'&&v){const n=Number(value);if(!Number.isInteger(n)||n<0||n>2000){toast('Choose 0–2000 milliseconds.',true);renderInspector();return;}mutate(()=>v.transitionDuration=n);return;}
+ if(field==='view-reveal-mode'&&v){mutate(()=>v.revealMode=value);step=1;return;}
  if(field==='view-transition'&&v){mutate(()=>v.transition=value);return;}
  if(field==='view-highlight'&&v){mutate(()=>v.highlightId=value||null);return;}
+ if(field==='audienceMedia'){const id=safeSelectedCardId();if(!id)return;const item=evidenceFor(project,id);if(!value){mutate(()=>{item.audienceMedia=false;delete item.audienceMediaHash;});return;}if(!item.sourceId){toast('Attach a source first.',true);renderInspector();return;}const identity=project.id,sourceId=item.sourceId;run(async()=>{try{if(!await persist())return;const approval=await window.desktop.approveMedia(sourceId);const current=evidenceFor(project,id);if(project.id===identity&&current?.sourceId===sourceId)mutate(()=>{current.audienceMedia=true;current.audienceMediaHash=approval.hash;});}finally{renderInspector();}});return;}
  if(field==='audienceImage'){const id=safeSelectedCardId();if(!id)return;const item=evidenceFor(project,id);if(!value){mutate(()=>{item.audienceImage=false;delete item.audienceImageHash;});return;}if(!item.sourceId){toast('Attach an image source before approving it.',true);renderInspector();return;}const sourceId=item.sourceId;e.target.disabled=true;run(async()=>{try{if(!await persist())return;const approval=await window.desktop.approveImage(sourceId);const current=evidenceFor(project,id);if(current?.sourceId===sourceId)mutate(()=>{current.audienceImage=true;current.audienceImageHash=approval.hash;});}finally{renderInspector();}});return;}
  if(field.startsWith('view-')&&v){mutate(()=>{v[field==='view-title'?'title':field==='view-chapter'?'chapterId':'reveal']=value;v.needsReview=false;});return;}
  if(!s)return;
  if(selectedKind==='connection'&&((field==='from'&&value===s.to)||(field==='to'&&value===s.from))){toast('Choose two different cards.');renderInspector();return;}
- mutate(()=>{const target=selectedKind==='card'&&CONTENT_FIELDS.includes(field)||field==='audienceImage'?evidenceFor(project,s.id):selectedKind==='card'?project.cards.find(c=>c.id===s.id):s;if(selectedKind==='card'&&(field==='sourceId'||field==='type')){if(field==='sourceId'&&target.sourceId!==value){delete target.attributes.audioStart;delete target.attributes.audioEnd;}target.audienceImage=false;delete target.audienceImageHash;}target[field]=field==='width'?Number(value):field==='sectionId'?value||null:value;if(field==='sectionId'&&value)fitSection(project.sections.find(s=>s.id===value));});
+ mutate(()=>{const target=selectedKind==='card'&&CONTENT_FIELDS.includes(field)||field==='audienceImage'?evidenceFor(project,s.id):selectedKind==='card'?project.cards.find(c=>c.id===s.id):s;if(selectedKind==='card'&&(field==='sourceId'||field==='type')){if(field==='sourceId'&&target.sourceId!==value){delete target.attributes.audioStart;delete target.attributes.audioEnd;}target.audienceImage=false;delete target.audienceImageHash;target.audienceMedia=false;delete target.audienceMediaHash;if((field==='type'?value:target.type)==='source'&&project.sources.find(s=>s.id===(field==='sourceId'?value:target.sourceId))?.kind==='video')target.attributes.mediaKind='video';else delete target.attributes.mediaKind;}target[field]=field==='width'?Number(value):field==='sectionId'?value||null:value;if(field==='sectionId'&&value)fitSection(project.sections.find(s=>s.id===value));});
 });
 function bindNotes(selector,assign){
  const node=$(selector);let editing=false;
@@ -444,7 +439,7 @@ document.addEventListener('click',e=>run(async()=>{
  if(b.dataset.openCitation){await preview(b.dataset.openCitation,{page:Number(b.dataset.page)||1});return;}
  if(b.hasAttribute('data-record-audio')){recordAudio();return;}
  if(b.hasAttribute('data-record-narration')){recordAudio('narration');return;}
- if(b.dataset.mode){if(b.dataset.mode==='story')document.querySelectorAll('audio').forEach(audio=>audio.pause());mode=b.dataset.mode;renderAll();if(mode==='research')fitBoard();return;}
+ if(b.dataset.mode){if(b.dataset.mode==='story')document.querySelectorAll('audio,video').forEach(audio=>audio.pause());mode=b.dataset.mode;renderAll();if(mode==='research')fitBoard();return;}
  if(b.dataset.panel){panel=b.dataset.panel;mode='research';selection=[];renderAll();if(panel==='board')fitBoard();return;}
  if(b.dataset.file){$('#file-menu').classList.add('hidden');$('#file-menu-button').setAttribute('aria-expanded','false');const action=b.dataset.file;
  if(action==='save'){await saveProject();return;}
@@ -486,6 +481,8 @@ document.addEventListener('click',e=>run(async()=>{
  if(action==='portrait'){await attachPortrait();return;}
  if(action==='remove-portrait'){const e=evidenceFor(project,selection[0]);mutate(()=>delete e.attributes.portraitSourceId);return;}
  if(action==='link-supporting'){const id=$('[data-supporting-choice]')?.value,e=evidenceFor(project,selection[0]);if(id&&e)mutate(()=>e.attributes.linkedEvidenceIds=[...new Set([...(e.attributes.linkedEvidenceIds||[]),id])]);return;}
+ if(action==='cancel-audience-export'){await window.desktop.cancelAudienceExport();toast('Cancelling audience export…');return;}
+ if(action==='export-audience'){exportingAudience=true;renderInspector();toast('Preparing approved audience media…');try{const result=await window.desktop.exportAudience(clone(project));toast(result?'Exported '+result.views+' audience-only views. Open the HTML file in your browser.':'Audience export cancelled.');}finally{exportingAudience=false;renderInspector();}return;}
  if(action==='fit-section'){mutate(()=>fitSection(selected()));return;}
  if(action==='endpoint-position'){await editEndpoint(b.dataset.end);return;}
  if(action==='endpoint-junction'){const c=selected();mutate(()=>createJunction(project,c,b.dataset.end));return;}
@@ -521,14 +518,14 @@ document.addEventListener('click',e=>run(async()=>{
  case'motion':reduced=!reduced;document.body.classList.toggle('reduced',reduced);localStorage.setItem('th-motion',reduced?'reduced':'full');b.setAttribute('aria-pressed',reduced);toast(reduced?'Reduced motion enabled.':'Subtle motion enabled.');break;
  case'save-view':await saveView();break;
  case'add-chapter':{const r=await form('New chapter',[{name:'title',label:'Chapter name',required:true}]);if(r)mutate(()=>project.chapters.push({id:uid(),title:r.title}));break;}
- case'present':narrationUI.stop();document.querySelectorAll('audio').forEach(audio=>audio.pause());if(!project.views.length){mode='story';renderAll();toast('Save a story view before presenting.');break;}mode='story';presenting=true;renderAll();break;
- case'previous-view':chooseView(viewIndex-1);break;
+ case'present':narrationUI.stop();document.querySelectorAll('audio,video').forEach(audio=>audio.pause());if(!project.views.length){mode='story';renderAll();toast('Save a story view before presenting.');break;}mode='story';presenting=true;renderAll();break;
+ case'previous-view':previousStep();break;
  case'next-view':chooseView(viewIndex+1);break;
  case'reveal-next':next();break;
  }
 }));
 document.addEventListener('load',e=>{if(e.target.matches?.('.source-image')&&panel==='board')renderBoard();},true);
-document.addEventListener('play',event=>{if(event.target instanceof HTMLAudioElement)document.querySelectorAll('audio').forEach(audio=>{if(audio!==event.target)audio.pause();});},true);
+document.addEventListener('play',event=>{if(event.target instanceof HTMLMediaElement)document.querySelectorAll('audio,video').forEach(audio=>{if(audio!==event.target)audio.pause();});},true);
 $('#board-select').onchange=e=>switchBoard(e.target.value);
 $('#search').oninput=e=>{search=e.target.value.toLowerCase();renderBoard();renderSources();renderList();tagUI.filters(filteredCards(),mode==='research'&&['board','list'].includes(panel));};
 $('#viewport').addEventListener('pointerdown',e=>{
@@ -536,7 +533,7 @@ $('#viewport').addEventListener('pointerdown',e=>{
  const endpoint=e.target.closest('[data-endpoint]');if(endpoint){const c=project.connections.find(c=>c.id===endpoint.dataset.endpointConnection);drag={kind:'endpoint',id:c.id,end:endpoint.dataset.endpoint,before:clone(project),moved:false};$('#viewport').setPointerCapture(e.pointerId);e.preventDefault();return;}
  const junction=e.target.closest('[data-junction]');if(junction){const j=junctions(project).find(j=>j.id===junction.dataset.junction);select(j.id,'junction');drag={kind:'junction',id:j.id,start:{x:e.clientX,y:e.clientY},original:{x:j.x,y:j.y},items:[],before:clone(project),moved:false};$('#viewport').setPointerCapture(e.pointerId);e.preventDefault();return;}
  const pin=e.target.closest('[data-pin]');if(pin){const c=resolvedCard(project,pin.dataset.pinCard);drag={kind:'connection',from:c.id,side:pin.dataset.pin,start:anchor(c,pin.dataset.pin)};$('#viewport').setPointerCapture(e.pointerId);e.preventDefault();return;}
- if(e.target.closest('button,audio,.card-media')&&!e.target.closest('[data-select-section]'))return;
+ if(e.target.closest('button,audio,video,.card-media')&&!e.target.closest('[data-select-section]'))return;
  const cardNode=e.target.closest('[data-card]'),connection=e.target.closest('[data-connection]'),sec=e.target.closest('[data-section]');
  if(connection){select(connection.dataset.connection,'connection');return;}
  if(cardNode){const id=cardNode.dataset.card;if(!selection.includes(id)||e.shiftKey)select(id,'card',e.shiftKey);if(e.shiftKey)return;
@@ -568,17 +565,17 @@ function endDrag(event){
 }
 $('#viewport').addEventListener('pointerup',endDrag);$('#viewport').addEventListener('pointercancel',()=>{if(drag?.kind==='connection'){$('#connection-draft')?.remove();drag=null;}else endDrag();});
 $('#viewport').addEventListener('dblclick',e=>{const link=e.target.closest('[data-connection]');if(link){const rect=$('#viewport').getBoundingClientRect();const c=project.connections.find(c=>c.id===link.dataset.connection);mutate(()=>c.bend={x:(e.clientX-rect.left-viewport.x)/viewport.zoom,y:(e.clientY-rect.top-viewport.y)/viewport.zoom});select(c.id,'connection');return;}const c=e.target.closest('[data-card]');if(c){select(c.dataset.card);$('[data-field="text"]')?.focus();}});
-$('#viewport').addEventListener('wheel',e=>{if(e.target.closest('audio,.card-media'))return;e.preventDefault();const r=$('#viewport').getBoundingClientRect();if(e.ctrlKey||e.metaKey)zoom(Math.exp(-e.deltaY*.003),{x:e.clientX-r.left,y:e.clientY-r.top});else{viewport.x-=e.deltaX;viewport.y-=e.deltaY;transformWorld();}},{passive:false});
+$('#viewport').addEventListener('wheel',e=>{if(e.target.closest('audio,video,.card-media'))return;e.preventDefault();const r=$('#viewport').getBoundingClientRect();if(e.ctrlKey||e.metaKey)zoom(Math.exp(-e.deltaY*.003),{x:e.clientX-r.left,y:e.clientY-r.top});else{viewport.x-=e.deltaX;viewport.y-=e.deltaY;transformWorld();}},{passive:false});
 document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&!$('#input-dialog').open){e.preventDefault();document.activeElement?.blur();run(saveProject);return;}
- const editing=e.target.matches('input,textarea,select')||!!e.target.closest('audio')||!!document.querySelector('dialog[open]');if(editing)return;
+ const editing=e.target.matches('input,textarea,select')||!!e.target.closest('audio,video')||!!document.querySelector('dialog[open]');if(editing)return;
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();run(saveProject);return;}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();project=e.shiftKey?history.redo(project):history.undo(project);changed();renderAll();refreshAudioHistory();return;}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&selectedKind==='card'){e.preventDefault();mutate(()=>selection=duplicateCards(project,selection));return;}
  if(e.key==='Escape'){selection=[];$('#file-menu').classList.add('hidden');renderAll();}
  if(e.key==='Delete')run(deleteSelection);
  if(e.key==='Enter'){const j=e.target.closest('[data-junction]');if(j)select(j.dataset.junction,'junction');const c=e.target.closest('[data-card]'),con=e.target.closest('[data-connection]');if(c){select(c.dataset.card);$('[data-field="title"]')?.focus();}else if(con)select(con.dataset.connection,'connection');}
- if(mode==='story'&&e.key==='ArrowRight')next();if(mode==='story'&&e.key==='ArrowLeft')chooseView(viewIndex-1);
+ if(mode==='story'&&e.key==='ArrowRight')next();if(mode==='story'&&e.key==='ArrowLeft')previousStep();
  if(mode==='research'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)&&selection.length&&selectedKind==='card'){e.preventDefault();mutate(()=>project.cards.filter(c=>selection.includes(c.id)).forEach(c=>{c.x+=(e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0)*(e.shiftKey?20:5);c.y+=(e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0)*(e.shiftKey?20:5);}));}
 });
 setupCardMenu({triggers:[$('#add-evidence'),$('#empty-add')],onChoose:type=>run(()=>addCard(type))});
@@ -587,7 +584,7 @@ for(const [target,name]of [['[data-panel="board"]','board'],['[data-panel="sourc
 }
 $('#add-evidence').firstChild.replaceWith(document.createRange().createContextualFragment(icon('plus')+'<span>Add evidence</span>'));
 window.desktop.onAudienceClosed(()=>{presenting=false;});
-window.desktop.onAudienceCommand(command=>command==='next'?next():chooseView(viewIndex-1));
+window.desktop.onAudienceCommand(command=>command==='next'?next():previousStep());
 window.addEventListener('resize',()=>stageResize?.());
 renderAll();setTimeout(fitBoard,100);
 window.desktop.resumeDraft().then(result=>{if(result&&!projectPath&&!dirty){load(result);toast('Restored your local draft.');}}).catch(e=>toast(e.message,true));
