@@ -2,6 +2,9 @@
 
 ## 1.0.0-alpha.2 — local roadmap candidate
 
+- Add Case Desk startup with New/Open/Sample, saved-workspace resume, real board previews, searchable pinned recents, missing-folder location, explicit draft recovery and an opt-in reopen preference. New and sample investigations start as independent recoverable drafts.
+- Support native project-folder, project.json and research-bundle drops while preserving cancellation, project-lock and unsaved-work protections. Compact Case Desk windows restore the full editor bounds when an investigation opens.
+- Case Desk targeted local checks: 9 catalog/domain tests and 9 Electron journeys passed. Manual acceptance and the final combined/package gate remain pending.
 - Add project tags, filtering, bookmarks, folder navigation and formatted private notes with evidence links.
 - Add free connector endpoints, shared junctions, image-detail pins and bounded obstacle routing. Preserve connector geometry in saved stories.
 - Add people/organization/location profiles, portraits, supported relationship certainty and reversible cycle-safe hierarchy layouts.

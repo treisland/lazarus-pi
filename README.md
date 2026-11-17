@@ -16,10 +16,13 @@ npm start
 
 For a new checkout, clone `treisland/true-holmes` first. Node.js 22.13 or newer is required. The private repository and dependency installation require network access; ordinary local research works offline.
 
-`npm run demo` prints a fresh `release/demo/Harbor-<UUID>` folder. Open it from the project menu. The fictional investigation contains generated illustrations, a playable calibration tone, selectable PDF/text, caption cues, shared evidence, people relationships and story views. Its watch is paused and media starts unapproved. Follow the [manual walkthrough](docs/manual-test-roadmap.md).
+The app starts at **Case Desk**. Choose **New investigation**, **Open project**, or **Explore sample case**. The sample is an independent writable copy; New and Sample start as recoverable local drafts, and Save lets you choose a project folder. Return to Case Desk from the project menu. Reopening the last investigation on launch is opt-in.
+
+`npm run demo` prints a fresh `release/demo/Harbor-<UUID>` folder. Choose Open project on Case Desk or in the project menu. The fictional investigation contains generated illustrations, a playable calibration tone, selectable PDF/text, caption cues, shared evidence, people relationships and story views. Its watch is paused and media starts unapproved. Follow the [manual walkthrough](docs/manual-test-roadmap.md).
 
 ## Research and present
 
+- Resume investigations from Case Desk with saved workspace context and actual board previews. Search, pin or remove recent entries; locate missing folders and explicitly recover drafts. Removing a recent entry preserves its project files.
 - Reuse canonical evidence across independent boards. Organize collapsible sections, nested folders, bookmarks and dated-event timelines.
 - Connect evidence with colored lines/yarn, shared junctions, free endpoints, image-detail pins, bends and bounded automatic routing. Inspector controls provide keyboard alternatives.
 - Manage project tags with chips, autocomplete, bulk edits, merge/archive and explicit board/project filters.
@@ -36,7 +39,7 @@ For a new checkout, clone `treisland/true-holmes` first. Node.js 22.13 or newer 
 
 Schema 1/2 projects and bundles migrate to schema 3, preserving evidence, placement and source identities. The first upgraded save retains `legacy-v1.json` or `legacy-v2.json`, plus normal recovery. Older builds cannot read schema 3. Keep a separate investigation copy before upgrading. See [schema policy](docs/schema-policy.md).
 
-Unsaved imports use recoverable drafts. Explicit Save chooses a folder. Projects contain `project.json`, `assets/`, recovery/original-format backups and a lock while open. Linked-file grants remain in the local app profile.
+Unsaved imports and new/sample investigations use recoverable drafts. Case Desk shows available recovery choices; it does not silently replace a saved investigation. Explicit Save chooses a folder. Projects contain `project.json`, `assets/`, recovery/original-format backups and a lock while open. Linked-file grants remain in the local app profile.
 
 ## Verify and build
 
@@ -45,6 +48,8 @@ npm run check
 npm run package
 npm run check:packaged
 ```
+
+Case Desk targeted local verification currently passes **9 catalog/domain checks and 9 Electron journeys**. Its manual acceptance and the final combined/package gate remain pending; these targeted results do not establish a new packaged-build pass.
 
 Run `release/True Holmes-win32-x64/True Holmes.exe` with its entire folder intact. This is an unsigned portable application. Packaging records source/build provenance and hashes the actual application archive and media renderer. Packaged verification exercises that artifact.
 

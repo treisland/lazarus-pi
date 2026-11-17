@@ -2,7 +2,7 @@
 
 [Milestone 15](https://github.com/treisland/true-holmes/milestone/15) · [Tracking issue #17](https://github.com/treisland/true-holmes/issues/17)
 
-Status: implementation in progress for the alpha.2 local build, explicitly added by the user. Automated and manual acceptance remain pending.
+Status: integrated into the alpha.2 local candidate. Targeted local verification passes 9 catalog/domain checks and 9 Electron journeys. Maintainer manual acceptance and the final combined/package gate remain pending; no new packaged-build pass is claimed here.
 
 ## Outcome and design
 
@@ -25,16 +25,24 @@ Templates for Research, Timeline, People & Relationships and Story are a later f
 
 ## Acceptance criteria
 
-- [ ] First launch offers useful New, Open and Sample actions without empty recent-project clutter.
-- [ ] Resume restores the intended project and saved workspace.
-- [ ] Missing, moved or unavailable project folders offer locate or remove actions.
-- [ ] Recent entries and pins persist locally; removing an entry never deletes project files.
-- [ ] New/Open/drop preserve unsaved-work and project-lock protections, including cancel and error paths.
-- [ ] Sample opens an independent writable copy without changing the source sample.
-- [ ] Recoverable drafts are visible; recovery never silently overwrites saved work.
-- [ ] Launch preference persists; a failed automatic reopen falls back to Case Desk with an actionable message.
+- [x] First launch offers useful New, Open and Sample actions without empty recent-project clutter.
+- [x] Resume restores the intended project and saved workspace.
+- [x] Missing, moved or unavailable project folders offer locate or remove actions.
+- [x] Recent entries and pins persist locally; removing an entry never deletes project files.
+- [x] New/Open/drop preserve unsaved-work and project-lock protections, including cancel and error paths.
+- [x] Sample opens an independent writable copy without changing the source sample.
+- [x] Recoverable drafts are visible; recovery never silently overwrites saved work.
+- [x] Launch preference persists; a failed automatic reopen falls back to Case Desk with an actionable message.
 - [ ] Keyboard navigation, contrast, smaller windows and reduced motion receive manual acceptance.
-- [ ] Start-screen workflows work offline.
+- [x] Start-screen workflows work offline.
+
+## Implemented behavior and verification
+
+First launch presents useful New, Open and Sample actions without empty recent-project clutter. The sample is an independent writable copy; new/sample investigations persist as recoverable managed drafts until the user chooses a project folder. Resume restores validated board/panel/selection/framing or story workspace context. Recent investigations use bounded previews of actual board geometry, with local search, persistent pins and removal that leaves project files intact.
+
+Missing or moved folders offer Locate/Remove actions. Project-folder, project.json and .thbundle drops use native file capabilities and the existing validated open/import flows. Recovery rows include precise timestamps and identifying draft locations. Reopen last investigation is a persisted opt-in; unavailable or slow folders return to Case Desk with actionable status. Case Desk supports a compact launch window; entering an investigation restores the editor's normal bounds.
+
+The checked acceptance items above reflect targeted local automated verification, not maintainer approval. Run `npm run test:case-desk` for the 9 catalog/domain checks and 9 Electron journeys. These cover local catalog persistence, workspace restoration, independent samples, startup preference/fallback, missing folders, recovery, native-backed drops, cancellation, locks and late-attachment cleanup. The final combined gate and packaged verification are being run separately. Keyboard usability, contrast, smaller-window comfort and reduced motion remain pending manual acceptance.
 
 ## POC provenance
 

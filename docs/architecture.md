@@ -3,7 +3,8 @@
 ## Boundaries
 
 - src/core.mjs owns schema v3, migration, identity, editing helpers, validation, saved layouts, audience projection, timeline ordering, and Undo/Redo.
-- src/app.mjs owns editor state and UI orchestration. src/card-menu.mjs owns the keyboard-accessible picker; src/icons.mjs contains original SVG paths.
+- src/case-desk-ui.mjs and src/case-desk.css own the launch interface. src/case-desk-preview.mjs renders bounded PNG previews from actual board geometry. electron/case-desk.cjs owns the profile-local catalog and bounded native folder checks.
+- src/app.mjs owns editor state, Case Desk startup/workspace restoration and UI orchestration. src/card-menu.mjs owns the keyboard-accessible picker; src/icons.mjs contains original SVG paths.
 - src/stage.mjs renders saved compositions and supports local exploration/reset.
 - src/source-preview.mjs previews local bytes and creates cited excerpts. PDF.js is loaded locally with eval, XFA, wasm and remote resource usage disabled; only canvas and extracted text are displayed. Preview workers are destroyed when leaving the source.
 - electron/main.cjs owns native dialogs, file permissions, image approval/sanitization, and separate editor/audience windows.
@@ -41,7 +42,17 @@ PDF.js provides restricted local document rendering. Pinned FFmpeg provides isol
 
 ## Recoverable import drafts
 
-Unsaved imports choose a file first and persist in a managed draft under the application profile. A validated local pointer restores the latest draft. Explicit Save copies referenced assets into a chosen empty project folder before transferring the writer lock; cancellation retains the draft. Imported projects cannot supply arbitrary draft locations. Board media elements are keyed by placement and remain mounted through selection and geometry updates.
+Unsaved imports choose a file first and persist in a managed draft under the application profile. New investigations and independent sample copies also start as managed drafts. Case Desk lists validated recoverable drafts with timestamps and identifying locations; startup recovery is explicit unless the user has opted into reopening the registered last investigation. Explicit Save copies referenced assets into a chosen empty project folder before transferring the writer lock; cancellation retains the draft. Imported projects cannot supply arbitrary draft locations. Board media elements are keyed by placement and remain mounted through selection and geometry updates.
+
+## Case Desk startup and local catalog
+
+Case Desk is integrated into the alpha.2 startup path. A ready-state gate keeps the editor hidden until the launch screen or an explicitly reopened workspace is ready. The user can return to the current investigation without discarding its state. New/Open/Sample/resume/locate/recovery/drop actions share the existing save, migration, candidate-store and lock protections; a timed-out candidate cannot attach later and replace a newer investigation.
+
+The application profile stores a versioned case-desk.json catalog containing recent project paths/identities, pins, last-opened times, the reopen preference, validated workspace context and bounded actual-board PNG previews. This machine-local catalog is separate from investigation schema 3, research bundles and audience exports. It may include private research previews; it remains local profile data, not public presentation material. Removing a recent entry changes this catalog and preserves project files. Reopen is disabled by default; missing, moved, blocked or slow folders fall back to actionable Case Desk status.
+
+Native folder reads use bounded foreground/background queues, coalescing, timeout/late-result guards and candidate lock cleanup. Draft enumeration accepts managed directories, rejects symbolic links/junctions and bounds traversal. Dropped files/folders must come through native File capabilities; forged paths and website URLs cannot grant file access. Recovering a draft does not silently overwrite a saved investigation.
+
+Targeted local verification currently passes 9 catalog/domain checks and 9 production Electron journeys. Maintainer keyboard/contrast/device acceptance and the final combined/package gate remain pending.
 
 ## Roadmap feature modules
 
