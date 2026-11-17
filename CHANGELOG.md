@@ -2,6 +2,8 @@
 
 ## 1.0.0-alpha.1 — development
 
+- Fix section title/grip dragging; add boundary resizing, fit-to-members, and explicit membership checkboxes. Place empty sections beside occupied content and center newly created sections.
+
 - Fix blank media cards: Image/Audio choices attach files, cards render pictures/players, and excerpt playback respects saved ranges.
 - Fix unsaved imports with file-first selection and recoverable local drafts; explicit Save chooses a destination without retrying import.
 - Fix Cancel in required-field dialogs; preserve validation for submission.

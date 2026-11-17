@@ -58,3 +58,10 @@ Not established by these checks: maintainer usability acceptance, physical displ
 - Local suite: **28 domain/storage tests + 12 original journeys + 5 menu journeys + 9 foundation journeys + 7 media/import/dialog regressions = 61 checks**.
 - The seven media regressions also run against the rebuilt Windows package. Native dialog APIs are exercised with queued responses (without test-folder/test-asset shortcuts), checking file/folder ordering, cancellation, draft resume, Save As, actual decoded images/audio, retained player identity and excerpt playback.
 - Manual exploratory acceptance remains pending. No microphone recording or audience audio delivery is introduced by these fixes.
+
+## Section usability fixes
+
+- Section title and grip drag the group with member offsets preserved. A bottom-right handle resizes the boundary; Fit boundary to members restores a snug outline.
+- The section inspector lists explicit membership checkboxes. Adding a member, including through the card inspector, fits the boundary. Removing membership preserves evidence.
+- Empty sections are placed beside existing board content and creation centers the section. Selected cards can be grouped using Create section from selection.
+- Local suite: 62 checks (28 domain/storage, 13 editor journeys, 5 menu, 9 foundations, 7 media). The editor regression covers membership, group movement, resizing, undo, empty placement, and save persistence.

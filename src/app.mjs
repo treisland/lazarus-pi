@@ -146,7 +146,7 @@ function renderBoard(){
  const previousCardIds=new Set([...document.querySelectorAll('[data-card]')].map(n=>n.dataset.card));
  const previousSections=new Map([...document.querySelectorAll('[data-section]')].map(n=>[n.dataset.section,{width:n.style.width,height:n.style.height}]));
  transformWorld();
- $('#sections-layer').innerHTML=project.sections.filter(s=>s.boardId===activeBoardId).map(s=>'<div class="board-section '+(s.collapsed?'collapsed':'')+(selection.includes(s.id)?' selected':'')+'" data-section="'+s.id+'" style="left:'+s.x+'px;top:'+s.y+'px;width:'+(s.collapsed?Math.min(s.width,300):s.width)+'px;height:'+(s.collapsed?68:s.height)+'px"><div class="section-heading"><button data-toggle-section="'+s.id+'" aria-label="'+(s.collapsed?'Expand ':'Collapse ')+esc(s.title)+'">'+(s.collapsed?'▸':'▾')+'</button><button data-select-section="'+s.id+'">'+esc(s.title)+' <small>'+project.cards.filter(c=>c.sectionId===s.id).length+'</small></button></div></div>').join('');
+ $('#sections-layer').innerHTML=project.sections.filter(s=>s.boardId===activeBoardId).map(s=>'<div class="board-section '+(s.collapsed?'collapsed':'')+(selection.includes(s.id)?' selected':'')+'" data-section="'+s.id+'" style="left:'+s.x+'px;top:'+s.y+'px;width:'+(s.collapsed?Math.min(s.width,300):s.width)+'px;height:'+(s.collapsed?68:s.height)+'px"><div class="section-heading"><span class="section-grip" aria-hidden="true">&#x283f;</span><button data-toggle-section="'+s.id+'" aria-label="'+(s.collapsed?'Expand ':'Collapse ')+esc(s.title)+'">'+(s.collapsed?'▸':'▾')+'</button><button data-select-section="'+s.id+'">'+esc(s.title)+' <small>'+project.cards.filter(c=>c.sectionId===s.id).length+'</small></button></div>'+(!s.collapsed?'<div class="section-resize" data-section-resize="'+s.id+'" title="Resize section"></div>':'')+'</div>').join('');
  for(const node of document.querySelectorAll('[data-section]')){const old=previousSections.get(node.dataset.section);if(old&&!reduced){const width=node.style.width,height=node.style.height;node.style.width=old.width;node.style.height=old.height;requestAnimationFrame(()=>requestAnimationFrame(()=>{node.style.width=width;node.style.height=height;}));}}
  const cards=filteredCards().filter(c=>!project.sections.some(s=>s.id===c.sectionId&&s.collapsed));
  const markup=cards.map(c=>{
@@ -200,7 +200,7 @@ function renderInspector(){
  return;
  }
  if(!s){el.innerHTML='<div class="inspector-title">Your investigation</div><div class="inspector-welcome"><div class="welcome-mark">⌁</div><h2>Details make the difference.</h2><p>Select a card, connection, or section to inspect its attributes.</p></div><div class="inspector-stats"><div><b>'+project.evidence.length+'</b>Evidence items</div><div><b>'+project.connections.length+'</b>Connections</div><div><b>'+project.sources.length+'</b>Sources</div></div><div class="inspector-block"><h3>Start with a question</h3><p class="inspector-help">Add what you know, cite where it came from, and keep interpretation distinct from the source.</p><button class="secondary wide" data-action="add-question">＋ Open question</button></div><p class="inspector-help">Sample material is fictional. “Documented” describes a source record, not a guarantee of truth.</p>';return;}
- if(selection.length>1&&selectedKind==='card'){el.innerHTML='<div class="inspector-title">'+selection.length+' cards selected</div><button class="secondary wide" data-action="duplicate">Duplicate selection</button><button class="secondary wide" data-action="group">Put in a section</button><button class="danger-text" data-action="delete">Delete selected cards</button>';return;}
+ if(selection.length>1&&selectedKind==='card'){el.innerHTML='<div class="inspector-title">'+selection.length+' cards selected</div><button class="secondary wide" data-action="duplicate">Duplicate selection</button><button class="secondary wide" data-action="group">Create section from selection</button><button class="danger-text" data-action="delete">Delete selected cards</button>';return;}
  let body='<div class="inspector-title">'+(selectedKind==='card'?'Evidence':selectedKind==='source'?'Source':selectedKind==='connection'?'Connection':'Section')+'<button data-action="deselect" aria-label="Clear selection">×</button></div>';
  if(selectedKind==='card'){
  body+=label('Title',input('title',s.title))+label('Type',options('type',s.type,Object.keys(icons)))+label('Content',area('text',s.text))+label('Evidence state',options('status',s.status,statuses))+label('Tags',input('tags',s.tags,'text',2000))+label('Card color',input('color',s.color,'color'))+
@@ -216,7 +216,7 @@ function renderInspector(){
  const targets=allCards(project).filter(c=>c.boardId===activeBoardId).map(c=>({value:c.id,label:c.title}));
  body+=label('Relationship',input('label',s.label))+label('From',options('from',s.from,targets))+label('From pin',options('fromAnchor',s.fromAnchor,['top','right','bottom','left']))+label('To',options('to',s.to,targets))+label('To pin',options('toAnchor',s.toAnchor,['top','right','bottom','left']))+label('Appearance',options('style',s.style,['clean','thread','yarn','dashed','elbow']))+label('Color',input('color',s.color,'color'))+label('Thickness',options('width',s.width,[1,2,3,4,5,6].map(n=>({value:n,label:n+' px'}))))+'<label class="check-field"><input data-field="arrow" type="checkbox" '+(s.arrow?'checked':'')+'> Direction arrow in label</label>'+label('Research note',area('notes',s.notes))+citationEditor(s)+'<button class="secondary wide" data-action="bend">Set manual bend…</button><button class="secondary wide" data-action="clear-bend">Clear bend</button>';
  }else if(selectedKind==='section'){
- body+=label('Section title',input('title',s.title))+'<p class="inspector-help">'+project.cards.filter(c=>c.sectionId===s.id).length+' cards · Collapse preserves relationships and saved card positions.</p><button class="secondary wide" data-toggle-section="'+s.id+'">'+(s.collapsed?'Expand section':'Collapse section')+'</button><p class="inspector-help">Drag the section header to move its cards together.</p>';
+ body+=label('Section title',input('title',s.title))+'<p class="inspector-help">'+project.cards.filter(c=>c.sectionId===s.id).length+' cards · Collapse preserves relationships and saved card positions.</p><button class="secondary wide" data-toggle-section="'+s.id+'">'+(s.collapsed?'Expand section':'Collapse section')+'</button><button class="secondary wide" data-action="fit-section">Fit boundary to members</button><p class="inspector-help">Drag the grip or title to move the group. Resize at the bottom-right corner. Overlapping outlines do not assign cards.</p><div class="inspector-block"><h3>Section members</h3>'+allCards(project).filter(c=>c.boardId===activeBoardId).map(c=>'<label class="check-field"><input type="checkbox" data-section-member="'+c.id+'" '+(c.sectionId===s.id?'checked':'')+'>'+esc(c.title)+'</label>').join('')+'</div>';
  }else{
  body+=label('Title',input('title',s.title))+label('Author / publisher',input('author',s.author||''))+label('Publication date',input('date',s.date||''))+label('URL',input('url',s.url||'','url',4000))+label('Description',area('description',s.description||''))+'<p class="inspector-help">'+(s.asset?'Copied into project · '+esc(s.kind):s.linked?'Linked local file · '+esc(s.kind):'Reference metadata · '+esc(s.kind))+'</p><button class="secondary wide" data-preview="'+s.id+'">Preview source</button><button class="secondary wide" data-open-source="'+s.id+'">Open original…</button>'+(s.linked?'<button class="secondary wide" data-relink="'+s.id+'">Locate / relink file…</button>':'')+'<button class="secondary wide" data-source-card="'+s.id+'">＋ Add source card</button><div class="inspector-block"><h3>Used by</h3>'+allCards(project).filter(c=>c.sourceId===s.id||c.citations.some(ci=>ci.sourceId===s.id)).map(c=>'<button class="relationship-link" data-jump-card="'+c.id+'">'+esc(c.title)+'</button>').join('')+'</div>';
  }
@@ -267,11 +267,22 @@ async function addCard(type){
  if(mediaSource){c.title=mediaSource.title;c.sourceId=mediaSource.id;c.citations=[{sourceId:mediaSource.id,locator:'Original source'}];c.width=type==='audio'?340:300;c.height=type==='image'?320:230;}
  mutate(()=>{if(mediaSource)project.sources.push(mediaSource);addEvidence(project,c,activeBoardId);},{render:!mediaSource});if(mediaSource)await persist();mode='research';panel='board';select(c.id);renderAll();setTimeout(()=>$('[data-field="title"]')?.focus(),0);
 }
+function fitSection(s){
+ const cards=project.cards.filter(c=>c.sectionId===s.id);if(!cards.length)return;
+ s.x=Math.min(...cards.map(c=>c.x))-25;s.y=Math.min(...cards.map(c=>c.y))-60;
+ s.width=Math.max(...cards.map(c=>c.x+c.width))-s.x+25;s.height=Math.max(...cards.map(c=>c.y+c.height))-s.y+25;
+}
+document.addEventListener('change',e=>{
+ if(!e.target.dataset.sectionMember||selectedKind!=='section')return;
+ const s=selected();mutate(()=>{const c=project.cards.find(c=>c.id===e.target.dataset.sectionMember);c.sectionId=e.target.checked?s.id:null;if(e.target.checked)fitSection(s);});
+});
 async function addSection(){
  const r=await form('New section',[{name:'title',label:'Section name',value:'New section',required:true}],'Create section');if(!r)return;
- const chosen=project.cards.filter(c=>selection.includes(c.id));const x=chosen.length?Math.min(...chosen.map(c=>c.x))-25:100,y=chosen.length?Math.min(...chosen.map(c=>c.y))-60:100;
- const width=chosen.length?Math.max(...chosen.map(c=>c.x+c.width))-x+25:500,height=chosen.length?Math.max(...chosen.map(c=>c.y+c.height))-y+25:300;
- const s={id:uid(),boardId:activeBoardId,title:r.title,x,y,width,height,collapsed:false};mutate(()=>{project.sections.push(s);chosen.forEach(c=>c.sectionId=s.id);});select(s.id,'section');
+ const chosen=project.cards.filter(c=>c.boardId===activeBoardId&&selection.includes(c.id));
+ const occupied=[...project.cards,...project.sections].filter(c=>c.boardId===activeBoardId);
+ const s={id:uid(),boardId:activeBoardId,title:r.title,x:occupied.length?Math.max(...occupied.map(c=>c.x+c.width))+60:100,y:100,width:500,height:300,collapsed:false};
+ mutate(()=>{project.sections.push(s);chosen.forEach(c=>c.sectionId=s.id);if(chosen.length)fitSection(s);});select(s.id,'section');
+ const rect=$('#viewport').getBoundingClientRect();viewport.x=rect.width/2-(s.x+s.width/2)*viewport.zoom;viewport.y=rect.height/2-(s.y+s.height/2)*viewport.zoom;transformWorld();
 }
 async function connectCard(){
  const from=resolvedCard(project,selection[0]);if(!from){toast('Select a card first, then choose Connect.');return;}
@@ -360,7 +371,7 @@ $('#inspector').addEventListener('change',e=>{
  if(field.startsWith('view-')&&v){mutate(()=>{v[field==='view-title'?'title':field==='view-chapter'?'chapterId':'reveal']=value;v.needsReview=false;});return;}
  const s=selected();if(!s)return;
  if(selectedKind==='connection'&&((field==='from'&&value===s.to)||(field==='to'&&value===s.from))){toast('Choose two different cards.');renderInspector();return;}
- mutate(()=>{const target=selectedKind==='card'&&CONTENT_FIELDS.includes(field)||field==='audienceImage'?evidenceFor(project,s.id):selectedKind==='card'?project.cards.find(c=>c.id===s.id):s;if(selectedKind==='card'&&(field==='sourceId'||field==='type')){if(field==='sourceId'&&target.sourceId!==value){delete target.attributes.audioStart;delete target.attributes.audioEnd;}target.audienceImage=false;delete target.audienceImageHash;}target[field]=field==='width'?Number(value):field==='sectionId'?value||null:value;});
+ mutate(()=>{const target=selectedKind==='card'&&CONTENT_FIELDS.includes(field)||field==='audienceImage'?evidenceFor(project,s.id):selectedKind==='card'?project.cards.find(c=>c.id===s.id):s;if(selectedKind==='card'&&(field==='sourceId'||field==='type')){if(field==='sourceId'&&target.sourceId!==value){delete target.attributes.audioStart;delete target.attributes.audioEnd;}target.audienceImage=false;delete target.audienceImageHash;}target[field]=field==='width'?Number(value):field==='sectionId'?value||null:value;if(field==='sectionId'&&value)fitSection(project.sections.find(s=>s.id===value));});
 });
 function bindNotes(selector,assign){
  const node=$(selector);let editing=false;
@@ -410,6 +421,7 @@ document.addEventListener('click',e=>run(async()=>{
  if(action==='deselect'){select(null);return;}
  if(action==='cite'){await cite();return;}
  if(action==='duplicate'){mutate(()=>selection=duplicateCards(project,selection));return;}
+ if(action==='fit-section'){mutate(()=>fitSection(selected()));return;}
  if(action==='group'){await addSection();return;}
  if(action==='delete'){await deleteSelection();return;}
  if(action==='connect-card'){await connectCard();return;}
@@ -453,12 +465,13 @@ $('#search').oninput=e=>{search=e.target.value.toLowerCase();renderBoard();rende
 $('#viewport').addEventListener('pointerdown',e=>{
  if(e.button!==0)return;
  const pin=e.target.closest('[data-pin]');if(pin){const c=resolvedCard(project,pin.dataset.pinCard);drag={kind:'connection',from:c.id,side:pin.dataset.pin,start:anchor(c,pin.dataset.pin)};$('#viewport').setPointerCapture(e.pointerId);e.preventDefault();return;}
- if(e.target.closest('button,audio,.card-media'))return;
+ if(e.target.closest('button,audio,.card-media')&&!e.target.closest('[data-select-section]'))return;
  const cardNode=e.target.closest('[data-card]'),connection=e.target.closest('[data-connection]'),sec=e.target.closest('[data-section]');
  if(connection){select(connection.dataset.connection,'connection');return;}
  if(cardNode){const id=cardNode.dataset.card;if(!selection.includes(id)||e.shiftKey)select(id,'card',e.shiftKey);if(e.shiftKey)return;
  const resize=!!e.target.closest('[data-resize]');
  drag={kind:resize?'resize':'cards',start:{x:e.clientX,y:e.clientY},items:project.cards.filter(c=>selection.includes(c.id)).map(c=>({id:c.id,x:c.x,y:c.y,width:c.width,height:c.height})),before:clone(project),moved:false};}
+ else if(sec&&e.target.closest('[data-section-resize]')){const s=project.sections.find(s=>s.id===sec.dataset.section);select(s.id,'section');drag={kind:'section-resize',id:s.id,start:{x:e.clientX,y:e.clientY},original:{width:s.width,height:s.height},items:[],before:clone(project),moved:false};}
  else if(sec&&e.target.closest('.section-heading')){const s=project.sections.find(s=>s.id===sec.dataset.section);select(s.id,'section');drag={kind:'section',id:s.id,start:{x:e.clientX,y:e.clientY},original:{x:s.x,y:s.y},items:project.cards.filter(c=>c.sectionId===s.id).map(c=>({id:c.id,x:c.x,y:c.y})),before:clone(project),moved:false};}
  else{selection=[];renderInspector();renderBoard();drag={kind:'pan',start:{x:e.clientX,y:e.clientY},original:{...viewport},moved:false};}
  $('#viewport').setPointerCapture(e.pointerId);e.preventDefault();
@@ -469,6 +482,7 @@ $('#viewport').addEventListener('pointermove',e=>{
  const dx=e.clientX-drag.start.x,dy=e.clientY-drag.start.y;if(Math.abs(dx)+Math.abs(dy)<3&&!drag.moved)return;drag.moved=true;
  if(drag.kind==='pan'){viewport.x=drag.original.x+dx;viewport.y=drag.original.y+dy;transformWorld();return;}
  for(const original of drag.items){const c=project.cards.find(c=>c.id===original.id);if(drag.kind==='resize'){c.width=Math.min(800,Math.max(180,original.width+dx/viewport.zoom));c.height=Math.min(900,Math.max(140,original.height+dy/viewport.zoom));}else{c.x=original.x+dx/viewport.zoom;c.y=original.y+dy/viewport.zoom;}}
+ if(drag.kind==='section-resize'){const s=project.sections.find(s=>s.id===drag.id);s.width=Math.max(240,drag.original.width+dx/viewport.zoom);s.height=Math.max(120,drag.original.height+dy/viewport.zoom);}
  if(drag.kind==='section'){const s=project.sections.find(s=>s.id===drag.id);s.x=drag.original.x+dx/viewport.zoom;s.y=drag.original.y+dy/viewport.zoom;}
  renderBoard();
 });

@@ -44,3 +44,5 @@
 .card-media .media-placeholder{font-size:11px;line-height:1.5;color:#60796d}
 .card-media button{font-size:11px;padding:8px}
 .evidence-card.image>p,.evidence-card.audio>p{flex:none;max-height:3.2em;margin:8px 0 0}
+
+.section-grip{padding:0 4px 0 9px;color:var(--muted);cursor:grab}.section-heading [data-select-section]{cursor:grab;touch-action:none}.section-resize{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 55%,#78aa91 56%,#78aa91 63%,transparent 64%,transparent 72%,#78aa91 73%,#78aa91 80%,transparent 81%);border-radius:0 0 12px 0}
