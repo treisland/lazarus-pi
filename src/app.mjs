@@ -1,6 +1,8 @@
 import {mountFolderNavigation,folderDescendsFrom,removeFolder} from './folder-navigation.mjs';
 import {mountBookmarks} from './bookmarks.mjs';
 import {mountNotebook} from './notebook.mjs';
+import {initializeTags,evidenceTags} from './tags.mjs';
+import {createTagUI,tagChips} from './tag-ui.mjs';
 import {blankProject,sampleProject,card,clone,History,validateProject,duplicateCards,removeCard,anchor,connectionPath,audienceProjection,COLORS} from './core.mjs';
 import {mediaMarkup,mountCardMedia} from './card-media.mjs';
 import {buildStage} from './stage.mjs';
@@ -16,6 +18,8 @@ const icons=Object.fromEntries(CARD_GROUPS.flatMap(group=>group.items.map(item=>
 let isDraftProject=false;
 let activeBoardId=project.boards[0].id,storyToken=0,navigation=[],navigationIndex=-1;
 const statuses=['Unreviewed','Reported','Documented','Interpretation','Open question'];
+initializeTags(project);
+const tagUI=createTagUI({getProject:()=>project,getEvidenceIds:()=>selectedKind==='card'?[...new Set(project.cards.filter(c=>selection.includes(c.id)).map(c=>c.evidenceId))]:[],mutate,refresh:()=>{if(tagUI.filter.scope==='project'&&panel==='board')panel='list';renderAll();},goEvidence:id=>{const c=project.cards.find(c=>c.evidenceId===id);if(c){activeBoardId=c.boardId;panel='board';mode='research';renderAll();jumpCard(c.id);}else toast('This evidence has no board appearance.');},toast});
 let reduced=localStorage.getItem('th-motion')==='reduced'||matchMedia('(prefers-reduced-motion: reduce)').matches;
 document.body.classList.toggle('reduced',reduced);document.body.classList.toggle('dark',localStorage.getItem('th-theme')==='dark');
 function toast(message,error=false){$('#toast').textContent=message;$('#toast').classList.remove('hidden');$('#toast').classList.toggle('error',error);clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.add('hidden'),error?8000:3500);}
@@ -39,7 +43,7 @@ async function saveProject(){
  projectPath=r.path;isDraftProject=false;if(revision===rev)dirty=false;updateSave();return true;
 }
 async function maySwitch(){clearTimeout(saveTimer);await pending;if(dirty){if(projectPath){try{return await persist();}catch(e){return confirm(e.message+' Reopen from disk and discard unsaved changes?');}}return confirm('Discard unsaved changes and switch projects?');}return true;}
-function load(result){if(!result)return;project=validateProject(result.project);activeBoardId=project.boards[0].id;navigation=[];navigationIndex=-1;projectPath=result.path;isDraftProject=!!result.isDraft;dirty=false;history=new History();selection=[];connectFrom=null;assetCache.clear();viewIndex=0;step=1;renderAll();setTimeout(fitBoard,30);}
+function load(result){if(!result)return;project=initializeTags(validateProject(result.project));activeBoardId=project.boards[0].id;navigation=[];navigationIndex=-1;projectPath=result.path;isDraftProject=!!result.isDraft;dirty=false;history=new History();selection=[];connectFrom=null;assetCache.clear();viewIndex=0;step=1;renderAll();setTimeout(fitBoard,30);}
 function form(title,fields,submit='Continue'){
  return new Promise(resolve=>{
  const d=$('#input-dialog');$('#dialog-title').textContent=title;$('#dialog-submit').textContent=submit;
@@ -127,8 +131,9 @@ function hydrateBoardImages(){
 function safeSelectedCardId(){return selectedKind==='card'?selection[0]:null;}
 function selected(){return selectedKind==='card'?resolvedCard(project,selection[0]):selectedKind==='connection'?project.connections.find(c=>c.id===selection[0]):selectedKind==='section'?project.sections.find(c=>c.id===selection[0]):project.sources.find(c=>c.id===selection[0]);}
 function select(id,kind='card',multi=false){if(multi&&kind==='card'){selection=selection.includes(id)?selection.filter(x=>x!==id):[...selection,id];}else selection=id?[id]:[];selectedKind=kind;renderBoard();renderInspector();renderList();}
-function filteredCards(){return allCards(project).filter(c=>c.boardId===activeBoardId&&(!search||(c.title+' '+c.text+' '+c.tags).toLowerCase().includes(search)));}
+function filteredCards(){const cards=allCards(project).filter(c=>(c.boardId===activeBoardId||(panel==='list'&&tagUI.filter.scope==='project'))&&tagUI.match(c)&&(!search||(c.title+' '+c.text+' '+evidenceTags(project,c).map(t=>t.name).join(' ')).toLowerCase().includes(search)));return panel==='list'&&tagUI.filter.scope==='project'?cards.filter((c,i)=>cards.findIndex(x=>x.evidenceId===c.evidenceId)===i):cards;}
 function renderAll(){
+ initializeTags(project);tagUI.filters(filteredCards(),mode==='research'&&['board','list'].includes(panel));tagUI.render();
  $('#project-title').textContent=project.title;$('#source-count').textContent=project.sources.length;updateSave();$('#undo').disabled=!history.past.length;$('#redo').disabled=!history.future.length;
  $('#research-nav').classList.toggle('hidden',mode==='story');$('#story-nav').classList.toggle('hidden',mode!=='story');$$('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
  $('#board-tools').classList.toggle('hidden',mode==='story');
@@ -156,12 +161,12 @@ function renderBoard(){
  return '<article class="evidence-card '+c.type+(!previousCardIds.has(c.id)?' entering':'')+(selection.includes(c.id)?' selected':'')+(c.private?' private-card':'')+'" tabindex="0" role="button" aria-label="'+esc(c.title)+', '+esc(c.type)+(c.private?', private':'')+'" data-card="'+c.id+'" style="left:'+c.x+'px;top:'+c.y+'px;width:'+c.width+'px;height:'+c.height+'px;background:'+c.color+'"><div class="card-meta"><span class="card-kind">'+icons[c.type]+' '+esc(c.type)+'</span><span class="status-chip">'+esc(c.status)+'</span></div>'+
  (c.type==='person'?'<div class="person-art" aria-hidden="true"><span>♙</span><div class="person-art-lines"></div></div>':'')+
 
- '<h3>'+esc(c.title)+'</h3>'+mediaMarkup(c)+(c.text||!['image','audio'].includes(c.type)?'<p>'+esc(c.text||'Add details in the inspector…')+'</p>':'')+'<footer>'+ (c.private?'<span class="private-label">◈ Private</span>':c.citations.length?'<span>▤ '+esc(project.sources.find(s=>s.id===c.citations[0].sourceId)?.title)+' · '+esc(c.citations[0].locator)+'</span>':'<span class="uncited">No citation yet</span>')+'</footer>'+['top','right','bottom','left'].map(side=>'<button type="button" class="pin '+side+'" data-pin="'+side+'" data-pin-card="'+c.id+'" aria-label="Connect '+esc(c.title)+' from '+side+' pin"></button>').join('')+'<span class="resize-handle" data-resize="'+c.id+'" title="Resize card"></span></article>';
+ '<h3>'+esc(c.title)+'</h3>'+mediaMarkup(c)+(c.text||!['image','audio'].includes(c.type)?'<p>'+esc(c.text||'Add details in the inspector…')+'</p>':'')+tagChips(project,c)+'<footer>'+ (c.private?'<span class="private-label">◈ Private</span>':c.citations.length?'<span>▤ '+esc(project.sources.find(s=>s.id===c.citations[0].sourceId)?.title)+' · '+esc(c.citations[0].locator)+'</span>':'<span class="uncited">No citation yet</span>')+'</footer>'+['top','right','bottom','left'].map(side=>'<button type="button" class="pin '+side+'" data-pin="'+side+'" data-pin-card="'+c.id+'" aria-label="Connect '+esc(c.title)+' from '+side+' pin"></button>').join('')+'<span class="resize-handle" data-resize="'+c.id+'" title="Resize card"></span></article>';
  }).join('');
  const layer=$('#cards-layer'),template=document.createElement('template');template.innerHTML=markup;
  const current=new Map([...layer.children].map(node=>[node.dataset.card,node])),wanted=new Set(cards.map(c=>c.id)),index=new Map(cards.map(c=>[c.id,c]));
  for(const candidate of [...template.content.children]){
- const c=index.get(candidate.dataset.card),key=JSON.stringify([c.type,c.title,c.text,c.status,c.private,c.color,c.citations,c.sourceId,c.attributes]);
+ const c=index.get(candidate.dataset.card),key=JSON.stringify([c.type,c.title,c.text,c.status,c.private,c.color,c.citations,c.sourceId,c.attributes,c.tagIds,project.tags]);
  const previous=current.get(c.id);
  if(previous?.renderKey===key){previous.className=candidate.className;previous.style.cssText=candidate.style.cssText;}
  else{candidate.renderKey=key;if(previous)previous.replaceWith(candidate);else layer.append(candidate);}
@@ -203,10 +208,10 @@ function renderInspector(){
  return;
  }
  if(!s){el.innerHTML='<div class="inspector-title">Your investigation</div><div class="inspector-welcome"><div class="welcome-mark">⌁</div><h2>Details make the difference.</h2><p>Select a card, connection, or section to inspect its attributes.</p></div><div class="inspector-stats"><div><b>'+project.evidence.length+'</b>Evidence items</div><div><b>'+project.connections.length+'</b>Connections</div><div><b>'+project.sources.length+'</b>Sources</div></div><div class="inspector-block"><h3>Start with a question</h3><p class="inspector-help">Add what you know, cite where it came from, and keep interpretation distinct from the source.</p><button class="secondary wide" data-action="add-question">＋ Open question</button></div><p class="inspector-help">Sample material is fictional. “Documented” describes a source record, not a guarantee of truth.</p>';return;}
- if(selection.length>1&&selectedKind==='card'){el.innerHTML='<div class="inspector-title">'+selection.length+' cards selected</div><button class="secondary wide" data-action="duplicate">Duplicate selection</button><button class="secondary wide" data-action="group">Create section from selection</button><button class="danger-text" data-action="delete">Delete selected cards</button>';return;}
+ if(selection.length>1&&selectedKind==='card'){el.innerHTML='<div class="inspector-title">'+selection.length+' cards selected</div>'+tagUI.inspector()+'<button class="secondary wide" data-action="duplicate">Duplicate selection</button><button class="secondary wide" data-action="group">Create section from selection</button><button class="danger-text" data-action="delete">Delete selected cards</button>';return;}
  let body='<div class="inspector-title">'+(selectedKind==='card'?'Evidence':selectedKind==='source'?'Source':selectedKind==='connection'?'Connection':'Section')+'<button data-action="deselect" aria-label="Clear selection">×</button></div>';
  if(selectedKind==='card'){
- body+=label('Title',input('title',s.title))+label('Type',options('type',s.type,Object.keys(icons)))+label('Content',area('text',s.text))+label('Evidence state',options('status',s.status,statuses))+label('Tags',input('tags',s.tags,'text',2000))+label('Card color',input('color',s.color,'color'))+
+ body+=label('Title',input('title',s.title))+label('Type',options('type',s.type,Object.keys(icons)))+label('Content',area('text',s.text))+label('Evidence state',options('status',s.status,statuses))+tagUI.inspector()+label('Card color',input('color',s.color,'color'))+
  label('Section',options('sectionId',s.sectionId||'',[{value:'',label:'No section'},...project.sections.filter(s=>s.boardId===activeBoardId).map(x=>({value:x.id,label:x.title}))]))+
  '<label class="check-field"><input type="checkbox" data-field="private" '+(s.private?'checked':'')+'> Private research only</label>'+citationEditor(s);
  body+=label('Original source',options('sourceId',s.sourceId||'',[{value:'',label:'No original file'},...project.sources.map(source=>({value:source.id,label:source.title}))]));
@@ -469,7 +474,7 @@ document.addEventListener('click',e=>run(async()=>{
 }));
 document.addEventListener('play',event=>{if(event.target instanceof HTMLAudioElement)document.querySelectorAll('audio').forEach(audio=>{if(audio!==event.target)audio.pause();});},true);
 $('#board-select').onchange=e=>switchBoard(e.target.value);
-$('#search').oninput=e=>{search=e.target.value.toLowerCase();renderBoard();renderSources();renderList();};
+$('#search').oninput=e=>{search=e.target.value.toLowerCase();renderBoard();renderSources();renderList();tagUI.filters(filteredCards(),mode==='research'&&['board','list'].includes(panel));};
 $('#viewport').addEventListener('pointerdown',e=>{
  if(e.button!==0)return;
  const pin=e.target.closest('[data-pin]');if(pin){const c=resolvedCard(project,pin.dataset.pinCard);drag={kind:'connection',from:c.id,side:pin.dataset.pin,start:anchor(c,pin.dataset.pin)};$('#viewport').setPointerCapture(e.pointerId);e.preventDefault();return;}

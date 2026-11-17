@@ -1,11 +1,12 @@
 import {validateBookmarks} from './bookmarks.mjs';
+import {initializeTags,validateTags} from './tags.mjs';
 export const VERSION = 2;
 export const COLORS = ['#247665','#b65343','#5966b6','#a77825','#737d88'];
 const id = () => globalThis.crypto.randomUUID();
 export const clone = value => structuredClone(value);
-export const CONTENT_FIELDS=['type','title','text','color','status','tags','private','citations','sourceId','attributes'];
+export const CONTENT_FIELDS=['type','title','text','color','status','tags','private','citations','sourceId','attributes','tagIds'];
 export function blankProject(title='Untitled investigation') {
- return {schemaVersion:VERSION,id:id(),title,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),notebook:'',evidence:[],boards:[{id:id(),title:'Overview board',folderId:null}],folders:[],cards:[],sources:[],connections:[],sections:[],chapters:[{id:id(),title:'Chapter 1'}],views:[]};
+ return {schemaVersion:VERSION,id:id(),title,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),notebook:'',tags:[],evidence:[],boards:[{id:id(),title:'Overview board',folderId:null}],folders:[],cards:[],sources:[],connections:[],sections:[],chapters:[{id:id(),title:'Chapter 1'}],views:[]};
 }
 export function card(type='note',x=100,y=100) {
  return {id:id(),type,title:type==='question'?'Open question':'New '+type,text:'',x,y,width:260,height:210,color:'#ffffff',status:'Unreviewed',tags:'',private:false,citations:[],sourceId:null,sectionId:null,attributes:{dateStart:'',dateEnd:'',datePrecision:'unknown',location:'',aliases:'',role:''}};
@@ -14,7 +15,7 @@ export function allCards(p){const index=new Map(p.evidence.map(e=>[e.id,e]));ret
 export function resolvedCard(p,placementId){const c=p.cards.find(c=>c.id===placementId);return c?{...p.evidence.find(e=>e.id===c.evidenceId),...c}:null;}
 export function evidenceFor(p,placementId){return p.evidence.find(e=>e.id===p.cards.find(c=>c.id===placementId)?.evidenceId);}
 export function addEvidence(p,c,boardId=p.boards[0].id){
- const evidence={id:id()};for(const key of CONTENT_FIELDS)evidence[key]=clone(c[key]??(key==='attributes'?{}:null));
+ const evidence={id:id()};for(const key of CONTENT_FIELDS)evidence[key]=clone(c[key]??(key==='attributes'?{}:key==='tagIds'?[]:null));
  const placement={id:c.id,evidenceId:evidence.id,boardId,x:c.x,y:c.y,width:c.width,height:c.height,sectionId:c.sectionId||null};
  p.evidence.push(evidence);p.cards.push(placement);return placement;
 }
@@ -45,19 +46,19 @@ function assert(v,msg){if(!v)throw Error(msg);}
 function str(v,max=20000){return typeof v==='string'&&v.length<=max;}
 const number=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
 export function migrateProject(input){
- const p=clone(input);if(p?.schemaVersion!==1)return validateProject(p);
+ const p=clone(input);if(p?.schemaVersion!==1){validateProject(p);return initializeTags(p);}
  // Validate legacy data using the same rules by translating without discarding invalid values.
  const boardId='board_'+p.id;
  p.evidence=[];p.boards=[{id:boardId,title:'Overview board',folderId:null}];p.folders=[];
  if(!Array.isArray(p.cards))throw Error('Invalid legacy cards.');
  p.cards=p.cards.map(c=>{
- const evidence={id:'evidence_'+c.id};for(const key of CONTENT_FIELDS)evidence[key]=clone(c[key]??(key==='attributes'?{}:null));p.evidence.push(evidence);
+ const evidence={id:'evidence_'+c.id};for(const key of CONTENT_FIELDS)evidence[key]=clone(c[key]??(key==='attributes'?{}:key==='tagIds'?[]:null));p.evidence.push(evidence);
  return {id:c.id,evidenceId:evidence.id,boardId,x:c.x,y:c.y,width:c.width,height:c.height,sectionId:c.sectionId||null};
  });
  for(const s of p.sections||[])s.boardId=boardId;
  for(const c of p.connections||[])c.boardId=boardId;
  for(const v of p.views||[]){v.boardId=boardId;captureView(p,v);}
- p.schemaVersion=VERSION;return validateProject(p);
+ p.schemaVersion=VERSION;for(const e of p.evidence)delete e.tagIds;validateProject(p);initializeTags(p);return validateProject(p);
 }
 export function validateProject(p) {
  assert(p&&typeof p==='object'&&p.schemaVersion===VERSION,'Unsupported project format.');
@@ -68,6 +69,7 @@ export function validateProject(p) {
  for(const k of ['evidence','boards','folders','cards','sources','connections','sections','chapters','views'])for(const o of p[k]){
  assert(o&&str(o.id,200)&&/^[a-zA-Z0-9_-]+$/.test(o.id)&&!all.has(o.id),'Invalid or duplicated identity.');all.add(o.id);
  }
+ validateTags(p,all);
  const cs=new Map(p.cards.map(x=>[x.id,x])),ss=new Set(p.sources.map(x=>x.id)),sections=new Map(p.sections.map(x=>[x.id,x])),chs=new Set(p.chapters.map(x=>x.id)),boards=new Set(p.boards.map(x=>x.id)),evs=new Set(p.evidence.map(e=>e.id)),folders=new Map(p.folders.map(x=>[x.id,x]));
  const cites=arr=>{assert(Array.isArray(arr)&&arr.length<=100,'Invalid citations.');for(const c of arr){assert(c&&ss.has(c.sourceId)&&str(c.locator,2000),'Invalid citation.');if(c.page!==undefined)assert(Number.isInteger(c.page)&&c.page>0&&c.page<=10000,'Invalid citation page.');if(c.start!==undefined)assert(number(c.start,0,1e7)&&number(c.end,c.start,1e7),'Invalid citation time range.');}};
  for(const b of p.boards)assert(str(b.title,200)&&(!b.folderId||folders.has(b.folderId)),'Invalid board.');
