@@ -70,6 +70,7 @@ try{
  await selectText('.source-reader .document-text','The harbor gate closed at 9:32.');await page.getByRole('button',{name:'Create cited excerpt from selection',exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-field=type]')?.value==='quote');
  p=await save();const e=p.evidence.at(-1);assert.equal(e.text,'The harbor gate closed at 9:32.');assert.equal(e.citations.length,1);
  const placement=p.cards.at(-1).id;await page.locator('[data-open-citation]').click();await page.waitForSelector('.source-reader .document-text');await page.locator('#back-from-source').click();assert.equal(await page.locator('.evidence-card.selected').getAttribute('data-card'),placement);
+ await page.locator('[data-open-citation]').click();await page.locator('[data-source-backlink="'+placement+'"]').click();assert.equal(await page.locator('.evidence-card.selected').getAttribute('data-card'),placement);
  });
  await check('local PDF pages render and excerpts reopen the cited page',async()=>{
  await setAsset(pdfFile);await page.locator('[data-panel=sources]').click();await page.locator('#import-source').click();
