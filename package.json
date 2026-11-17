@@ -12,7 +12,7 @@
     "test:demo": "node --test tests/demo.test.mjs && node tests/demo-app.test.mjs",
     "test": "node --test tests/core.test.mjs tests/storage.test.cjs tests/notebook.test.mjs tests/bookmarks.test.mjs tests/folders.test.mjs tests/source-links.test.mjs tests/schema3.test.mjs tests/story-layout.test.mjs",
     "test:app": "node tests/app.test.mjs",
-    "check": "npm test && npm run test:app && npm run test:menu && npm run test:foundations && npm run test:media && npm run test:tags && npm run test:connectors && npm run test:watches && npm run test:audio && npm run test:people && npm run test:demo && npm run test:performance && npm run test:presentation && npm run test:audio-regressions",
+    "check": "npm test && npm run test:app && npm run test:menu && npm run test:foundations && npm run test:media && npm run test:tags && npm run test:connectors && npm run test:watches && npm run test:audio && npm run test:people && npm run test:demo && npm run test:performance && npm run test:presentation && npm run test:audio-regressions && npm run test:navigation",
     "package": "node scripts/package.mjs",
     "check:packaged": "node scripts/check-packaged.mjs",
     "test:performance": "node tests/connectors-benchmark.mjs && node tests/large-board.test.mjs",
@@ -24,6 +24,7 @@
     "test:watches": "node --test tests/research-watches.test.mjs && node tests/research-watches-app.test.mjs",
     "test:audio": "node --test tests/audio.test.mjs && node tests/audio-ui.test.mjs",
     "test:audio-regressions": "node tests/audio-regressions.test.mjs",
+    "test:navigation": "node --test tests/evidence-navigation.test.mjs && node tests/navigation-hardening-app.test.mjs",
     "test:people": "node --test tests/people.test.mjs && node tests/people-app.test.mjs",
     "test:presentation": "node --test tests/presentation.test.mjs && node tests/presentation-app.test.mjs"
   },
