@@ -1,4 +1,6 @@
-# Local alpha validation
+# Local validation history
+
+The sections below record earlier builds. Their counts and limitations are historical; the final alpha.2 candidate record at the end supersedes them. Current manual acceptance uses [the roadmap walkthrough](manual-test-roadmap.md).
 
 Build: True Holmes 1.0.0-alpha. Platform: Windows x64. Date: 2026-11-17.
 
@@ -29,7 +31,7 @@ Reviewed research-light and story-dark screenshots from the running app. Correct
 - Broader audio codec coverage; image preview was exercised end to end, but the full audio format matrix was not.
 - Installer/signing, other operating systems, and public distribution are not part of this alpha.
 
-## Alpha limitations
+## Historical initial-alpha limitations
 
 See README.md for the complete list. Particularly: one board; no separate reusable placements; views use current card geometry; audience output is text/relationships/citation labels, without original media; complete research bundles include private content; no nested folders, transcription, cloud, CI, updates, or audience export package.
 
