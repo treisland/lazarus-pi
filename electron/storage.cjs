@@ -35,7 +35,7 @@ class Store{
  if(p.id!==this.projectId)throw Error('Project identity changed.');
  const data=JSON.stringify(p,null,2),file=path.join(this.dir,'project.json');if(Buffer.byteLength(data)>20*1024*1024)throw Error('Project exceeds the 20 MB document limit.');
  // Keep the previous valid state before replacing the current document.
- try{const old=await fs.readFile(file,'utf8');const hash=crypto.createHash('sha256').update(old).digest('hex');if(!force&&hash!==this.fingerprint)throw Error('Project changed outside this app. Reopen it before saving.');let valid=false;try{(await core()).migrateProject(JSON.parse(old));valid=true;}catch{}if(valid){if(JSON.parse(old).schemaVersion===1)await fs.writeFile(path.join(this.dir,'legacy-v1.json'),old,{flag:'wx'}).catch(e=>{if(e.code!=='EEXIST')throw e;});await atomicWrite(path.join(this.dir,'recovery.json'),old);}}catch(e){if(e.code!=='ENOENT')throw e;}
+ try{const old=await fs.readFile(file,'utf8');const hash=crypto.createHash('sha256').update(old).digest('hex');if(!force&&hash!==this.fingerprint)throw Error('Project changed outside this app. Reopen it before saving.');let valid=false;try{(await core()).migrateProject(JSON.parse(old));valid=true;}catch{}if(valid){if([1,2].includes(JSON.parse(old).schemaVersion)&&JSON.parse(old).schemaVersion!==p.schemaVersion)await fs.writeFile(path.join(this.dir,'legacy-v'+JSON.parse(old).schemaVersion+'.json'),old,{flag:'wx'}).catch(e=>{if(e.code!=='EEXIST')throw e;});await atomicWrite(path.join(this.dir,'recovery.json'),old);}}catch(e){if(e.code!=='ENOENT')throw e;}
  await atomicWrite(file,data);this.fingerprint=crypto.createHash('sha256').update(data).digest('hex');return {savedAt:new Date().toISOString()};
  });}
  async load(dir,recovery=false){

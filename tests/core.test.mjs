@@ -11,7 +11,7 @@ test('deleting a card marks affected views for review',()=>{const p=sampleProjec
 test('legacy alpha migration is non-destructive and preserves placement and source IDs',()=>{
  const original=sampleProject(),legacy=clone(original);legacy.schemaVersion=1;legacy.cards=allCards(original).map(c=>{delete c.evidenceId;delete c.boardId;return c;});delete legacy.evidence;delete legacy.boards;delete legacy.folders;
  for(const s of legacy.sections)delete s.boardId;for(const c of legacy.connections)delete c.boardId;for(const v of legacy.views){delete v.boardId;delete v.layout;}
- const before=JSON.stringify(legacy),p=migrateProject(legacy);assert.equal(JSON.stringify(legacy),before);assert.equal(p.schemaVersion,2);assert.deepEqual(p.cards.map(c=>c.id),original.cards.map(c=>c.id));assert.deepEqual(p.sources,original.sources);assert.equal(p.views[0].layout.length,3);validateProject(p);
+ const before=JSON.stringify(legacy),p=migrateProject(legacy);assert.equal(JSON.stringify(legacy),before);assert.equal(p.schemaVersion,3);assert.deepEqual(p.cards.map(c=>c.id),original.cards.map(c=>c.id));assert.deepEqual(p.sources,original.sources);assert.equal(p.views[0].layout.length,3);validateProject(p);
 });
 test('shared evidence changes everywhere while placement geometry remains independent',()=>{
  const p=sampleProject(),first=p.cards[0],board={id:'second-board',title:'Comparison',folderId:null};p.boards.push(board);const reused=reuseEvidence(p,first.evidenceId,board.id,900,800);

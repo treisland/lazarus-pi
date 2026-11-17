@@ -1,14 +1,14 @@
 import {validateBookmarks} from './bookmarks.mjs';
 import {initializeTags,validateTags} from './tags.mjs';
 import {duplicateConnectorNetwork,projectConnections} from './connectors.mjs';
-import {validateResearch} from './research-watches.mjs';
-export const VERSION = 2;
+import {validateResearch,researchState} from './research-watches.mjs';
+export const VERSION = 3;
 export const COLORS = ['#247665','#b65343','#5966b6','#a77825','#737d88'];
 const id = () => globalThis.crypto.randomUUID();
 export const clone = value => structuredClone(value);
 export const CONTENT_FIELDS=['type','title','text','color','status','tags','private','citations','sourceId','attributes','tagIds'];
 export function blankProject(title='Untitled investigation') {
- return {schemaVersion:VERSION,id:id(),title,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),notebook:'',tags:[],evidence:[],boards:[{id:id(),title:'Overview board',folderId:null}],folders:[],cards:[],sources:[],connections:[],sections:[],chapters:[{id:id(),title:'Chapter 1'}],views:[]};
+ return {schemaVersion:VERSION,id:id(),title,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),notebook:'',tags:[],bookmarks:[],junctions:[],research:{version:1,watches:[],findings:[],runs:[],digestSeenAt:null},evidence:[],boards:[{id:id(),title:'Overview board',folderId:null}],folders:[],cards:[],sources:[],connections:[],sections:[],chapters:[{id:id(),title:'Chapter 1'}],views:[]};
 }
 export function card(type='note',x=100,y=100) {
  return {id:id(),type,title:type==='question'?'Open question':'New '+type,text:'',x,y,width:260,height:210,color:'#ffffff',status:'Unreviewed',tags:'',private:false,citations:[],sourceId:null,sectionId:null,attributes:{dateStart:'',dateEnd:'',datePrecision:'unknown',location:'',aliases:'',role:''}};
@@ -48,7 +48,8 @@ function assert(v,msg){if(!v)throw Error(msg);}
 function str(v,max=20000){return typeof v==='string'&&v.length<=max;}
 const number=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
 export function migrateProject(input){
- const p=clone(input);if(p?.schemaVersion!==1){validateProject(p);return initializeTags(p);}
+ const p=clone(input);if(p?.schemaVersion===VERSION)return validateProject(p);if(![1,2].includes(p?.schemaVersion))throw Error('Unsupported project format.');
+ if(p.schemaVersion===2)return upgradeCollections(p);
  // Validate legacy data using the same rules by translating without discarding invalid values.
  const boardId='board_'+p.id;
  p.evidence=[];p.boards=[{id:boardId,title:'Overview board',folderId:null}];p.folders=[];
@@ -60,14 +61,18 @@ export function migrateProject(input){
  for(const s of p.sections||[])s.boardId=boardId;
  for(const c of p.connections||[])c.boardId=boardId;
  for(const v of p.views||[]){v.boardId=boardId;captureView(p,v);}
- p.schemaVersion=VERSION;for(const e of p.evidence)delete e.tagIds;validateProject(p);initializeTags(p);return validateProject(p);
+ for(const e of p.evidence)delete e.tagIds;return upgradeCollections(p);
 }
-export function validateProject(p) {
+function upgradeCollections(p){
+ p.schemaVersion=VERSION;validateProject(p,{legacy:true});initializeTags(p);if(p.bookmarks===undefined)p.bookmarks=[];if(p.junctions===undefined)p.junctions=[];researchState(p);return validateProject(p);
+}
+export function validateProject(p,{legacy=false}={}) {
  validateResearch(p);
  assert(p&&typeof p==='object'&&p.schemaVersion===VERSION,'Unsupported project format.');
  assert(str(p.id,160)&&/^[a-zA-Z0-9_-]+$/.test(p.id)&&str(p.title,200)&&str(p.notebook,500000),'Invalid project details.');
  for(const k of ['evidence','boards','folders','cards','sources','connections','sections','chapters','views'])assert(Array.isArray(p[k])&&p[k].length<=5000,'Invalid '+k);
  assert(p.boards.length>0&&p.chapters.length>0,'A project needs a board and chapter.');
+ if(!legacy){for(const name of ['tags','bookmarks','junctions'])assert(Array.isArray(p[name]),'Missing '+name+' registry.');assert(p.research&&p.research.version===1,'Missing research state.');for(const e of p.evidence)assert(Array.isArray(e.tagIds),'Missing tag assignments.');}
  assert(p.junctions===undefined||Array.isArray(p.junctions)&&p.junctions.length<=5000,'Invalid connection points.');
  const all=new Set();
  for(const k of ['evidence','boards','folders','cards','sources','connections','sections','chapters','views'])for(const o of p[k]){
@@ -75,6 +80,7 @@ export function validateProject(p) {
  }
  for(const j of p.junctions||[]){assert(j&&str(j.id,200)&&/^[a-zA-Z0-9_-]+$/.test(j.id)&&!all.has(j.id),'Invalid connection point identity.');all.add(j.id);assert(p.boards.some(b=>b.id===j.boardId)&&str(j.title,200)&&number(j.x,-100000,100000)&&number(j.y,-100000,100000),'Invalid connection point.');}
  validateTags(p,all);
+ for(const item of [...(p.tags||[]),...(p.bookmarks||[]),...(p.research?.watches||[]),...(p.research?.findings||[])]){assert(item&&str(item.id,200)&&/^[a-zA-Z0-9_-]+$/.test(item.id)&&!all.has(item.id),'Invalid or duplicated registry identity.');all.add(item.id);}
  const cs=new Map(p.cards.map(x=>[x.id,x])),ss=new Set(p.sources.map(x=>x.id)),sections=new Map(p.sections.map(x=>[x.id,x])),chs=new Set(p.chapters.map(x=>x.id)),boards=new Set(p.boards.map(x=>x.id)),evs=new Set(p.evidence.map(e=>e.id)),folders=new Map(p.folders.map(x=>[x.id,x]));
  const cites=arr=>{assert(Array.isArray(arr)&&arr.length<=100,'Invalid citations.');for(const c of arr){assert(c&&ss.has(c.sourceId)&&str(c.locator,2000),'Invalid citation.');if(c.page!==undefined)assert(Number.isInteger(c.page)&&c.page>0&&c.page<=10000,'Invalid citation page.');if(c.start!==undefined)assert(number(c.start,0,1e7)&&number(c.end,c.start,1e7),'Invalid citation time range.');}};
  for(const b of p.boards)assert(str(b.title,200)&&(!b.folderId||folders.has(b.folderId)),'Invalid board.');
