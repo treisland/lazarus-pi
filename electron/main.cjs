@@ -161,7 +161,7 @@ handle('audience:show',async d=>{
  if(!audience||audience.isDestroyed()){
  const displays=screen.getAllDisplays(),primary=screen.getDisplayMatching(editor.getBounds()),other=displays.find(d=>d.id!==primary.id);
  audience=secureWindow('audience.html','audience-preload.cjs',{title:'True Holmes — Audience',width:1280,height:800,...(other?{x:other.bounds.x+20,y:other.bounds.y+20}:{})});
- audience.on('closed',()=>{audience=null;editor?.webContents.send('audience:closed');});
+ const openedAudience=audience;openedAudience.on('closed',()=>{if(audience!==openedAudience)return;audienceRequest++;audiencePreparation?.abort();audiencePreparation=null;audience=null;editor?.webContents.send('audience:closed');});
  }else audience.webContents.send('audience:view',lastAudience);
  return true;
 });
