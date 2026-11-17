@@ -19,8 +19,9 @@ async function check(name,fn){await fn();passed.push(name);console.log('PASS '+n
 try{
  await enterInvestigation(page);await page.waitForSelector('.evidence-card');
  await check('unsaved import opens only the file picker and cancellation changes nothing',async()=>{
+  const before=await draft(),pointerBefore=JSON.parse(await fs.readFile(path.join(profile,'last-draft.json')));
   await page.locator('[data-panel=sources]').click();await choose(null);await page.locator('#import-source').click();await page.waitForTimeout(100);
-  assert.equal(await page.locator('.source-tile').count(),2);assert.deepEqual((await calls()).map(x=>x.properties),[['openFile']]);await assert.rejects(fs.stat(path.join(profile,'last-draft.json')),/ENOENT/);
+  assert.equal(await page.locator('.source-tile').count(),2);assert.deepEqual((await calls()).map(x=>x.properties),[['openFile']]);const after=await draft();assert.deepEqual(JSON.parse(await fs.readFile(path.join(profile,'last-draft.json'))),pointerBefore);assert.equal(after.dir,before.dir);assert.deepEqual(after.project,before.project);
   await choose(files.image);await page.locator('#import-source').click();await page.waitForSelector('#asset-preview img');assert.equal(await page.locator('#asset-preview img').evaluate(n=>n.complete&&n.naturalWidth>0),true);
   assert((await calls()).every(c=>c.properties.includes('openFile')));assert.equal(await page.locator('#save-status').textContent(),'Saved draft locally');
  });
