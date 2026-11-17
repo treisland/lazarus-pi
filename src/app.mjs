@@ -1,3 +1,5 @@
+import {mountBookmarks} from './bookmarks.mjs';
+import {mountNotebook} from './notebook.mjs';
 import {blankProject,sampleProject,card,clone,History,validateProject,duplicateCards,removeCard,anchor,connectionPath,audienceProjection,COLORS} from './core.mjs';
 import {mediaMarkup,mountCardMedia} from './card-media.mjs';
 import {buildStage} from './stage.mjs';
@@ -130,14 +132,14 @@ function renderAll(){
  $('#research-nav').classList.toggle('hidden',mode==='story');$('#story-nav').classList.toggle('hidden',mode!=='story');$$('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
  $('#board-tools').classList.toggle('hidden',mode==='story');
  if(panel!=='preview'){sourceAbort?.abort();sourceAbort=null;sourceCleanup?.();sourceCleanup=null;}
- renderBoards();renderTimeline();updateNavigationButtons();
+ renderBoards();renderTimeline();updateNavigationButtons();bookmarksUI.render();
  const names={preview:['Inspect the source.','Read in context, then return to the evidence.'],timeline:['Put events in context.','Keep uncertain dates and competing accounts visible.'],board:['Follow the evidence.','Collect the details. Connect the accounts. Find the story.'],sources:['Every story starts somewhere.','Keep original sources and precise citations together.'],notebook:['Room to think.','Private observations, research questions, and next steps.'],list:['Evidence, in reach.','A searchable, keyboard-accessible view of your investigation.']};
  $('#breadcrumb').textContent=mode==='story'?'STORY / CHAPTERS':'RESEARCH / '+panel.toUpperCase();
  $('#panel-title').textContent=mode==='story'?'Frame the story.':names[panel][0];$('#panel-subtitle').textContent=mode==='story'?'Guide your audience through the evidence, one view at a time.':names[panel][1];
  for(const key of ['board','sources','notebook','list','timeline','preview','story'])$('#'+key+'-panel').classList.toggle('hidden',mode==='story'?key!=='story':key!==panel);
  $$('[data-panel]').forEach(b=>b.classList.toggle('active',b.dataset.panel===panel));
  $('#section-nav').innerHTML=project.sections.filter(s=>s.boardId===activeBoardId).map(s=>'<button class="section-link" data-jump="'+s.id+'"><span>▱</span>'+esc(s.title)+'<small>'+project.cards.filter(c=>c.sectionId===s.id).length+'</small></button>').join('')||'<p class="nav-empty">Group related evidence into sections.</p>';
- if(document.activeElement!==$('#notebook'))$('#notebook').value=project.notebook;
+ if(document.activeElement!==$('#notebook'))$('#notebook').value=project.notebook;notebookUI.render();
  renderBoard();renderSources();renderList();renderChapters();renderStory();renderInspector();hydrateBoardImages();
 }
 function transformWorld(){$('#viewport').scrollLeft=0;$('#viewport').scrollTop=0;$('#world').style.transform='translate('+viewport.x+'px,'+viewport.y+'px) scale('+viewport.zoom+')';$('#zoom-label').textContent=Math.round(viewport.zoom*100)+'%';}
@@ -379,6 +381,9 @@ function bindNotes(selector,assign){
  node.addEventListener('blur',()=>{editing=false;});
 }
 bindNotes('#notebook',text=>project.notebook=text);
+const notebookUI=mountNotebook({textarea:$('#notebook'),getProject:()=>project,onChange:text=>{if(text.length>500000){toast('Notebook limit is 500,000 characters.',true);return;}mutate(()=>project.notebook=text);},onNavigate:id=>{const placement=project.cards.find(c=>c.evidenceId===id&&c.boardId===activeBoardId)||project.cards.find(c=>c.evidenceId===id);if(placement)jumpCard(placement.id);else toast('This evidence has no board appearance. Use Reuse existing evidence.');},onLink:insert=>run(async()=>{if(!project.evidence.length){toast('Add evidence before inserting a link.');return;}const r=await form('Link notebook to evidence',[{name:'evidenceId',label:'Evidence',type:'select',options:project.evidence.map(e=>({value:e.id,label:e.title}))}],'Insert link');if(r)insert(r.evidenceId);})});
+const bookmarkHost=document.createElement('div');$('#section-nav').after(bookmarkHost);
+const bookmarksUI=mountBookmarks({host:bookmarkHost,getProject:()=>project,getLocation:()=>({boardId:activeBoardId,viewport:{...viewport},cardId:selectedKind==='card'?selection[0]||null:null}),onChange:fn=>mutate(fn),onNavigate:b=>{rememberLocation();activeBoardId=b.boardId;mode='research';panel='board';viewport={...b.viewport};selection=b.cardId?[b.cardId]:[];selectedKind='card';const c=project.cards.find(c=>c.id===b.cardId),section=project.sections.find(s=>s.id===c?.sectionId);if(section?.collapsed)mutate(()=>section.collapsed=false,{render:false});renderAll();transformWorld();finishLocation();},ask:(title,value,done)=>run(async()=>{const r=await form(title,[{name:'title',label:'Bookmark name',value,required:true}]);if(r?.title.trim())done(r.title);})});
 bindNotes('#presenter-notes',text=>{const v=project.views[viewIndex];if(v)v.notes=text;});
 document.addEventListener('click',e=>run(async()=>{
  const b=e.target.closest('button');if(!b)return;
@@ -482,7 +487,7 @@ $('#viewport').addEventListener('pointermove',e=>{
  const dx=e.clientX-drag.start.x,dy=e.clientY-drag.start.y;if(Math.abs(dx)+Math.abs(dy)<3&&!drag.moved)return;drag.moved=true;
  if(drag.kind==='pan'){viewport.x=drag.original.x+dx;viewport.y=drag.original.y+dy;transformWorld();return;}
  for(const original of drag.items){const c=project.cards.find(c=>c.id===original.id);if(drag.kind==='resize'){c.width=Math.min(800,Math.max(180,original.width+dx/viewport.zoom));c.height=Math.min(900,Math.max(140,original.height+dy/viewport.zoom));}else{c.x=original.x+dx/viewport.zoom;c.y=original.y+dy/viewport.zoom;}}
- if(drag.kind==='section-resize'){const s=project.sections.find(s=>s.id===drag.id);s.width=Math.max(240,drag.original.width+dx/viewport.zoom);s.height=Math.max(120,drag.original.height+dy/viewport.zoom);}
+ if(drag.kind==='section-resize'){const s=project.sections.find(s=>s.id===drag.id);s.width=Math.max(240,drag.original.width+dx/viewport.zoom);s.height=Math.max(150,drag.original.height+dy/viewport.zoom);}
  if(drag.kind==='section'){const s=project.sections.find(s=>s.id===drag.id);s.x=drag.original.x+dx/viewport.zoom;s.y=drag.original.y+dy/viewport.zoom;}
  renderBoard();
 });

@@ -1,3 +1,4 @@
+import {validateBookmarks} from './bookmarks.mjs';
 export const VERSION = 2;
 export const COLORS = ['#247665','#b65343','#5966b6','#a77825','#737d88'];
 const id = () => globalThis.crypto.randomUUID();
@@ -110,9 +111,10 @@ export function validateProject(p) {
  if(v.highlightId)assert(v.cardIds.includes(v.highlightId),'Invalid highlight target.');
  if(v.transition!==undefined)assert(['cut','fade'].includes(v.transition),'Invalid transition.');
  }
- return p;
+ validateBookmarks(p);return p;
 }
 export function removeCard(p,cardId){
+ for(const b of p.bookmarks||[])if(b.cardId===cardId)b.cardId=null;
  p.cards=p.cards.filter(c=>c.id!==cardId);p.connections=p.connections.filter(c=>c.from!==cardId&&c.to!==cardId);
  p.views.forEach(v=>{if(v.cardIds.includes(cardId)){v.cardIds=v.cardIds.filter(x=>x!==cardId);if(v.highlightId===cardId)v.highlightId=null;if(v.layout)v.layout=v.layout.filter(x=>x.id!==cardId);v.needsReview=true;}});
 }
