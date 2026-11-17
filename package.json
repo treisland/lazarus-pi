@@ -1,0 +1,21 @@
+{
+  "name": "true-holmes",
+  "productName": "True Holmes",
+  "version": "1.0.0-alpha",
+  "private": true,
+  "description": "Local-first visual research and storytelling",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/core.test.mjs tests/storage.test.cjs",
+    "test:app": "node tests/app.test.mjs",
+    "check": "npm test && npm run test:app",
+    "package": "node scripts/package.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.3.3",
+    "@electron/packager": "20.3.0",
+    "playwright": "1.65.1"
+  }
+}

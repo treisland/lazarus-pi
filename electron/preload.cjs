@@ -1,0 +1,19 @@
+const {contextBridge,ipcRenderer}=require('electron');
+contextBridge.exposeInMainWorld('desktop',Object.freeze({
+ newProject:p=>ipcRenderer.invoke('project:new',p),
+ openProject:()=>ipcRenderer.invoke('project:open'),
+ recover:()=>ipcRenderer.invoke('project:recover'),
+ save:p=>ipcRenderer.invoke('project:save',p),
+ importSource:()=>ipcRenderer.invoke('source:import'),
+ linkSource:()=>ipcRenderer.invoke('source:link'),
+ relinkSource:id=>ipcRenderer.invoke('source:relink',id),
+ readAsset:id=>ipcRenderer.invoke('source:read',id),
+ openSource:id=>ipcRenderer.invoke('source:open',id),
+ exportProject:p=>ipcRenderer.invoke('project:export',p),
+ importProject:()=>ipcRenderer.invoke('project:import'),
+ present:d=>ipcRenderer.invoke('audience:show',d),
+ stopPresentation:()=>ipcRenderer.invoke('audience:close'),
+ onAudienceClosed:fn=>ipcRenderer.on('audience:closed',()=>fn()),
+ onAudienceCommand:fn=>{ipcRenderer.on('audience:command',(_,v)=>fn(v));},
+ setTheme:v=>ipcRenderer.invoke('app:theme',v)
+}));

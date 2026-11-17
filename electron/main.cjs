@@ -1,0 +1,104 @@
+const {app,BrowserWindow,ipcMain,dialog,shell,Menu,nativeTheme,screen}=require('electron');
+const path=require('node:path'),fs=require('node:fs/promises'),{pathToFileURL}=require('node:url');
+const {Store,atomicWrite}=require('./storage.cjs');
+const crypto=require('node:crypto');
+let linkGrants={};
+function grantKey(id){return store.dir+'|'+id;}
+async function writeGrants(){await atomicWrite(path.join(app.getPath('userData'),'linked-sources.json'),JSON.stringify(linkGrants));}
+async function sourcePath(s){if(s.linked){const file=linkGrants[grantKey(s.id)];if(!file)throw Error('Linked file needs permission. Use Locate / relink file.');try{await fs.stat(file);}catch{throw Error('Linked file is missing. Use Locate / relink file.');}return file;}return store.assetPath(s);}
+
+const store=new Store();let editor,audience,current,lastAudience,quitting=false;
+const core=()=>import(pathToFileURL(path.join(__dirname,'../src/core.mjs')).href);
+if(process.env.TH_TEST_USERDATA)app.setPath('userData',process.env.TH_TEST_USERDATA);
+function secureWindow(file,preload,options={}){
+ const w=new BrowserWindow({width:1500,height:960,minWidth:1050,minHeight:700,backgroundColor:'#f5f4ef',show:false,...options,webPreferences:{preload:path.join(__dirname,preload),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true}});
+ w.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+ w.webContents.on('will-navigate',e=>e.preventDefault());
+ w.once('ready-to-show',()=>w.show());w.loadFile(path.join(__dirname,'../src',file));return w;
+}
+function handle(name,fn){ipcMain.handle(name,async(event,...args)=>{
+ if(!editor||event.sender.id!==editor.webContents.id||event.senderFrame!==editor.webContents.mainFrame)throw Error('Operation not permitted.');
+ try{return await fn(...args);}catch(e){throw Error(e.message||'Operation failed.');}
+});}
+async function chooseDirectory(title){if(process.env.TH_TEST_DIR)return process.env.TH_TEST_DIR;const r=await dialog.showOpenDialog(editor,{title,properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];}
+async function setupProject(p,dir){
+ const existing=await fs.stat(path.join(dir,'project.json')).catch(()=>null);if(existing)throw Error('This folder already contains a project. Use Open project.');
+ (await core()).validateProject(p);await store.attach(dir,p.id);await store.save(p);current=p;return {project:p,path:dir};
+}
+handle('project:new',async p=>{const dir=await chooseDirectory('Choose an empty project folder');if(!dir)return null;return setupProject(p,dir);});
+handle('project:open',async()=>{const dir=await chooseDirectory('Open a True Holmes project folder');if(!dir)return null;let p,recovered=false;try{p=await store.load(dir);}catch(e){if(process.env.TH_TEST_DIR)p=await store.load(dir,true);else{const r=await dialog.showMessageBox(editor,{type:'warning',message:'The current project could not be opened.',detail:e.message+' Restore the previous saved state?',buttons:['Cancel','Use recovery copy'],defaultId:0,cancelId:0});if(r.response!==1)return null;p=await store.load(dir,true);}recovered=true;}if(store.dir!==dir)await store.attach(dir,p.id);store.projectId=p.id;store.fingerprint=crypto.createHash('sha256').update(await fs.readFile(path.join(dir,'project.json'))).digest('hex');if(recovered)await store.save(p,{force:true});current=p;return {project:p,path:dir};});
+handle('project:save',async p=>{(await core()).validateProject(p);await store.save(p);current=p;return {path:store.dir,savedAt:new Date().toISOString()};});
+handle('project:recover',async()=>{
+ if(!store.dir)throw Error('Open a project first.');
+ if(!process.env.TH_TEST_DIR){const r=await dialog.showMessageBox(editor,{type:'warning',buttons:['Cancel','Restore previous save'],defaultId:0,cancelId:0,message:'Restore the previous saved state?',detail:'Current changes will be replaced. The current saved state will become the new recovery copy.'});if(r.response!==1)return null;}
+ const p=await store.load(store.dir,true);await store.save(p,{force:true});current=p;return {project:p,path:store.dir};
+});
+handle('source:import',async()=>{
+ if(!store.dir)throw Error('Save the project before importing a file.');
+ let file=process.env.TH_TEST_ASSET;
+ if(!file){const r=await dialog.showOpenDialog(editor,{title:'Copy a source into this project',properties:['openFile'],filters:[{name:'Supported sources',extensions:['png','jpg','jpeg','webp','gif','mp3','wav','ogg','m4a','pdf','txt']}]});if(r.canceled)return null;file=r.filePaths[0];}
+ return store.importFile(file);
+});
+async function linkFile(sourceId){
+ if(!store.dir)throw Error('Save the project first.');
+ let file=process.env.TH_TEST_ASSET;
+ if(!file){const r=await dialog.showOpenDialog(editor,{title:'Link a local source file',properties:['openFile'],filters:[{name:'Sources',extensions:['png','jpg','jpeg','webp','gif','mp3','wav','ogg','m4a','pdf','txt']}]});if(r.canceled)return null;file=r.filePaths[0];}
+ const ext=path.extname(file).toLowerCase();if(!['.png','.jpg','.jpeg','.webp','.gif','.mp3','.wav','.ogg','.m4a','.pdf','.txt'].includes(ext))throw Error('Unsupported file type.');
+ const id=sourceId||crypto.randomUUID();linkGrants[grantKey(id)]=await fs.realpath(file);await writeGrants();
+ return {id,name:path.basename(file),linked:true,kind:['.png','.jpg','.jpeg','.webp','.gif'].includes(ext)?'image':['.mp3','.wav','.ogg','.m4a'].includes(ext)?'audio':'document'};
+}
+handle('source:link',()=>linkFile());
+handle('source:relink',async id=>{const s=current?.sources.find(s=>s.id===id&&s.linked);if(!s)throw Error('Linked source not found.');return linkFile(id);});
+handle('source:read',async id=>{
+ const s=current?.sources.find(s=>s.id===id);if(!s||(!s.asset&&!s.linked))return null;
+ if(!['image','audio'].includes(s.kind))return null;
+ const file=await sourcePath(s),stat=await fs.stat(file);if(stat.size>50*1024*1024)throw Error('Preview exceeds 50 MB.');
+ const ext=path.extname(file).toLowerCase();const types={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.mp3':'audio/mpeg','.wav':'audio/wav','.ogg':'audio/ogg','.m4a':'audio/mp4'};
+ if(!types[ext])throw Error('Unsupported preview.');
+ return 'data:'+types[ext]+';base64,'+(await fs.readFile(file)).toString('base64');
+});
+handle('source:open',async id=>{
+ const s=current?.sources.find(s=>s.id===id);if(!s)throw Error('Source not found.');
+ if(s.url){const u=new URL(s.url);if(!['https:','http:'].includes(u.protocol))throw Error('Only HTTP and HTTPS links can be opened.');
+ const r=await dialog.showMessageBox(editor,{type:'question',message:'Open external website?',detail:u.href,buttons:['Cancel','Open browser'],defaultId:0,cancelId:0});if(r.response===1)await shell.openExternal(u.href);
+ }else if(s.asset||s.linked){const file=await sourcePath(s);if(!/\.(png|jpe?g|webp|gif|mp3|wav|ogg|m4a|pdf|txt)$/i.test(file))throw Error('This file type cannot be opened.');const r=await dialog.showMessageBox(editor,{type:'question',message:'Open source in its default application?',detail:path.basename(file),buttons:['Cancel','Open file'],defaultId:0,cancelId:0});if(r.response===1){const err=await shell.openPath(file);if(err)throw Error(err);}}
+});
+handle('project:export',async p=>{
+ (await core()).validateProject(p);if(!store.dir)throw Error('Save this project first.');
+ let file=process.env.TH_TEST_EXPORT;
+ if(!file){const r=await dialog.showSaveDialog(editor,{title:'Export complete research project — includes private research',defaultPath:p.title.replace(/[^a-zA-Z0-9 -]/g,'')+'.thbundle',filters:[{name:'True Holmes project bundle',extensions:['thbundle']}]});if(r.canceled)return null;file=r.filePath;}
+ const portable=structuredClone(p);const added=[];try{for(const s of portable.sources.filter(s=>s.linked)){const item=await store.importFile(await sourcePath(s));s.asset=item.asset;delete s.linked;added.push(item.asset);}await store.exportBundle(portable,file);}finally{for(const asset of added)await fs.unlink(path.join(store.dir,asset)).catch(()=>{});}return {path:file};
+});
+handle('project:import',async()=>{
+ let file=process.env.TH_TEST_BUNDLE;
+ if(!file){const r=await dialog.showOpenDialog(editor,{title:'Import project bundle',properties:['openFile'],filters:[{name:'True Holmes project bundle',extensions:['thbundle']}]});if(r.canceled)return null;file=r.filePaths[0];}
+ const b=await store.readBundle(file);const parent=await chooseDirectory('Choose a parent folder for the imported project');if(!parent)return null;
+ const dir=path.join(parent,'Imported-'+Date.now());await fs.mkdir(dir,{recursive:false});await fs.mkdir(path.join(dir,'assets'));
+ for(const a of b.assets)await fs.writeFile(path.join(dir,a.path),Buffer.from(a.data,'base64'),{flag:'wx'});
+ await store.attach(dir,b.project.id);await store.save(b.project);current=b.project;return {project:current,path:dir};
+});
+handle('audience:show',async d=>{
+ (await core()).validateProject(d.project);const projection=(await core()).audienceProjection(d.project,d.viewId);
+ lastAudience={...projection,step:Math.max(1,Math.min(5000,Math.floor(Number(d.step)||1))),reduced:!!d.reduced};
+ if(!audience||audience.isDestroyed()){
+ const displays=screen.getAllDisplays(),primary=screen.getDisplayMatching(editor.getBounds()),other=displays.find(d=>d.id!==primary.id);
+ audience=secureWindow('audience.html','audience-preload.cjs',{title:'True Holmes — Audience',width:1280,height:800,...(other?{x:other.bounds.x+20,y:other.bounds.y+20}:{})});
+ audience.on('closed',()=>{audience=null;editor?.webContents.send('audience:closed');});
+ }else audience.webContents.send('audience:view',lastAudience);
+ return true;
+});
+handle('audience:close',()=>{audience?.close();return true;});
+handle('app:theme',value=>{nativeTheme.themeSource=value==='dark'?'dark':'light';});
+ipcMain.on('audience:ready',event=>{if(audience&&event.sender.id===audience.webContents.id&&lastAudience)event.sender.send('audience:view',lastAudience);});
+ipcMain.on('audience:command',(event,value)=>{if(audience&&event.sender.id===audience.webContents.id&&['next','previous','close'].includes(value)){if(value==='close')audience.close();else editor?.webContents.send('audience:command',value);}});
+app.whenReady().then(async()=>{
+ await fs.mkdir(app.getPath('userData'),{recursive:true});try{linkGrants=JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'linked-sources.json'),'utf8'));}catch{linkGrants={};}
+
+ Menu.setApplicationMenu(null);app.on('web-contents-created',(_,wc)=>{wc.session.setPermissionRequestHandler((_,__,cb)=>cb(false));wc.session.setPermissionCheckHandler(()=>false);});
+ editor=secureWindow('index.html','preload.cjs',{title:'True Holmes · 1.0.0-alpha'});
+ editor.on('close',event=>{
+ if(quitting)return;event.preventDefault();
+ editor.webContents.executeJavaScript('window.flushProject ? window.flushProject() : Promise.resolve(true)').then(ok=>{if(ok){quitting=true;audience?.close();store.release().then(()=>editor.destroy());}}).catch(()=>{dialog.showMessageBox(editor,{type:'error',message:'Unable to finish saving. Keep this window open and try again.'});});
+ });
+});
+app.on('window-all-closed',()=>app.quit());
