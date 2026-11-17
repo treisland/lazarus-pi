@@ -4,9 +4,9 @@ const {Store,atomicWrite}=require('./storage.cjs');
 const {Drafts}=require('./drafts.cjs');
 const {runWatch}=require('./research-fetch.cjs');
 const {prepareMedia}=require('./prepared-media.cjs');
-const {boundedRead}=require('./presentation-media.cjs');
+const {boundedRead,shutdownMediaRendering}=require('./presentation-media.cjs');
 const {audienceHTML,writeAudienceFile}=require('./audience-export.cjs');
-let researchBusy=false;
+let researchBusy=false;const presentationOperations=new Set();
 handle('research:open-url',async value=>{const u=new URL(value);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Invalid source URL.');const r=await dialog.showMessageBox(editor,{type:'question',message:'Open this research source in your browser?',detail:u.href,buttons:['Cancel','Open source'],defaultId:0,cancelId:0});if(r.response===1)await shell.openExternal(u.href);});
 handle('research:run',async watch=>{if(researchBusy)throw Error('Another research check is running.');researchBusy=true;try{return await runWatch(watch);}finally{researchBusy=false;}});
 const crypto=require('node:crypto');
@@ -17,7 +17,7 @@ function grantKey(id){return store.dir+'|'+id;}
 async function writeGrants(){await atomicWrite(path.join(app.getPath('userData'),'linked-sources.json'),JSON.stringify(linkGrants));}
 async function sourcePath(s){if(s.linked){const file=linkGrants[grantKey(s.id)];if(!file)throw Error('Linked file needs permission. Use Locate / relink file.');try{await fs.stat(file);}catch{throw Error('Linked file is missing. Use Locate / relink file.');}return file;}return store.assetPath(s);}
 
-const store=new Store();let editor,audience,current,lastAudience,quitting=false,audienceRequest=0;
+const store=new Store();let editor,audience,current,lastAudience,quitting=false,closePending=false,audienceRequest=0;
 const drafts=new Drafts(store,process.env.TH_TEST_USERDATA||app.getPath('userData'));
 const core=()=>import(pathToFileURL(path.join(__dirname,'../src/core.mjs')).href);
 if(process.env.TH_TEST_USERDATA)app.setPath('userData',process.env.TH_TEST_USERDATA);
@@ -29,7 +29,7 @@ function secureWindow(file,preload,options={}){
 }
 function handle(name,fn){ipcMain.handle(name,async(event,...args)=>{
  if(!editor||event.sender.id!==editor.webContents.id||event.senderFrame!==editor.webContents.mainFrame)throw Error('Operation not permitted.');
- try{return await fn(...args);}catch(e){throw Error(e.message||'Operation failed.');}
+ let operation;try{operation=Promise.resolve().then(()=>fn(...args));if(['audience:prepare','audience:show','audience:export'].includes(name))presentationOperations.add(operation);return await operation;}catch(e){throw Error(e.message||'Operation failed.');}finally{if(operation)presentationOperations.delete(operation);}
 });}
 async function chooseDirectory(title){if(process.env.TH_TEST_DIR)return process.env.TH_TEST_DIR;const r=await dialog.showOpenDialog(editor,{title,properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];}
 async function setupProject(p,dir){
@@ -177,10 +177,11 @@ app.whenReady().then(async()=>{
  wc.session.setPermissionRequestHandler((requester,permission,cb,details)=>cb(allowed(requester,permission,details,details.mediaTypes)));
  wc.session.setPermissionCheckHandler((requester,permission,origin,details)=>allowed(requester,permission,details,details.mediaType==='audio'?['audio']:[]));
  });
- editor=secureWindow('index.html','preload.cjs',{title:'True Holmes · 1.0.0-alpha.1'});
+ editor=secureWindow('index.html','preload.cjs',{title:'True Holmes · '+app.getVersion()});
+ editor.on('page-title-updated',event=>{event.preventDefault();editor.setTitle('True Holmes · '+app.getVersion());});
  editor.on('close',event=>{
- if(quitting)return;event.preventDefault();recordingGrant=null;
- editor.webContents.executeJavaScript('window.flushProject ? window.flushProject() : Promise.resolve(true)').then(ok=>{if(ok){quitting=true;audience?.close();store.release().then(()=>editor.destroy());}}).catch(()=>{dialog.showMessageBox(editor,{type:'error',message:'Unable to finish saving. Keep this window open and try again.'});});
+ event.preventDefault();if(quitting||closePending)return;closePending=true;
+ editor.webContents.executeJavaScript('window.flushProject ? window.flushProject() : Promise.resolve(true)').then(async ok=>{if(!ok){closePending=false;return;}quitting=true;recordingGrant=null;audienceRequest++;previewPreparation?.abort();audiencePreparation?.abort();audienceExportController?.abort();await shutdownMediaRendering();await Promise.allSettled([...presentationOperations]);await store.release();audience?.destroy();editor.destroy();}).catch(()=>{closePending=false;quitting=false;dialog.showMessageBox(editor,{type:'error',message:'Unable to finish saving. Keep this window open and try again.'});});
  });
 });
 app.on('window-all-closed',()=>app.quit());
