@@ -2,6 +2,7 @@ const {app,BrowserWindow,ipcMain,dialog,shell,Menu,nativeTheme,screen,nativeImag
 const path=require('node:path'),fs=require('node:fs/promises'),{pathToFileURL}=require('node:url');
 const {Store,atomicWrite}=require('./storage.cjs');
 const {Drafts}=require('./drafts.cjs');
+const {CaseDeskCatalog,cleanThumbnail}=require('./case-desk.cjs');
 const {runWatch}=require('./research-fetch.cjs');
 const {prepareMedia}=require('./prepared-media.cjs');
 const {boundedRead,shutdownMediaRendering}=require('./presentation-media.cjs');
@@ -18,7 +19,9 @@ async function writeGrants(){await atomicWrite(path.join(app.getPath('userData')
 async function sourcePath(s){if(s.linked){const file=linkGrants[grantKey(s.id)];if(!file)throw Error('Linked file needs permission. Use Locate / relink file.');try{await fs.stat(file);}catch{throw Error('Linked file is missing. Use Locate / relink file.');}return file;}return store.assetPath(s);}
 
 const store=new Store();let editor,audience,current,lastAudience,quitting=false,closePending=false,audienceRequest=0;
-const drafts=new Drafts(store,process.env.TH_TEST_USERDATA||app.getPath('userData'));
+const profile=process.env.TH_TEST_USERDATA||app.getPath('userData');
+const drafts=new Drafts(store,profile),caseDesk=new CaseDeskCatalog(profile,{thumbnail:safeCaseThumbnail});
+function safeCaseThumbnail(value){const checked=cleanThumbnail(value);if(!checked)return null;try{let image=nativeImage.createFromDataURL(checked);if(image.isEmpty())return null;const size=image.getSize();if(size.width>800||size.height>450)return null;let result='data:image/png;base64,'+image.toPNG().toString('base64');if(result.length>500000){image=image.resize({width:360,height:190,quality:'good'});result='data:image/png;base64,'+image.toPNG().toString('base64');}return cleanThumbnail(result);}catch{return null;}}
 const core=()=>import(pathToFileURL(path.join(__dirname,'../src/core.mjs')).href);
 if(process.env.TH_TEST_USERDATA)app.setPath('userData',process.env.TH_TEST_USERDATA);
 function secureWindow(file,preload,options={}){
@@ -34,13 +37,24 @@ function handle(name,fn){ipcMain.handle(name,async(event,...args)=>{
 async function chooseDirectory(title){if(process.env.TH_TEST_DIR)return process.env.TH_TEST_DIR;const r=await dialog.showOpenDialog(editor,{title,properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];}
 async function setupProject(p,dir){
  const existing=await fs.stat(path.join(dir,'project.json')).catch(()=>null);if(existing)throw Error('This folder already contains a project. Use Open project.');
- (await core()).validateProject(p);await store.attach(dir,p.id);await store.save(p);current=p;await drafts.clear();return {project:p,path:dir};
+ (await core()).validateProject(p);await store.attach(dir,p.id);await store.save(p);current=p;await drafts.clear();await rememberDesk(p,dir,{opened:true});return {project:p,path:dir};
 }
 handle('project:new',async p=>{const dir=await chooseDirectory('Choose an empty project folder');if(!dir)return null;return setupProject(p,dir);});
-handle('project:open',async()=>{const dir=await chooseDirectory('Open a True Holmes project folder');if(!dir)return null;let p,recovered=false;try{p=await store.load(dir);}catch(e){if(process.env.TH_TEST_DIR)p=await store.load(dir,true);else{const r=await dialog.showMessageBox(editor,{type:'warning',message:'The current project could not be opened.',detail:e.message+' Restore the previous saved state?',buttons:['Cancel','Use recovery copy'],defaultId:0,cancelId:0});if(r.response!==1)return null;p=await store.load(dir,true);}recovered=true;}if(store.dir!==dir)await store.attach(dir,p.id);store.projectId=p.id;store.fingerprint=crypto.createHash('sha256').update(await fs.readFile(path.join(dir,'project.json'))).digest('hex');if(recovered)await store.save(p,{force:true});current=p;if(!drafts.isManaged())await drafts.clear();return {project:p,path:dir,isDraft:drafts.isManaged()};});
+async function rememberDesk(project,dir,options={}){try{return await caseDesk.remember(project,dir,{...options,isDraft:path.dirname(dir)===drafts.root});}catch(e){caseDesk.problem='Case Desk could not update its local history. '+e.message;return null;}}
+async function adoptStore(next){if(next===store)return;await store.release();Object.assign(store,{dir:next.dir,lock:next.lock,projectId:next.projectId,fingerprint:next.fingerprint,queue:next.queue});next.lock=null;}
+async function readCaseProject(dir,recovery=false,signal){const bytes=await boundedRead(path.join(dir,recovery?'recovery.json':'project.json'),20*1024*1024,signal);if(signal?.aborted)throw Error('Project read cancelled.');const result=(await core()).migrateProject(JSON.parse(bytes.toString('utf8')));if(signal?.aborted)throw Error('Project read cancelled.');return result;}
+async function readDeskProject(dir,signal){try{return await readCaseProject(dir,false,signal);}catch(e){if(signal?.aborted)throw e;return readCaseProject(dir,true,signal);}}
+async function openProjectDirectory(dir,{expectedProjectId=null,automatic=false,bounded=false}={}){
+ dir=path.resolve(dir);const read=recovery=>bounded?caseDesk.nativeRead('project-read:'+dir+':'+recovery,signal=>readCaseProject(dir,recovery,signal),{milliseconds:3000,foreground:true}):store.load(dir,recovery);let project,recovered=false;try{project=await read(false);}catch(e){if(automatic)throw Error('The last investigation could not be reopened. Use Locate folder, Resume, or Open project. '+e.message);if(e.message.includes('taking too long'))throw e;if(process.env.TH_TEST_DIR)project=await read(true);else{const result=await dialog.showMessageBox(editor,{type:'warning',message:'The current project could not be opened.',detail:e.message+' Restore the previous saved state?',buttons:['Cancel','Use recovery copy'],defaultId:0,cancelId:0});if(result.response!==1)return null;project=await read(true);}recovered=true;}
+ if(expectedProjectId&&project.id!==expectedProjectId)throw Error('This folder contains a different investigation. Locate the original project or use Open project to add this one.');
+ const prepare=async signal=>{const next=store.dir===dir?store:new Store();try{if(next!==store)await next.attach(dir,project.id);if(signal?.aborted)throw Error('Project open cancelled.');next.projectId=project.id;const bytes=await boundedRead(path.join(dir,'project.json'),20*1024*1024,signal).catch(e=>{if(e.code==='ENOENT')return null;throw e;});if(signal?.aborted)throw Error('Project open cancelled.');next.fingerprint=bytes?crypto.createHash('sha256').update(bytes).digest('hex'):null;if(recovered)await next.save(project,{force:true});if(signal?.aborted)throw Error('Project open cancelled.');return next;}catch(e){if(next!==store)await next.release();throw e;}};
+ const next=bounded?await caseDesk.nativeRead('project-attach:'+dir,prepare,{milliseconds:5000,foreground:true}):await prepare();await adoptStore(next);
+ current=project;if(!drafts.isManaged())await drafts.clear();const previous=(await caseDesk.read()).recents.find(e=>path.resolve(e.path).toLowerCase()===dir.toLowerCase());await rememberDesk(project,dir,{opened:true});return {project,path:dir,isDraft:drafts.isManaged(),workspace:previous?.workspace||null};
+}
+handle('project:open',async()=>{const dir=await chooseDirectory('Open a True Holmes project folder');return dir?openProjectDirectory(dir):null;});
 handle('project:resume-draft',async()=>{if(store.dir&&!drafts.isManaged())return null;const result=await drafts.resume();if(result)current=result.project;return result;});
-handle('project:save-as',async p=>{(await core()).validateProject(p);const dir=await chooseDirectory('Save your investigation in a project folder');if(!dir)return null;const previous=store.dir;const r=await drafts.saveAs(dir,p);for(const s of p.sources.filter(s=>s.linked)){const old=linkGrants[previous+'|'+s.id];if(old)linkGrants[grantKey(s.id)]=old;}await writeGrants();current=p;return r;});
-handle('project:save',async p=>{(await core()).validateProject(p);await store.save(p);current=p;return {path:store.dir,isDraft:drafts.isManaged(),savedAt:new Date().toISOString()};});
+handle('project:save-as',async p=>{(await core()).validateProject(p);const dir=await chooseDirectory('Save your investigation in a project folder');if(!dir)return null;const previous=store.dir;const r=await drafts.saveAs(dir,p);for(const s of p.sources.filter(s=>s.linked)){const old=linkGrants[previous+'|'+s.id];if(old)linkGrants[grantKey(s.id)]=old;}await writeGrants();current=p;await caseDesk.transferDraft(previous,r.path,p).catch(e=>caseDesk.problem=e.message);return r;});
+handle('project:save',async p=>{(await core()).validateProject(p);await store.save(p);current=p;await rememberDesk(p,store.dir);return {path:store.dir,isDraft:drafts.isManaged(),savedAt:new Date().toISOString()};});
 handle('project:recover',async()=>{
  if(!store.dir)throw Error('Open a project first.');
  if(!process.env.TH_TEST_DIR){const r=await dialog.showMessageBox(editor,{type:'warning',buttons:['Cancel','Restore previous save'],defaultId:0,cancelId:0,message:'Restore the previous saved state?',detail:'Current changes will be replaced. The current saved state will become the new recovery copy.'});if(r.response!==1)return null;}
@@ -143,14 +157,23 @@ handle('project:export',async p=>{
  if(!file){const r=await dialog.showSaveDialog(editor,{title:'Export complete research project — includes private research',defaultPath:p.title.replace(/[^a-zA-Z0-9 -]/g,'')+'.thbundle',filters:[{name:'True Holmes project bundle',extensions:['thbundle']}]});if(r.canceled)return null;file=r.filePath;}
  const portable=structuredClone(p);const added=[];try{for(const s of portable.sources.filter(s=>s.linked)){const item=await store.importFile(await sourcePath(s));s.asset=item.asset;delete s.linked;added.push(item.asset);}await store.exportBundle(portable,file);}finally{for(const asset of added)await fs.unlink(path.join(store.dir,asset)).catch(()=>{});}return {path:file};
 });
-handle('project:import',async()=>{
- let file=process.env.TH_TEST_BUNDLE;
- if(!file){const r=await dialog.showOpenDialog(editor,{title:'Import project bundle',properties:['openFile'],filters:[{name:'True Holmes project bundle',extensions:['thbundle']}]});if(r.canceled)return null;file=r.filePaths[0];}
- const b=await store.readBundle(file);const parent=await chooseDirectory('Choose a parent folder for the imported project');if(!parent)return null;
- const dir=path.join(parent,'Imported-'+Date.now());await fs.mkdir(dir,{recursive:false});await fs.mkdir(path.join(dir,'assets'));
- for(const a of b.assets)await fs.writeFile(path.join(dir,a.path),Buffer.from(a.data,'base64'),{flag:'wx'});
- await store.attach(dir,b.project.id);await store.save(b.project);current=b.project;await drafts.clear();return {project:current,path:dir};
-});
+async function importProjectBundle(file){
+ const bundle=await caseDesk.nativeRead('bundle-read:'+path.resolve(file),signal=>store.readBundle(file,{signal}),{milliseconds:5000,foreground:true}),parent=await chooseDirectory('Choose a parent folder for the imported project');if(!parent)return null;
+ const dir=path.join(parent,'Imported-'+Date.now()+'-'+crypto.randomUUID().slice(0,8)),next=new Store();await fs.mkdir(dir,{recursive:false});await fs.mkdir(path.join(dir,'assets'));try{for(const asset of bundle.assets)await fs.writeFile(path.join(dir,asset.path),Buffer.from(asset.data,'base64'),{flag:'wx'});await next.attach(dir,bundle.project.id);await next.save(bundle.project);await adoptStore(next);}catch(e){await next.release();throw e;}current=bundle.project;await drafts.clear();await rememberDesk(current,dir,{opened:true});return {project:current,path:dir};
+}
+handle('project:import',async()=>{let file=process.env.TH_TEST_BUNDLE;if(!file){const result=await dialog.showOpenDialog(editor,{title:'Import project bundle',properties:['openFile'],filters:[{name:'True Holmes project bundle',extensions:['thbundle']}]});if(result.canceled)return null;file=result.filePaths[0];}return importProjectBundle(file);});
+let caseOpening=false;async function caseOperation(fn){if(caseOpening)throw Error('Finish the current Case Desk action first.');caseOpening=true;try{return await fn();}finally{caseOpening=false;}}
+handle('case:choose-project',async()=>caseOperation(async()=>{const dir=await chooseDirectory('Open a True Holmes project folder');return dir?openProjectDirectory(dir,{bounded:true}):null;}));
+handle('case:state',()=>caseDesk.state(readDeskProject));
+handle('case:remember',async options=>{if(!current||!store.dir)return null;return caseDesk.remember(current,store.dir,{workspace:options?.workspace,thumbnail:options?.thumbnail,isDraft:drafts.isManaged()});});
+handle('case:preference',value=>caseDesk.preference(value));
+handle('case:pin',(id,value)=>caseDesk.pin(id,value));
+handle('case:remove',id=>caseDesk.remove(id));
+handle('case:open',async(id,options={})=>caseOperation(async()=>{const entry=await caseDesk.entry(id);return openProjectDirectory(entry.path,{expectedProjectId:entry.projectId,automatic:options.automatic===true,bounded:true});}));
+handle('case:locate',async id=>caseOperation(async()=>{const entry=await caseDesk.entry(id),dir=await chooseDirectory('Locate '+entry.title);if(!dir)return null;const result=await openProjectDirectory(dir,{expectedProjectId:entry.projectId,bounded:true});if(result){await caseDesk.relocate(id,dir);result.workspace=entry.workspace;}return result;}));
+handle('case:create',async(kind,title)=>caseOperation(async()=>{if(!['new','sample'].includes(kind)||kind==='new'&&(typeof title!=='string'||!title.trim()||title.trim().length>200))throw Error('Choose a valid investigation name.');const project=kind==='sample'?(await core()).sampleProject():(await core()).blankProject(title.trim()),next=new Store(),nextDrafts=new Drafts(next,profile);try{await caseDesk.ensureDraftRoot();await nextDrafts.ensure(project);await adoptStore(next);}catch(e){await next.release();throw e;}current=project;await rememberDesk(project,store.dir,{opened:true});return {project,path:store.dir,isDraft:true};}));
+handle('case:recover-draft',async id=>caseOperation(async()=>{const dir=await caseDesk.draftPath(id);return openProjectDirectory(dir,{bounded:true});}));
+handle('case:open-drop',async value=>caseOperation(async()=>{if(typeof value!=='string'||!path.isAbsolute(value)||value.length>4000)throw Error('Drop an actual project folder or bundle from your file manager.');const target=await caseDesk.nativeRead('drop-stat:'+path.resolve(value),()=>fs.stat(value),{milliseconds:3000,foreground:true});if(target.isDirectory())return openProjectDirectory(value,{bounded:true});if(target.isFile()&&path.extname(value).toLowerCase()==='.thbundle')return importProjectBundle(value);if(target.isFile()&&path.basename(value).toLowerCase()==='project.json')return openProjectDirectory(path.dirname(value),{bounded:true});throw Error('Choose a True Holmes project folder, project.json, or .thbundle file.');}));
 handle('audience:show',async d=>{
  audiencePreparation?.abort();const controller=new AbortController();audiencePreparation=controller;const request=++audienceRequest;const model=await core();model.validateProject(d.project);const immediate=model.audienceProjection(d.project,d.viewId);
  const privateSource=id=>d.project.evidence.some(e=>e.private&&e.sourceId===id);
@@ -177,7 +200,7 @@ app.whenReady().then(async()=>{
  wc.session.setPermissionRequestHandler((requester,permission,cb,details)=>cb(allowed(requester,permission,details,details.mediaTypes)));
  wc.session.setPermissionCheckHandler((requester,permission,origin,details)=>allowed(requester,permission,details,details.mediaType==='audio'?['audio']:[]));
  });
- editor=secureWindow('index.html','preload.cjs',{title:'True Holmes · '+app.getVersion()});
+ editor=secureWindow('index.html','preload.cjs',{title:'True Holmes · '+app.getVersion(),minWidth:760,minHeight:600});
  editor.on('page-title-updated',event=>{event.preventDefault();editor.setTitle('True Holmes · '+app.getVersion());});
  editor.on('close',event=>{
  event.preventDefault();if(quitting||closePending)return;closePending=true;

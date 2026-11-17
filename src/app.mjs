@@ -1,3 +1,5 @@
+import {mountCaseDesk} from './case-desk-ui.mjs';
+import {boardThumbnail} from './case-desk-preview.mjs';
 import {evidenceRows} from './evidence-navigation.mjs';
 import {entityKind,supportingEvidence,switchPeopleLayout,relationshipCertainty} from './people.mjs';
 import {profileMarkup,personInspector,mountPeopleUI} from './people-ui.mjs';
@@ -22,6 +24,8 @@ import {setupCardMenu} from './card-menu.mjs';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>crypto.randomUUID();
+let loadGeneration=0;
+let deskOpen=true,hasWorkspace=false,caseDeskUI=null,lastDeskWorkspace=null,caseActionBusy=false;
 let project=sampleProject(),history=new History(),selection=[],selectedKind='card',panel='board',mode='research',projectPath=null,dirty=false,revision=0,saveTimer,pending=Promise.resolve(),viewIndex=0,step=1,presenting=false,connectFrom=null,search='',viewport={x:20,y:10,zoom:.85},drag=null,stageResize,assetCache=new Map();
 const icons=Object.fromEntries(CARD_GROUPS.flatMap(group=>group.items.map(item=>[item.type,icon(item.type)])));
 const researchUI=setupResearchUI({getProject:()=>project,getBoard:()=>activeBoardId,mutate,form,toast,jumpCard,navigateEvidence,onBoard:switchBoard,showPanel:()=>{panel='research';mode='research';selection=[];renderAll();}});
@@ -44,18 +48,25 @@ async function persist(){
  const job=async()=>{
  validateProject(snapshot);$('#save-status').textContent='Saving…';
  const r=projectPath?await window.desktop.save(snapshot):await window.desktop.newProject(snapshot);
- if(!r){updateSave();return false;}projectPath=r.path;isDraftProject=!!r.isDraft;if(revision===rev)dirty=false;updateSave();return true;
+ if(!r){updateSave();return false;}projectPath=r.path;isDraftProject=!!r.isDraft;if(revision===rev)dirty=false;updateSave();await rememberCaseDesk();return true;
  };
  const promise=pending.then(job);pending=promise.catch(()=>{});return promise;
 }
-window.flushProject=async()=>{try{document.activeElement?.blur();await pending;if(dirty){if(projectPath)return await persist();if(confirm('Save this investigation before closing?'))return await persist();return confirm('Close and discard unsaved changes?');}return true;}catch(e){toast(e.message,true);return false;}};
+window.flushProject=async()=>{try{document.activeElement?.blur();await pending;if(!hasWorkspace)return true;let ok=true;if(dirty){if(projectPath)ok=await persist();else if(confirm('Save this investigation before closing?'))ok=await persist();else ok=confirm('Close and discard unsaved changes?');}if(ok)await rememberCaseDesk();return ok;}catch(e){toast(e.message,true);return false;}};
+
 async function saveProject(){
  if(!isDraftProject)return persist();
  clearTimeout(saveTimer);await pending;const rev=revision;const r=await window.desktop.saveAs(clone(project));if(!r)return false;
- projectPath=r.path;isDraftProject=false;if(revision===rev)dirty=false;updateSave();return true;
+ projectPath=r.path;isDraftProject=false;if(revision===rev)dirty=false;updateSave();await rememberCaseDesk();return true;
 }
-async function maySwitch(){clearTimeout(saveTimer);await pending;if(dirty){if(projectPath){try{return await persist();}catch(e){return confirm(e.message+' Reopen from disk and discard unsaved changes?');}}return confirm('Discard unsaved changes and switch projects?');}return true;}
-function load(result){if(!result)return;run(()=>window.desktop.cancelViewPreparation());if(presenting){presenting=false;run(()=>window.desktop.stopPresentation());}narrationUI.stop();sourceAbort?.abort();sourceCleanup?.();sourceCleanup=null;sourceAbort=null;panel='board';mode='research';search='';$('#search').value='';project=initializeTags(validateProject(result.project));activeBoardId=project.boards[0].id;navigation=[];navigationIndex=-1;projectPath=result.path;isDraftProject=!!result.isDraft;dirty=false;history=new History();selection=[];connectFrom=null;assetCache.clear();viewIndex=0;step=1;renderAll();setTimeout(fitBoard,30);}
+async function maySwitch(){if(!hasWorkspace)return true;document.activeElement?.blur();clearTimeout(saveTimer);await pending;let ok=true;if(dirty){if(projectPath){try{ok=await persist();}catch(e){updateSave();ok=confirm(e.message+' Reopen from disk and discard unsaved changes?');}}else ok=confirm('Discard unsaved changes and switch projects?');}if(ok)await rememberCaseDesk();return ok;}
+function deskWorkspace(){return {...context(),viewId:project.views[viewIndex]?.id||null,step};}
+async function rememberCaseDesk(){if(!hasWorkspace||!projectPath)return;const workspace=deskOpen?(lastDeskWorkspace||deskWorkspace()):deskWorkspace();lastDeskWorkspace=workspace;let thumbnail;const rect=$('#viewport').getBoundingClientRect();if(!deskOpen&&mode==='research'&&panel==='board'&&rect.width>0&&rect.height>0)thumbnail=boardThumbnail(project,activeBoardId,{viewport,width:rect.width,height:rect.height});try{await window.desktop.rememberCaseDesk({workspace,thumbnail});}catch(e){if(!deskOpen)toast('Case Desk history could not be updated. '+e.message,true);}}
+function restoreDeskWorkspace(saved){const boardValid=project.boards.some(b=>b.id===saved?.boardId);activeBoardId=boardValid?saved.boardId:project.boards[0].id;panel=['board','sources','notebook','list','timeline','preview','research'].includes(saved?.panel)?saved.panel:'board';mode=saved?.mode==='story'&&project.views.some(v=>v.id===saved.viewId)?'story':'research';selectedKind=['card','connection','section','source','junction'].includes(saved?.selectedKind)?saved.selectedKind:'card';const registry=selectedKind==='card'?project.cards:selectedKind==='connection'?project.connections:selectedKind==='section'?project.sections:selectedKind==='junction'?project.junctions:project.sources;selection=(saved?.selection||[]).filter(id=>registry.some(item=>item.id===id&&(!item.boardId||item.boardId===activeBoardId)));if(panel==='preview'&&(selectedKind!=='source'||!selection[0]))panel='board';viewIndex=Math.max(0,project.views.findIndex(v=>v.id===saved?.viewId));step=Number.isInteger(saved?.step)?Math.max(1,Math.min(5000,saved.step)):1;const v=saved?.viewport;if(boardValid&&v&&Number.isFinite(v.x)&&Number.isFinite(v.y)&&Number.isFinite(v.zoom)&&Math.abs(v.x)<=1000000&&Math.abs(v.y)<=1000000&&v.zoom>=.05&&v.zoom<=10)viewport={x:v.x,y:v.y,zoom:v.zoom};if(!boardValid){viewport={x:20,y:10,zoom:.85};panel='board';mode='research';selection=[];selectedKind='card';}return boardValid&&!!v;}
+function load(result){if(!result)return;const generation=++loadGeneration;run(()=>window.desktop.cancelViewPreparation());if(presenting){presenting=false;run(()=>window.desktop.stopPresentation());}narrationUI.stop();sourceAbort?.abort();sourceCleanup?.();sourceCleanup=null;sourceAbort=null;search='';$('#search').value='';project=initializeTags(validateProject(result.project));projectPath=result.path;isDraftProject=!!result.isDraft;dirty=false;history=new History();navigation=[];navigationIndex=-1;connectFrom=null;assetCache.clear();hasWorkspace=true;deskOpen=false;caseDeskUI?.hide();const restored=restoreDeskWorkspace(result.workspace);renderAll();if(restored)transformWorld();else setTimeout(()=>{if(loadGeneration===generation&&!deskOpen)fitBoard();},30);if(panel==='preview')run(()=>preview(selection[0],{remember:false}));lastDeskWorkspace=deskWorkspace();setTimeout(()=>{if(loadGeneration===generation)run(rememberCaseDesk);},70);}
+async function showCaseDesk(){if(deskOpen){await caseDeskUI.refresh();return true;}if(!await maySwitch())return false;lastDeskWorkspace=deskWorkspace();document.querySelectorAll('audio,video').forEach(media=>media.pause());narrationUI.stop();stageResize=buildStage($('#story-stage'),null);sourceAbort?.abort();sourceCleanup?.();sourceCleanup=null;sourceAbort=null;await window.desktop.cancelViewPreparation();if(presenting){presenting=false;await window.desktop.stopPresentation();}deskOpen=true;$('#file-menu').classList.add('hidden');await caseDeskUI.show(await window.desktop.caseDeskState());return true;}
+async function caseDeskAction(action,payload={}){if(caseActionBusy)return false;caseActionBusy=true;try{if(!await maySwitch())return false;if(action==='current'&&hasWorkspace){deskOpen=false;caseDeskUI.hide();restoreDeskWorkspace(lastDeskWorkspace);renderAll();transformWorld();if(panel==='preview')run(()=>preview(selection[0],{remember:false}));return true;}let result;if(action==='new'){const name=await form('New investigation',[{name:'title',label:'Investigation name',value:'Untitled investigation',required:true}],'Create investigation');if(!name)return false;result=await window.desktop.createCase('new',name.title);}if(action==='sample')result=await window.desktop.createCase('sample');if(action==='open')result=await window.desktop.openCaseProject();if(action==='import')result=await window.desktop.importProject();if(action==='resume')result=await window.desktop.openRecent(payload.id,{automatic:payload.automatic===true});if(action==='locate')result=await window.desktop.locateRecent(payload.id);if(action==='recover-draft')result=await window.desktop.recoverCaseDraft(payload.id);if(action==='drop')result=await window.desktop.openDroppedProject(payload.file);if(result){load(result);return true;}return false;}catch(e){await caseDeskUI.refresh();caseDeskUI.setMessage(e.message,true);return false;}finally{caseActionBusy=false;}}
+
 function form(title,fields,submit='Continue'){
  return new Promise(resolve=>{
  const d=$('#input-dialog');$('#dialog-title').textContent=title;$('#dialog-submit').textContent=submit;
@@ -139,10 +150,10 @@ function viewControls(v){
 }
 function hydrateBoardImages(){
  if(!projectPath)return;
- const identity=project.id;
+ const identity=project.id,session=loadGeneration;
  for(const sourceId of new Set(filteredCards({scope:'board'}).flatMap(c=>[...((['image','audio'].includes(c.type)||c.attributes?.mediaKind==='video')?[c.sourceId]:[]),c.attributes?.portraitSourceId]).filter(id=>id&&!assetCache.has(id)))){
  assetCache.set(sourceId,null);
- window.desktop.readAsset(sourceId).then(data=>{if(identity===project.id){assetCache.set(sourceId,data||{error:true});renderBoard();}}).catch(()=>{if(identity===project.id){assetCache.set(sourceId,{error:true});renderBoard();}});
+ window.desktop.readAsset(sourceId).then(data=>{if(identity===project.id&&session===loadGeneration){assetCache.set(sourceId,data||{error:true});renderBoard();}}).catch(()=>{if(identity===project.id&&session===loadGeneration){assetCache.set(sourceId,{error:true});renderBoard();}});
  }
 }
 
@@ -270,6 +281,7 @@ function renderChapters(){
  $('#chapter-nav').innerHTML=project.chapters.map(ch=>'<div class="chapter"><button class="chapter-title" data-rename-chapter="'+ch.id+'">'+esc(ch.title)+' <span>✎</span></button>'+project.views.map((v,i)=>v.chapterId===ch.id?'<button class="view-nav '+(i===viewIndex?'active':'')+'" data-view="'+i+'"><span>▣</span>'+esc(v.title)+(v.needsReview?'<i title="Research changed. Review this view.">•</i>':'')+'</button>':'').join('')+'</div>').join('');
 }
 function renderStory(){
+ if(deskOpen)return;
  const token=++storyToken,v=project.views[viewIndex];
  if(!v){$('#story-stage').innerHTML='<div class="stage-empty"><h2>Your research has a story.</h2><p>Save a view of your board to start building it.</p></div>';$('#presenter-notes').value='';$('#view-strip').innerHTML='';return;}
  const data=audienceProjection(project,v.id);
@@ -463,6 +475,7 @@ document.addEventListener('click',e=>run(async()=>{
  if(b.dataset.mode){if(b.dataset.mode==='research')run(()=>window.desktop.cancelViewPreparation());if(b.dataset.mode==='story')document.querySelectorAll('audio,video').forEach(audio=>audio.pause());mode=b.dataset.mode;renderAll();if(mode==='research')fitBoard();return;}
  if(b.dataset.panel){panel=b.dataset.panel;mode='research';selection=[];renderAll();if(panel==='board')fitBoard();return;}
  if(b.dataset.file){$('#file-menu').classList.add('hidden');$('#file-menu-button').setAttribute('aria-expanded','false');const action=b.dataset.file;
+ if(action==='case-desk'){await showCaseDesk();return;}
  if(action==='save'){await saveProject();return;}
  if(action==='export'){if(!await persist())return;const r=await window.desktop.exportProject(clone(project));if(r)toast('Complete research bundle exported, including private content.');return;}
  if(!await maySwitch())return;
@@ -589,6 +602,7 @@ $('#viewport').addEventListener('pointerup',endDrag);$('#viewport').addEventList
 $('#viewport').addEventListener('dblclick',e=>{const link=e.target.closest('[data-connection]');if(link){const rect=$('#viewport').getBoundingClientRect();const c=project.connections.find(c=>c.id===link.dataset.connection);mutate(()=>c.bend={x:(e.clientX-rect.left-viewport.x)/viewport.zoom,y:(e.clientY-rect.top-viewport.y)/viewport.zoom});select(c.id,'connection');return;}const c=e.target.closest('[data-card]');if(c){select(c.dataset.card);$('[data-field="text"]')?.focus();}});
 $('#viewport').addEventListener('wheel',e=>{if(e.target.closest('audio,video,.card-media'))return;e.preventDefault();const r=$('#viewport').getBoundingClientRect();if(e.ctrlKey||e.metaKey)zoom(Math.exp(-e.deltaY*.003),{x:e.clientX-r.left,y:e.clientY-r.top});else{viewport.x-=e.deltaX;viewport.y-=e.deltaY;transformWorld();}},{passive:false});
 document.addEventListener('keydown',e=>{
+ if(deskOpen){if((e.ctrlKey||e.metaKey)&&['s','d','z'].includes(e.key.toLowerCase()))e.preventDefault();return;}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&!$('#input-dialog').open){e.preventDefault();document.activeElement?.blur();run(saveProject);return;}
  const editing=e.target.matches('input,textarea,select')||!!e.target.closest('audio,video')||!!document.querySelector('dialog[open]');if(editing)return;
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();run(saveProject);return;}
@@ -608,5 +622,6 @@ $('#add-evidence').firstChild.replaceWith(document.createRange().createContextua
 window.desktop.onAudienceClosed(()=>{presenting=false;});
 window.desktop.onAudienceCommand(command=>command==='next'?next():previousStep());
 window.addEventListener('resize',()=>stageResize?.());
-renderAll();setTimeout(fitBoard,100);
-window.desktop.resumeDraft().then(result=>{if(result&&!projectPath&&!dirty){load(result);toast('Restored your local draft.');}}).catch(e=>toast(e.message,true));
+caseDeskUI=mountCaseDesk({host:$('#case-desk'),desktop:window.desktop,onAction:caseDeskAction,getCurrent:()=>hasWorkspace?{title:project.title,path:projectPath}:null,sampleThumbnail:boardThumbnail(project,project.boards[0].id)});
+renderAll();
+(async()=>{try{const state=await window.desktop.caseDeskState();await caseDeskUI.show(state);if(state.reopenLast&&state.lastId)await caseDeskAction('resume',{id:state.lastId,automatic:true});}catch(e){await caseDeskUI.show({recents:[],drafts:[],reopenLast:false},'Case Desk could not read its local history. New, Open and Sample remain available. '+e.message);}finally{document.documentElement.dataset.startupState='ready';}})();

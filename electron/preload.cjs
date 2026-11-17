@@ -1,5 +1,16 @@
-const {contextBridge,ipcRenderer}=require('electron');
+const {contextBridge,ipcRenderer,webUtils}=require('electron');
 contextBridge.exposeInMainWorld('desktop',Object.freeze({
+ openCaseProject:()=>ipcRenderer.invoke('case:choose-project'),
+ caseDeskState:()=>ipcRenderer.invoke('case:state'),
+ rememberCaseDesk:options=>ipcRenderer.invoke('case:remember',options),
+ caseDeskPreference:value=>ipcRenderer.invoke('case:preference',value),
+ pinRecent:(id,value)=>ipcRenderer.invoke('case:pin',id,value),
+ removeRecent:id=>ipcRenderer.invoke('case:remove',id),
+ openRecent:(id,options)=>ipcRenderer.invoke('case:open',id,options),
+ locateRecent:id=>ipcRenderer.invoke('case:locate',id),
+ createCase:(kind,title)=>ipcRenderer.invoke('case:create',kind,title),
+ recoverCaseDraft:id=>ipcRenderer.invoke('case:recover-draft',id),
+ openDroppedProject:file=>{const target=webUtils.getPathForFile(file);if(!target)throw Error('Drop an actual project folder or bundle from your file manager.');return ipcRenderer.invoke('case:open-drop',target);},
  openResearchURL:url=>ipcRenderer.invoke('research:open-url',url),
  runResearchWatch:w=>ipcRenderer.invoke('research:run',w),
  newProject:p=>ipcRenderer.invoke('project:new',p),

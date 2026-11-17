@@ -63,9 +63,9 @@ class Store{
  }
  const payload=JSON.stringify({format:'true-holmes-bundle',version:1,project:p,assets});if(Buffer.byteLength(payload)>150*1024*1024)throw Error('Portable bundle exceeds the 150 MB file limit.');await atomicWrite(file,payload);
  }
- async readBundle(file){
- const stat=await fs.stat(file);if(stat.size>150*1024*1024)throw Error('Bundle too large.');
- const b=JSON.parse(await fs.readFile(file,'utf8'));
+ async readBundle(file,{signal}={}){
+ if(signal?.aborted)throw Error('Bundle opening cancelled.');const stat=await fs.stat(file);if(signal?.aborted)throw Error('Bundle opening cancelled.');if(stat.size>150*1024*1024)throw Error('Bundle too large.');
+ const text=await fs.readFile(file,'utf8');if(signal?.aborted)throw Error('Bundle opening cancelled.');const b=JSON.parse(text);
  if(b.format!=='true-holmes-bundle'||b.version!==1||!Array.isArray(b.assets)||b.assets.length>5000)throw Error('Invalid bundle.');
  b.project=(await core()).migrateProject(b.project);if(Buffer.byteLength(JSON.stringify(b.project))>20*1024*1024)throw Error('Bundle project exceeds the document limit.');const seen=new Set();let size=0;
  for(const a of b.assets){if(!a||typeof a.path!=='string'||!/^assets\/[a-zA-Z0-9_.-]+$/.test(a.path)||seen.has(a.path.toLowerCase())||typeof a.data!=='string'||!a.data.match(/^[A-Za-z0-9+/]*={0,2}$/))throw Error('Unsafe asset entry.');
