@@ -1,3 +1,4 @@
+import {enterInvestigation} from './startup-helper.mjs';
 import {_electron as electron} from 'playwright';
 import {createRequire} from 'node:module';
 import fs from 'node:fs/promises';
@@ -11,7 +12,7 @@ const save=async()=>{await page.evaluate(()=>window.flushProject());return JSON.
 const submit=async()=>{await page.locator('#dialog-submit').click();await page.locator('#input-dialog').waitFor({state:'hidden'});await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));};
 const inspect=async id=>{await page.locator('[data-panel=list]').click();await page.locator('[data-inspect-connection="'+id+'"]').click();};
 try{
- await page.waitForSelector('.evidence-card');await page.keyboard.press('Control+s');await page.waitForFunction(()=>document.querySelector('#save-status').textContent==='Saved locally');let p=await save();const c=p.connections[0];
+ await enterInvestigation(page);await page.waitForSelector('.evidence-card');await page.keyboard.press('Control+s');await page.waitForFunction(()=>document.querySelector('#save-status').textContent==='Saved locally');let p=await save();const c=p.connections[0];
  await inspect(c.id);await page.locator('[data-field=to]').selectOption('');p=await save();assert.equal(p.connections[0].to,null);assert(p.connections[0].toPoint);
  await page.locator('[data-action=endpoint-position][data-end=to]').click();await page.locator('input[name=x]').fill('700');await page.locator('input[name=y]').fill('500');await submit();p=await save();assert.deepEqual(p.connections[0].toPoint,{x:700,y:500});
  await page.locator('[data-action=endpoint-junction][data-end=to]').click();p=await save();assert.equal(p.junctions.length,1);assert.equal(p.connections.length,4);const j=p.junctions[0];

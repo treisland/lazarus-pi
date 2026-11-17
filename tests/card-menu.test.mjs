@@ -1,3 +1,4 @@
+import {enterInvestigation} from './startup-helper.mjs';
 import {_electron as electron} from 'playwright';
 import {createRequire} from 'node:module';
 import fs from 'node:fs/promises';
@@ -18,7 +19,7 @@ const trigger=page.locator('#add-evidence'),menu=page.locator('#add-card-popover
 const activeType=()=>page.evaluate(()=>document.activeElement?.dataset.addCard);
 async function check(name,fn){await fn();passed.push(name);console.log('PASS '+name);}
 try{
-  await page.waitForSelector('.evidence-card');
+  await enterInvestigation(page);await page.waitForSelector('.evidence-card');
   await check('grouped menu exposes eight named SVG options and focuses Note',async()=>{
     await trigger.click();await page.getByRole('menuitem',{name:'Note',exact:true}).waitFor();
     assert.deepEqual(await page.getByRole('menuitem').allTextContents(),[

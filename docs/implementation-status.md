@@ -27,6 +27,7 @@ No CI or public deployment. Windows is the executable verification target. Signi
 | 12 People | Portraits, relationships/status/citations, hierarchy/freeform layouts, cycles, search/legend | Integrated; 8 domain + 5 editor journeys |
 | 13 Tags | Stable identity/migration, chips, manager, bulk edits, filters, persistence/accessibility | Integrated; 7 domain + 8 editor journeys; independent review fixes verified |
 | 14 Research | Bounded public fetch adapters, app-open watches, inbox/dedupe/diffs/approval/alerts | Integrated; 14 domain + 7 editor journeys; final candidate pending |
+| 15 Case Desk | Resume, recent projects, New/Open, sample case, recovery entry points and launch preference | Queued; [scope and POC](case-desk-start-screen.md); implementation and manual acceptance pending |
 
 ## Agent handoff contract
 

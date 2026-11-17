@@ -1,3 +1,4 @@
+import {enterInvestigation} from './startup-helper.mjs';
 import {_electron as electron} from 'playwright';
 import {createRequire} from 'node:module';
 import fs from 'node:fs/promises';
@@ -14,7 +15,7 @@ const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||req
 const page=await app.firstWindow();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
 const checks=[];async function check(name,fn){await fn();checks.push(name);console.log('PASS '+name);}
 try{
- await page.waitForSelector('.evidence-card');await page.waitForTimeout(300);
+ await enterInvestigation(page);await page.waitForSelector('.evidence-card');await page.waitForTimeout(300);
  await check('editor starts with sample evidence and attached connections',async()=>{assert.equal(await page.locator('.evidence-card').count(),5);assert.equal(await page.locator('[data-connection]').count(),3);assert.equal(await page.evaluate(()=>typeof window.require),'undefined');});
  await check('save, rename, and autosave local project',async()=>{await page.keyboard.press('Control+s');await page.waitForFunction(()=>document.querySelector('#save-status').textContent==='Saved locally');const p=JSON.parse(await fs.readFile(path.join(projectDir,'project.json')));assert.equal(p.title,'The Harbor Archive');await page.locator('#project-title').click();await page.locator('#input-dialog input[name=title]').fill('Local alpha test');await page.locator('#dialog-submit').click();await page.waitForTimeout(1000);assert.equal(JSON.parse(await fs.readFile(path.join(projectDir,'project.json'))).title,'Local alpha test');});
  await check('collapse and expand section keeps connections',async()=>{await page.locator('[data-toggle-section]').first().click();assert.equal(await page.locator('.evidence-card').count(),3);await page.locator('[data-toggle-section]').first().click();assert.equal(await page.locator('.evidence-card').count(),5);});

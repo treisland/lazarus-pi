@@ -1,3 +1,4 @@
+import {enterInvestigation} from './startup-helper.mjs';
 import {_electron as electron} from 'playwright';
 import {createRequire} from 'node:module';
 import fs from 'node:fs/promises';
@@ -27,7 +28,7 @@ async function add(type){await page.locator('#add-evidence').click();await page.
 async function selectText(selector,needle){await page.locator(selector).evaluate((node,needle)=>{const index=node.textContent.indexOf(needle);if(index<0)throw Error('Text not found');const range=document.createRange();range.setStart(node.firstChild,index);range.setEnd(node.firstChild,index+needle.length);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);},needle);}
 async function check(name,fn){await fn();passed.push(name);console.log('PASS '+name);}
 try{
- await page.waitForSelector('.evidence-card');await page.keyboard.press('Control+s');await page.waitForFunction(()=>document.querySelector('#save-status').textContent==='Saved locally');
+ await enterInvestigation(page);await page.waitForSelector('.evidence-card');await page.keyboard.press('Control+s');await page.waitForFunction(()=>document.querySelector('#save-status').textContent==='Saved locally');
  let p=await save(),originalBoard=p.boards[0].id,personId=p.cards[0].id,personEvidence=p.cards[0].evidenceId,comparisonBoard;
  await check('reuse canonical evidence across boards without sharing placement geometry',async()=>{
  await page.locator('[data-card="'+personId+'"]').click();await page.locator('[data-field=title]').fill('Shared witness');await page.locator('[data-field=title]').blur();

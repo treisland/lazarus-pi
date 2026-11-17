@@ -1,3 +1,4 @@
+import {enterInvestigation} from './startup-helper.mjs';
 import {_electron as electron} from 'playwright';
 import {createRequire} from 'node:module';
 import fs from 'node:fs/promises';
@@ -16,7 +17,7 @@ const calls=()=>app.evaluate(()=>globalThis.dialogRequests);
 const draft=async()=>{await page.evaluate(()=>window.flushProject());const pointer=JSON.parse(await fs.readFile(path.join(profile,'last-draft.json')));return {dir:pointer.path,project:JSON.parse(await fs.readFile(path.join(pointer.path,'project.json')))};};
 async function check(name,fn){await fn();passed.push(name);console.log('PASS '+name);}
 try{
- await page.waitForSelector('.evidence-card');
+ await enterInvestigation(page);await page.waitForSelector('.evidence-card');
  await check('unsaved import opens only the file picker and cancellation changes nothing',async()=>{
   await page.locator('[data-panel=sources]').click();await choose(null);await page.locator('#import-source').click();await page.waitForTimeout(100);
   assert.equal(await page.locator('.source-tile').count(),2);assert.deepEqual((await calls()).map(x=>x.properties),[['openFile']]);await assert.rejects(fs.stat(path.join(profile,'last-draft.json')),/ENOENT/);
@@ -26,7 +27,7 @@ try{
  await check('image evidence displays its actual image and survives draft reload',async()=>{
   await page.getByRole('button',{name:'Create image evidence',exact:true}).click();await page.waitForSelector('.evidence-card.image img');
   assert.equal(await page.locator('.evidence-card.image img').evaluate(n=>n.complete&&n.naturalWidth>0),true);
-  const before=(await draft()).project.id;await page.reload();await page.waitForSelector('.evidence-card.image img');assert.equal((await draft()).project.id,before);
+  const before=(await draft()).project.id;await page.reload();await enterInvestigation(page);await page.waitForSelector('.evidence-card.image img');assert.equal((await draft()).project.id,before);
   assert.equal(await page.locator('.evidence-card.image img').evaluate(n=>n.complete&&n.naturalWidth>0),true);
  });
  await check('Audio card choice picks a recording and playback survives card selection',async()=>{

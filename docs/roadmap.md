@@ -18,6 +18,7 @@ All milestones have tracking issues. No dates or public release are implied. The
 | [12. Person-of-interest and hierarchy boards](https://github.com/treisland/true-holmes/milestone/12) | [#12](https://github.com/treisland/true-holmes/issues/12) | Implementation in progress; see acceptance ledger |
 | [13. Polished tagging and tag management](https://github.com/treisland/true-holmes/milestone/13) | [#13](https://github.com/treisland/true-holmes/issues/13) | Implementation in progress; see acceptance ledger |
 | [14. Automated research and alerts](https://github.com/treisland/true-holmes/milestone/14) | [#14](https://github.com/treisland/true-holmes/issues/14) | Implementation in progress; see acceptance ledger |
+| [15. Case Desk start screen](https://github.com/treisland/true-holmes/milestone/15) | [#17](https://github.com/treisland/true-holmes/issues/17) | Planned; [scope and POC](case-desk-start-screen.md) |
 
 Branch: codex/roadmap-local-implementation. Build: 1.0.0-alpha.2. [Manual test guide](manual-test-roadmap.md).
 
