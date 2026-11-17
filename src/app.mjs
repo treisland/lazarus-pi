@@ -1,3 +1,4 @@
+import {mountSourceBacklinks} from './source-links.mjs';
 import {mountFolderNavigation,folderDescendsFrom,removeFolder} from './folder-navigation.mjs';
 import {mountBookmarks} from './bookmarks.mjs';
 import {mountNotebook} from './notebook.mjs';
@@ -345,9 +346,10 @@ async function preview(id,{remember=true,page=1,range=null}={}){
    if(excerpt.type==='image')c.height=300;
    mutate(()=>addEvidence(project,c,activeBoardId));jumpCard(c.id);
  },page,range,controller.signal);
- if(project.id===identity&&panel==='preview'&&selection[0]===id)sourceCleanup=cleanup;else cleanup();
+ if(project.id===identity&&panel==='preview'&&selection[0]===id){sourceCleanup=cleanup;mountSourceBacklinks(target,project,id,{onEvidence:jumpCard,onConnection:jumpConnection});}else cleanup();
 }
 
+function jumpConnection(id){const c=project.connections.find(c=>c.id===id);if(!c)return;rememberLocation();activeBoardId=c.boardId;mode='research';panel='board';selection=[id];selectedKind='connection';renderAll();fitBoard();finishLocation();}
 function addSourceCard(id){
  const s=project.sources.find(s=>s.id===id);if(!s)return;const c=card(['image','audio'].includes(s.kind)?s.kind:'source',200,180);c.title=s.title;c.text=s.description;c.sourceId=id;if(c.type==='image'){c.width=300;c.height=320;}if(c.type==='audio'){c.width=340;c.height=230;}c.citations=[{sourceId:id,locator:'Original source'}];mutate(()=>addEvidence(project,c,activeBoardId));jumpCard(c.id);
 }
@@ -505,7 +507,7 @@ $('#viewport').addEventListener('dblclick',e=>{const link=e.target.closest('[dat
 $('#viewport').addEventListener('wheel',e=>{if(e.target.closest('audio,.card-media'))return;e.preventDefault();const r=$('#viewport').getBoundingClientRect();if(e.ctrlKey||e.metaKey)zoom(Math.exp(-e.deltaY*.003),{x:e.clientX-r.left,y:e.clientY-r.top});else{viewport.x-=e.deltaX;viewport.y-=e.deltaY;transformWorld();}},{passive:false});
 document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&!$('#input-dialog').open){e.preventDefault();document.activeElement?.blur();run(saveProject);return;}
- const editing=e.target.matches('input,textarea,select')||!!e.target.closest('audio')||$('#input-dialog').open;if(editing)return;
+ const editing=e.target.matches('input,textarea,select')||!!e.target.closest('audio')||!!document.querySelector('dialog[open]');if(editing)return;
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();run(saveProject);return;}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();project=e.shiftKey?history.redo(project):history.undo(project);changed();renderAll();return;}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&selectedKind==='card'){e.preventDefault();mutate(()=>selection=duplicateCards(project,selection));return;}
