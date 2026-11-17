@@ -93,6 +93,12 @@ try{
  await page.locator('[data-panel=timeline]').click();assert((await page.locator('.timeline-event').innerText()).includes('1908-10-14'));assert((await page.locator('.timeline-event').innerText()).includes('approximate'));
  await page.locator('[data-panel=notebook]').click();await page.locator('#notebook').fill('Private idea to investigate.');await page.locator('#notebook').evaluate(n=>n.setSelectionRange(0,n.value.length));await page.locator('#note-to-card').click();p=await save();assert.equal(p.evidence.at(-1).private,true);
  });
+ await check('folder navigation, rename and removal preserve boards and descendants',async()=>{
+ p=await save();const folder=p.folders.find(f=>f.title==='Archive research'),board=p.boards.find(b=>b.folderId===folder.id);await page.locator('[data-folder="'+folder.id+'"]>summary').click();await page.locator('[data-folder-board="'+board.id+'"]').click();assert.equal(await page.locator('#board-select').inputValue(),board.id);
+ await page.getByRole('button',{name:'Edit folder Archive research',exact:true}).click();await page.locator('input[name=title]').fill('Reviewed archive');await submit();
+ await page.locator('#new-folder').click();await page.locator('input[name=title]').fill('Nested records');await page.locator('select[name=parentId]').selectOption(folder.id);await submit();
+ await page.getByRole('button',{name:'Edit folder Reviewed archive',exact:true}).click();await page.locator('select[name=operation]').selectOption('delete');await submit();p=await save();assert(!p.folders.some(f=>f.id===folder.id));assert.equal(p.folders.find(f=>f.title==='Nested records').parentId,null);assert.equal(p.boards.find(b=>b.id===board.id).folderId,null);
+ });
  await check('drag-to-connect and manual bends persist on the active board',async()=>{
  await page.locator('[data-panel=list]').click();await page.locator('[data-jump-card="'+personId+'"]').click();await page.locator('#fit').click();p=await save();const count=p.connections.length,other=p.cards[2].id;
  const from=await page.locator('[data-pin-card="'+personId+'"][data-pin=right]').boundingBox(),to=await page.locator('[data-pin-card="'+other+'"][data-pin=left]').boundingBox();
