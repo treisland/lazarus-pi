@@ -1,6 +1,6 @@
 # Project compatibility policy
 
-The roadmap implementation uses one coordinated schema upgrade after feature branches are integrated. Workers may develop optional fields against schema 2, but that intermediate representation is not a published file-format contract. The integrated release must explicitly migrate schema 1/2, validate new registries and references, and reject unsupported future versions.
+The integrated local candidate uses schema 3, with explicit migrations from schema 1/2. Workers may develop optional fields against schema 2, but that intermediate representation is not a published file-format contract. The integrated release must explicitly migrate schema 1/2, validate new registries and references, and reject unsupported future versions.
 
 Migration is a pure operation on a clone. It must preserve stable evidence, placement, source, section and story IDs and original attachments. Uncertain legacy tag parsing retains the original text rather than inventing assignments. New collections use explicit defaults. Validate the migrated result before attaching storage or replacing a good project.
 

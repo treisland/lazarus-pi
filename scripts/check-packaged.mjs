@@ -7,9 +7,15 @@ const root=process.cwd(),pkg=JSON.parse(await fs.readFile('package.json','utf8')
 const output=path.join(root,'release','True Holmes-'+process.platform+'-'+process.arch);
 const executable=process.env.TH_PACKAGED_EXE||path.join(output,process.platform==='win32'?'True Holmes.exe':process.platform==='darwin'?'True Holmes.app/Contents/MacOS/True Holmes':'True Holmes');
 await fs.access(executable).catch(()=>{throw Error('Build the portable application first with npm run package. Missing: '+executable);});
+const resources=path.join(path.dirname(executable),'resources');
+const manifest=JSON.parse(await fs.readFile(path.join(resources,'build-manifest.json'),'utf8'));
+const asarHash=createHash('sha256').update(await fs.readFile(path.join(resources,'app.asar'))).digest('hex');
+if(asarHash!==manifest.appAsarSha256||manifest.version!==pkg.version||manifest.trackedChanges.length)throw Error('Package hash/version/source state is inconsistent. Commit changes and rebuild.');
+const sourceChanges=execFileSync('git',['diff',manifest.sourceCommit,'HEAD','--name-only','--','src','electron','scripts','licenses','package.json','package-lock.json'],{encoding:'utf8'}).trim();
+if(sourceChanges)throw Error('Application source changed since this package was built. Rebuild before verification.');
 const suites=['app.test.mjs','card-menu.test.mjs','foundations.test.mjs','media-regressions.test.mjs','tags-ui.test.mjs','connectors-app.test.mjs','research-watches-app.test.mjs','audio-ui.test.mjs','people-app.test.mjs','presentation-app.test.mjs','large-board.test.mjs','demo-app.test.mjs','audio-regressions.test.mjs'];
 // Later waves add their actual suite here; absence is recorded rather than counted as passing.
-const report={version:pkg.version,commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),executable,executableSha256:createHash('sha256').update(await fs.readFile(executable)).digest('hex'),startedAt:new Date().toISOString(),suites:[],missingSuites:[]};
+const report={build:manifest,appAsarSha256:asarHash,version:pkg.version,commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),executable,executableSha256:createHash('sha256').update(await fs.readFile(executable)).digest('hex'),startedAt:new Date().toISOString(),suites:[],missingSuites:[]};
 await fs.mkdir('test-results',{recursive:true});
 for(const suite of suites){const file=path.join(root,'tests',suite);try{await fs.access(file);}catch{report.missingSuites.push(suite);continue;}
  console.log('\nPACKAGED '+suite);const start=Date.now();const code=await new Promise((resolve,reject)=>{const child=spawn(process.execPath,[file],{cwd:root,env:{...process.env,TH_PACKAGED_EXE:executable},stdio:'inherit',windowsHide:true});let timeout=false;const timer=setTimeout(()=>{timeout=true;child.kill();},180000);child.on('error',reject);child.on('exit',code=>{clearTimeout(timer);resolve(timeout?124:code??1);});});report.suites.push({suite,exitCode:code,durationMs:Date.now()-start});

@@ -19,6 +19,6 @@ All milestones have tracking issues. No dates or public release are implied. The
 | [13. Polished tagging and tag management](https://github.com/treisland/true-holmes/milestone/13) | [#13](https://github.com/treisland/true-holmes/issues/13) | Implementation in progress; see acceptance ledger |
 | [14. Automated research and alerts](https://github.com/treisland/true-holmes/milestone/14) | [#14](https://github.com/treisland/true-holmes/issues/14) | Implementation in progress; see acceptance ledger |
 
-Branch: codex/roadmap-local-implementation. Build: 1.0.0-alpha.1. [Manual test guide](manual-test-alpha-1.md).
+Branch: codex/roadmap-local-implementation. Build: 1.0.0-alpha.2. [Manual test guide](manual-test-roadmap.md).
 
 Next steps: finish presentation/export, integrated packaged verification, and maintainer testing. Cloud, collaboration, AI, signed distribution and CI have not been introduced.

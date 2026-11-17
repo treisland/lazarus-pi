@@ -1,15 +1,15 @@
-# Architecture — alpha.1
+# Architecture — alpha.2
 
 ## Boundaries
 
-- src/core.mjs owns schema v2, migration, identity, editing helpers, validation, saved layouts, audience projection, timeline ordering, and Undo/Redo.
+- src/core.mjs owns schema v3, migration, identity, editing helpers, validation, saved layouts, audience projection, timeline ordering, and Undo/Redo.
 - src/app.mjs owns editor state and UI orchestration. src/card-menu.mjs owns the keyboard-accessible picker; src/icons.mjs contains original SVG paths.
 - src/stage.mjs renders saved compositions and supports local exploration/reset.
 - src/source-preview.mjs previews local bytes and creates cited excerpts. PDF.js is loaded locally with eval, XFA, wasm and remote resource usage disabled; only canvas and extracted text are displayed. Preview workers are destroyed when leaving the source.
 - electron/main.cjs owns native dialogs, file permissions, image approval/sanitization, and separate editor/audience windows.
 - electron/storage.cjs owns serialized atomic saves, snapshots, locks, external-write detection, original-version preservation, and bundle integrity.
 
-Renderers remain sandboxed with context isolation and no Node integration. Preloads expose operation-specific APIs. Audience windows cannot read projects or call file/editing services. Browser permissions, unexpected navigation, and new windows are denied. External URLs open only in the system browser after confirmation.
+Renderers remain sandboxed with context isolation and no Node integration. Preloads expose operation-specific APIs. Audience windows cannot read projects or call file/editing services. Unexpected navigation, new windows and ambient browser permissions are denied. Explicit editor-only microphone sessions use a short-lived native approval and audio-only main-frame grant; audience/camera/display requests remain denied. External URLs open only in the system browser after confirmation.
 
 ## Canonical evidence and placements
 
@@ -21,7 +21,7 @@ Boards share sources and evidence. Folders organize boards. Dates retain earlies
 
 ## Compatibility and storage
 
-Schema v1 files/bundles migrate through migrateProject without changing the original input. Placement/source IDs remain stable; original story geometry is captured during migration. The first v2 save retains the original v1 document as legacy-v1.json. Older alpha software cannot read v2.
+Schema v1/v2 files/bundles migrate to v3 through migrateProject without changing the original input. Placement/source IDs remain stable; original story geometry is captured during migration. The first upgraded save retains the original document as legacy-v1.json or legacy-v2.json. Older alpha software cannot read v3.
 
 Each save captures a snapshot, queues a write, checks the last known file fingerprint, retains a previous valid state, flushes a temporary sibling and renames it. Recovery never replaces a good recovery file with invalid JSON. One writer holds a project lock.
 
@@ -29,7 +29,7 @@ Imported assets stay within a non-junction asset directory. Linked sources requi
 
 ## Presentation and privacy
 
-Views reference placement IDs in explicit reveal order and capture independent layout geometry. Optional frames, highlights, and cut/fade settings belong to the view. Content stays live; movement does not change the composition until Refresh layout is used.
+Views reference placement IDs in explicit reveal order and capture independent card, connector, free-endpoint, bend and junction geometry. Optional frames, highlights, and cut/fade settings belong to the view. Content stays live; movement does not change the composition until Refresh layout is used.
 
 Audience projection allowlists visible content, geometry, relationship appearance and citation labels. It excludes private evidence, notebooks, presenter/relationship notes, original paths, originals, and source metadata. Evidence made private is removed from an open audience window even while editing in Research.
 
@@ -37,8 +37,19 @@ Image inclusion requires explicit approval bound to a SHA-256 digest of the orig
 
 ## Scope boundaries
 
-Local PDF rendering is the only new runtime dependency. Signing, distribution services, cloud processing, collaborative editing, AI, and CI remain outside this branch. No comprehensive security or accessibility certification is claimed. Broader adversarial/hardware testing remains part of the roadmap.
+PDF.js provides restricted local document rendering. Pinned FFmpeg provides isolated, bounded metadata-stripped audio/video preparation, with retained license/build provenance. Signing, distribution services, cloud processing, collaborative editing, AI, and CI remain outside this branch. No comprehensive security or accessibility certification is claimed. Broader adversarial/hardware testing remains part of the roadmap.
 
 ## Recoverable import drafts
 
 Unsaved imports choose a file first and persist in a managed draft under the application profile. A validated local pointer restores the latest draft. Explicit Save copies referenced assets into a chosen empty project folder before transferring the writer lock; cancellation retains the draft. Imported projects cannot supply arbitrary draft locations. Board media elements are keyed by placement and remain mounted through selection and geometry updates.
+
+## Roadmap feature modules
+
+- `tags.mjs` and `tag-ui.mjs` own stable project tag identities, conservative legacy text migration, management, bulk assignment and composable visible filters. `bookmarks.mjs` and `folder-navigation.mjs` own research navigation without duplicating evidence.
+- `notebook.mjs` renders a restricted Markdown dialect using text nodes. Checklists edit portable source text; internal links reference canonical evidence. The notebook never enters audience projection.
+- `connectors.mjs` owns free endpoints, junction networks, normalized detail pins, reference-safe duplication and bounded cached obstacle routing. `story-layout.mjs` freezes geometry separately from live relationship content.
+- `people.mjs` and `people-ui.mjs` layer typed profiles and reversible hierarchy layouts over canonical evidence. Iterative graph grouping retains cycles/multiple parents. Portraits, supporting links and private profile notes are research attributes, excluded from audience output.
+- `audio-model.mjs`, `audio-research.mjs`, `audio-recorder.mjs`, `audio-narration.mjs` and native `audio-security.cjs` handle local transcripts, PCM waveforms/recordings, timestamp navigation and narration schedules. Capture and preparation limits are explicit in the UI.
+- `research-watches.mjs` validates local watch state; `research-watch-ui.mjs` schedules app-open checks and review. `research-fetch.cjs` pins public DNS destinations, revalidates redirects, limits response size and enforces cumulative request/deadline budgets. Remote bytes are parsed as inert text, never executed. Accepted findings reuse the existing source/evidence model; fetches cannot rewrite claims automatically.
+- `presentation-model.mjs`, `stage.mjs`, `prepared-media.cjs`, `presentation-media.cjs` and `audience-export.cjs` produce audience allowlists and offline playback. Original media is copied only after content verification, decoded with restricted formats/protocols and re-encoded. Private material, transcripts, profile notes, source paths and watch state stay excluded. `offline-player.mjs` runs under a restrictive hash-based CSP with no application API.
+- Local build provenance records the exact application archive and renderer hashes. The packaged test runner verifies those artifacts, then exercises production Electron journeys. CI and public distribution remain deferred.

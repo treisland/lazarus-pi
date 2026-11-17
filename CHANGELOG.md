@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-alpha.2 — local roadmap candidate
+
+- Add project tags, filtering, bookmarks, folder navigation and formatted private notes with evidence links.
+- Add free connector endpoints, shared junctions, image-detail pins and bounded obstacle routing. Preserve connector geometry in saved stories.
+- Add people/organization/location profiles, portraits, supported relationship certainty and reversible cycle-safe hierarchy layouts.
+- Add waveform research, markers, persistent caption imports, microphone recording and narration controls.
+- Add approved sanitized audio/video, section reveals, richer transitions and standalone offline audience exports.
+- Add app-open public RSS/page watches, reviewed evidence inbox, page comparisons, deduplication and bounded requests.
+- Migrate schema 1/2 projects to schema 3 with original backups. Add a reproducible demo, local packaged verification and build provenance.
+- Keep CI, signing, hosted monitoring, cloud collaboration and AI processing outside this local candidate.
+
+
 ## 1.0.0-alpha.1 — development
 
 - Fix section title/grip dragging; add boundary resizing, fit-to-members, and explicit membership checkboxes. Place empty sections beside occupied content and center newly created sections.
