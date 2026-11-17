@@ -33,14 +33,14 @@ class Store{
  save(p,{force=false}={}){const snapshot=structuredClone(p);return this.enqueue(async()=>{p=snapshot;
  const {validateProject}=await core();validateProject(p);if(!this.dir)throw Error('Choose a project folder first.');
  if(p.id!==this.projectId)throw Error('Project identity changed.');
- const data=JSON.stringify(p,null,2),file=path.join(this.dir,'project.json');
+ const data=JSON.stringify(p,null,2),file=path.join(this.dir,'project.json');if(Buffer.byteLength(data)>20*1024*1024)throw Error('Project exceeds the 20 MB document limit.');
  // Keep the previous valid state before replacing the current document.
- try{const old=await fs.readFile(file,'utf8');const hash=crypto.createHash('sha256').update(old).digest('hex');if(!force&&hash!==this.fingerprint)throw Error('Project changed outside this app. Reopen it before saving.');let valid=false;try{(await core()).validateProject(JSON.parse(old));valid=true;}catch{}if(valid)await atomicWrite(path.join(this.dir,'recovery.json'),old);}catch(e){if(e.code!=='ENOENT')throw e;}
+ try{const old=await fs.readFile(file,'utf8');const hash=crypto.createHash('sha256').update(old).digest('hex');if(!force&&hash!==this.fingerprint)throw Error('Project changed outside this app. Reopen it before saving.');let valid=false;try{(await core()).migrateProject(JSON.parse(old));valid=true;}catch{}if(valid){if(JSON.parse(old).schemaVersion===1)await fs.writeFile(path.join(this.dir,'legacy-v1.json'),old,{flag:'wx'}).catch(e=>{if(e.code!=='EEXIST')throw e;});await atomicWrite(path.join(this.dir,'recovery.json'),old);}}catch(e){if(e.code!=='ENOENT')throw e;}
  await atomicWrite(file,data);this.fingerprint=crypto.createHash('sha256').update(data).digest('hex');return {savedAt:new Date().toISOString()};
  });}
  async load(dir,recovery=false){
  const info=await fs.stat(path.join(dir,recovery?'recovery.json':'project.json'));if(info.size>20*1024*1024)throw Error('Project is too large.');
- const p=JSON.parse(await fs.readFile(path.join(dir,recovery?'recovery.json':'project.json'),'utf8'));(await core()).validateProject(p);return p;
+ const p=JSON.parse(await fs.readFile(path.join(dir,recovery?'recovery.json':'project.json'),'utf8'));return (await core()).migrateProject(p);
  }
  async assetPath(source){if(!this.dir||!source.asset)throw Error('No local asset.');
  const root=await fs.realpath(path.join(this.dir,'assets'));const target=await fs.realpath(path.join(this.dir,source.asset));
@@ -55,18 +55,19 @@ class Store{
  return {asset,kind:['.png','.jpg','.jpeg','.webp','.gif'].includes(ext)?'image':['.mp3','.wav','.ogg','.m4a'].includes(ext)?'audio':'document',name:path.basename(file),bytes:stat.size};
  }
  async exportBundle(p,file){
- (await core()).validateProject(p);const assets=[];let total=0;
+ (await core()).validateProject(p);const assets=[];let total=0;const exported=new Set();
  for(const s of p.sources.filter(s=>s.asset)){
+ if(exported.has(s.asset))continue;exported.add(s.asset);
  const data=await fs.readFile(await this.assetPath(s));total+=data.length;if(total>100*1024*1024)throw Error('Portable bundle limit: 100 MB.');
  assets.push({path:s.asset,hash:crypto.createHash('sha256').update(data).digest('hex'),data:data.toString('base64')});
  }
- await atomicWrite(file,JSON.stringify({format:'true-holmes-bundle',version:1,project:p,assets}));
+ const payload=JSON.stringify({format:'true-holmes-bundle',version:1,project:p,assets});if(Buffer.byteLength(payload)>150*1024*1024)throw Error('Portable bundle exceeds the 150 MB file limit.');await atomicWrite(file,payload);
  }
  async readBundle(file){
  const stat=await fs.stat(file);if(stat.size>150*1024*1024)throw Error('Bundle too large.');
  const b=JSON.parse(await fs.readFile(file,'utf8'));
  if(b.format!=='true-holmes-bundle'||b.version!==1||!Array.isArray(b.assets)||b.assets.length>5000)throw Error('Invalid bundle.');
- (await core()).validateProject(b.project);const seen=new Set();let size=0;
+ b.project=(await core()).migrateProject(b.project);if(Buffer.byteLength(JSON.stringify(b.project))>20*1024*1024)throw Error('Bundle project exceeds the document limit.');const seen=new Set();let size=0;
  for(const a of b.assets){if(!a||typeof a.path!=='string'||!/^assets\/[a-zA-Z0-9_.-]+$/.test(a.path)||seen.has(a.path.toLowerCase())||typeof a.data!=='string'||!a.data.match(/^[A-Za-z0-9+/]*={0,2}$/))throw Error('Unsafe asset entry.');
  if(!/\.(png|jpe?g|webp|gif|mp3|wav|ogg|m4a|pdf|txt)$/i.test(a.path))throw Error('Unsupported bundle asset type.');seen.add(a.path.toLowerCase());const data=Buffer.from(a.data,'base64');size+=data.length;if(size>100*1024*1024||crypto.createHash('sha256').update(data).digest('hex')!==a.hash)throw Error('Bundle asset integrity failed.');}
  for(const s of b.project.sources)if(s.asset&&!seen.has(s.asset.toLowerCase()))throw Error('Bundle is missing an asset.');

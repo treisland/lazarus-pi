@@ -36,3 +36,15 @@ See README.md for the complete list. Particularly: one board; no separate reusab
 ## Add Evidence menu update
 
 Implemented the grouped icon menu, matching sidebar/card icons, mouse dismissal, keyboard navigation, and light/dark styling. Five additional local Electron journeys cover menu structure and all eight types; arrow/Home/End/typeahead navigation; Escape/Tab focus restoration; pointer and keyboard activation; and short-window scrolling. The existing 14 document/storage tests and 12 application journeys remain part of npm run check. No CI added.
+
+## Research/story foundations — 1.0.0-alpha.1
+
+Branch: codex/research-story-foundations. Manual acceptance remains pending.
+
+- Local check suite: **24 domain/storage tests + 12 application journeys + 5 menu journeys + 9 foundation journeys = 50 checks**.
+- Rebuilt Windows x64 portable application; all **26 Electron journeys** also passed against the packaged executable, including local PDF worker loading.
+- Reviewed screenshots for source-page preview, saved image view, and the research board.
+- Added regression coverage for v1 migration/original preservation; canonical evidence and independent appearances; deletion/Undo; saved layout refresh; folder-cycle/cross-board validation; approved-image metadata stripping, changed-source rejection and privacy changes during presentation; text/PDF excerpts and exact page navigation; audio ranges; folders/timeline/notebook excerpts; drag-to-connect/manual bends; and shared bundle asset deduplication.
+- Preview cancellation stops audio and destroys PDF workers when leaving the source. No CI or external processing was introduced.
+
+Not established by these checks: maintainer usability acceptance, physical display/clicker behavior, full screen-reader conformance, scanned-PDF OCR, the complete audio-codec matrix, realistic large-board capacity, or process/power-loss guarantees under every filesystem condition. See manual-test-alpha-1.md before treating the branch as accepted.

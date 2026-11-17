@@ -28,7 +28,7 @@ try{
  await page.locator('#import-source').click();await page.waitForSelector('#asset-preview img');
  assert.equal(await page.locator('#asset-preview img').evaluate(n=>n.complete&&n.naturalWidth>0),true);
  const saved=JSON.parse(await fs.readFile(path.join(projectDir,'project.json')));assert(saved.sources.some(s=>s.asset));
- await page.locator('#link-source').click();await page.waitForSelector('[data-relink]');
+ await page.locator('[data-panel=sources]').click();await page.locator('#link-source').click();await page.waitForSelector('[data-relink]');
  await fs.rename(fixture,fixture+'.moved');await page.locator('[data-preview]').click();await page.waitForFunction(()=>document.querySelector('#asset-preview').textContent.includes('missing'));
  await fs.rename(fixture+'.moved',fixture);await page.locator('[data-relink]').click();
  await page.locator('[data-preview]').click();await page.waitForSelector('#asset-preview img');

@@ -1,92 +1,72 @@
 # True Holmes
 
-Local-first visual research and storytelling. Windows desktop alpha, version **1.0.0-alpha**.
+Local-first visual research and storytelling. Windows desktop development build **1.0.0-alpha.1**.
 
-## Clone and run
+## Test this branch
 
 ```powershell
-git clone https://github.com/treisland/true-holmes.git
-cd true-holmes
+git fetch origin
+git switch codex/research-story-foundations
 npm ci
 node node_modules/electron/install.js
 npm start
 ```
 
-The repository is private; authenticate with your GitHub account before cloning. Build output is not committed. To create the portable Windows app locally, run `npm run package`.
+For a new checkout, use `gh repo clone treisland/true-holmes`, enter the directory, and run the commands above. Node.js 22.13 or newer is required for tooling. This repository is private.
 
-## Run the packaged alpha
+## What changed
 
-Open `release/True Holmes-win32-x64/True Holmes.exe`. Keep the entire folder together. This is an unsigned portable application, not an installer. No account or network connection is required for local research.
+- **Reusable evidence:** content lives once; multiple board appearances have independent position and size. Edit content on either board and it updates everywhere.
+- **Boards and folders:** create boards, group them in nested folders, and reuse existing evidence. Removing a card removes only that appearance; Delete evidence everywhere is a separate confirmed action.
+- **Saved story compositions:** story layouts remain independent of later board movement. Refresh deliberately, set frame coordinates, choose cut/fade, highlight evidence, and reveal in saved order.
+- **Approved audience images:** image cards can include a sanitized PNG rendering in the audience window. Approval is tied to the original file hash; a changed file requires reapproval. Original files and metadata are excluded.
+- **Source inspection:** preview local text, images, audio, and PDF pages; select a passage to create a cited excerpt. PDF citations reopen their page. Source navigation returns to the previous board, selection, and viewport.
+- **Audio excerpts:** define a playback range and create an evidence card with timestamped citation. Previewing the excerpt restores its range. Transcript text can be pasted during preview and used for quotes; the transcript itself is session-only.
+- **Research tools:** drag between card-edge pins, use elbow paths/manual bends, enter structured person/event details, inspect dated events in Timeline, and turn notebook selections into private cards.
 
-The app starts with **The Harbor Archive**, an explicitly fictional sample. Use the project menu (•••) to save it into a folder or create a new investigation.
+## Upgrade an existing alpha project
 
-## Develop and test locally
+Schema v1 projects and research bundles migrate to schema v2 in memory. Existing placement IDs, source IDs, connections, and citations are preserved. The first save retains the original document as `legacy-v1.json`, plus the normal previous-save recovery file.
 
-Requires Node.js 22.12 or newer and npm.
+**Older alpha builds cannot read schema v2.** Keep a separate copy of important investigations before testing. Use `legacy-v1.json` in a separate project copy if you need to return to the original build; it does not include later edits.
 
-```powershell
-npm ci
-node node_modules/electron/install.js
-npm start
-```
+## Local workflow
 
-Local validation:
+1. Save the fictional Harbor Archive sample into a folder, or create a new investigation.
+2. Choose Add evidence: Note, Quote, Question, Person, Event, Source, Image, or Audio. Keyboard navigation and typeahead are supported.
+3. Import or link original files in Sources, then open a preview. Select text to create an excerpt, or create an image/audio card.
+4. Attach citations in the inspector. Set a source file on a card when appropriate.
+5. Drag between pins or use Connect for a keyboard-accessible alternative. Add labels, source references, styles, and optional manual bends.
+6. Organize sections, boards, folders, and dated events. Reuse evidence without copying its content.
+7. In Story, save selected evidence or all matching evidence on the active board. Organize chapters, set framing, refresh layouts deliberately, and add private presenter notes.
+8. For an image, attach the image source and explicitly allow the whole rendered image in audience views. Check the pixels for private details first. Uncheck/recheck approval after a file changes.
+9. Present opens a separate audience window. Pan/zoom to explore and use Return to saved view to restore framing. Arrow keys navigate, F toggles full screen, and Escape closes the audience window.
+10. Export complete research bundles to back up or move a project. They collect linked originals and **include private research**; they are not audience exports.
+
+## Local validation and packaging
 
 ```powershell
 npm run check
 npm run package
 ```
 
-Electron 45 uses an explicit runtime installation command. The lockfile pins the development dependencies. There is no CI, cloud service, analytics, auto-update, or publishing workflow in this iteration.
+Run `release/True Holmes-win32-x64/True Holmes.exe` with the entire folder intact. This is an unsigned portable application, not an installer. There is no CI, cloud service, telemetry, updater, or publication pipeline in this branch.
 
-## First workflow
+The checks cover domain/storage regressions, the original workflows, the Add Evidence menu, and the new foundations. The Electron runtime installation is explicit after `npm ci`.
 
-1. Save the sample, or create a new investigation in an empty folder.
-2. Choose Add evidence to open the grouped card menu. Select Note, Quote, Question, Person, Event, Source, Image, or Audio. Use arrow keys, Home/End, or type a name to navigate; Enter adds the card and Escape closes the menu. Edit the new card in the inspector.
-3. In Sources, import a file, link a local file, or add reference metadata and a web link.
-4. Select a card or relationship and attach a citation with a page, paragraph, or timestamp.
-5. Select a card and choose Connect. Set endpoints, pins, label, direction, style, and supporting citations.
-6. Shift-click cards to select several. Create a section, duplicate, or move the selection. Drag a card's resize handle to change its size.
-7. In Story, save a board view, organize views into chapters, choose included cards, and add presenter notes.
-8. Present opens a separate audience window. Use Next, arrow keys, or reveal steps. Press F in the audience window for full screen.
-9. Export a complete research bundle to move or back up the project. This bundle includes private research and original imported/linked files.
+## Project ownership and limits
 
-## Included
+Projects contain `project.json`, `assets/`, optional `legacy-v1.json`, `recovery.json`, and a lock while open. Linked-file grants live in the local app profile. Bundles collect linked files and verify their integrity on import.
 
-- Modern light/dark interface, search, plain-text notebook, contextual inspector, accessible evidence/relationship list.
-- Note, person, event, quote, source, question, image, and audio cards.
-- Attached labeled connectors with clean, thread, yarn-like, and dashed appearances; selectable edge pins and reconnecting through inspector controls.
-- Pan/zoom, multi-selection, drag/resize, section movement/collapse, Undo/Redo, and subtle/reduced motion.
-- Local project folders, serialized autosave, previous-save recovery, project locks, external-write detection, copied/linked assets, and relinking.
-- Integrity-checked portable research bundles that collect linked files.
-- Chapters, story views, presenter notes, manual reveals, and a separate restricted audience window.
-- Local image preview and basic audio playback through source preview.
+- Full research bundles contain private notes and originals. Audience-safe downloadable packages are not implemented.
+- Audience media currently supports approved still images. Audio/video presentation and narration are later work.
+- PDF previews render one bounded local page at a time, with selectable extracted text. Scanned pages without text need OCR, which is not implemented. PDF actions, annotations, scripting, and remote websites are not enabled.
+- Audio waveform editing, saved transcript imports, microphone recording, and automatic transcription remain planned.
+- Folders organize boards. Animated nested evidence-folder workspaces, image-detail pins, free endpoints, junctions, and obstacle routing remain planned.
+- Notes remain plain text. Selected notebook text can become a private card; rich formatting and internal note links remain planned.
+- Yarn is a lightweight appearance preset, not physical simulation.
+- Autosave/recovery preserves the previous valid document, not long-term history. Local projects are not application-encrypted. Avoid concurrent external writes or cloud synchronization while editing.
+- Imports/previews are bounded: original files 50 MB, document preview 20 MB, text preview 2 MB, audience images 20 MB, project document 20 MB, bundle decoded assets 100 MB, bundle file 150 MB.
+- Windows x64 is validated locally. Installers, signing, updates, other platforms, screen-reader/hardware acceptance, and larger-project capacity remain pending.
 
-## Important alpha boundaries
-
-- One board per project. Cards are currently single placements; reusable multi-board evidence is a later schema extension.
-- Views save explicit card inclusion, using the cards' current positions. Independent camera framing, presentation snapshots, and automatic view-layout preservation are not implemented.
-- Audience output includes text, relationships, and citation labels. Original images/audio/documents are deliberately omitted. Embedded media playback and redacted excerpt delivery require additional work.
-- Full research bundles are **not audience exports**. They contain private notes, sources, and originals. Share them only as complete research projects.
-- Sections are implemented; nested folders, junction pins, image-detail pins, and infinite nesting are deferred.
-- Yarn is a lightweight visual treatment, without physical simulation or obstacle routing.
-- Document files open in their system application after confirmation. There is no built-in PDF viewer, OCR, waveform editing, recording, or transcription.
-- Note text is plain text. File preview limit: 50 MB per file. Portable bundle limit: 100 MB decoded assets / 150 MB input bundle.
-- Bundles use a validated JSON/base64 container (`.thbundle`), not ZIP compression.
-- Windows x64 is the locally validated platform. Signing, installer, updates, and other OS builds are deferred.
-- Recovery retains the previous valid save, not long-term version history. Back up important projects separately.
-- Local storage is not application-encrypted. Avoid simultaneous editing or synchronization writes from other applications.
-
-## Project format
-
-```text
-Investigation/
-  project.json
-  recovery.json
-  assets/
-  .true-holmes.lock    # present while open
-```
-
-Linked-file permissions are stored in the local app profile, not imported from project files. A moved project may require relinking. Bundles collect linked originals for portability.
-
-See [alpha plan](docs/alpha-plan.md), [local test report](docs/local-test-report.md), and [architecture](docs/architecture.md).
+[Milestones](docs/roadmap.md) · [Branch acceptance guide](docs/manual-test-alpha-1.md) · [Architecture](docs/architecture.md) · [Local validation](docs/local-test-report.md)

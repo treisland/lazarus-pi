@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-alpha.1 — development
+
+- Separate canonical evidence from independent board placements; add boards, folders, reuse, typed person/event details, and a date-range timeline.
+- Migrate original alpha projects/bundles to schema v2 while retaining legacy-v1.json on the first save.
+- Preserve story layouts independently of board movement; add explicit refresh, frame controls, highlights, cut/fade reveals, and exploration/reset.
+- Present only explicitly approved, content-bound, re-encoded images; remove private evidence from open audience output and reject changed image sources until reapproved.
+- Preview local PDF pages, text, images and audio. Create cited excerpts, reopen PDF citations at the correct page, and return through navigation history.
+- Create timestamped audio excerpts and private notebook cards. Add pin drag connections, elbow paths, and manual bends.
+- Add local migration/privacy/portability acceptance coverage and document the remaining milestones. Manual acceptance is pending; CI remains deferred.
+
 
 - Replace the Add Evidence type dialog with a grouped card menu, original outline icons, descriptions, and a teal focus state.
 - Add arrow-key navigation, Home/End, typeahead, Escape/Tab dismissal, and responsive scrolling.

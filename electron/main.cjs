@@ -1,4 +1,4 @@
-const {app,BrowserWindow,ipcMain,dialog,shell,Menu,nativeTheme,screen}=require('electron');
+const {app,BrowserWindow,ipcMain,dialog,shell,Menu,nativeTheme,screen,nativeImage}=require('electron');
 const path=require('node:path'),fs=require('node:fs/promises'),{pathToFileURL}=require('node:url');
 const {Store,atomicWrite}=require('./storage.cjs');
 const crypto=require('node:crypto');
@@ -7,7 +7,7 @@ function grantKey(id){return store.dir+'|'+id;}
 async function writeGrants(){await atomicWrite(path.join(app.getPath('userData'),'linked-sources.json'),JSON.stringify(linkGrants));}
 async function sourcePath(s){if(s.linked){const file=linkGrants[grantKey(s.id)];if(!file)throw Error('Linked file needs permission. Use Locate / relink file.');try{await fs.stat(file);}catch{throw Error('Linked file is missing. Use Locate / relink file.');}return file;}return store.assetPath(s);}
 
-const store=new Store();let editor,audience,current,lastAudience,quitting=false;
+const store=new Store();let editor,audience,current,lastAudience,quitting=false,audienceRequest=0;
 const core=()=>import(pathToFileURL(path.join(__dirname,'../src/core.mjs')).href);
 if(process.env.TH_TEST_USERDATA)app.setPath('userData',process.env.TH_TEST_USERDATA);
 function secureWindow(file,preload,options={}){
@@ -57,6 +57,35 @@ handle('source:read',async id=>{
  if(!types[ext])throw Error('Unsupported preview.');
  return 'data:'+types[ext]+';base64,'+(await fs.readFile(file)).toString('base64');
 });
+handle('source:document',async id=>{
+ const source=current?.sources.find(s=>s.id===id);if(!source||source.kind!=='document')throw Error('Document source not found.');
+ const file=await sourcePath(source),stat=await fs.stat(file);if(stat.size>20*1024*1024)throw Error('Document preview limit: 20 MB.');
+ const ext=path.extname(file).toLowerCase();
+ if(ext==='.txt'){if(stat.size>2*1024*1024)throw Error('Text preview limit: 2 MB.');return {format:'text',text:await fs.readFile(file,'utf8')};}
+ if(ext==='.pdf'){const data=await fs.readFile(file);if(!data.subarray(0,5).equals(Buffer.from('%PDF-')))throw Error('This file is not a PDF.');return {format:'pdf',data:data.toString('base64')};}
+ throw Error('Only PDF and plain-text documents can be previewed.');
+});
+handle('source:approve-image',async id=>{const source=current?.sources.find(s=>s.id===id&&s.kind==='image');if(!source)throw Error('Select an image source first.');const file=await sourcePath(source),stat=await fs.stat(file);if(stat.size>20*1024*1024)throw Error('Audience image limit: 20 MB.');return {hash:crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex')};});
+const imageCache=new Map();
+async function preparedView(project,viewId){
+ (await core()).validateProject(project);const projection=(await core()).audienceProjection(project,viewId);
+ for(const target of projection.cards.filter(c=>c.imageApproved)){
+ const placement=project.cards.find(c=>c.id===target.id),evidence=project.evidence.find(e=>e.id===placement.evidenceId);
+ const source=project.sources.find(s=>s.id===evidence.sourceId);
+ try{
+ if(!source||source.kind!=='image')throw Error('No image source attached.');
+ const file=await sourcePath(source),stat=await fs.stat(file);
+ if(!/\.(png|jpe?g|webp|gif)$/i.test(file)||stat.size>20*1024*1024)throw Error('Image is not supported or exceeds 20 MB.');
+ const hash=crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');if(hash!==evidence.audienceImageHash)throw Error('Image content changed; approve the current image again.');
+ const key=hash;
+ let png=imageCache.get(key);
+ if(!png){const thumbnail=await nativeImage.createThumbnailFromPath(file,{width:1600,height:1200});if(thumbnail.isEmpty())throw Error('Image unavailable.');if(crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex')!==hash)throw Error('Image changed while preparing.');png='data:image/png;base64,'+thumbnail.toPNG().toString('base64');if(imageCache.size>=20)imageCache.delete(imageCache.keys().next().value);imageCache.set(key,png);}
+ target.image=png;
+ }catch{target.imageApproved=false;target.imageError='Image unavailable or changed. Check and reapprove the source in Research.';}
+ }
+ return projection;
+}
+handle('audience:prepare',d=>preparedView(d.project,d.viewId));
 handle('source:open',async id=>{
  const s=current?.sources.find(s=>s.id===id);if(!s)throw Error('Source not found.');
  if(s.url){const u=new URL(s.url);if(!['https:','http:'].includes(u.protocol))throw Error('Only HTTP and HTTPS links can be opened.');
@@ -78,7 +107,7 @@ handle('project:import',async()=>{
  await store.attach(dir,b.project.id);await store.save(b.project);current=b.project;return {project:current,path:dir};
 });
 handle('audience:show',async d=>{
- (await core()).validateProject(d.project);const projection=(await core()).audienceProjection(d.project,d.viewId);
+ const request=++audienceRequest;const projection=await preparedView(d.project,d.viewId);if(request!==audienceRequest)return false;
  lastAudience={...projection,step:Math.max(1,Math.min(5000,Math.floor(Number(d.step)||1))),reduced:!!d.reduced};
  if(!audience||audience.isDestroyed()){
  const displays=screen.getAllDisplays(),primary=screen.getDisplayMatching(editor.getBounds()),other=displays.find(d=>d.id!==primary.id);
@@ -87,7 +116,7 @@ handle('audience:show',async d=>{
  }else audience.webContents.send('audience:view',lastAudience);
  return true;
 });
-handle('audience:close',()=>{audience?.close();return true;});
+handle('audience:close',()=>{audienceRequest++;audience?.close();return true;});
 handle('app:theme',value=>{nativeTheme.themeSource=value==='dark'?'dark':'light';});
 ipcMain.on('audience:ready',event=>{if(audience&&event.sender.id===audience.webContents.id&&lastAudience)event.sender.send('audience:view',lastAudience);});
 ipcMain.on('audience:command',(event,value)=>{if(audience&&event.sender.id===audience.webContents.id&&['next','previous','close'].includes(value)){if(value==='close')audience.close();else editor?.webContents.send('audience:command',value);}});
@@ -95,7 +124,7 @@ app.whenReady().then(async()=>{
  await fs.mkdir(app.getPath('userData'),{recursive:true});try{linkGrants=JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'linked-sources.json'),'utf8'));}catch{linkGrants={};}
 
  Menu.setApplicationMenu(null);app.on('web-contents-created',(_,wc)=>{wc.session.setPermissionRequestHandler((_,__,cb)=>cb(false));wc.session.setPermissionCheckHandler(()=>false);});
- editor=secureWindow('index.html','preload.cjs',{title:'True Holmes · 1.0.0-alpha'});
+ editor=secureWindow('index.html','preload.cjs',{title:'True Holmes · 1.0.0-alpha.1'});
  editor.on('close',event=>{
  if(quitting)return;event.preventDefault();
  editor.webContents.executeJavaScript('window.flushProject ? window.flushProject() : Promise.resolve(true)').then(ok=>{if(ok){quitting=true;audience?.close();store.release().then(()=>editor.destroy());}}).catch(()=>{dialog.showMessageBox(editor,{type:'error',message:'Unable to finish saving. Keep this window open and try again.'});});

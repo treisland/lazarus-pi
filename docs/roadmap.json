@@ -1,0 +1,100 @@
+[
+  {
+    "number": 1,
+    "title": "Reliability and alpha regression",
+    "url": "https://github.com/treisland/true-holmes/milestone/1",
+    "issue": 1,
+    "issueUrl": "https://github.com/treisland/true-holmes/issues/1"
+  },
+  {
+    "number": 2,
+    "title": "Evidence identity and multi-board reuse",
+    "url": "https://github.com/treisland/true-holmes/milestone/2",
+    "issue": 2,
+    "issueUrl": "https://github.com/treisland/true-holmes/issues/2"
+  },
+  {
+    "number": 3,
+    "title": "Presentation framing and approved media",
+    "url": "https://github.com/treisland/true-holmes/milestone/3",
+    "issue": 3,
+    "issueUrl": "https://github.com/treisland/true-holmes/issues/3"
+  },
+  {
+    "number": 4,
+    "title": "Source previews, excerpts and navigation",
+    "url": "https://github.com/treisland/true-holmes/milestone/4",
+    "issue": 4,
+    "issueUrl": "https://github.com/treisland/true-holmes/issues/4"
+  },
+  {
+    "number": 5,
+    "title": "Advanced connectors and pins",
+    "url": "https://github.com/treisland/true-holmes/milestone/5",
+    "issue": 5,
+    "issueUrl": "https://github.com/treisland/true-holmes/issues/5"
+  },
+  {
+    "number": 6,
+    "title": "Audio research and narration",
+    "url": "https://github.com/treisland/true-holmes/milestone/6",
+    "issue": 6,
+    "issueUrl": "https://github.com/treisland/true-holmes/issues/6"
+  },
+  {
+    "number": 7,
+    "title": "Organization, folders and timelines",
+    "url": "https://github.com/treisland/true-holmes/milestone/7",
+    "issue": 7,
+    "issueUrl": "https://github.com/treisland/true-holmes/issues/7"
+  },
+  {
+    "number": 8,
+    "title": "Linked notes and writing",
+    "url": "https://github.com/treisland/true-holmes/milestone/8",
+    "issue": 8,
+    "issueUrl": "https://github.com/treisland/true-holmes/issues/8"
+  },
+  {
+    "number": 9,
+    "title": "Desktop distribution and recovery",
+    "url": "https://github.com/treisland/true-holmes/milestone/9",
+    "issue": 9,
+    "issueUrl": "https://github.com/treisland/true-holmes/issues/9"
+  },
+  {
+    "number": 10,
+    "title": "Engineering workflow and full SDLC",
+    "url": "https://github.com/treisland/true-holmes/milestone/10",
+    "issue": 10,
+    "issueUrl": "https://github.com/treisland/true-holmes/issues/10"
+  },
+  {
+    "number": 11,
+    "title": "Future connected research",
+    "url": "https://github.com/treisland/true-holmes/milestone/11",
+    "issue": 11,
+    "issueUrl": "https://github.com/treisland/true-holmes/issues/11"
+  },
+  {
+    "number": 12,
+    "title": "Person-of-interest and hierarchy boards",
+    "url": "https://github.com/treisland/true-holmes/milestone/12",
+    "issue": 12,
+    "issueUrl": "https://github.com/treisland/true-holmes/issues/12"
+  },
+  {
+    "number": 13,
+    "title": "Polished tagging and tag management",
+    "url": "https://github.com/treisland/true-holmes/milestone/13",
+    "issue": 13,
+    "issueUrl": "https://github.com/treisland/true-holmes/issues/13"
+  },
+  {
+    "number": 14,
+    "title": "Automated research and alerts",
+    "url": "https://github.com/treisland/true-holmes/milestone/14",
+    "issue": 14,
+    "issueUrl": "https://github.com/treisland/true-holmes/issues/14"
+  }
+]

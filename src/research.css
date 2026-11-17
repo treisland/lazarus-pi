@@ -1,0 +1,35 @@
+
+.board-switcher{margin:0 0 22px;padding-bottom:15px;border-bottom:1px solid var(--border)}
+.board-switcher>label{font-size:10px;font-weight:700;letter-spacing:1px;color:var(--muted)}
+.board-switcher select{margin:8px 0;font-size:12px}
+.board-switcher>div{display:flex;gap:5px;margin-bottom:8px}
+.board-switcher button{font-size:10px;padding:7px 8px}
+.frame-fields{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;margin-top:14px}
+.citation .citation-source{position:static;text-align:left;background:transparent;padding:0;border:0;font-size:11px;font-weight:650;color:var(--accent)}
+#preview-panel{overflow:auto}
+.source-reader{padding:20px;background:var(--surface);border:1px solid var(--border);border-radius:10px}
+.source-reader>img{max-width:100%;max-height:65vh;display:block;margin:auto;object-fit:contain}
+.source-reader audio{width:100%;margin:15px 0}
+.source-reader canvas{width:100%;height:auto;display:block;margin:15px auto;background:#fff}
+.document-text{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.8 Interface,"Segoe UI",sans-serif;max-height:60vh;overflow:auto;color:var(--text);user-select:text}
+.pdf-text{max-height:240px;border-top:1px solid var(--border);padding-top:15px}
+.pdf-page-bar,.reader-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:15px 0}
+.pdf-page-bar span{font-size:12px;color:var(--muted);margin:auto}
+.reader-actions button{font-size:11px}
+.audio-range{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:15px 0}
+.audio-range label,.source-reader>label{display:block;font-size:12px}
+.audio-range input,.source-reader textarea{margin-top:8px}
+.timeline-event{display:flex;align-items:flex-start;gap:20px;flex-direction:column;width:100%;text-align:left;padding:20px;margin-bottom:12px}
+.timeline-event>span{color:var(--accent);font-size:12px}
+.timeline-event small{color:var(--muted)}
+.stage-card{animation:none}
+.stage-card.entering{animation:card-in .25s ease-out}
+.stage-card.dimmed{opacity:.35}
+.stage-card .stage-image{display:block;width:100%;max-height:48%;object-fit:contain;border-radius:4px;margin-bottom:8px}
+.stage-card .image-permission{color:#667b70;font-size:11px}
+.stage-card>small{position:absolute;left:18px;right:18px;bottom:12px;background:inherit}
+#story-stage,#audience-stage{touch-action:none;cursor:grab}
+#story-stage:active,#audience-stage:active{cursor:grabbing}
+.pin[data-pin]{padding:0;min-width:0;appearance:none;width:12px;height:12px;cursor:crosshair}
+.revealed-link{stroke-dasharray:var(--path-length);animation:draw-connection .35s ease-out both}
+@keyframes draw-connection{from{stroke-dashoffset:var(--path-length);opacity:0}to{stroke-dashoffset:0;opacity:1}}

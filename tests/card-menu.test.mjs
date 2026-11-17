@@ -35,7 +35,7 @@ try{
     await page.keyboard.press('Escape');assert.equal(await menu.isVisible(),false);assert.equal(await trigger.evaluate(n=>n===document.activeElement),true);
     assert.deepEqual(await page.locator('[data-card]').evaluateAll(cards=>cards.map(c=>c.getAttribute('style'))),positions);
     await page.keyboard.press('ArrowUp');assert.equal(await activeType(),'audio');
-    await page.keyboard.press('Tab');assert.equal(await menu.isVisible(),false);assert.equal(await page.locator('[data-panel=board]').evaluate(n=>n===document.activeElement),true);
+    await page.keyboard.press('Tab');assert.equal(await menu.isVisible(),false);assert.equal(await page.locator('#board-select').evaluate(n=>n===document.activeElement),true);
   });
   await check('pointer dismissal, trigger toggle, and keyboard activation',async()=>{
     await trigger.click();await trigger.click();assert.equal(await menu.isVisible(),false);

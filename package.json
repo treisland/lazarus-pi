@@ -1,7 +1,7 @@
 {
   "name": "true-holmes",
   "productName": "True Holmes",
-  "version": "1.0.0-alpha",
+  "version": "1.0.0-alpha.1",
   "private": true,
   "description": "Local-first visual research and storytelling",
   "type": "module",
@@ -10,13 +10,20 @@
     "start": "electron .",
     "test": "node --test tests/core.test.mjs tests/storage.test.cjs",
     "test:app": "node tests/app.test.mjs",
-    "check": "npm test && npm run test:app && npm run test:menu",
+    "check": "npm test && npm run test:app && npm run test:menu && npm run test:foundations",
     "package": "node scripts/package.mjs",
-    "test:menu": "node tests/card-menu.test.mjs"
+    "test:menu": "node tests/card-menu.test.mjs",
+    "test:foundations": "node tests/foundations.test.mjs"
   },
   "devDependencies": {
-    "electron": "45.3.3",
     "@electron/packager": "20.3.0",
+    "electron": "45.3.3",
     "playwright": "1.65.1"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^6.5.438"
+  },
+  "engines": {
+    "node": ">=22.13.0"
   }
 }
