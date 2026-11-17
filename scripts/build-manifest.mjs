@@ -6,7 +6,9 @@ const digest=async file=>createHash('sha256').update(await fs.readFile(file)).di
 export async function recordBuild(directory){
  const pkg=JSON.parse(await fs.readFile('package.json','utf8')),resources=path.join(directory,'resources');
  const changes=execFileSync('git',['diff','HEAD','--name-only'],{encoding:'utf8'}).trim().split(/\r?\n/).filter(Boolean);
- const manifest={version:pkg.version,sourceCommit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),trackedChanges:changes,builtAt:new Date().toISOString(),platform:process.platform,arch:process.arch,appAsarSha256:await digest(path.join(resources,'app.asar'))};
+ // These directories are explicitly excluded by package.mjs and cannot change the artifact.
+ const excludedChanges=changes.filter(file=>/^(docs|design|tests|test-results|release)\//.test(file));
+ const manifest={version:pkg.version,sourceCommit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),trackedChanges:changes.filter(file=>!excludedChanges.includes(file)),excludedChanges,builtAt:new Date().toISOString(),platform:process.platform,arch:process.arch,appAsarSha256:await digest(path.join(resources,'app.asar'))};
  if(process.platform==='win32'){
   const binary=path.join(resources,'app.asar.unpacked','node_modules','ffmpeg-static','ffmpeg.exe');manifest.ffmpegSha256=await digest(binary);
   if(process.arch==='x64'){const expected=JSON.parse(await fs.readFile('licenses/ffmpeg-provenance.json','utf8'));if(manifest.ffmpegSha256!==expected.binarySHA256)throw Error('Bundled media renderer differs from the documented Windows binary.');}
