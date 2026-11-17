@@ -1,6 +1,7 @@
 import {validateBookmarks} from './bookmarks.mjs';
 import {initializeTags,validateTags} from './tags.mjs';
 import {duplicateConnectorNetwork,projectConnections} from './connectors.mjs';
+import {validateResearch} from './research-watches.mjs';
 export const VERSION = 2;
 export const COLORS = ['#247665','#b65343','#5966b6','#a77825','#737d88'];
 const id = () => globalThis.crypto.randomUUID();
@@ -62,6 +63,7 @@ export function migrateProject(input){
  p.schemaVersion=VERSION;for(const e of p.evidence)delete e.tagIds;validateProject(p);initializeTags(p);return validateProject(p);
 }
 export function validateProject(p) {
+ validateResearch(p);
  assert(p&&typeof p==='object'&&p.schemaVersion===VERSION,'Unsupported project format.');
  assert(str(p.id,160)&&/^[a-zA-Z0-9_-]+$/.test(p.id)&&str(p.title,200)&&str(p.notebook,500000),'Invalid project details.');
  for(const k of ['evidence','boards','folders','cards','sources','connections','sections','chapters','views'])assert(Array.isArray(p[k])&&p[k].length<=5000,'Invalid '+k);
@@ -128,6 +130,8 @@ export function removeCard(p,cardId){
 export function deleteEvidence(p,evidenceId){
  for(const c of p.cards.filter(c=>c.evidenceId===evidenceId))removeCard(p,c.id);
  p.evidence=p.evidence.filter(e=>e.id!==evidenceId);
+ for(const w of p.research?.watches||[])if(w.evidenceId===evidenceId)w.evidenceId=null;
+ for(const f of p.research?.findings||[])if(f.evidenceId===evidenceId){f.evidenceId=null;if(f.state==='approved')f.state='new';}
 }
 export function duplicateCards(p,ids){
  const map=new Map(),added=[];

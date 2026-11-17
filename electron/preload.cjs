@@ -1,5 +1,7 @@
 const {contextBridge,ipcRenderer}=require('electron');
 contextBridge.exposeInMainWorld('desktop',Object.freeze({
+ openResearchURL:url=>ipcRenderer.invoke('research:open-url',url),
+ runResearchWatch:w=>ipcRenderer.invoke('research:run',w),
  newProject:p=>ipcRenderer.invoke('project:new',p),
  openProject:()=>ipcRenderer.invoke('project:open'),
  recover:()=>ipcRenderer.invoke('project:recover'),

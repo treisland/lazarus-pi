@@ -5,6 +5,7 @@ import {mountNotebook} from './notebook.mjs';
 import {initializeTags,evidenceTags} from './tags.mjs';
 import {createTagUI,tagChips} from './tag-ui.mjs';
 import {junctions,endpointItem,endpointLabel,endpointPosition,newConnection,detachEndpoint,createJunction,removeJunction,routedPath,imageBounds,sectionJunctions} from './connectors.mjs';
+import {setupResearchUI} from './research-watch-ui.mjs';
 import {blankProject,sampleProject,card,clone,History,validateProject,duplicateCards,removeCard,anchor,connectionPath,audienceProjection,COLORS} from './core.mjs';
 import {mediaMarkup,mountCardMedia} from './card-media.mjs';
 import {buildStage} from './stage.mjs';
@@ -17,6 +18,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const uid=()=>crypto.randomUUID();
 let project=sampleProject(),history=new History(),selection=[],selectedKind='card',panel='board',mode='research',projectPath=null,dirty=false,revision=0,saveTimer,pending=Promise.resolve(),viewIndex=0,step=1,presenting=false,connectFrom=null,search='',viewport={x:20,y:10,zoom:.85},drag=null,stageResize,assetCache=new Map();
 const icons=Object.fromEntries(CARD_GROUPS.flatMap(group=>group.items.map(item=>[item.type,icon(item.type)])));
+const researchUI=setupResearchUI({getProject:()=>project,getBoard:()=>activeBoardId,mutate,form,toast,jumpCard,showPanel:()=>{panel='research';mode='research';selection=[];renderAll();}});
 let isDraftProject=false;
 let activeBoardId=project.boards[0].id,storyToken=0,navigation=[],navigationIndex=-1;
 const statuses=['Unreviewed','Reported','Documented','Interpretation','Open question'];
@@ -24,7 +26,7 @@ initializeTags(project);
 const tagUI=createTagUI({getProject:()=>project,getEvidenceIds:()=>selectedKind==='card'?[...new Set(project.cards.filter(c=>selection.includes(c.id)).map(c=>c.evidenceId))]:[],mutate,refresh:()=>{if(tagUI.filter.scope==='project'&&panel==='board')panel='list';renderAll();},goEvidence:id=>{const c=project.cards.find(c=>c.evidenceId===id);if(c){activeBoardId=c.boardId;panel='board';mode='research';renderAll();jumpCard(c.id);}else toast('This evidence has no board appearance.');},toast});
 let reduced=localStorage.getItem('th-motion')==='reduced'||matchMedia('(prefers-reduced-motion: reduce)').matches;
 document.body.classList.toggle('reduced',reduced);document.body.classList.toggle('dark',localStorage.getItem('th-theme')==='dark');
-function toast(message,error=false){$('#toast').textContent=message;$('#toast').classList.remove('hidden');$('#toast').classList.toggle('error',error);clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.add('hidden'),error?8000:3500);}
+function toast(message,error=false){$('#toast').removeAttribute('data-finding-id');$('#toast').setAttribute('role','status');$('#toast').removeAttribute('tabindex');$('#toast').textContent=message;$('#toast').classList.remove('hidden');$('#toast').classList.toggle('error',error);clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.add('hidden'),error?8000:3500);}
 function run(fn){return Promise.resolve().then(fn).catch(e=>toast(e.message,true));}
 function updateSave(){const e=$('#save-status');e.textContent=dirty?(projectPath?'Unsaved changes':'Not saved to a folder'):projectPath?(isDraftProject?'Saved draft locally':'Saved locally'):'Unsaved sample';e.classList.toggle('unsaved',dirty||!projectPath);e.title=(isDraftProject?'Local draft. Use Save project to choose a folder.':projectPath)||'Use Save project to choose a local folder.';}
 function changed(){project.updatedAt=new Date().toISOString();revision++;dirty=true;for(const v of project.views)if(mode==='research')v.needsReview=true;updateSave();clearTimeout(saveTimer);if(projectPath)saveTimer=setTimeout(()=>run(()=>persist()),650);}
@@ -139,13 +141,13 @@ function renderAll(){
  initializeTags(project);tagUI.filters(filteredCards(),mode==='research'&&['board','list'].includes(panel));tagUI.render();
  $('#project-title').textContent=project.title;$('#source-count').textContent=project.sources.length;updateSave();$('#undo').disabled=!history.past.length;$('#redo').disabled=!history.future.length;
  $('#research-nav').classList.toggle('hidden',mode==='story');$('#story-nav').classList.toggle('hidden',mode!=='story');$$('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
- $('#board-tools').classList.toggle('hidden',mode==='story');
+ $('#board-tools').classList.toggle('hidden',mode==='story'||panel!=='board');
  if(panel!=='preview'){sourceAbort?.abort();sourceAbort=null;sourceCleanup?.();sourceCleanup=null;}
- renderBoards();renderTimeline();updateNavigationButtons();bookmarksUI.render();folderUI.render();
- const names={preview:['Inspect the source.','Read in context, then return to the evidence.'],timeline:['Put events in context.','Keep uncertain dates and competing accounts visible.'],board:['Follow the evidence.','Collect the details. Connect the accounts. Find the story.'],sources:['Every story starts somewhere.','Keep original sources and precise citations together.'],notebook:['Room to think.','Private observations, research questions, and next steps.'],list:['Evidence, in reach.','A searchable, keyboard-accessible view of your investigation.']};
+ renderBoards();renderTimeline();researchUI.render();updateNavigationButtons();bookmarksUI.render();folderUI.render();
+ const names={research:['Keep the investigation current.','Review source changes before adding evidence.'],preview:['Inspect the source.','Read in context, then return to the evidence.'],timeline:['Put events in context.','Keep uncertain dates and competing accounts visible.'],board:['Follow the evidence.','Collect the details. Connect the accounts. Find the story.'],sources:['Every story starts somewhere.','Keep original sources and precise citations together.'],notebook:['Room to think.','Private observations, research questions, and next steps.'],list:['Evidence, in reach.','A searchable, keyboard-accessible view of your investigation.']};
  $('#breadcrumb').textContent=mode==='story'?'STORY / CHAPTERS':'RESEARCH / '+panel.toUpperCase();
  $('#panel-title').textContent=mode==='story'?'Frame the story.':names[panel][0];$('#panel-subtitle').textContent=mode==='story'?'Guide your audience through the evidence, one view at a time.':names[panel][1];
- for(const key of ['board','sources','notebook','list','timeline','preview','story'])$('#'+key+'-panel').classList.toggle('hidden',mode==='story'?key!=='story':key!==panel);
+ for(const key of ['board','sources','notebook','list','timeline','preview','story','research'])$('#'+key+'-panel').classList.toggle('hidden',mode==='story'?key!=='story':key!==panel);
  $$('[data-panel]').forEach(b=>b.classList.toggle('active',b.dataset.panel===panel));
  $('#section-nav').innerHTML=project.sections.filter(s=>s.boardId===activeBoardId).map(s=>'<button class="section-link" data-jump="'+s.id+'"><span>▱</span>'+esc(s.title)+'<small>'+project.cards.filter(c=>c.sectionId===s.id).length+'</small></button>').join('')||'<p class="nav-empty">Group related evidence into sections.</p>';
  if(document.activeElement!==$('#notebook'))$('#notebook').value=project.notebook;notebookUI.render();

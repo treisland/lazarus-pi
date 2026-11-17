@@ -2,6 +2,10 @@ const {app,BrowserWindow,ipcMain,dialog,shell,Menu,nativeTheme,screen,nativeImag
 const path=require('node:path'),fs=require('node:fs/promises'),{pathToFileURL}=require('node:url');
 const {Store,atomicWrite}=require('./storage.cjs');
 const {Drafts}=require('./drafts.cjs');
+const {runWatch}=require('./research-fetch.cjs');
+let researchBusy=false;
+handle('research:open-url',async value=>{const u=new URL(value);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Invalid source URL.');const r=await dialog.showMessageBox(editor,{type:'question',message:'Open this research source in your browser?',detail:u.href,buttons:['Cancel','Open source'],defaultId:0,cancelId:0});if(r.response===1)await shell.openExternal(u.href);});
+handle('research:run',async watch=>{if(researchBusy)throw Error('Another research check is running.');researchBusy=true;try{return await runWatch(watch);}finally{researchBusy=false;}});
 const crypto=require('node:crypto');
 let linkGrants={};
 function grantKey(id){return store.dir+'|'+id;}

@@ -10,13 +10,14 @@
     "start": "electron .",
     "test": "node --test tests/core.test.mjs tests/storage.test.cjs tests/notebook.test.mjs tests/bookmarks.test.mjs tests/folders.test.mjs tests/source-links.test.mjs",
     "test:app": "node tests/app.test.mjs",
-    "check": "npm test && npm run test:app && npm run test:menu && npm run test:foundations && npm run test:media && npm run test:tags && npm run test:connectors",
+    "check": "npm test && npm run test:app && npm run test:menu && npm run test:foundations && npm run test:media && npm run test:tags && npm run test:connectors && npm run test:watches",
     "package": "node scripts/package.mjs",
     "test:menu": "node tests/card-menu.test.mjs",
     "test:foundations": "node tests/foundations.test.mjs",
     "test:media": "node tests/media-regressions.test.mjs",
     "test:tags": "node --test tests/tags.test.mjs && node tests/tags-ui.test.mjs",
-    "test:connectors": "node --test tests/connectors.test.mjs && node tests/connectors-app.test.mjs"
+    "test:connectors": "node --test tests/connectors.test.mjs && node tests/connectors-app.test.mjs",
+    "test:watches": "node --test tests/research-watches.test.mjs && node tests/research-watches-app.test.mjs"
   },
   "devDependencies": {
     "@electron/packager": "20.3.0",
