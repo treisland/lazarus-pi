@@ -1,5 +1,6 @@
 import {validateBookmarks} from './bookmarks.mjs';
 import {initializeTags,validateTags} from './tags.mjs';
+import {duplicateConnectorNetwork,projectConnections} from './connectors.mjs';
 export const VERSION = 2;
 export const COLORS = ['#247665','#b65343','#5966b6','#a77825','#737d88'];
 const id = () => globalThis.crypto.randomUUID();
@@ -65,10 +66,12 @@ export function validateProject(p) {
  assert(str(p.id,160)&&/^[a-zA-Z0-9_-]+$/.test(p.id)&&str(p.title,200)&&str(p.notebook,500000),'Invalid project details.');
  for(const k of ['evidence','boards','folders','cards','sources','connections','sections','chapters','views'])assert(Array.isArray(p[k])&&p[k].length<=5000,'Invalid '+k);
  assert(p.boards.length>0&&p.chapters.length>0,'A project needs a board and chapter.');
+ assert(p.junctions===undefined||Array.isArray(p.junctions)&&p.junctions.length<=5000,'Invalid connection points.');
  const all=new Set();
  for(const k of ['evidence','boards','folders','cards','sources','connections','sections','chapters','views'])for(const o of p[k]){
  assert(o&&str(o.id,200)&&/^[a-zA-Z0-9_-]+$/.test(o.id)&&!all.has(o.id),'Invalid or duplicated identity.');all.add(o.id);
  }
+ for(const j of p.junctions||[]){assert(j&&str(j.id,200)&&/^[a-zA-Z0-9_-]+$/.test(j.id)&&!all.has(j.id),'Invalid connection point identity.');all.add(j.id);assert(p.boards.some(b=>b.id===j.boardId)&&str(j.title,200)&&number(j.x,-100000,100000)&&number(j.y,-100000,100000),'Invalid connection point.');}
  validateTags(p,all);
  const cs=new Map(p.cards.map(x=>[x.id,x])),ss=new Set(p.sources.map(x=>x.id)),sections=new Map(p.sections.map(x=>[x.id,x])),chs=new Set(p.chapters.map(x=>x.id)),boards=new Set(p.boards.map(x=>x.id)),evs=new Set(p.evidence.map(e=>e.id)),folders=new Map(p.folders.map(x=>[x.id,x]));
  const cites=arr=>{assert(Array.isArray(arr)&&arr.length<=100,'Invalid citations.');for(const c of arr){assert(c&&ss.has(c.sourceId)&&str(c.locator,2000),'Invalid citation.');if(c.page!==undefined)assert(Number.isInteger(c.page)&&c.page>0&&c.page<=10000,'Invalid citation page.');if(c.start!==undefined)assert(number(c.start,0,1e7)&&number(c.end,c.start,1e7),'Invalid citation time range.');}};
@@ -98,7 +101,9 @@ export function validateProject(p) {
  }
  const anchors=['top','right','bottom','left'];
  for(const c of p.connections){
- assert(cs.has(c.from)&&cs.has(c.to)&&c.from!==c.to&&boards.has(c.boardId)&&cs.get(c.from).boardId===c.boardId&&cs.get(c.to).boardId===c.boardId,'Missing connection target or cross-board link.');
+ assert(boards.has(c.boardId)&&(!c.from||!c.to||c.from!==c.to),'Invalid connection board or self link.');
+ for(const end of ['from','to']){const target=cs.get(c[end])||(p.junctions||[]).find(j=>j.id===c[end]);if(c[end])assert(target&&target.boardId===c.boardId,'Missing connection target or cross-board link.');else assert(c[end]===null&&c[end+'Point']&&number(c[end+'Point'].x,-100000,100000)&&number(c[end+'Point'].y,-100000,100000),'Invalid free endpoint.');const free=c[end+'Point'];if(free!==undefined)assert(free&&number(free.x,-100000,100000)&&number(free.y,-100000,100000),'Invalid free endpoint.');const detail=c[end+'Detail'];if(detail)assert(target&&p.evidence.find(e=>e.id===target.evidenceId)?.type==='image'&&number(detail.x,0,1)&&number(detail.y,0,1),'Invalid image detail pin.');}
+ if(c.routing!==undefined)assert(['auto','direct'].includes(c.routing),'Invalid routing.');
  assert(anchors.includes(c.fromAnchor)&&anchors.includes(c.toAnchor),'Invalid anchor.');
  assert(str(c.label,200)&&str(c.notes)&&['clean','thread','yarn','dashed','elbow'].includes(c.style)&&/^#[a-fA-F0-9]{6}$/.test(c.color)&&number(c.width,1,10)&&typeof c.arrow==='boolean','Invalid connection.');cites(c.citations);
  if(c.bend)assert(number(c.bend.x,-100000,100000)&&number(c.bend.y,-100000,100000),'Invalid bend.');
@@ -127,7 +132,7 @@ export function deleteEvidence(p,evidenceId){
 export function duplicateCards(p,ids){
  const map=new Map(),added=[];
  for(const c of allCards(p).filter(c=>ids.includes(c.id))){const n=clone(c);n.id=id();n.x+=35;n.y+=35;n.title=n.title.slice(0,190)+' (copy)';map.set(c.id,n.id);added.push(addEvidence(p,n,c.boardId));}
- const links=p.connections.filter(c=>map.has(c.from)&&map.has(c.to)).map(c=>({...clone(c),id:id(),from:map.get(c.from),to:map.get(c.to)}));p.connections.push(...links);return added.map(c=>c.id);
+ duplicateConnectorNetwork(p,ids,map);return added.map(c=>c.id);
 }
 export function captureView(p,v){
  v.layout=v.cardIds.map(id=>p.cards.find(c=>c.id===id)).filter(Boolean).map(c=>({id:c.id,x:c.x,y:c.y,width:c.width,height:c.height}));
@@ -142,7 +147,7 @@ export function audienceProjection(p,viewId){
  cards:visible.map(c=>{const position=v.layout?.find(x=>x.id===c.id)||c;return {id:c.id,type:c.type,title:c.title,text:c.text,x:position.x,y:position.y,width:position.width,height:position.height,color:c.color,status:c.status,
  imageApproved:c.type==='image'&&p.evidence.find(e=>e.id===c.evidenceId)?.audienceImage===true,
  citations:c.citations.map(ci=>({title:p.sources.find(s=>s.id===ci.sourceId)?.title||'Source',locator:ci.locator}))};}),
- connections:p.connections.filter(c=>ids.has(c.from)&&ids.has(c.to)).map(c=>({id:c.id,from:c.from,to:c.to,fromAnchor:c.fromAnchor,toAnchor:c.toAnchor,label:c.label,color:c.color,width:c.width,style:c.style,arrow:c.arrow,...(c.bend?{bend:clone(c.bend)}:{})}))};
+ ...projectConnections(p,ids)};
 }
 export function timeline(p,boardId){return allCards(p).filter(c=>(!boardId||c.boardId===boardId)&&c.type==='event').sort((a,b)=>(a.attributes.dateStart||'9999').localeCompare(b.attributes.dateStart||'9999'));}
 export class History {

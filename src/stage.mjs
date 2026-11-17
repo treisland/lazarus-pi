@@ -1,3 +1,4 @@
+import {imageBounds} from './connectors.mjs';
 import {anchor,connectionPath} from './core.mjs';
 const ns='http://www.w3.org/2000/svg';
 const previous=new WeakMap();
@@ -12,9 +13,27 @@ export function buildStage(container,d,step=5000){
  height:Math.max(...d.cards.map(c=>c.y+c.height))-Math.min(...d.cards.map(c=>c.y))+60};
  const scene=document.createElement('div');scene.className='stage-scene';scene.style.width=frame.width+'px';scene.style.height=frame.height+'px';scene.style.overflow=d.frame?'hidden':'visible';
  const svg=document.createElementNS(ns,'svg');svg.setAttribute('width',frame.width);svg.setAttribute('height',frame.height);scene.append(svg);
+ for(const c of visible){
+ const el=document.createElement('article');el.className='stage-card '+c.type+(d.transition!=='cut'&&!old.has(d.viewId+'/'+c.id)?' entering':'')+(d.highlightId&&d.highlightId!==c.id?' dimmed':'');
+ el.dataset.stageCard=c.id;el.style.cssText='left:'+(c.x-frame.x)+'px;top:'+(c.y-frame.y)+'px;width:'+c.width+'px;height:'+c.height+'px;background:'+c.color;
+ const kind=document.createElement('div');kind.className='eyebrow';kind.textContent=c.type+' · '+c.status;
+ const title=document.createElement('h3');title.textContent=c.title;const body=document.createElement('p');body.textContent=c.text;
+ el.append(kind,title);
+ if(c.type==='image'){
+ if(c.imageApproved&&typeof c.image==='string'&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(c.image)){const img=document.createElement('img');img.className='stage-image';img.onload=()=>renderLinks();img.src=c.image;img.alt=c.title;el.append(img);}
+ else{const message=document.createElement('p');message.className='image-permission';message.textContent=c.imageError|| (c.imageApproved?'Preparing approved image…':'Image not approved for audience');el.append(message);}
+ }
+ const cites=document.createElement('small');cites.textContent=c.citations.map(ci=>ci.title+' · '+ci.locator).join(' | ');
+ el.append(body,cites);scene.append(el);
+ }
+ container.append(scene);
+ function renderLinks(){svg.replaceChildren();
  const ids=new Set(visible.map(c=>c.id));
- for(const c of d.connections.filter(c=>ids.has(c.from)&&ids.has(c.to))){
- const from=d.cards.find(x=>x.id===c.from),to=d.cards.find(x=>x.id===c.to),a=anchor(from,c.fromAnchor),b=anchor(to,c.toAnchor);
+ const junctions=d.junctions||[];const revealed=new Set(ids);for(const j of junctions)revealed.add(j.id);
+ const hiddenComponents=new Set();for(const c of d.connections)if((c.from&&!revealed.has(c.from))||(c.to&&!revealed.has(c.to)))for(const end of [c.from,c.to])if(junctions.some(j=>j.id===end))hiddenComponents.add(end);
+ let expanded=true;while(expanded){expanded=false;for(const c of d.connections)if(hiddenComponents.has(c.from)||hiddenComponents.has(c.to))for(const end of [c.from,c.to])if(junctions.some(j=>j.id===end)&&!hiddenComponents.has(end)){hiddenComponents.add(end);expanded=true;}}
+ for(const c of d.connections.filter(c=>(!c.from||revealed.has(c.from))&&(!c.to||revealed.has(c.to))&&!hiddenComponents.has(c.from)&&!hiddenComponents.has(c.to))){
+ const position=end=>{const item=d.cards.find(x=>x.id===c[end]);if(item){const detail=c[end+'Detail'],img=scene.querySelector('[data-stage-card="'+item.id+'"] img'),bounds=imageBounds(item,img,scene.getBoundingClientRect().width/frame.width)||item;return detail?{x:bounds.x+bounds.width*detail.x,y:bounds.y+bounds.height*detail.y}:anchor(item,c[end+'Anchor']);}const j=junctions.find(j=>j.id===c[end]);return j?{x:j.x,y:j.y}:{...c[end+'Point']};};const a=position('from'),b=position('to');
  a.x-=frame.x;a.y-=frame.y;b.x-=frame.x;b.y-=frame.y;
  const bend=c.bend?{x:c.bend.x-frame.x,y:c.bend.y-frame.y}:null;
  const path=document.createElementNS(ns,'path');path.setAttribute('d',connectionPath(a,b,c.style,bend));path.setAttribute('stroke',c.color);path.setAttribute('stroke-width',c.width);path.setAttribute('fill','none');path.setAttribute('stroke-linecap','round');
@@ -24,20 +43,8 @@ export function buildStage(container,d,step=5000){
  if(c.arrow){const p=bend||a,angle=Math.atan2(b.y-p.y,b.x-p.x),size=9;const head=document.createElementNS(ns,'path');head.setAttribute('d','M '+(b.x-size*Math.cos(angle-.5))+' '+(b.y-size*Math.sin(angle-.5))+' L '+b.x+' '+b.y+' L '+(b.x-size*Math.cos(angle+.5))+' '+(b.y-size*Math.sin(angle+.5)));head.setAttribute('fill','none');head.setAttribute('stroke',c.color);head.setAttribute('stroke-width',c.width);svg.append(head);}
  const text=document.createElementNS(ns,'text');text.setAttribute('x',(a.x+b.x)/2);text.setAttribute('y',(a.y+b.y)/2-10);text.setAttribute('text-anchor','middle');text.setAttribute('fill',c.color);text.textContent=c.label;svg.append(text);
  }
- for(const c of visible){
- const el=document.createElement('article');el.className='stage-card '+c.type+(d.transition!=='cut'&&!old.has(d.viewId+'/'+c.id)?' entering':'')+(d.highlightId&&d.highlightId!==c.id?' dimmed':'');
- el.style.cssText='left:'+(c.x-frame.x)+'px;top:'+(c.y-frame.y)+'px;width:'+c.width+'px;height:'+c.height+'px;background:'+c.color;
- const kind=document.createElement('div');kind.className='eyebrow';kind.textContent=c.type+' · '+c.status;
- const title=document.createElement('h3');title.textContent=c.title;const body=document.createElement('p');body.textContent=c.text;
- el.append(kind,title);
- if(c.type==='image'){
- if(c.imageApproved&&typeof c.image==='string'&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(c.image)){const img=document.createElement('img');img.className='stage-image';img.src=c.image;img.alt=c.title;el.append(img);}
- else{const message=document.createElement('p');message.className='image-permission';message.textContent=c.imageError|| (c.imageApproved?'Preparing approved image…':'Image not approved for audience');el.append(message);}
  }
- const cites=document.createElement('small');cites.textContent=c.citations.map(ci=>ci.title+' · '+ci.locator).join(' | ');
- el.append(body,cites);scene.append(el);
- }
- container.append(scene);
+
  let zoom=1,x=0,y=0,base=1,drag=null;
  function apply(){scene.style.transform='translate(-50%,-50%) translate('+x+'px,'+y+'px) scale('+(base*zoom)+')';}
  const resize=()=>{base=Math.max(.0001,Math.min((container.clientWidth-32)/frame.width,(container.clientHeight-24)/frame.height,1.4));apply();};
@@ -46,5 +53,5 @@ export function buildStage(container,d,step=5000){
  container.onpointermove=e=>{if(drag){x=drag.originalX+e.clientX-drag.x;y=drag.originalY+e.clientY-drag.y;apply();}};
  container.onpointerup=container.onpointercancel=()=>drag=null;
  container.onwheel=e=>{e.preventDefault();zoom=Math.min(5,Math.max(.25,zoom*Math.exp(-e.deltaY*.002)));apply();};
- resize();return resize;
+ resize();renderLinks();return resize;
 }
