@@ -7,6 +7,8 @@ let researchBusy=false;
 handle('research:open-url',async value=>{const u=new URL(value);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Invalid source URL.');const r=await dialog.showMessageBox(editor,{type:'question',message:'Open this research source in your browser?',detail:u.href,buttons:['Cancel','Open source'],defaultId:0,cancelId:0});if(r.response===1)await shell.openExternal(u.href);});
 handle('research:run',async watch=>{if(researchBusy)throw Error('Another research check is running.');researchBusy=true;try{return await runWatch(watch);}finally{researchBusy=false;}});
 const crypto=require('node:crypto');
+const {validateRecording,mayCapture}=require('./audio-security.cjs');
+let recordingGrant=null;
 let linkGrants={};
 function grantKey(id){return store.dir+'|'+id;}
 async function writeGrants(){await atomicWrite(path.join(app.getPath('userData'),'linked-sources.json'),JSON.stringify(linkGrants));}
@@ -78,6 +80,28 @@ handle('source:document',async id=>{
  if(ext==='.pdf'){const data=await fs.readFile(file);if(!data.subarray(0,5).equals(Buffer.from('%PDF-')))throw Error('This file is not a PDF.');return {format:'pdf',data:data.toString('base64')};}
  throw Error('Only PDF and plain-text documents can be previewed.');
 });
+handle('audio:begin-recording',async()=>{
+ if(recordingGrant?.saveUntil<Date.now())recordingGrant=null;
+ if(recordingGrant)throw Error('Finish or cancel the current recording first.');
+ const result=await dialog.showMessageBox(editor,{type:'question',title:'Microphone recording',message:'Allow microphone access for this recording?',detail:'Only the microphone is captured. Audio stays local. Recording stops after five minutes. You can review or discard it before saving. Camera and screen capture stay disabled.',buttons:['Cancel','Allow microphone'],defaultId:0,cancelId:0});
+ if(result.response!==1)return null;
+ recordingGrant={token:crypto.randomUUID(),captureUntil:Date.now()+30000,saveUntil:Date.now()+360000};return {token:recordingGrant.token};
+});
+handle('audio:recording-started',token=>{if(recordingGrant?.token!==token)throw Error('Recording grant is unavailable.');recordingGrant.captureUntil=0;return true;});
+handle('audio:cancel-recording',token=>{if(recordingGrant?.token===token)recordingGrant=null;return true;});
+handle('audio:save-recording',async options=>{
+ if(!recordingGrant||options.token!==recordingGrant.token||recordingGrant.saveUntil<Date.now())throw Error('Recording permission expired. Start a new recording.');
+ const {buffer,duration}=validateRecording(options.data);(await core()).validateProject(options.project);
+ const temporary=path.join(app.getPath('userData'),'recording-'+crypto.randomUUID()+'.wav');
+ try{await fs.writeFile(temporary,buffer,{flag:'wx'});await drafts.ensure(options.project);current=options.project;const asset=await store.importFile(temporary);recordingGrant=null;return {...asset,name:typeof options.title==='string'?options.title.slice(0,200):'Microphone recording',duration,projectPath:store.dir,isDraft:drafts.isManaged()};}finally{await fs.unlink(temporary).catch(()=>{});}
+});
+handle('audio:import-transcript',async id=>{
+ if(!current?.sources.some(s=>s.id===id&&s.kind==='audio'))throw Error('Choose an audio source first.');
+ const result=await dialog.showOpenDialog(editor,{title:'Import a local transcript',properties:['openFile'],filters:[{name:'Transcript text or captions',extensions:['txt','srt','vtt']}]});if(result.canceled)return null;
+ const file=result.filePaths[0];if(!/\.(txt|srt|vtt)$/i.test(file)||(await fs.stat(file)).size>2*1024*1024)throw Error('Choose a TXT, SRT or VTT transcript under 2 MB.');
+ const text=await fs.readFile(file,'utf8');if(text.length>500000)throw Error('Transcript limit: 500,000 characters.');return {name:path.basename(file),text};
+});
+handle('source:approve-audio',async id=>{const source=current?.sources.find(s=>s.id===id&&s.kind==='audio');if(!source)throw Error('Choose an audio source first.');const file=await sourcePath(source);if((await fs.stat(file)).size>50*1024*1024)throw Error('Audio exceeds 50 MB.');return {hash:crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex')};});
 handle('source:approve-image',async id=>{const source=current?.sources.find(s=>s.id===id&&s.kind==='image');if(!source)throw Error('Select an image source first.');const file=await sourcePath(source),stat=await fs.stat(file);if(stat.size>20*1024*1024)throw Error('Audience image limit: 20 MB.');return {hash:crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex')};});
 const imageCache=new Map();
 async function preparedView(project,viewId){
@@ -136,10 +160,14 @@ ipcMain.on('audience:command',(event,value)=>{if(audience&&event.sender.id===aud
 app.whenReady().then(async()=>{
  await fs.mkdir(app.getPath('userData'),{recursive:true});try{linkGrants=JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'linked-sources.json'),'utf8'));}catch{linkGrants={};}
 
- Menu.setApplicationMenu(null);app.on('web-contents-created',(_,wc)=>{wc.session.setPermissionRequestHandler((_,__,cb)=>cb(false));wc.session.setPermissionCheckHandler(()=>false);});
+ Menu.setApplicationMenu(null);app.on('web-contents-created',(_,wc)=>{
+ const allowed=(requester,permission,details,types)=>mayCapture({editorId:editor?.webContents.id,requesterId:requester?.id,permission,approvedUntil:recordingGrant?.captureUntil||0,isMainFrame:details.isMainFrame,requestingUrl:details.requestingUrl,editorUrl:editor?.webContents.getURL(),mediaTypes:types});
+ wc.session.setPermissionRequestHandler((requester,permission,cb,details)=>cb(allowed(requester,permission,details,details.mediaTypes)));
+ wc.session.setPermissionCheckHandler((requester,permission,origin,details)=>allowed(requester,permission,details,details.mediaType==='audio'?['audio']:[]));
+ });
  editor=secureWindow('index.html','preload.cjs',{title:'True Holmes · 1.0.0-alpha.1'});
  editor.on('close',event=>{
- if(quitting)return;event.preventDefault();
+ if(quitting)return;event.preventDefault();recordingGrant=null;
  editor.webContents.executeJavaScript('window.flushProject ? window.flushProject() : Promise.resolve(true)').then(ok=>{if(ok){quitting=true;audience?.close();store.release().then(()=>editor.destroy());}}).catch(()=>{dialog.showMessageBox(editor,{type:'error',message:'Unable to finish saving. Keep this window open and try again.'});});
  });
 });

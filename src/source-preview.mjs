@@ -1,7 +1,8 @@
+import {mountAudioResearch} from './audio-research.mjs';
 function element(tag,text,className){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;}
 
 // Render only local bytes. No PDF annotations, actions, scripting or remote resources.
-export async function mountSourcePreview(container,source,desktop,onExcerpt,initialPage=1,initialRange=null,signal=null){
+export async function mountSourcePreview(container,source,desktop,onExcerpt,initialPage=1,initialRange=null,signal=null,options={}){
   container.replaceChildren();let cleanup=()=>{},disposed=false;
   signal?.addEventListener('abort',()=>{disposed=true;cleanup();},{once:true});
   const heading=element('h2',source.title);container.append(heading);
@@ -19,21 +20,7 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
       const image=element('img');image.src=data;image.alt=source.title;body.append(image);
       button('Create image evidence',()=>onExcerpt({sourceId:source.id,type:'image',text:source.description||'',locator:'Full image'}));
     }else if(source.kind==='audio'){
-      const data=await desktop.readAsset(source.id);if(disposed)return cleanup;
-      const audio=element('audio');audio.controls=true;audio.src=data;audio.preload='metadata';body.append(audio);
-      const fields=element('div',undefined,'audio-range');
-      const makeTime=(name,value)=>{const label=element('label',name+' (seconds)');const input=element('input');input.type='number';input.min='0';input.step='.1';input.value=value;label.append(input);fields.append(label);return input;};
-      const start=makeTime('Start',0),end=makeTime('End',10);body.append(fields);
-      audio.onloadedmetadata=()=>{start.value=initialRange?.start??0;end.value=initialRange?.end??Math.min(10,audio.duration);start.max=end.max=audio.duration;};
-      const range=()=>{const a=Number(start.value),b=Number(end.value);if(!Number.isFinite(a)||!Number.isFinite(b)||a<0||b<=a||!Number.isFinite(audio.duration)||b>audio.duration)throw Error('Choose a valid start and end within the recording.');return {start:a,end:b};};
-      button('Start at playhead',()=>start.value=audio.currentTime.toFixed(1));
-      button('End at playhead',()=>end.value=audio.currentTime.toFixed(1));
-      button('Play selected range',async()=>{const r=range();audio.currentTime=r.start;await audio.play();});
-      audio.ontimeupdate=()=>{if(audio.currentTime>=Number(end.value)&&!audio.paused)audio.pause();};
-      button('Create audio excerpt',()=>{const r=range();onExcerpt({sourceId:source.id,type:'audio',text:source.description||'',locator:r.start.toFixed(1)+'–'+r.end.toFixed(1)+' seconds',...r});});
-      const label=element('label','Transcript (optional, stays in this research session)');const text=element('textarea');text.placeholder='Paste a transcript, select a passage, then create a cited quote.';text.maxLength=500000;label.append(text);body.append(label);
-      button('Create quote from transcript selection',()=>{const selected=text.value.slice(text.selectionStart,text.selectionEnd).trim();if(!selected)throw Error('Select transcript text first.');onExcerpt({sourceId:source.id,text:selected,locator:'Transcript; '+Number(start.value).toFixed(1)+' seconds'});});
-      cleanup=()=>{audio.pause();audio.removeAttribute('src');audio.load();};
+      cleanup=await mountAudioResearch({body,controls,status,source,desktop,onExcerpt,initialRange,signal,onUpdate:options.onAudioUpdate});
     }else if(source.kind==='document'&&(source.asset||source.linked)){
       const data=await desktop.readDocument(source.id);if(disposed)return cleanup;
       if(data.format==='text'){
