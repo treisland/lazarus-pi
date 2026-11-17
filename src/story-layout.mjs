@@ -1,0 +1,17 @@
+const pointKeys=['bend','fromPoint','toPoint','fromDetail','toDetail'];
+const appearanceKeys=['fromAnchor','toAnchor','routing'];
+export function captureConnections(project,view){
+ view.connectionLayout=project.connections.filter(c=>c.boardId===view.boardId).map(c=>({id:c.id,from:c.from,to:c.to,...Object.fromEntries(pointKeys.filter(k=>c[k]!==undefined).map(k=>[k,{x:c[k].x,y:c[k].y}])),...Object.fromEntries(appearanceKeys.filter(k=>c[k]!==undefined).map(k=>[k,c[k]]))}));
+ view.junctionLayout=(project.junctions||[]).filter(j=>j.boardId===view.boardId).map(j=>({id:j.id,x:j.x,y:j.y}));
+}
+export function compositionConnections(project,view){
+ const saved=new Map((view.connectionLayout||[]).map(c=>[c.id,c])),junctions=new Map((view.junctionLayout||[]).map(j=>[j.id,j]));
+ return {...project,junctions:(project.junctions||[]).map(j=>({...j,...(junctions.get(j.id)||{})})),connections:project.connections.map(c=>{const layout=saved.get(c.id);if(!layout||layout.from!==c.from||layout.to!==c.to)return c;const result={...c};for(const k of [...pointKeys,...appearanceKeys])delete result[k];for(const k of [...pointKeys,...appearanceKeys])if(layout[k]!==undefined)result[k]=structuredClone(layout[k]);return result;})};
+}
+export function validateConnectionLayout(view,{legacy=false}={}){
+ if(legacy&&view.connectionLayout===undefined&&view.junctionLayout===undefined)return;
+ const identity=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,200}$/.test(id),point=(p,detail=false)=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&(detail?p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1:Math.abs(p.x)<=100000&&Math.abs(p.y)<=100000);
+ if(!Array.isArray(view.connectionLayout)||view.connectionLayout.length>5000||!Array.isArray(view.junctionLayout)||view.junctionLayout.length>5000)throw Error('Invalid saved connector layout.');
+ const seen=new Set();for(const c of view.connectionLayout){if(!c||!identity(c.id)||seen.has(c.id)||c.from!==null&&!identity(c.from)||c.to!==null&&!identity(c.to))throw Error('Invalid saved connector identity.');seen.add(c.id);for(const k of pointKeys)if(c[k]!==undefined&&!point(c[k],k.endsWith('Detail')))throw Error('Invalid saved connector geometry.');for(const k of ['fromAnchor','toAnchor'])if(c[k]!==undefined&&!['top','right','bottom','left'].includes(c[k]))throw Error('Invalid saved connector anchor.');if(c.routing!==undefined&&!['auto','direct'].includes(c.routing))throw Error('Invalid saved connector route.');}
+ seen.clear();for(const j of view.junctionLayout){if(!j||!identity(j.id)||seen.has(j.id)||!point(j))throw Error('Invalid saved junction geometry.');seen.add(j.id);}
+}

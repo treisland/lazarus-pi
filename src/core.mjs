@@ -1,3 +1,4 @@
+import {captureConnections,compositionConnections,validateConnectionLayout} from './story-layout.mjs';
 import {validateBookmarks} from './bookmarks.mjs';
 import {initializeTags,validateTags} from './tags.mjs';
 import {duplicateConnectorNetwork,projectConnections} from './connectors.mjs';
@@ -64,7 +65,7 @@ export function migrateProject(input){
  for(const e of p.evidence)delete e.tagIds;return upgradeCollections(p);
 }
 function upgradeCollections(p){
- p.schemaVersion=VERSION;validateProject(p,{legacy:true});initializeTags(p);if(p.bookmarks===undefined)p.bookmarks=[];if(p.junctions===undefined)p.junctions=[];researchState(p);return validateProject(p);
+ p.schemaVersion=VERSION;validateProject(p,{legacy:true});initializeTags(p);if(p.bookmarks===undefined)p.bookmarks=[];if(p.junctions===undefined)p.junctions=[];researchState(p);for(const v of p.views)if(v.connectionLayout===undefined&&v.junctionLayout===undefined)captureConnections(p,v);return validateProject(p);
 }
 export function validateProject(p,{legacy=false}={}) {
  validateResearch(p);
@@ -119,6 +120,7 @@ export function validateProject(p,{legacy=false}={}) {
  for(const s of p.sections)assert(boards.has(s.boardId)&&str(s.title,200)&&number(s.x,-100000,100000)&&number(s.y,-100000,100000)&&number(s.width,200,100000)&&number(s.height,150,100000)&&typeof s.collapsed==='boolean','Invalid section.');
  for(const c of p.chapters)assert(str(c.title,200),'Invalid chapter.');
  for(const v of p.views){
+ validateConnectionLayout(v,{legacy});
  assert(chs.has(v.chapterId)&&boards.has(v.boardId)&&str(v.title,200)&&str(v.notes)&&typeof v.reveal==='boolean'&&Array.isArray(v.cardIds)&&v.cardIds.length<=5000&&new Set(v.cardIds).size===v.cardIds.length&&v.cardIds.every(x=>cs.has(x)&&cs.get(x).boardId===v.boardId),'Invalid story view.');
  assert(Array.isArray(v.layout),'Missing saved view layout.');
  if(v.layout){assert(Array.isArray(v.layout)&&v.layout.length===v.cardIds.length&&v.layout.length<=5000&&new Set(v.layout.map(x=>x.id)).size===v.layout.length,'Invalid view layout.');for(const c of v.layout)assert(v.cardIds.includes(c.id)&&number(c.x,-100000,100000)&&number(c.y,-100000,100000)&&number(c.width,160,1200)&&number(c.height,120,1200),'Invalid view geometry.');}
@@ -145,6 +147,7 @@ export function duplicateCards(p,ids){
  duplicateConnectorNetwork(p,ids,map);return added.map(c=>c.id);
 }
 export function captureView(p,v){
+ captureConnections(p,v);
  v.layout=v.cardIds.map(id=>p.cards.find(c=>c.id===id)).filter(Boolean).map(c=>({id:c.id,x:c.x,y:c.y,width:c.width,height:c.height}));
  v.needsReview=false;
 }
@@ -157,7 +160,7 @@ export function audienceProjection(p,viewId){
  cards:visible.map(c=>{const position=v.layout?.find(x=>x.id===c.id)||c;return {id:c.id,type:c.type,title:c.title,text:c.text,x:position.x,y:position.y,width:position.width,height:position.height,color:c.color,status:c.status,
  imageApproved:c.type==='image'&&p.evidence.find(e=>e.id===c.evidenceId)?.audienceImage===true,
  citations:c.citations.map(ci=>({title:p.sources.find(s=>s.id===ci.sourceId)?.title||'Source',locator:ci.locator}))};}),
- ...projectConnections(p,ids)};
+ ...projectConnections(compositionConnections(p,v),ids)};
 }
 export function timeline(p,boardId){return allCards(p).filter(c=>(!boardId||c.boardId===boardId)&&c.type==='event').sort((a,b)=>(a.attributes.dateStart||'9999').localeCompare(b.attributes.dateStart||'9999'));}
 export class History {
