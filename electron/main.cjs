@@ -164,6 +164,7 @@ async function importProjectBundle(file){
 handle('project:import',async()=>{let file=process.env.TH_TEST_BUNDLE;if(!file){const result=await dialog.showOpenDialog(editor,{title:'Import project bundle',properties:['openFile'],filters:[{name:'True Holmes project bundle',extensions:['thbundle']}]});if(result.canceled)return null;file=result.filePaths[0];}return importProjectBundle(file);});
 let caseOpening=false;async function caseOperation(fn){if(caseOpening)throw Error('Finish the current Case Desk action first.');caseOpening=true;try{return await fn();}finally{caseOpening=false;}}
 handle('case:choose-project',async()=>caseOperation(async()=>{const dir=await chooseDirectory('Open a True Holmes project folder');return dir?openProjectDirectory(dir,{bounded:true}):null;}));
+handle('case:window-mode',desk=>{if(typeof desk!=='boolean')throw Error('Invalid window mode.');const min=desk?[760,600]:[1050,700];editor.setMinimumSize(...min);const [width,height]=editor.getSize();if(width<min[0]||height<min[1])editor.setSize(Math.max(width,min[0]),Math.max(height,min[1]));return true;});
 handle('case:state',()=>caseDesk.state(readDeskProject));
 handle('case:remember',async options=>{if(!current||!store.dir)return null;return caseDesk.remember(current,store.dir,{workspace:options?.workspace,thumbnail:options?.thumbnail,isDraft:drafts.isManaged()});});
 handle('case:preference',value=>caseDesk.preference(value));
