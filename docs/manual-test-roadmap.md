@@ -1,11 +1,11 @@
 # Roadmap build — local manual acceptance
 
-This guide checks the integrated local release against all 14 milestones. Automated checks establish reproducible behavior; your observations establish usability, actual speakers/microphones, display hardware and acceptance. Record the branch, exact commit, Windows version and executable path with your results.
+This guide checks the integrated local release against all 15 milestones. Automated checks establish reproducible behavior; your observations establish usability, actual speakers/microphones, display hardware and acceptance. Record the branch, exact commit, Windows version and executable path with your results.
 
 ## Prepare a fresh, editable investigation
 
 1. Pull the implementation branch supplied with the build. Run `npm ci`, then `npm run demo` from the repository.
-2. The command prints a new `release/demo/Harbor-<UUID>` project folder. Run `npm start`, open the project menu (`•••`), choose **Open project folder**, and select that folder. For the portable build, run `release/True Holmes-win32-x64/True Holmes.exe` and open the same folder after closing the development app.
+2. The command prints a new `release/demo/Harbor-<UUID>` project folder. Run `npm start`, choose **Open project** on Case Desk (or **Open project folder** in the project menu), and select that folder. For the portable build, run `release/True Holmes-win32-x64/True Holmes.exe` and open the same folder after closing the development app.
 3. The generator refuses an existing destination. To specify a new folder or also create a private research bundle, use `npm run demo -- --output "C:\path\to\new-Harbor-copy" --bundle`.
 4. Keep a second fresh demo for destructive/recovery tests. Do not open the same project for writing in two app instances.
 
@@ -126,3 +126,14 @@ Monitoring runs only while the desktop app and project are open. A missed schedu
 ## Record acceptance
 
 For each milestone record **pass / fail / not tested**, the exact action and expected/actual result. Include screenshots, relevant source format/duration, privacy state and whether you used development or packaged software. Keep physical audio, microphone permissions, screen-reader behavior, reduced motion, second-display/clicker behavior, filesystem fault injection and external live integrations explicitly separate from automated fixture results.
+
+## 15. Case Desk start screen
+
+- Start with a fresh application profile. Expected: New, Open and Explore sample case are prominent; no empty recent-project cards. Use the keyboard to reach every action and inspect the layout at the minimum window size.
+- Open the generated Harbor project, change the selected board and viewport, then return to Case Desk from the project menu. Expected: its real board thumbnail, project name, folder location and last-opened date appear. Resume restores the saved workspace.
+- Pin a recent entry, search by its name, close/reopen, and remove it from the list. Expected: pins persist, search is clear, and removing a recent entry never deletes its project folder or files.
+- In a disposable copy, move a recent project's folder. Expected: an unavailable state offers Locate and Remove; Locate updates the saved path after selecting the intended investigation.
+- Try New/Open and folder/bundle drop with unsaved work, cancelling prompts and testing a project locked by another process. Expected: existing work and locks remain protected and errors stay actionable.
+- Explore the sample twice. Expected: independent editable copies; changes in one do not alter the other. Start a recoverable draft and restart; its recovery notice identifies and opens it without overwriting a saved investigation.
+- Enable Reopen last investigation on launch, restart and verify restoration; then try an unavailable folder. Expected: preference persists and failure falls back to Case Desk with recovery actions. No network is required.
+- Verify charcoal/ivory/red contrast, keyboard focus, small-window layout and reduced motion manually. Templates remain outside the initial Case Desk scope.

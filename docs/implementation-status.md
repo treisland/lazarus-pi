@@ -27,7 +27,7 @@ No CI or public deployment. Windows is the executable verification target. Signi
 | 12 People | Portraits, relationships/status/citations, hierarchy/freeform layouts, cycles, search/legend | Integrated; 8 domain + 5 editor journeys |
 | 13 Tags | Stable identity/migration, chips, manager, bulk edits, filters, persistence/accessibility | Integrated; 7 domain + 8 editor journeys; independent review fixes verified |
 | 14 Research | Bounded public fetch adapters, app-open watches, inbox/dedupe/diffs/approval/alerts | Integrated; 14 domain + 7 editor journeys; final candidate pending |
-| 15 Case Desk | Resume, recent projects, New/Open, sample case, recovery entry points and launch preference | Queued; [scope and POC](case-desk-start-screen.md); implementation and manual acceptance pending |
+| 15 Case Desk | Resume, recent projects, New/Open, sample case, recovery entry points and launch preference | Implementing; user added to this build; [scope and POC](case-desk-start-screen.md); independent backend review in progress |
 
 ## Agent handoff contract
 
@@ -43,3 +43,5 @@ Pushed branch and PR; rebuilt portable Windows application; exact verified commi
 
 - Full integrated checkpoint `8b295bf`: 132 local checks passed. Subsequent targeted verification covers atomic-replacement failure, folder-management navigation, dense editor capacity (400 cards / 200 connections; load ~444 ms, redraw/filter ~350 ms), research hardening and POI integration. This is not final packaged acceptance.
 - Review fixes include stale tag filters, selected notebook link labels, frozen connector story geometry, asynchronous narration actions, stale watch results, restored evidence appearances, long-page comparisons, and shared network request/deadline budgets.
+
+- Original 14-milestone combined local gate: 202 checks passed (101 domain/storage/model checks and 101 Electron journeys), plus the bounded routing benchmark. This precedes the final graceful-shutdown follow-up and new Case Desk startup integration; final packaged verification remains pending.

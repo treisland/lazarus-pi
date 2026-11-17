@@ -2,7 +2,7 @@
 
 [Milestone 15](https://github.com/treisland/true-holmes/milestone/15) · [Tracking issue #17](https://github.com/treisland/true-holmes/issues/17)
 
-Status: planned. No implementation or acceptance is claimed.
+Status: implementation in progress for the alpha.2 local build, explicitly added by the user. Automated and manual acceptance remain pending.
 
 ## Outcome and design
 
