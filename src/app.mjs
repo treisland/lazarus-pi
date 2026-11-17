@@ -1,10 +1,12 @@
 import {blankProject,sampleProject,card,clone,History,validateProject,duplicateCards,removeCard,anchor,connectionPath,audienceProjection,COLORS} from './core.mjs';
 import {buildStage} from './stage.mjs';
+import {icon,CARD_GROUPS} from './icons.mjs';
+import {setupCardMenu} from './card-menu.mjs';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>crypto.randomUUID();
 let project=sampleProject(),history=new History(),selection=[],selectedKind='card',panel='board',mode='research',projectPath=null,dirty=false,revision=0,saveTimer,pending=Promise.resolve(),viewIndex=0,step=1,presenting=false,connectFrom=null,search='',viewport={x:20,y:10,zoom:.85},drag=null,stageResize,assetCache=new Map();
-const icons={note:'▧',person:'♙',event:'◷',quote:'“',source:'▤',question:'?',image:'▧',audio:'♫'};
+const icons=Object.fromEntries(CARD_GROUPS.flatMap(group=>group.items.map(item=>[item.type,icon(item.type)])));
 const statuses=['Unreviewed','Reported','Documented','Interpretation','Open question'];
 let reduced=localStorage.getItem('th-motion')==='reduced'||matchMedia('(prefers-reduced-motion: reduce)').matches;
 document.body.classList.toggle('reduced',reduced);document.body.classList.toggle('dark',localStorage.getItem('th-theme')==='dark');
@@ -143,7 +145,7 @@ function fitBoard(){
 function zoom(factor,point){const rect=$('#viewport').getBoundingClientRect(),x=point?.x??rect.width/2,y=point?.y??rect.height/2;const z=Math.max(.15,Math.min(2,viewport.zoom*factor));viewport.x=x-(x-viewport.x)*z/viewport.zoom;viewport.y=y-(y-viewport.y)*z/viewport.zoom;viewport.zoom=z;transformWorld();}
 function jumpCard(id){const c=project.cards.find(c=>c.id===id);if(!c)return;const sec=project.sections.find(s=>s.id===c.sectionId);if(sec?.collapsed)mutate(()=>{sec.collapsed=false;},{render:false});mode='research';panel='board';selection=[id];selectedKind='card';renderAll();const r=$('#viewport').getBoundingClientRect();viewport.x=r.width/2-(c.x+c.width/2)*viewport.zoom;viewport.y=r.height/2-(c.y+c.height/2)*viewport.zoom;transformWorld();}
 async function addCard(type){
- if(!type){const r=await form('Add evidence',[{name:'type',label:'Card type',type:'select',options:Object.keys(icons)}],'Add card');if(!r)return;type=r.type;}
+ if(!Object.hasOwn(icons,type))return;
  mode='research';panel='board';renderAll();
  const rect=$('#viewport').getBoundingClientRect(),c=card(type,Math.max(0,(rect.width/2-viewport.x)/viewport.zoom-130),Math.max(0,(rect.height/2-viewport.y)/viewport.zoom-90));
  mutate(()=>project.cards.push(c));mode='research';panel='board';select(c.id);renderAll();setTimeout(()=>$('[data-field="title"]')?.focus(),0);
@@ -256,7 +258,7 @@ document.addEventListener('click',e=>run(async()=>{
  switch(b.id){
  case'file-menu-button':$('#file-menu').classList.toggle('hidden');b.setAttribute('aria-expanded',!$('#file-menu').classList.contains('hidden'));break;
  case'project-title':{const r=await form('Rename investigation',[{name:'title',label:'Project name',value:project.title,required:true}]);if(r)mutate(()=>project.title=r.title);break;}
- case'add-evidence':case'empty-add':await addCard();break;
+ case'add-evidence':case'empty-add':break; // Handled by the accessible card picker.
  case'add-section':await addSection();break;
  case'add-source':await addSource();break;
  case'import-source':await importSource();break;
@@ -311,6 +313,11 @@ document.addEventListener('keydown',e=>{
  if(mode==='story'&&e.key==='ArrowRight')next();if(mode==='story'&&e.key==='ArrowLeft')chooseView(viewIndex-1);
  if(mode==='research'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)&&selection.length&&selectedKind==='card'){e.preventDefault();mutate(()=>project.cards.filter(c=>selection.includes(c.id)).forEach(c=>{c.x+=(e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0)*(e.shiftKey?20:5);c.y+=(e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0)*(e.shiftKey?20:5);}));}
 });
+setupCardMenu({triggers:[$('#add-evidence'),$('#empty-add')],onChoose:type=>run(()=>addCard(type))});
+for(const [target,name]of [['[data-panel="board"]','board'],['[data-panel="sources"]','source'],['[data-panel="notebook"]','notebook'],['[data-panel="list"]','relationships']]){
+ const node=$(target);node.firstChild.replaceWith(document.createRange().createContextualFragment(icon(name)));
+}
+$('#add-evidence').firstChild.replaceWith(document.createRange().createContextualFragment(icon('plus')+'<span>Add evidence</span>'));
 window.desktop.onAudienceClosed(()=>{presenting=false;});
 window.desktop.onAudienceCommand(command=>command==='next'?next():chooseView(viewIndex-1));
 window.addEventListener('resize',()=>stageResize?.());

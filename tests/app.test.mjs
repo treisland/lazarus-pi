@@ -36,7 +36,7 @@ try{
  const b=JSON.parse(await fs.readFile(env.TH_TEST_EXPORT));assert.equal(b.assets.length,2);assert(b.project.sources.every(s=>!s.linked));
  });
  await check('new card, citation and keyboard-friendly connection creation',async()=>{
- await page.locator('#add-evidence').click();await page.locator('#input-dialog select').selectOption('question');await page.locator('#dialog-submit').click();await page.waitForFunction(()=>document.querySelector('[data-field=title]')?.value==='Open question');
+ await page.locator('#add-evidence').click();await page.getByRole('menuitem',{name:'Question',exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-field=title]')?.value==='Open question');
  await page.locator('[data-field=title]').fill('What else needs checking?');await page.locator('[data-field=title]').blur();
  await page.locator('[data-action=cite]').click();await page.locator('input[name=locator]').fill('Page 9');await page.locator('#dialog-submit').click();await page.waitForSelector('.citation');assert.equal(await page.locator('.citation').count(),1);
  await page.locator('[data-action=connect-card]').click();await page.locator('input[name=label]').fill('asks about');await page.locator('#dialog-submit').click();

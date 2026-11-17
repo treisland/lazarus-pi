@@ -32,3 +32,7 @@ Reviewed research-light and story-dark screenshots from the running app. Correct
 ## Alpha limitations
 
 See README.md for the complete list. Particularly: one board; no separate reusable placements; views use current card geometry; audience output is text/relationships/citation labels, without original media; complete research bundles include private content; no nested folders, transcription, cloud, CI, updates, or audience export package.
+
+## Add Evidence menu update
+
+Implemented the grouped icon menu, matching sidebar/card icons, mouse dismissal, keyboard navigation, and light/dark styling. Five additional local Electron journeys cover menu structure and all eight types; arrow/Home/End/typeahead navigation; Escape/Tab focus restoration; pointer and keyboard activation; and short-window scrolling. The existing 14 document/storage tests and 12 application journeys remain part of npm run check. No CI added.

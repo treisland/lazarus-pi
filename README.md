@@ -42,7 +42,7 @@ Electron 45 uses an explicit runtime installation command. The lockfile pins the
 ## First workflow
 
 1. Save the sample, or create a new investigation in an empty folder.
-2. Add evidence cards. Edit their title, content, evidence state, tags, and privacy in the inspector.
+2. Choose Add evidence to open the grouped card menu. Select Note, Quote, Question, Person, Event, Source, Image, or Audio. Use arrow keys, Home/End, or type a name to navigate; Enter adds the card and Escape closes the menu. Edit the new card in the inspector.
 3. In Sources, import a file, link a local file, or add reference metadata and a web link.
 4. Select a card or relationship and attach a citation with a page, paragraph, or timestamp.
 5. Select a card and choose Connect. Set endpoints, pins, label, direction, style, and supporting citations.

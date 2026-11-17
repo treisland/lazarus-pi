@@ -10,8 +10,9 @@
     "start": "electron .",
     "test": "node --test tests/core.test.mjs tests/storage.test.cjs",
     "test:app": "node tests/app.test.mjs",
-    "check": "npm test && npm run test:app",
-    "package": "node scripts/package.mjs"
+    "check": "npm test && npm run test:app && npm run test:menu",
+    "package": "node scripts/package.mjs",
+    "test:menu": "node tests/card-menu.test.mjs"
   },
   "devDependencies": {
     "electron": "45.3.3",
