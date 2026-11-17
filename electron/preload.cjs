@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('desktop',Object.freeze({
  exportAudience:p=>ipcRenderer.invoke('audience:export',p),
  approveImage:id=>ipcRenderer.invoke('source:approve-image',id),
  readDocument:id=>ipcRenderer.invoke('source:document',id),
+ cancelViewPreparation:()=>ipcRenderer.invoke('audience:cancel-preparation'),
  prepareView:d=>ipcRenderer.invoke('audience:prepare',d),
  openSource:id=>ipcRenderer.invoke('source:open',id),
  exportProject:p=>ipcRenderer.invoke('project:export',p),

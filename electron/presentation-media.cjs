@@ -2,7 +2,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('n
 const hash=data=>crypto.createHash('sha256').update(data).digest('hex');
 function ffmpegPath(){return require('ffmpeg-static').replace(/app\.asar([\\/])/,'app.asar.unpacked$1');}
 async function boundedRead(file,max=50*1024*1024,signal){if(signal?.aborted)throw Error('Media preparation cancelled.');const handle=await fs.open(file,'r');try{if((await handle.stat()).size>max)throw Error('Media exceeds the source byte budget.');const chunks=[];let length=0;for(;;){if(signal?.aborted)throw Error('Media preparation cancelled.');const buffer=Buffer.allocUnsafe(Math.min(1024*1024,max-length+1));const {bytesRead}=await handle.read(buffer,0,buffer.length,null);if(!bytesRead)break;length+=bytesRead;if(length>max)throw Error('Media exceeds the source byte budget.');chunks.push(buffer.subarray(0,bytesRead));}return Buffer.concat(chunks,length);}finally{await handle.close();}}
-async function renderApprovedMedia({file,expectedHash,kind,start=0,end=300,tempRoot,signal,timeout=90000,maxOutputBytes=60*1024*1024,executable=ffmpegPath()}){
+async function renderApprovedMediaRaw({file,expectedHash,kind,start=0,end=300,tempRoot,signal,timeout=90000,maxOutputBytes=60*1024*1024,executable=ffmpegPath()}){
  if(!Number.isInteger(maxOutputBytes)||maxOutputBytes<1024||maxOutputBytes>60*1024*1024)throw Error('Invalid media output budget.');
  if(!['audio','video'].includes(kind)||!Number.isFinite(start)||start<0||!Number.isFinite(end)||end<=start||end-start>300||!/^[a-f0-9]{64}$/.test(expectedHash))throw Error('Invalid approved media range. Choose up to five minutes.');
  await fs.mkdir(tempRoot,{recursive:true});const temp=await fs.mkdtemp(path.join(tempRoot,'media-'));const input=path.join(temp,'input'+path.extname(file)),output=path.join(temp,kind==='audio'?'rendered.wav':'rendered.webm');
@@ -16,4 +16,6 @@ async function renderApprovedMedia({file,expectedHash,kind,start=0,end=300,tempR
  if(signal?.aborted)throw Error('Media preparation cancelled.');if(hash(await boundedRead(file,50*1024*1024,signal))!==expectedHash)throw Error('Media changed while preparing; reapprove the source.');const size=(await fs.stat(output)).size;if(!size||size>=maxOutputBytes)throw Error('Prepared media exceeds its output byte budget.');const data=await boundedRead(output,maxOutputBytes,signal);if(signal?.aborted)throw Error('Media preparation cancelled.');return {data:'data:'+(kind==='audio'?'audio/wav':'video/webm')+';base64,'+data.toString('base64'),mime:kind==='audio'?'audio/wav':'video/webm',start:0,end:end-start};
  }finally{await fs.rm(temp,{recursive:true,force:true});}
 }
-module.exports={renderApprovedMedia,ffmpegPath,boundedRead};
+const pool=require('./media-render-pool.cjs').createRenderPool(renderApprovedMediaRaw);
+const renderApprovedMedia=options=>pool.request(options);
+module.exports={renderApprovedMedia,ffmpegPath,boundedRead,mediaRenderStats:pool.stats};

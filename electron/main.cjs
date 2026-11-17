@@ -5,7 +5,7 @@ const {Drafts}=require('./drafts.cjs');
 const {runWatch}=require('./research-fetch.cjs');
 const {prepareMedia}=require('./prepared-media.cjs');
 const {boundedRead}=require('./presentation-media.cjs');
-const {audienceHTML}=require('./audience-export.cjs');
+const {audienceHTML,writeAudienceFile}=require('./audience-export.cjs');
 let researchBusy=false;
 handle('research:open-url',async value=>{const u=new URL(value);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Invalid source URL.');const r=await dialog.showMessageBox(editor,{type:'question',message:'Open this research source in your browser?',detail:u.href,buttons:['Cancel','Open source'],defaultId:0,cancelId:0});if(r.response===1)await shell.openExternal(u.href);});
 handle('research:run',async watch=>{if(researchBusy)throw Error('Another research check is running.');researchBusy=true;try{return await runWatch(watch);}finally{researchBusy=false;}});
@@ -126,10 +126,11 @@ async function preparedView(project,viewId,{signal}={}){
  }
  return prepareMedia(project,projection,viewId,sourcePath,path.join(app.getPath('userData'),'media-render'),{signal});
 }
-let audienceExportController=null;
+let audienceExportController=null,previewPreparation=null,audiencePreparation=null;
 handle('audience:cancel-export',()=>{audienceExportController?.abort();return true;});
-handle('audience:export',async project=>{if(audienceExportController)throw Error('An audience export is already running.');(await core()).validateProject(project);if(!project.views.length)throw Error('Save a story view first.');const r=await dialog.showSaveDialog(editor,{title:'Export audience-only offline story',defaultPath:project.title.replace(/[^a-zA-Z0-9 -]/g,'')+'-audience.html',filters:[{name:'Offline audience story',extensions:['html']}]});if(r.canceled||!r.filePath)return null;audienceExportController=new AbortController();const signal=audienceExportController.signal;try{const deck=[];let deckBytes=0;for(const chapter of project.chapters)for(const view of project.views.filter(v=>v.chapterId===chapter.id)){if(signal.aborted)throw Error('Audience export cancelled.');const data=await preparedView(project,view.id,{signal});if(data.cards.length){deckBytes+=(data.narration?.data?.length||0)+data.cards.reduce((n,c)=>n+(c.image?.length||0)+(c.media?.length||0)+Buffer.byteLength(c.text||'')+1000,0);if(deckBytes>200*1024*1024)throw Error('Audience export exceeds the media budget. Use fewer or shorter views.');deck.push(data);}}if(signal.aborted)throw Error('Audience export cancelled.');const html=await audienceHTML(deck);await atomicWrite(r.filePath,html);return {path:r.filePath,views:deck.length};}finally{audienceExportController=null;}});
-handle('audience:prepare',d=>preparedView(d.project,d.viewId));
+handle('audience:export',async project=>{if(audienceExportController)throw Error('An audience export is already running.');(await core()).validateProject(project);if(!project.views.length)throw Error('Save a story view first.');const r=await dialog.showSaveDialog(editor,{title:'Export audience-only offline story',defaultPath:project.title.replace(/[^a-zA-Z0-9 -]/g,'')+'-audience.html',filters:[{name:'Offline audience story',extensions:['html']}]});if(r.canceled||!r.filePath)return null;audienceExportController=new AbortController();const signal=audienceExportController.signal;try{const deck=[];let deckBytes=0;for(const chapter of project.chapters)for(const view of project.views.filter(v=>v.chapterId===chapter.id)){if(signal.aborted)throw Error('Audience export cancelled.');const data=await preparedView(project,view.id,{signal});if(data.cards.length){deckBytes+=(data.narration?.data?.length||0)+data.cards.reduce((n,c)=>n+(c.image?.length||0)+(c.media?.length||0)+Buffer.byteLength(c.text||'')+1000,0);if(deckBytes>200*1024*1024)throw Error('Audience export exceeds the media budget. Use fewer or shorter views.');deck.push(data);}}if(signal.aborted)throw Error('Audience export cancelled.');const html=await audienceHTML(deck);if(signal.aborted)throw Error('Audience export cancelled.');await writeAudienceFile(r.filePath,html,signal);return {path:r.filePath,views:deck.length};}finally{audienceExportController=null;}});
+handle('audience:cancel-preparation',()=>{previewPreparation?.abort();return true;});
+handle('audience:prepare',async d=>{previewPreparation?.abort();const controller=new AbortController();previewPreparation=controller;try{return await preparedView(d.project,d.viewId,{signal:controller.signal});}catch(error){if(controller.signal.aborted)return null;throw error;}finally{if(previewPreparation===controller)previewPreparation=null;}});
 handle('source:open',async id=>{
  const s=current?.sources.find(s=>s.id===id);if(!s)throw Error('Source not found.');
  if(s.url){const u=new URL(s.url);if(!['https:','http:'].includes(u.protocol))throw Error('Only HTTP and HTTPS links can be opened.');
@@ -151,11 +152,11 @@ handle('project:import',async()=>{
  await store.attach(dir,b.project.id);await store.save(b.project);current=b.project;await drafts.clear();return {project:current,path:dir};
 });
 handle('audience:show',async d=>{
- const request=++audienceRequest;const model=await core();model.validateProject(d.project);const immediate=model.audienceProjection(d.project,d.viewId);
+ audiencePreparation?.abort();const controller=new AbortController();audiencePreparation=controller;const request=++audienceRequest;const model=await core();model.validateProject(d.project);const immediate=model.audienceProjection(d.project,d.viewId);
  const privateSource=id=>d.project.evidence.some(e=>e.private&&e.sourceId===id);
- const revoked=lastAudience&&lastAudience.viewId===d.viewId&&(lastAudience.cards.some(old=>{const next=immediate.cards.find(c=>c.id===old.id),placement=d.project.cards.find(c=>c.id===old.id),e=d.project.evidence.find(e=>e.id===placement?.evidenceId);return !next||old.imageApproved&&!next.imageApproved||old.mediaApproved&&(!next.mediaApproved||privateSource(e?.sourceId));})||lastAudience.narration&&(!d.project.views.find(v=>v.id===d.viewId)?.narration?.approved||privateSource(d.project.views.find(v=>v.id===d.viewId)?.narration?.sourceId)));
+ const revoked=lastAudience&&(lastAudience.viewId!==d.viewId||lastAudience.cards.some(old=>{const next=immediate.cards.find(c=>c.id===old.id),placement=d.project.cards.find(c=>c.id===old.id),e=d.project.evidence.find(e=>e.id===placement?.evidenceId);return !next||old.imageApproved&&!next.imageApproved||old.mediaApproved&&(!next.mediaApproved||privateSource(e?.sourceId));})||lastAudience.narration&&(!d.project.views.find(v=>v.id===d.viewId)?.narration?.approved||privateSource(d.project.views.find(v=>v.id===d.viewId)?.narration?.sourceId)));
  if(revoked&&audience&&!audience.isDestroyed()){lastAudience={...immediate,step:Math.max(1,Math.min(5000,Math.floor(Number(d.step)||1))),reduced:!!d.reduced};audience.webContents.send('audience:view',lastAudience);}
- const projection=await preparedView(d.project,d.viewId);if(request!==audienceRequest)return false;
+ let projection;try{projection=await preparedView(d.project,d.viewId,{signal:controller.signal});}catch(error){if(controller.signal.aborted)return false;throw error;}finally{if(audiencePreparation===controller)audiencePreparation=null;}if(request!==audienceRequest)return false;
  lastAudience={...projection,step:Math.max(1,Math.min(5000,Math.floor(Number(d.step)||1))),reduced:!!d.reduced};
  if(!audience||audience.isDestroyed()){
  const displays=screen.getAllDisplays(),primary=screen.getDisplayMatching(editor.getBounds()),other=displays.find(d=>d.id!==primary.id);
@@ -164,7 +165,7 @@ handle('audience:show',async d=>{
  }else audience.webContents.send('audience:view',lastAudience);
  return true;
 });
-handle('audience:close',()=>{audienceRequest++;audience?.close();return true;});
+handle('audience:close',()=>{audienceRequest++;audiencePreparation?.abort();previewPreparation?.abort();audience?.close();return true;});
 handle('app:theme',value=>{nativeTheme.themeSource=value==='dark'?'dark':'light';});
 ipcMain.on('audience:ready',event=>{if(audience&&event.sender.id===audience.webContents.id&&lastAudience)event.sender.send('audience:view',lastAudience);});
 ipcMain.on('audience:command',(event,value)=>{if(audience&&event.sender.id===audience.webContents.id&&['next','previous','close'].includes(value)){if(value==='close')audience.close();else editor?.webContents.send('audience:command',value);}});

@@ -54,7 +54,7 @@ async function saveProject(){
  projectPath=r.path;isDraftProject=false;if(revision===rev)dirty=false;updateSave();return true;
 }
 async function maySwitch(){clearTimeout(saveTimer);await pending;if(dirty){if(projectPath){try{return await persist();}catch(e){return confirm(e.message+' Reopen from disk and discard unsaved changes?');}}return confirm('Discard unsaved changes and switch projects?');}return true;}
-function load(result){if(!result)return;if(presenting){presenting=false;run(()=>window.desktop.stopPresentation());}narrationUI.stop();sourceAbort?.abort();sourceCleanup?.();sourceCleanup=null;sourceAbort=null;panel='board';mode='research';search='';$('#search').value='';project=initializeTags(validateProject(result.project));activeBoardId=project.boards[0].id;navigation=[];navigationIndex=-1;projectPath=result.path;isDraftProject=!!result.isDraft;dirty=false;history=new History();selection=[];connectFrom=null;assetCache.clear();viewIndex=0;step=1;renderAll();setTimeout(fitBoard,30);}
+function load(result){if(!result)return;run(()=>window.desktop.cancelViewPreparation());if(presenting){presenting=false;run(()=>window.desktop.stopPresentation());}narrationUI.stop();sourceAbort?.abort();sourceCleanup?.();sourceCleanup=null;sourceAbort=null;panel='board';mode='research';search='';$('#search').value='';project=initializeTags(validateProject(result.project));activeBoardId=project.boards[0].id;navigation=[];navigationIndex=-1;projectPath=result.path;isDraftProject=!!result.isDraft;dirty=false;history=new History();selection=[];connectFrom=null;assetCache.clear();viewIndex=0;step=1;renderAll();setTimeout(fitBoard,30);}
 function form(title,fields,submit='Continue'){
  return new Promise(resolve=>{
  const d=$('#input-dialog');$('#dialog-title').textContent=title;$('#dialog-submit').textContent=submit;
@@ -275,7 +275,7 @@ function renderStory(){
  $('#view-strip').innerHTML=project.views.map((v,i)=>'<button class="view-thumb '+(i===viewIndex?'active':'')+'" data-view="'+i+'"><span class="thumb-art"><i></i><i></i><i></i></span><strong>'+(i+1)+'. '+esc(v.title)+'</strong></button>').join('');
  $('#reveal-next').textContent=v.reveal&&step<revealGroups(data).length?'Reveal next →':'Next view →';
  if(mode==='story'){
-   window.desktop.prepareView({project:clone(project),viewId:v.id}).then(prepared=>{if(token===storyToken)stageResize=buildStage($('#story-stage'),prepared,step);}).catch(e=>toast(e.message,true));
+   window.desktop.prepareView({project:clone(project),viewId:v.id}).then(prepared=>{if(token===storyToken&&prepared)stageResize=buildStage($('#story-stage'),prepared,step);}).catch(e=>{if(token===storyToken&&!e.message.includes('cancelled'))toast(e.message,true);});
  }
  if(presenting)run(()=>window.desktop.present({project:clone(project),viewId:v.id,step,reduced}));
 }
@@ -450,7 +450,7 @@ document.addEventListener('click',e=>run(async()=>{
  if(b.dataset.openCitation){const start=Number(b.dataset.start),end=Number(b.dataset.end),range=Number.isFinite(start)&&Number.isFinite(end)&&end>start?{start,end}:null;await preview(b.dataset.openCitation,{page:Number(b.dataset.page)||1,range});return;}
  if(b.hasAttribute('data-record-audio')){recordAudio();return;}
  if(b.hasAttribute('data-record-narration')){recordAudio('narration');return;}
- if(b.dataset.mode){if(b.dataset.mode==='story')document.querySelectorAll('audio,video').forEach(audio=>audio.pause());mode=b.dataset.mode;renderAll();if(mode==='research')fitBoard();return;}
+ if(b.dataset.mode){if(b.dataset.mode==='research')run(()=>window.desktop.cancelViewPreparation());if(b.dataset.mode==='story')document.querySelectorAll('audio,video').forEach(audio=>audio.pause());mode=b.dataset.mode;renderAll();if(mode==='research')fitBoard();return;}
  if(b.dataset.panel){panel=b.dataset.panel;mode='research';selection=[];renderAll();if(panel==='board')fitBoard();return;}
  if(b.dataset.file){$('#file-menu').classList.add('hidden');$('#file-menu-button').setAttribute('aria-expanded','false');const action=b.dataset.file;
  if(action==='save'){await saveProject();return;}

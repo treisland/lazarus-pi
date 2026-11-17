@@ -1,0 +1,15 @@
+// Bounded jobs with shared-key consumers. Cancellation detaches one caller, never another.
+function createRenderPool(run,{concurrency=2,maxQueue=8,maxConsumers=8}={}){
+ const jobs=new Map(),queue=[];let active=0,started=0,peak=0;
+ function pump(){while(active<concurrency&&queue.length){const job=queue.shift();if(!job.consumers.size){jobs.delete(job.key);job.complete();continue;}job.state='active';active++;started++;peak=Math.max(peak,active);Promise.resolve().then(()=>run({...job.options,signal:job.controller.signal})).then(value=>completeJob(job,null,value),error=>completeJob(job,error));}}
+ function completeJob(job,error,value){active--;if(jobs.get(job.key)===job)jobs.delete(job.key);job.complete();finish(job,error,value);pump();}
+ function finish(job,error,value){clearTimeout(job.cancelTimer);for(const consumer of job.consumers){consumer.detach();error?consumer.reject(error):consumer.resolve(value);}job.consumers.clear();}
+ function request(options){const signal=options.signal;if(signal?.aborted)return Promise.reject(Error('Media preparation cancelled.'));const key=JSON.stringify([options.file,options.expectedHash,options.kind,options.start??0,options.end??300,options.tempRoot,options.timeout??90000,options.maxOutputBytes??60*1024*1024,options.executable||'bundled']);let job=jobs.get(key);
+ if(job?.controller.signal.aborted){if((job.waiters||0)>=maxConsumers)return Promise.reject(Error('Media preparation is busy. Retry shortly.'));job.waiters=(job.waiters||0)+1;return new Promise((resolve,reject)=>{let cancelled=false;const abort=()=>{cancelled=true;reject(Error('Media preparation cancelled.'));};signal?.addEventListener('abort',abort,{once:true});job.finished.then(()=>{job.waiters--;signal?.removeEventListener('abort',abort);if(!cancelled)request(options).then(resolve,reject);});});}
+ if(!job){if(queue.length>=maxQueue)return Promise.reject(Error('Media preparation queue is full. Retry shortly.'));let complete;const finished=new Promise(resolve=>complete=resolve);job={key,options,controller:new AbortController(),consumers:new Set(),state:'queued',complete,finished};jobs.set(key,job);queue.push(job);}
+ if(job.consumers.size>=maxConsumers)return Promise.reject(Error('Media preparation is busy. Retry shortly.'));clearTimeout(job.cancelTimer);
+ const promise=new Promise((resolve,reject)=>{const consumer={resolve,reject,detach:()=>signal?.removeEventListener('abort',abort)};const abort=()=>{consumer.detach();job.consumers.delete(consumer);reject(Error('Media preparation cancelled.'));if(!job.consumers.size){if(job.state==='queued'){const at=queue.indexOf(job);if(at>=0)queue.splice(at,1);if(jobs.get(key)===job)jobs.delete(key);job.complete();}else job.cancelTimer=setTimeout(()=>{if(!job.consumers.size)job.controller.abort();},10);}};job.consumers.add(consumer);signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();});pump();return promise;
+ }
+ return {request,stats:()=>({active,queued:queue.length,pending:jobs.size,started,peak})};
+}
+module.exports={createRenderPool};
