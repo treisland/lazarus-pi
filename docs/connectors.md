@@ -12,4 +12,14 @@
 
 Additive model contract: optional project.junctions stores {id,boardId,title,x,y}; existing from/to card IDs remain supported, also accepting a junction ID or null with fromPoint/toPoint. fromDetail/toDetail are normalized image positions; routing is auto/direct. Junction IDs participate in project-wide uniqueness validation. The release integration owns the unified schema-version migration.
 
-Verification: npm run test:connectors runs eight domain cases and six Electron journeys covering persistence, branching, coordinate editing, deletion/Undo, image pins, free-end gestures, reattachment, shared-point movement and save/reopen. Original npm run check workflows also pass. Physical hardware and maintainer exploratory acceptance remain pending.
+Verification: npm run test:connectors runs nine domain cases and six Electron journeys covering persistence, branching, coordinate editing, deletion/Undo, image pins, free-end gestures, reattachment, shared-point movement and save/reopen. Original npm run check workflows also pass. Physical hardware and maintainer exploratory acceptance remain pending.
+
+## Routing performance boundaries
+
+One routing context builds board geometry once per render. Unchanged geometry reuses successful paths; moving/resizing any obstacle, collapsing sections, moving a free/shared endpoint, changing image-detail coordinates, changing boards or selecting a different style invalidates the relevant route. The cache holds at most 5,000 paths per project and disappears when the project is released.
+
+Automatic search uses a binary min-heap, at most 24 candidate obstacle boundaries, at most 512 expanded nodes and 50,000 collision checks per route, a 4 ms route search deadline, and a shared 20 ms board-render search deadline. These are search budgets rather than whole-render guarantees. A budget limit or enclosed route produces an honest straight-line fallback; it may cross cards. Such incomplete routes are not cached, so later idle renders can improve them. Use a manual bend or Direct routing when needed. No stale path is retained after geometry changes.
+
+`node tests/connectors-benchmark.mjs` exercises 400 cards / 200 connections for five successive renders. On the local development machine the initial run measured 21–23 ms per routing frame, with successful cached routes increasing across frames. The benchmark asserts valid paths, bounded node expansion and under 250 ms per routing-only frame; it does not claim whole-app or hardware performance certification.
+
+Keyboard equivalents: the connection inspector's From/To selectors attach/detach targets; Free endpoint plus Set position exposes board coordinates. Image detail positions have numeric percentage fields. Make shared connection point and Connect from this point are standard focusable buttons; selecting a point exposes its name and Board X/Y fields. Pointer dragging is not required for any endpoint/junction operation.

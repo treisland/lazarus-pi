@@ -4,7 +4,7 @@ import {mountBookmarks} from './bookmarks.mjs';
 import {mountNotebook} from './notebook.mjs';
 import {initializeTags,evidenceTags} from './tags.mjs';
 import {createTagUI,tagChips} from './tag-ui.mjs';
-import {junctions,endpointItem,endpointLabel,endpointPosition,newConnection,detachEndpoint,createJunction,removeJunction,routedPath,imageBounds,sectionJunctions} from './connectors.mjs';
+import {junctions,endpointItem,endpointLabel,endpointPosition,newConnection,detachEndpoint,createJunction,removeJunction,routedPath,imageBounds,sectionJunctions,createRoutingContext} from './connectors.mjs';
 import {setupResearchUI} from './research-watch-ui.mjs';
 import {blankProject,sampleProject,card,clone,History,validateProject,duplicateCards,removeCard,anchor,connectionPath,audienceProjection,COLORS} from './core.mjs';
 import {mediaMarkup,mountCardMedia} from './card-media.mjs';
@@ -184,13 +184,14 @@ function renderBoard(){
 
  $('#empty-state').classList.toggle('hidden',project.cards.some(c=>c.boardId===activeBoardId));
  const hiddenPoints=new Set(project.sections.filter(s=>s.collapsed&&s.boardId===activeBoardId).flatMap(s=>sectionJunctions(project,s.id).map(j=>j.id)));
+ const routingContext=createRoutingContext(project,activeBoardId,connectionGeometry);
  const svg=$('#connections-layer');svg.replaceChildren();
  const ns='http://www.w3.org/2000/svg';const make=(tag,attrs)=>{const e=document.createElementNS(ns,tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);return e;};
  for(const c of project.connections.filter(c=>c.boardId===activeBoardId&&!hiddenPoints.has(c.from)&&!hiddenPoints.has(c.to))){
  const ca=endpointItem(project,c.from)||{title:'Free endpoint'},cb=endpointItem(project,c.to)||{title:'Free endpoint'};
  if(search&&!cards.some(x=>x.id===ca.id)&&!cards.some(x=>x.id===cb.id))continue;
  if(ca.sectionId&&ca.sectionId===cb.sectionId&&project.sections.some(s=>s.id===ca.sectionId&&s.collapsed))continue;
- const a=endpointPosition(project,c,'from',connectionGeometry),b=endpointPosition(project,c,'to',connectionGeometry),d=routedPath(project,c,connectionGeometry),g=make('g',{'data-connection':c.id,role:'button',tabindex:0,'aria-label':c.label+' from '+ca.title+' to '+cb.title});
+ const a=endpointPosition(project,c,'from',connectionGeometry),b=endpointPosition(project,c,'to',connectionGeometry),d=routedPath(project,c,connectionGeometry,routingContext),g=make('g',{'data-connection':c.id,role:'button',tabindex:0,'aria-label':c.label+' from '+ca.title+' to '+cb.title});
  const hit=make('path',{d,stroke:'transparent','stroke-width':18,fill:'none',class:'connection-hit'});g.append(hit);
  if(selection.includes(c.id))g.append(make('path',{d,stroke:'#90cbbd','stroke-width':c.width+8,fill:'none',opacity:.4}));
  if(c.style==='yarn')g.append(make('path',{d,stroke:c.color,'stroke-width':c.width+3,fill:'none',opacity:.22}));

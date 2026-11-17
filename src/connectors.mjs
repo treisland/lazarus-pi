@@ -1,9 +1,9 @@
-import {anchor,connectionPath,resolvedCard,clone} from './core.mjs';
+import {anchor,connectionPath,resolvedCard,clone,allCards} from './core.mjs';
 export const junctions=p=>p.junctions||[];
 export function endpointItem(p,id){return resolvedCard(p,id)||junctions(p).find(j=>j.id===id)||null;}
 export function endpointLabel(p,c,end){return endpointItem(p,c[end])?.title||'Free endpoint';}
-export function endpointPosition(p,c,end,geometry=x=>x){
- const item=endpointItem(p,c[end]);if(!item)return c[end+'Point'];
+export function endpointPosition(p,c,end,geometry=x=>x,items=null){
+ const item=items?.get(c[end])||endpointItem(p,c[end]);if(!item)return c[end+'Point'];
  if(!('width'in item))return {x:item.x,y:item.y};
  const box=geometry(item),detail=c[end+'Detail'];
  if(detail&&box.id===item.id){const image=box.imageBounds||box;return {x:image.x+image.width*detail.x,y:image.y+image.height*detail.y};}
@@ -26,26 +26,57 @@ export function segmentBlocked(a,b,r){
  const dx=b.x-a.x,dy=b.y-a.y;let t0=0,t1=1;
  for(const [p,q]of [[-dx,a.x-r.x],[dx,r.x+r.width-a.x],[-dy,a.y-r.y],[dy,r.y+r.height-a.y]]){if(!p){if(q<0)return false;}else{const t=q/p;if(p<0)t0=Math.max(t0,t);else t1=Math.min(t1,t);}}return t0<t1&&t1>0&&t0<1;
 }
-export function routePoints(a,b,rects=[]){
+// One bounded routing context per board render avoids rebuilding geometry for every edge.
+// Signatures contain every obstacle coordinate, so a moved/resized/collapsed card cannot reuse stale paths.
+const routeCache=new WeakMap(),geometryVersions=new WeakMap();
+export function createRoutingContext(p,boardId,geometry=x=>x,{milliseconds=20}={}){
+ const cards=allCards(p).filter(c=>c.boardId===boardId),items=new Map([...cards,...junctions(p).filter(j=>j.boardId===boardId)].map(c=>[c.id,c]));
+ const boxes=cards.map(c=>({owner:c.id,...geometry(c)}));
+ const signature=boxes.map(c=>[c.owner,c.id,c.x,c.y,c.width,c.height].join(',')).join(';');let boards=geometryVersions.get(p);if(!boards){boards=new Map();geometryVersions.set(p,boards);}const previous=boards.get(boardId),version=previous?.signature===signature?previous.version:(previous?.version||0)+1;boards.set(boardId,{signature,version});
+ return {boxes,items,version,deadline:performance.now()+milliseconds,stats:{cacheHits:0,routes:0,fallbacks:0,expansions:0}};
+}
+class MinHeap{
+ constructor(){this.values=[];}
+ push(value){const a=this.values;a.push(value);let i=a.length-1;while(i){const parent=(i-1)>>1;if(a[parent].score<=value.score)break;a[i]=a[parent];i=parent;}a[i]=value;}
+ pop(){const a=this.values,first=a[0],last=a.pop();if(a.length){let i=0;while(i*2+1<a.length){let child=i*2+1;if(child+1<a.length&&a[child+1].score<a[child].score)child++;if(a[child].score>=last.score)break;a[i]=a[child];i=child;}a[i]=last;}return first;}
+ get size(){return this.values.length;}
+}
+export function routePoints(a,b,rects=[],options={}){
+ const stats=options.stats||{},deadline=Math.min(options.deadline??Infinity,performance.now()+(options.milliseconds??4)),maxExpansions=options.maxExpansions??512,maxChecks=options.maxChecks??50000;
+ stats.expansions=0;stats.checks=0;stats.fallback=null;
+ const fallback=reason=>{stats.fallback=reason;return [a,b];};
+ const blocked=(from,to,obstacles)=>{for(const r of obstacles){stats.checks++;if(stats.checks>maxChecks||((stats.checks&127)===0&&performance.now()>deadline))return null;if(inside(to,r)||segmentBlocked(from,to,r))return true;}return false;};
+ if(performance.now()>deadline)return fallback('budget');
  const obstacles=rects.map(r=>({x:r.x-16,y:r.y-16,width:r.width+32,height:r.height+32})).filter(r=>!inside(a,r)&&!inside(b,r));
- if(!obstacles.some(r=>segmentBlocked(a,b,r)))return [a,b];
- const relevant=obstacles.filter(r=>r.x+r.width>=Math.min(a.x,b.x)-400&&r.x<=Math.max(a.x,b.x)+400&&r.y+r.height>=Math.min(a.y,b.y)-400&&r.y<=Math.max(a.y,b.y)+400).slice(0,40);
+ const direct=blocked(a,b,obstacles);if(direct===null)return fallback('budget');if(!direct)return [a,b];
+ if(performance.now()>deadline)return fallback('budget');
+ const relevant=obstacles.filter(r=>r.x+r.width>=Math.min(a.x,b.x)-400&&r.x<=Math.max(a.x,b.x)+400&&r.y+r.height>=Math.min(a.y,b.y)-400&&r.y<=Math.max(a.y,b.y)+400).slice(0,24);
  const xs=[...new Set([a.x,b.x,...relevant.flatMap(r=>[r.x,r.x+r.width])])].sort((a,b)=>a-b),ys=[...new Set([a.y,b.y,...relevant.flatMap(r=>[r.y,r.y+r.height])])].sort((a,b)=>a-b);
  const key=(x,y)=>y*xs.length+x,start=key(xs.indexOf(a.x),ys.indexOf(a.y)),goal=key(xs.indexOf(b.x),ys.indexOf(b.y));
- const scores=new Map([[start,0]]),previous=new Map(),open=new Set([start]),visited=new Set();
- while(open.size){let current,best=Infinity;for(const n of open){const x=n%xs.length,y=Math.floor(n/xs.length),f=scores.get(n)+Math.abs(xs[x]-b.x)+Math.abs(ys[y]-b.y);if(f<best){best=f;current=n;}}
+ const scores=new Map([[start,0]]),previous=new Map(),open=new MinHeap(),visited=new Set();open.push({id:start,score:0});
+ while(open.size){if(stats.expansions>=maxExpansions||performance.now()>deadline)return fallback('budget');const current=open.pop().id;if(visited.has(current))continue;stats.expansions++;
  if(current===goal){const path=[];for(let n=current;n!==undefined;n=previous.get(n))path.unshift({x:xs[n%xs.length],y:ys[Math.floor(n/xs.length)]});return path.filter((v,i)=>!i||i===path.length-1||!((path[i-1].x===v.x&&path[i+1].x===v.x)||(path[i-1].y===v.y&&path[i+1].y===v.y)));}
- open.delete(current);visited.add(current);const x=current%xs.length,y=Math.floor(current/xs.length),point={x:xs[x],y:ys[y]};
- for(const [nx,ny]of [[x-1,y],[x+1,y],[x,y-1],[x,y+1]]){if(nx<0||ny<0||nx>=xs.length||ny>=ys.length)continue;const n=key(nx,ny),next={x:xs[nx],y:ys[ny]};if(visited.has(n)||obstacles.some(r=>inside(next,r)||segmentBlocked(point,next,r)))continue;const score=scores.get(current)+Math.abs(next.x-point.x)+Math.abs(next.y-point.y);if(score<(scores.get(n)??Infinity)){scores.set(n,score);previous.set(n,current);open.add(n);}}
+ visited.add(current);const x=current%xs.length,y=Math.floor(current/xs.length),point={x:xs[x],y:ys[y]};
+ for(const [nx,ny]of [[x-1,y],[x+1,y],[x,y-1],[x,y+1]]){if(nx<0||ny<0||nx>=xs.length||ny>=ys.length)continue;const n=key(nx,ny);if(visited.has(n))continue;const next={x:xs[nx],y:ys[ny]},collision=blocked(point,next,obstacles);if(collision===null)return fallback('budget');if(collision)continue;const score=scores.get(current)+Math.abs(next.x-point.x)+Math.abs(next.y-point.y);if(score<(scores.get(n)??Infinity)){scores.set(n,score);previous.set(n,current);open.push({id:n,score:score+Math.abs(next.x-b.x)+Math.abs(next.y-b.y)});}}
  }
- // A route may be impossible if overlapping obstacles enclose the endpoint; retain explicit geometry.
- return [a,b];
+ return fallback('enclosed');
 }
-export function routedPath(p,c,geometry=x=>x){const a=endpointPosition(p,c,'from',geometry),b=endpointPosition(p,c,'to',geometry);if(!a||!b)return '';
+export function routedPath(p,c,geometry=x=>x,context=null){
+ const a=endpointPosition(p,c,'from',geometry,context?.items),b=endpointPosition(p,c,'to',geometry,context?.items);if(!a||!b)return '';
  if(c.bend||c.routing==='direct')return connectionPath(a,b,c.style,c.bend);
- const obstacles=p.cards.filter(x=>x.boardId===c.boardId&&x.id!==c.from&&x.id!==c.to).map(x=>geometry(resolvedCard(p,x.id)));
- const points=routePoints(a,b,obstacles);if(points.length===2){let samples=[a,b];if(c.style==='elbow'){const x=(a.x+b.x)/2;samples=[a,{x,y:a.y},{x,y:b.y},b];}else if(['thread','yarn'].includes(c.style)){const offset=Math.max(45,Math.min(160,Math.abs(b.x-a.x)*.4));samples=Array.from({length:25},(_,i)=>{const t=i/24,u=1-t;return {x:u*u*u*a.x+3*u*u*t*(a.x+offset)+3*u*t*t*(b.x-offset)+t*t*t*b.x,y:u*u*u*a.y+3*u*u*t*a.y+3*u*t*t*b.y+t*t*t*b.y};});}const blocked=samples.some((point,i)=>i&&obstacles.some(r=>segmentBlocked(samples[i-1],point,r)));return connectionPath(a,b,blocked?'clean':c.style);}
- return points.map((p,i)=>(i?'L ':'M ')+p.x+' '+p.y).join(' ');
+ context??=createRoutingContext(p,c.boardId,geometry);let cache=routeCache.get(p);if(!cache){cache=new Map();routeCache.set(p,cache);}
+ const key=[c.boardId,context.version,a.x,a.y,b.x,b.y,c.from,c.to,c.style,c.routing].join('|'),previous=cache.get(c.id);
+ if(previous?.key===key){context.stats.cacheHits++;return previous.path;}
+ const obstacles=context.boxes.filter(x=>x.owner!==c.from&&x.owner!==c.to),stats={};
+ const points=routePoints(a,b,obstacles,{deadline:context.deadline,stats});context.stats.routes++;context.stats.expansions+=stats.expansions;
+ let path;if(points.length===2){let samples=[a,b];if(c.style==='elbow'){const x=(a.x+b.x)/2;samples=[a,{x,y:a.y},{x,y:b.y},b];}else if(['thread','yarn'].includes(c.style)){const offset=Math.max(45,Math.min(160,Math.abs(b.x-a.x)*.4));samples=Array.from({length:25},(_,i)=>{const t=i/24,u=1-t;return {x:u*u*u*a.x+3*u*u*t*(a.x+offset)+3*u*t*t*(b.x-offset)+t*t*t*b.x,y:u*u*u*a.y+3*u*u*t*a.y+3*u*t*t*b.y+t*t*t*b.y};});}
+ // Budget fallbacks use a straight line without another expensive collision pass.
+ let blocked=Boolean(stats.fallback);outer:for(let i=1;!blocked&&i<samples.length;i++)for(const r of obstacles){stats.checks++;if(stats.checks>50000||((stats.checks&127)===0&&performance.now()>context.deadline)){stats.fallback='budget';blocked=true;break outer;}if(segmentBlocked(samples[i-1],samples[i],r)){blocked=true;break outer;}}path=connectionPath(a,b,blocked?'clean':c.style);
+ }else path=points.map((point,i)=>(i?'L ':'M ')+point.x+' '+point.y).join(' ');
+ // Do not cache an incomplete budget fallback: a later idle render may find a better route.
+ if(stats.fallback)context.stats.fallbacks++;
+ if(!stats.fallback){if(cache.size>=5000&&!cache.has(c.id))cache.delete(cache.keys().next().value);cache.set(c.id,{key,path});}else cache.delete(c.id);
+ return path;
 }
 export function duplicateConnectorNetwork(p,ids,map){
  const included=new Set(ids),original=[...p.connections],pending=new Set(junctions(p).map(j=>j.id)),added=[];
