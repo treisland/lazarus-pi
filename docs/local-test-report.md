@@ -2,6 +2,8 @@
 
 The sections below record earlier builds. Their counts and limitations are historical; the final alpha.2 candidate record at the end supersedes them. Current manual acceptance uses [the roadmap walkthrough](manual-test-roadmap.md).
 
+Current alpha.2 candidate: **223 local checks passed** (112 model/storage and 111 Electron journeys), plus the 400-card / 200-connection routing benchmark. All **15 packaged suites / 111 Electron journeys passed**. See the final candidate record below.
+
 Build: True Holmes 1.0.0-alpha. Platform: Windows x64. Date: 2026-11-17.
 
 ## Automated local results
@@ -67,3 +69,22 @@ Not established by these checks: maintainer usability acceptance, physical displ
 - The section inspector lists explicit membership checkboxes. Adding a member, including through the card inspector, fits the boundary. Removing membership preserves evidence.
 - Empty sections are placed beside existing board content and creation centers the section. Selected cards can be grouped using Create section from selection.
 - Local suite: 62 checks (28 domain/storage, 13 editor journeys, 5 menu, 9 foundations, 7 media). The editor regression covers membership, group movement, resizing, undo, empty placement, and save persistence.
+
+## Final alpha.2 local candidate — 2026-11-17
+
+Accepted scope: milestones **1–15**, with milestone 11 planning only. Later roadmap additions remain separate. Branch: `codex/roadmap-local-implementation`; draft review: [PR #16](https://github.com/treisland/true-holmes/pull/16). Maintainer manual acceptance remains pending.
+
+- `npm run check`: exit 0; **112 model/storage checks + 111 Electron journeys = 223 checks**, plus the bounded routing benchmark. Log and summary: `test-results/roadmap-check.log`, `test-results/local-verification.json`.
+- `npm run package`: exit 0; unsigned Windows x64 portable application at `release/True Holmes-win32-x64/True Holmes.exe`. Keep the entire application directory together.
+- `npm run check:packaged`: exit 0; **all 15 suites / 111 actual Electron journeys passed**, no missing suites. Machine-readable provenance/results: `test-results/packaged-verification.json`; log: `test-results/packaged-check.log`.
+- Build source: `9af9df285ac8585c5fed2d696cd489d7051df13e`. Packaged harness revision: `1d5e993e6dc40807ba5179894ce4f609c627e2d5`. The latter changes only a test to await completed narration approval and verify the exact WAV hash; its seven journeys also passed separately in development mode. Packaged production source is unchanged.
+- Application archive SHA-256: `940a3083ea5752ca08c2c204b922b3850953801a2fee16a0bff59f2ef3a87e7c`. Bundled FFmpeg SHA-256: `04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00`. `resources/build-manifest.json` records both, the source commit, platform and build time. Uncommitted roadmap documentation is recorded as excluded from the package; production tracked changes were empty.
+- Capacity fixture: 400 cards / 200 connections. Packaged load ~309 ms, redraw/filter ~409 ms on this machine. These are observations, not universal performance guarantees. Obstacle-search budgets can produce direct-line fallbacks.
+- Visual review included Case Desk first launch and compact/recovery states, plus story privacy/error handling. Automated journeys verify actual decoded images, audio/video, PDF pages, microphone capture through a simulated device, separate audience output and exported HTML playback.
+- Fresh editable demo and private bundle generated successfully: `release/demo/Harbor-3d08bbb1-8fd6-463a-80f2-46f9b5026c9f`. Open the folder from Case Desk. `npm run demo -- --bundle` generates another independent copy. The fixture is fictional; its synthetic calibration tone is not speech, and its watch is paused.
+
+The first packaged attempt caught a test sampling narration approval before asynchronous hashing completed. The corrected test waits for committed approval and verifies the imported file's actual SHA-256; the subsequent complete packaged run above passed. No production change was needed.
+
+Reproduce with `npm ci`, `node node_modules/electron/install.js`, `npm run check`, `npm run package`, then `npm run check:packaged`. Use [the 15-milestone manual walkthrough](manual-test-roadmap.md) for acceptance. Schema 1/2→3 migration retains original-format backups; retain an independent copy before upgrading an irreplaceable investigation.
+
+Manual testing still covers real microphones/speakers, physical multi-monitor presentation/clickers, screen readers/forced colors, broader codec/long-media cases, usability and destructive filesystem/power-loss scenarios. This candidate adds no CI, signing, installer/updater, cloud synchronization, collaboration, AI processing, automatic transcription or closed-app monitoring. OCR and Case Desk templates remain later work.
