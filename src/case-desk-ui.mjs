@@ -28,15 +28,15 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
  function setBusy(value){busy=value;host.setAttribute('aria-busy',String(value));for(const el of host.querySelectorAll('button,input'))el.disabled=value;}
  function button(label,action,payload,style='case-desk-button',symbol){const b=node('button',undefined,style);b.type='button';b.dataset.caseAction=action;b.dataset.focusKey=action+':'+(payload?.id||'');if(symbol)b.append(glyph(symbol));b.append(node('span',label));b.addEventListener('click',()=>dispatch(action,payload));return b;}
  async function dispatch(action,payload){
-  if(busy)return;setBusy(true);
+  if(busy)return;const focusKey=document.activeElement?.dataset.focusKey;setBusy(true);
   const pending={new:'Starting a new investigation…',open:'Opening a project…',sample:'Opening an independent sample case…',resume:'Resuming your investigation…','recover-draft':'Opening the recoverable draft…',locate:'Locating your investigation…',drop:'Opening the selected file…'};
-  setMessage(pending[action]||'Working…');
+  const actionMessage=pending[action]||'Working…';setMessage(actionMessage);
   try{
    if(action==='pin'){await desktop.pinRecent(payload.id,payload.pinned);await refresh();if(!state.message)setMessage('');}
    else if(action==='remove'){await desktop.removeRecent(payload.id);await refresh();if(!state.message)setMessage('');}
-   else{const result=await onAction(action,payload);if(result?.message)setMessage(result.message,!!result.error);else if(visible)setMessage('');}
+   else{const result=await onAction(action,payload);if(result?.message)setMessage(result.message,!!result.error);else if(visible&&message===actionMessage)setMessage('');}
   }catch(error){setMessage(error?.message||'The investigation could not be opened. Try again or choose another project.',true);}
-  finally{setBusy(false);}
+  finally{setBusy(false);if(visible&&focusKey){const next=[...host.querySelectorAll('[data-focus-key]')].find(el=>el.dataset.focusKey===focusKey)||host.querySelector('[data-case-action=resume]')||host.querySelector('[data-case-action=new]');next?.focus();}}
  }
  function thumbnail(value,title,className='case-desk-thumbnail'){
   const box=node('div',undefined,className);
@@ -86,7 +86,7 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
  async function show(next,text){visible=true;host.hidden=false;document.body.classList.add('case-desk-open');if(next){state=next;setMessage(text??next.message??'',!!(text||next.message));render();}else{render();await refresh(text);}if(!visible)return;const preferred=host.querySelector('[data-case-action=resume]')||host.querySelector('[data-case-action=new]');preferred?.focus();}
  function hide(){visible=false;refreshToken++;host.hidden=true;document.body.classList.remove('case-desk-open');}
  search.addEventListener('input',()=>{query=search.value;renderRecents();});
- checkbox.addEventListener('change',async()=>{if(busy)return;const value=checkbox.checked;setBusy(true);try{await desktop.caseDeskPreference(value);await refresh();setMessage('');}catch(error){checkbox.checked=!!state.reopenLast;setMessage(error.message||'Launch preference could not be saved.',true);}finally{setBusy(false);}});
+ checkbox.addEventListener('change',async()=>{if(busy)return;const value=checkbox.checked;setBusy(true);try{await desktop.caseDeskPreference(value);await refresh();setMessage('');}catch(error){checkbox.checked=!!state.reopenLast;setMessage(error.message||'Launch preference could not be saved.',true);}finally{setBusy(false);if(visible)checkbox.focus();}});
  const choose=node('button','Choose a file…','case-desk-button outline compact');choose.type='button';choose.dataset.caseChooseFile='';choose.addEventListener('click',()=>fileInput.click());dropzone.append(choose);fileInput.addEventListener('change',()=>{const file=fileInput.files?.[0];fileInput.value='';if(file)dispatch('drop',{file});});
  let dragDepth=0;
  dropzone.addEventListener('dragenter',e=>{if(!e.dataTransfer?.types?.includes('Files'))return;e.preventDefault();dragDepth++;dropzone.classList.add('drag-over');});
