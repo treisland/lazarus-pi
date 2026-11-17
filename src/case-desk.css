@@ -196,3 +196,5 @@ body.case-desk-open > .workspace { display: none !important; }
   .case-desk *, .case-desk *::before, .case-desk *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 body.reduced .case-desk *, body.reduced .case-desk *::before, body.reduced .case-desk *::after { animation: none !important; transition: none !important; }
+
+.case-desk-draft-location { overflow-wrap: anywhere; max-width: 100%; font-size: 10px !important; }
