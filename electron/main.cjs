@@ -1,6 +1,7 @@
 const {app,BrowserWindow,ipcMain,dialog,shell,Menu,nativeTheme,screen,nativeImage}=require('electron');
 const path=require('node:path'),fs=require('node:fs/promises'),{pathToFileURL}=require('node:url');
 const {Store,atomicWrite}=require('./storage.cjs');
+const {Drafts}=require('./drafts.cjs');
 const crypto=require('node:crypto');
 let linkGrants={};
 function grantKey(id){return store.dir+'|'+id;}
@@ -8,6 +9,7 @@ async function writeGrants(){await atomicWrite(path.join(app.getPath('userData')
 async function sourcePath(s){if(s.linked){const file=linkGrants[grantKey(s.id)];if(!file)throw Error('Linked file needs permission. Use Locate / relink file.');try{await fs.stat(file);}catch{throw Error('Linked file is missing. Use Locate / relink file.');}return file;}return store.assetPath(s);}
 
 const store=new Store();let editor,audience,current,lastAudience,quitting=false,audienceRequest=0;
+const drafts=new Drafts(store,process.env.TH_TEST_USERDATA||app.getPath('userData'));
 const core=()=>import(pathToFileURL(path.join(__dirname,'../src/core.mjs')).href);
 if(process.env.TH_TEST_USERDATA)app.setPath('userData',process.env.TH_TEST_USERDATA);
 function secureWindow(file,preload,options={}){
@@ -23,31 +25,38 @@ function handle(name,fn){ipcMain.handle(name,async(event,...args)=>{
 async function chooseDirectory(title){if(process.env.TH_TEST_DIR)return process.env.TH_TEST_DIR;const r=await dialog.showOpenDialog(editor,{title,properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];}
 async function setupProject(p,dir){
  const existing=await fs.stat(path.join(dir,'project.json')).catch(()=>null);if(existing)throw Error('This folder already contains a project. Use Open project.');
- (await core()).validateProject(p);await store.attach(dir,p.id);await store.save(p);current=p;return {project:p,path:dir};
+ (await core()).validateProject(p);await store.attach(dir,p.id);await store.save(p);current=p;await drafts.clear();return {project:p,path:dir};
 }
 handle('project:new',async p=>{const dir=await chooseDirectory('Choose an empty project folder');if(!dir)return null;return setupProject(p,dir);});
-handle('project:open',async()=>{const dir=await chooseDirectory('Open a True Holmes project folder');if(!dir)return null;let p,recovered=false;try{p=await store.load(dir);}catch(e){if(process.env.TH_TEST_DIR)p=await store.load(dir,true);else{const r=await dialog.showMessageBox(editor,{type:'warning',message:'The current project could not be opened.',detail:e.message+' Restore the previous saved state?',buttons:['Cancel','Use recovery copy'],defaultId:0,cancelId:0});if(r.response!==1)return null;p=await store.load(dir,true);}recovered=true;}if(store.dir!==dir)await store.attach(dir,p.id);store.projectId=p.id;store.fingerprint=crypto.createHash('sha256').update(await fs.readFile(path.join(dir,'project.json'))).digest('hex');if(recovered)await store.save(p,{force:true});current=p;return {project:p,path:dir};});
-handle('project:save',async p=>{(await core()).validateProject(p);await store.save(p);current=p;return {path:store.dir,savedAt:new Date().toISOString()};});
+handle('project:open',async()=>{const dir=await chooseDirectory('Open a True Holmes project folder');if(!dir)return null;let p,recovered=false;try{p=await store.load(dir);}catch(e){if(process.env.TH_TEST_DIR)p=await store.load(dir,true);else{const r=await dialog.showMessageBox(editor,{type:'warning',message:'The current project could not be opened.',detail:e.message+' Restore the previous saved state?',buttons:['Cancel','Use recovery copy'],defaultId:0,cancelId:0});if(r.response!==1)return null;p=await store.load(dir,true);}recovered=true;}if(store.dir!==dir)await store.attach(dir,p.id);store.projectId=p.id;store.fingerprint=crypto.createHash('sha256').update(await fs.readFile(path.join(dir,'project.json'))).digest('hex');if(recovered)await store.save(p,{force:true});current=p;if(!drafts.isManaged())await drafts.clear();return {project:p,path:dir,isDraft:drafts.isManaged()};});
+handle('project:resume-draft',async()=>{if(store.dir&&!drafts.isManaged())return null;const result=await drafts.resume();if(result)current=result.project;return result;});
+handle('project:save-as',async p=>{(await core()).validateProject(p);const dir=await chooseDirectory('Save your investigation in a project folder');if(!dir)return null;const previous=store.dir;const r=await drafts.saveAs(dir,p);for(const s of p.sources.filter(s=>s.linked)){const old=linkGrants[previous+'|'+s.id];if(old)linkGrants[grantKey(s.id)]=old;}await writeGrants();current=p;return r;});
+handle('project:save',async p=>{(await core()).validateProject(p);await store.save(p);current=p;return {path:store.dir,isDraft:drafts.isManaged(),savedAt:new Date().toISOString()};});
 handle('project:recover',async()=>{
  if(!store.dir)throw Error('Open a project first.');
  if(!process.env.TH_TEST_DIR){const r=await dialog.showMessageBox(editor,{type:'warning',buttons:['Cancel','Restore previous save'],defaultId:0,cancelId:0,message:'Restore the previous saved state?',detail:'Current changes will be replaced. The current saved state will become the new recovery copy.'});if(r.response!==1)return null;}
- const p=await store.load(store.dir,true);await store.save(p,{force:true});current=p;return {project:p,path:store.dir};
+ const p=await store.load(store.dir,true);await store.save(p,{force:true});current=p;return {project:p,path:store.dir,isDraft:drafts.isManaged()};
 });
-handle('source:import',async()=>{
- if(!store.dir)throw Error('Save the project before importing a file.');
+const sourceExtensions={image:['png','jpg','jpeg','webp','gif'],audio:['mp3','wav','ogg','m4a']};
+function allowedExtensions(kind){return sourceExtensions[kind]||['png','jpg','jpeg','webp','gif','mp3','wav','ogg','m4a','pdf','txt'];}
+function checkFileKind(file,kind){if(!allowedExtensions(kind).includes(path.extname(file).slice(1).toLowerCase()))throw Error('Choose a supported '+(kind||'source')+' file.');}
+handle('source:import',async(options={})=>{
+ (await core()).validateProject(options.project);
  let file=process.env.TH_TEST_ASSET;
- if(!file){const r=await dialog.showOpenDialog(editor,{title:'Copy a source into this project',properties:['openFile'],filters:[{name:'Supported sources',extensions:['png','jpg','jpeg','webp','gif','mp3','wav','ogg','m4a','pdf','txt']}]});if(r.canceled)return null;file=r.filePaths[0];}
- return store.importFile(file);
+ if(!file){const r=await dialog.showOpenDialog(editor,{title:'Copy a source into this project',properties:['openFile'],filters:[{name:options.kind==='image'?'Images':options.kind==='audio'?'Audio recordings':'Supported sources',extensions:allowedExtensions(options.kind)}]});if(r.canceled)return null;file=r.filePaths[0];}
+ checkFileKind(file,options.kind);if((await fs.stat(file)).size>50*1024*1024)throw Error('Alpha import limit: 50 MB per file.');await drafts.ensure(options.project);current=options.project;
+ return {...await store.importFile(file),projectPath:store.dir,isDraft:drafts.isManaged()};
 });
-async function linkFile(sourceId){
- if(!store.dir)throw Error('Save the project first.');
+async function linkFile(sourceId,options={}){
  let file=process.env.TH_TEST_ASSET;
  if(!file){const r=await dialog.showOpenDialog(editor,{title:'Link a local source file',properties:['openFile'],filters:[{name:'Sources',extensions:['png','jpg','jpeg','webp','gif','mp3','wav','ogg','m4a','pdf','txt']}]});if(r.canceled)return null;file=r.filePaths[0];}
- const ext=path.extname(file).toLowerCase();if(!['.png','.jpg','.jpeg','.webp','.gif','.mp3','.wav','.ogg','.m4a','.pdf','.txt'].includes(ext))throw Error('Unsupported file type.');
+ const expected=sourceId?current?.sources.find(s=>s.id===sourceId)?.kind:options.kind;checkFileKind(file,['image','audio'].includes(expected)?expected:undefined);
+ if(!sourceId){(await core()).validateProject(options.project);await drafts.ensure(options.project);current=options.project;}
+ const ext=path.extname(file).toLowerCase();
  const id=sourceId||crypto.randomUUID();linkGrants[grantKey(id)]=await fs.realpath(file);await writeGrants();
- return {id,name:path.basename(file),linked:true,kind:['.png','.jpg','.jpeg','.webp','.gif'].includes(ext)?'image':['.mp3','.wav','.ogg','.m4a'].includes(ext)?'audio':'document'};
+ return {id,name:path.basename(file),linked:true,projectPath:store.dir,isDraft:drafts.isManaged(),kind:['.png','.jpg','.jpeg','.webp','.gif'].includes(ext)?'image':['.mp3','.wav','.ogg','.m4a'].includes(ext)?'audio':'document'};
 }
-handle('source:link',()=>linkFile());
+handle('source:link',options=>linkFile(null,options));
 handle('source:relink',async id=>{const s=current?.sources.find(s=>s.id===id&&s.linked);if(!s)throw Error('Linked source not found.');return linkFile(id);});
 handle('source:read',async id=>{
  const s=current?.sources.find(s=>s.id===id);if(!s||(!s.asset&&!s.linked))return null;
@@ -104,7 +113,7 @@ handle('project:import',async()=>{
  const b=await store.readBundle(file);const parent=await chooseDirectory('Choose a parent folder for the imported project');if(!parent)return null;
  const dir=path.join(parent,'Imported-'+Date.now());await fs.mkdir(dir,{recursive:false});await fs.mkdir(path.join(dir,'assets'));
  for(const a of b.assets)await fs.writeFile(path.join(dir,a.path),Buffer.from(a.data,'base64'),{flag:'wx'});
- await store.attach(dir,b.project.id);await store.save(b.project);current=b.project;return {project:current,path:dir};
+ await store.attach(dir,b.project.id);await store.save(b.project);current=b.project;await drafts.clear();return {project:current,path:dir};
 });
 handle('audience:show',async d=>{
  const request=++audienceRequest;const projection=await preparedView(d.project,d.viewId);if(request!==audienceRequest)return false;

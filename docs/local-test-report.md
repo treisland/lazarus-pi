@@ -48,3 +48,13 @@ Branch: codex/research-story-foundations. Manual acceptance remains pending.
 - Preview cancellation stops audio and destroys PDF workers when leaving the source. No CI or external processing was introduced.
 
 Not established by these checks: maintainer usability acceptance, physical display/clicker behavior, full screen-reader conformance, scanned-PDF OCR, the complete audio-codec matrix, realistic large-board capacity, or process/power-loss guarantees under every filesystem condition. See manual-test-alpha-1.md before treating the branch as accepted.
+
+## Manual bug reports — media cards, imports and Cancel
+
+- Image and Audio choices now pick and attach a matching file; older empty media cards expose an attach/replace action.
+- Board cards render images and native recording players. Audio excerpts honor their saved range. Keyed card reconciliation preserves playback through selection/movement; entering Story/Present pauses research playback.
+- File selection comes first. Imports into an unsaved investigation use a recoverable local draft, with no folder picker. Explicit Save chooses a folder and copies referenced assets while preserving the draft on cancellation/failure.
+- Required-field validation still applies to submission; Cancel bypasses validation in every shared dialog.
+- Local suite: **28 domain/storage tests + 12 original journeys + 5 menu journeys + 9 foundation journeys + 7 media/import/dialog regressions = 61 checks**.
+- The seven media regressions also run against the rebuilt Windows package. Native dialog APIs are exercised with queued responses (without test-folder/test-asset shortcuts), checking file/folder ordering, cancellation, draft resume, Save As, actual decoded images/audio, retained player identity and excerpt playback.
+- Manual exploratory acceptance remains pending. No microphone recording or audience audio delivery is introduced by these fixes.

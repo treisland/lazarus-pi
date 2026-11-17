@@ -4,11 +4,13 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import {mediaFixtures} from './media-fixtures.mjs';
 
 const require=createRequire(import.meta.url);
 const temp=await fs.mkdtemp(path.join(os.tmpdir(),'true-holmes-menu-'));
+const media=await mediaFixtures(temp);
 const projectDir=path.join(temp,'project');await fs.mkdir(projectDir);
-const env={...process.env,TH_TEST_DIR:projectDir,TH_TEST_USERDATA:path.join(temp,'profile')};delete env.ELECTRON_RUN_AS_NODE;
+const env={...process.env,TH_TEST_DIR:projectDir,TH_TEST_ASSET:media.image,TH_TEST_USERDATA:path.join(temp,'profile')};delete env.ELECTRON_RUN_AS_NODE;
 const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||require('electron'),args:process.env.TH_PACKAGED_EXE?[]:['.'],cwd:process.cwd(),env});
 const page=await app.firstWindow();const errors=[],passed=[];
 page.on('pageerror',e=>errors.push(e.message));page.on('dialog',dialog=>dialog.accept());
@@ -60,6 +62,7 @@ try{
   await check('each icon option creates its existing card type',async()=>{
     const labels={note:'Note',quote:'Quote',question:'Question',person:'Person',event:'Event',source:'Source',image:'Image',audio:'Audio'};
     for(const[type,label]of Object.entries(labels)){
+      await app.evaluate((_,file)=>process.env.TH_TEST_ASSET=file,type==='audio'?media.audio:media.image);
       await trigger.click();await page.getByRole('menuitem',{name:label,exact:true}).click();
       await page.waitForFunction(type=>document.querySelector('[data-field=type]')?.value===type,type);
       assert.equal(await page.locator('.evidence-card').count(),6);await page.locator('#undo').click();

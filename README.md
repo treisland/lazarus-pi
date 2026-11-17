@@ -20,6 +20,7 @@ For a new checkout, use `gh repo clone treisland/true-holmes`, enter the directo
 - **Boards and folders:** create boards, group them in nested folders, and reuse existing evidence. Removing a card removes only that appearance; Delete evidence everywhere is a separate confirmed action.
 - **Saved story compositions:** story layouts remain independent of later board movement. Refresh deliberately, set frame coordinates, choose cut/fade, highlight evidence, and reveal in saved order.
 - **Approved audience images:** image cards can include a sanitized PNG rendering in the audience window. Approval is tied to the original file hash; a changed file requires reapproval. Original files and metadata are excluded.
+- **Media cards and import drafts:** Image/Audio choices pick a matching file and display actual media on the board. Imports work before choosing a folder, using a recoverable local draft. Save project lets you choose a folder later.
 - **Source inspection:** preview local text, images, audio, and PDF pages; select a passage to create a cited excerpt. PDF citations reopen their page. Source navigation returns to the previous board, selection, and viewport.
 - **Audio excerpts:** define a playback range and create an evidence card with timestamped citation. Previewing the excerpt restores its range. Transcript text can be pasted during preview and used for quotes; the transcript itself is session-only.
 - **Research tools:** drag between card-edge pins, use elbow paths/manual bends, enter structured person/event details, inspect dated events in Timeline, and turn notebook selections into private cards.
@@ -32,8 +33,8 @@ Schema v1 projects and research bundles migrate to schema v2 in memory. Existing
 
 ## Local workflow
 
-1. Save the fictional Harbor Archive sample into a folder, or create a new investigation.
-2. Choose Add evidence: Note, Quote, Question, Person, Event, Source, Image, or Audio. Keyboard navigation and typeahead are supported.
+1. Start with the fictional Harbor Archive sample, or create an investigation. You can import files immediately; an unsaved investigation is kept as a local draft and restored on restart. Use Save project to choose your own folder.
+2. Choose Add evidence: Note, Quote, Question, Person, Event, Source, Image, or Audio. Image/Audio opens a file picker and attaches the selected file. Cards show images or recording controls; older empty cards offer Choose image/recording. Keyboard navigation and typeahead are supported.
 3. Import or link original files in Sources, then open a preview. Select text to create an excerpt, or create an image/audio card.
 4. Attach citations in the inspector. Set a source file on a card when appropriate.
 5. Drag between pins or use Connect for a keyboard-accessible alternative. Add labels, source references, styles, and optional manual bends.

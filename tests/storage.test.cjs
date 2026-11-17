@@ -17,3 +17,22 @@ test('saving a migrated alpha preserves the original document separately',async 
 test('portable bundles deduplicate shared asset paths',async t=>{
  const {dir,store,p}=await fixture(t),asset='assets/shared.txt';await fs.writeFile(path.join(dir,asset),'one original');p.sources[0].asset=asset;p.sources[1].asset=asset;p.sources[0].kind=p.sources[1].kind='document';const file=path.join(dir,'shared.thbundle');await store.exportBundle(p,file);const bundle=await store.readBundle(file);assert.equal(bundle.assets.length,1);
 });
+
+test('draft imports persist and can resume without choosing a folder',async t=>{
+ const {Drafts}=require('../electron/drafts.cjs');const profile=await fs.mkdtemp(path.join(os.tmpdir(),'true-holmes-draft-')),store=new Store();t.after(()=>store.release());
+ const {sampleProject}=await import('../src/core.mjs');const p=sampleProject(),drafts=new Drafts(store,profile);await drafts.ensure(p);assert(drafts.isManaged());assert.equal((await drafts.resume()).project.id,p.id);
+});
+test('saving a draft as a project preserves copied assets and clears the resume pointer',async t=>{
+ const {Drafts}=require('../electron/drafts.cjs');const profile=await fs.mkdtemp(path.join(os.tmpdir(),'true-holmes-draft-save-')),target=await fs.mkdtemp(path.join(os.tmpdir(),'true-holmes-target-')),store=new Store();t.after(()=>store.release());
+ const {sampleProject}=await import('../src/core.mjs');const p=sampleProject(),drafts=new Drafts(store,profile);await drafts.ensure(p);await fs.writeFile(path.join(store.dir,'assets','original.txt'),'evidence');p.sources[0].asset='assets/original.txt';p.sources[0].kind='document';await store.save(p);
+ await drafts.saveAs(target,p);assert.equal(store.dir,target);assert.equal(await fs.readFile(path.join(target,'assets','original.txt'),'utf8'),'evidence');assert.equal(drafts.isManaged(),false);await assert.rejects(fs.stat(path.join(profile,'last-draft.json')),/ENOENT/);
+});
+test('failed Save As retains the original draft and its lock',async t=>{
+ const {Drafts}=require('../electron/drafts.cjs');const profile=await fs.mkdtemp(path.join(os.tmpdir(),'true-holmes-draft-failure-')),target=await fs.mkdtemp(path.join(os.tmpdir(),'true-holmes-occupied-')),store=new Store();t.after(()=>store.release());
+ const {sampleProject}=await import('../src/core.mjs');const p=sampleProject(),drafts=new Drafts(store,profile);await drafts.ensure(p);const original=store.dir;await fs.writeFile(path.join(target,'project.json'),'occupied');
+ await assert.rejects(drafts.saveAs(target,p),/already contains/);assert.equal(store.dir,original);assert.equal((await store.load(original)).id,p.id);await fs.stat(store.lock);
+});
+test('draft identities and resume pointers cannot escape the managed draft root',async t=>{
+ const {Drafts}=require('../electron/drafts.cjs');const profile=await fs.mkdtemp(path.join(os.tmpdir(),'true-holmes-draft-boundary-')),store=new Store(),drafts=new Drafts(store,profile);t.after(()=>store.release());
+ await assert.rejects(drafts.ensure({id:'../outside'}),/identity/);await fs.writeFile(path.join(profile,'last-draft.json'),JSON.stringify({path:path.join(profile,'outside')}));await assert.rejects(drafts.resume(),/Invalid local draft/);
+});

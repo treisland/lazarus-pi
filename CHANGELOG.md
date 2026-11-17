@@ -2,6 +2,11 @@
 
 ## 1.0.0-alpha.1 — development
 
+- Fix blank media cards: Image/Audio choices attach files, cards render pictures/players, and excerpt playback respects saved ranges.
+- Fix unsaved imports with file-first selection and recoverable local drafts; explicit Save chooses a destination without retrying import.
+- Fix Cancel in required-field dialogs; preserve validation for submission.
+- Preserve audio through board selection/movement and pause research audio before presentation.
+
 - Separate canonical evidence from independent board placements; add boards, folders, reuse, typed person/event details, and a date-range timeline.
 - Migrate original alpha projects/bundles to schema v2 while retaining legacy-v1.json on the first save.
 - Preserve story layouts independently of board movement; add explicit refresh, frame controls, highlights, cut/fade reveals, and exploration/reset.

@@ -38,3 +38,7 @@ Image inclusion requires explicit approval bound to a SHA-256 digest of the orig
 ## Scope boundaries
 
 Local PDF rendering is the only new runtime dependency. Signing, distribution services, cloud processing, collaborative editing, AI, and CI remain outside this branch. No comprehensive security or accessibility certification is claimed. Broader adversarial/hardware testing remains part of the roadmap.
+
+## Recoverable import drafts
+
+Unsaved imports choose a file first and persist in a managed draft under the application profile. A validated local pointer restores the latest draft. Explicit Save copies referenced assets into a chosen empty project folder before transferring the writer lock; cancellation retains the draft. Imported projects cannot supply arbitrary draft locations. Board media elements are keyed by placement and remain mounted through selection and geometry updates.
