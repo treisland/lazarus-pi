@@ -1,3 +1,4 @@
+import {relationshipCertainty} from './people.mjs';
 import {imageBounds} from './connectors.mjs';
 import {anchor,connectionPath} from './core.mjs';
 const ns='http://www.w3.org/2000/svg';
@@ -37,11 +38,11 @@ export function buildStage(container,d,step=5000){
  a.x-=frame.x;a.y-=frame.y;b.x-=frame.x;b.y-=frame.y;
  const bend=c.bend?{x:c.bend.x-frame.x,y:c.bend.y-frame.y}:null;
  const path=document.createElementNS(ns,'path');path.setAttribute('d',connectionPath(a,b,c.style,bend));path.setAttribute('stroke',c.color);path.setAttribute('stroke-width',c.width);path.setAttribute('fill','none');path.setAttribute('stroke-linecap','round');
- if(c.style==='dashed')path.setAttribute('stroke-dasharray','8 6');
+ if(c.certainty==='unverified')path.setAttribute('stroke-dasharray','7 5');else if(c.style==='dashed'&&c.certainty!=='confirmed')path.setAttribute('stroke-dasharray','8 6');
  if(d.transition!=='cut'&&(!old.has(d.viewId+'/'+c.from)||!old.has(d.viewId+'/'+c.to))&&c.style!=='dashed'){path.classList.add('revealed-link');path.style.setProperty('--path-length',Math.max(1,path.getTotalLength()));}
  svg.append(path);
  if(c.arrow){const p=bend||a,angle=Math.atan2(b.y-p.y,b.x-p.x),size=9;const head=document.createElementNS(ns,'path');head.setAttribute('d','M '+(b.x-size*Math.cos(angle-.5))+' '+(b.y-size*Math.sin(angle-.5))+' L '+b.x+' '+b.y+' L '+(b.x-size*Math.cos(angle+.5))+' '+(b.y-size*Math.sin(angle+.5)));head.setAttribute('fill','none');head.setAttribute('stroke',c.color);head.setAttribute('stroke-width',c.width);svg.append(head);}
- const text=document.createElementNS(ns,'text');text.setAttribute('x',(a.x+b.x)/2);text.setAttribute('y',(a.y+b.y)/2-10);text.setAttribute('text-anchor','middle');text.setAttribute('fill',c.color);text.textContent=c.label;svg.append(text);
+ const text=document.createElementNS(ns,'text');text.setAttribute('x',(a.x+b.x)/2);text.setAttribute('y',(a.y+b.y)/2-10);text.setAttribute('text-anchor','middle');text.setAttribute('fill',c.certainty==='confirmed'?'#247665':c.certainty==='unverified'?'#a77825':c.color);text.textContent=c.label+(c.certainty?' · '+relationshipCertainty(c):'');svg.append(text);
  }
  }
 

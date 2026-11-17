@@ -1,5 +1,6 @@
 import {captureConnections,compositionConnections,validateConnectionLayout} from './story-layout.mjs';
 import {validateAudioResearch} from './audio-model.mjs';
+import {validatePeople} from './people.mjs';
 import {validateBookmarks} from './bookmarks.mjs';
 import {initializeTags,validateTags} from './tags.mjs';
 import {duplicateConnectorNetwork,projectConnections} from './connectors.mjs';
@@ -129,7 +130,7 @@ export function validateProject(p,{legacy=false}={}) {
  if(v.highlightId)assert(v.cardIds.includes(v.highlightId),'Invalid highlight target.');
  if(v.transition!==undefined)assert(['cut','fade'].includes(v.transition),'Invalid transition.');
  }
- validateBookmarks(p);return p;
+ validateBookmarks(p);validatePeople(p);return p;
 }
 export function removeCard(p,cardId){
  for(const b of p.bookmarks||[])if(b.cardId===cardId)b.cardId=null;
@@ -138,7 +139,7 @@ export function removeCard(p,cardId){
 }
 export function deleteEvidence(p,evidenceId){
  for(const c of p.cards.filter(c=>c.evidenceId===evidenceId))removeCard(p,c.id);
- p.evidence=p.evidence.filter(e=>e.id!==evidenceId);
+ p.evidence=p.evidence.filter(e=>e.id!==evidenceId);for(const e of p.evidence)if(e.attributes?.linkedEvidenceIds)e.attributes.linkedEvidenceIds=e.attributes.linkedEvidenceIds.filter(id=>id!==evidenceId);
  for(const w of p.research?.watches||[])if(w.evidenceId===evidenceId)w.evidenceId=null;
  for(const f of p.research?.findings||[])if(f.evidenceId===evidenceId){f.evidenceId=null;if(f.state==='approved')f.state='new';}
 }

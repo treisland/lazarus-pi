@@ -14,7 +14,7 @@ export function detachEndpoint(p,c,end){const point=endpointPosition(p,c,end);c[
 export function createJunction(p,c,end){
  const a=endpointPosition(p,c,'from'),b=endpointPosition(p,c,'to'),point=c.bend||{x:(a.x+b.x)/2,y:(a.y+b.y)/2};
  const j={id:crypto.randomUUID(),boardId:c.boardId,title:'Connection point',...point};(p.junctions??=[]).push(j);
- const original=c[end],bridge=newConnection(c.boardId,end==='from'?original:j.id,end==='from'?j.id:original,{label:'',color:c.color,style:c.style,width:c.width,fromAnchor:c.fromAnchor,toAnchor:c.toAnchor});
+ const original=c[end],bridge=newConnection(c.boardId,end==='from'?original:j.id,end==='from'?j.id:original,{label:'',color:c.color,style:c.style,width:c.width,fromAnchor:c.fromAnchor,toAnchor:c.toAnchor,...(c.certainty?{certainty:c.certainty}:{}),...(c.hierarchy!==undefined?{hierarchy:c.hierarchy}:{})});
  if(c[end+'Point'])bridge[end+'Point']=clone(c[end+'Point']);if(c[end+'Detail'])bridge[end+'Detail']=clone(c[end+'Detail']);
  c[end]=j.id;delete c[end+'Point'];delete c[end+'Detail'];delete c.bend;p.connections.push(bridge);return j;
 }
@@ -96,7 +96,7 @@ export function projectConnections(p,ids){
  if(safe&&hasCard)allowed.push(...component);
  }
  const pointIds=new Set(allowed.flatMap(c=>[c.from,c.to]));
- return {junctions:nodes.filter(j=>pointIds.has(j.id)).map(j=>({id:j.id,x:j.x,y:j.y})),connections:allowed.map(c=>({id:c.id,from:c.from,to:c.to,fromAnchor:c.fromAnchor,toAnchor:c.toAnchor,label:c.label,color:c.color,width:c.width,style:c.style,arrow:c.arrow,...Object.fromEntries(['bend','fromPoint','toPoint','fromDetail','toDetail','routing'].filter(k=>c[k]!==undefined).map(k=>[k,k==='routing'?c[k]:{x:c[k].x,y:c[k].y}]))}))};
+ return {junctions:nodes.filter(j=>pointIds.has(j.id)).map(j=>({id:j.id,x:j.x,y:j.y})),connections:allowed.map(c=>({id:c.id,from:c.from,to:c.to,fromAnchor:c.fromAnchor,toAnchor:c.toAnchor,label:c.label,color:c.color,width:c.width,style:c.style,arrow:c.arrow,...Object.fromEntries(['bend','fromPoint','toPoint','fromDetail','toDetail','routing','certainty'].filter(k=>c[k]!==undefined).map(k=>[k,['routing','certainty'].includes(k)?c[k]:{x:c[k].x,y:c[k].y}]))}))};
 }
 
 export function imageBounds(card,image,scale=1){
