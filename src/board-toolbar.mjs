@@ -1,4 +1,4 @@
-export function mountBoardToolbar(layout) {
+export function mountBoardToolbar(connectionDefaults) {
  const tools = document.querySelector('#board-tools');
  const makePopover = (id, label) => {
   const trigger = document.createElement('button');
@@ -22,8 +22,9 @@ export function mountBoardToolbar(layout) {
  toolbarAdd.textContent = '＋ Add';
  toolbarAdd.setAttribute('aria-label', 'Add evidence');
  document.querySelector('#connect').before(toolbarAdd);
+ document.querySelector('#connect').after(connectionDefaults);
  document.querySelector('.zoom-controls').prepend(document.querySelector('#fit'));
- layoutMenu.popup.append(document.querySelector('#people-controls'), layout);
+ layoutMenu.popup.append(document.querySelector('#people-controls'));
  const tags = document.querySelector('#tag-filters');
  const peopleFilters = document.querySelector('#people-filters');
  const search = document.querySelector('.sidebar-search');
@@ -32,7 +33,7 @@ export function mountBoardToolbar(layout) {
 
  function update(onBoard, count) {
   document.body.classList.toggle('canvas-first', onBoard);
-  for (const trigger of [toolbarAdd, filterMenu.trigger, layoutMenu.trigger]) trigger.hidden = !onBoard;
+  for (const trigger of [toolbarAdd, connectionDefaults, filterMenu.trigger, layoutMenu.trigger]) trigger.hidden = !onBoard;
   filterMenu.trigger.textContent = count ? 'Filters (' + count + ')' : 'Filters';
   if (onBoard) {
    if (search.parentElement !== filterMenu.popup) filterMenu.popup.prepend(search);

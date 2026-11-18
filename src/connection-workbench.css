@@ -15,3 +15,57 @@ body[data-workspace-theme] #viewport .evidence-card[data-pin-visibility=connecte
  .connection-defaults-dialog>header,.connection-defaults-footer { padding: 12px 16px; }
  .connection-defaults-scroll { padding: 0 16px 12px; }
 }
+
+#connection-defaults { anchor-name: --connection-defaults-trigger; }
+body:has(.connection-defaults-dialog.anchored[open]) #connection-defaults {
+ background: var(--accent-soft);
+ border-color: var(--accent);
+}
+.connection-defaults-dialog.anchored {
+ --panel-width: min(520px, calc(100vw - 24px));
+ position: fixed;
+ position-anchor: --connection-defaults-trigger;
+ inset: auto;
+ top: calc(anchor(bottom) + 8px);
+ bottom: 12px;
+ left: clamp(12px, calc(anchor(right) - var(--panel-width)), calc(100vw - var(--panel-width) - 12px));
+ width: var(--panel-width);
+ height: stretch;
+ max-width: none;
+ max-height: 680px;
+ margin: 0;
+}
+.connection-defaults-dialog.anchored::backdrop {
+ background: transparent;
+ backdrop-filter: none;
+}
+.connection-defaults-preview-row {
+ display: grid;
+ grid-template-columns: minmax(0, 1fr) auto;
+ align-items: center;
+ gap: 12px;
+}
+.connection-defaults-preview-row .connection-live-preview { height: 58px; }
+.connection-defaults-more {
+ position: relative;
+ margin-inline-end: auto;
+}
+.connection-defaults-more > summary {
+ cursor: pointer;
+ font-size: 12px;
+ padding: 8px 0;
+}
+.connection-defaults-actions {
+ position: absolute;
+ bottom: calc(100% + 8px);
+ inset-inline-start: 0;
+ width: max-content;
+ display: grid;
+ gap: 8px;
+ padding: 10px;
+ border: 1px solid var(--border);
+ border-radius: 8px;
+ background: var(--panel);
+ box-shadow: var(--shadow);
+}
+.connection-defaults-actions .connection-future { padding: 0; }

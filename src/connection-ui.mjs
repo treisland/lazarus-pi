@@ -20,15 +20,57 @@ export function connectionControls({getProject,getBoard,mutate,refresh,preview=(
  }
  function sample(host,c){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 400 70');svg.classList.add('connection-live-preview');svg.setAttribute('aria-label','Connection preview');const line=document.createElementNS(svg.namespaceURI,'path');line.setAttribute('d',c.style==='elbow'?'M 25 35 L 25 20 L 375 20 L 375 35':c.style==='thread'||c.style==='yarn'?'M 25 35 Q 200 65 375 35':'M 25 35 L 375 35');line.setAttribute('fill','none');line.setAttribute('stroke',c.color);line.setAttribute('stroke-width',c.width);line.setAttribute('stroke-dasharray',c.certainty==='confirmed'?'':c.certainty==='unverified'?'7 5':c.style==='dashed'?'8 6':c.style==='dotted'?'1 6':'');line.setAttribute('stroke-linecap','round');svg.append(line);if(c.style==='yarn'){const texture=line.cloneNode();texture.setAttribute('stroke','#ffffff');texture.setAttribute('stroke-width','.7');texture.setAttribute('stroke-dasharray','2 4');texture.setAttribute('opacity','.65');svg.append(texture);}if(c.arrow){const arrow=document.createElementNS(svg.namespaceURI,'path');arrow.setAttribute('d','M 358 27 L 371 35 L 358 43');arrow.setAttribute('stroke',c.color);arrow.setAttribute('stroke-width',c.width);arrow.setAttribute('fill','none');svg.append(arrow);}renderConnectionPin(svg,c,{x:25,y:35});renderConnectionPin(svg,c,{x:375,y:35});host.append(svg);renderConnectionLabel(svg,{...c,label:'Contradicts'},200,35);}
  function showDefaults(){
-  document.querySelector('#connection-defaults-dialog')?.close();const boardId=getBoard(),draft=structuredClone(getProject()),board=draft.boards.find(b=>b.id===boardId);if(!board)return;
-  const dialog=el('dialog');dialog.id='connection-defaults-dialog';dialog.className='connection-defaults-dialog';dialog.setAttribute('aria-label','Board connection defaults');document.body.append(dialog);let future=false,closed=false;const opener=document.activeElement;
+  if(document.querySelector('#connection-defaults-dialog'))return;const boardId=getBoard(),draft=structuredClone(getProject()),board=draft.boards.find(b=>b.id===boardId);if(!board)return;
+  const dialog=el('dialog');dialog.id='connection-defaults-dialog';dialog.className='connection-defaults-dialog';dialog.setAttribute('aria-label','Board connection defaults');const opener=document.activeElement;
+  const toolbarButton=document.querySelector('#connection-defaults');
+  if(toolbarButton?.getClientRects().length){
+   dialog.classList.add('anchored');
+   dialog.setAttribute('closedby','any');
+  }
+  document.body.append(dialog);
+  let future=false,closed=false,moreOpen=false;
   const finish=()=>{if(closed)return;closed=true;preview(null);dialog.remove();opener?.focus();};dialog.addEventListener('cancel',e=>{e.preventDefault();finish();});dialog.addEventListener('close',finish);
   let expanded;try{expanded=JSON.parse(localStorage.getItem('th-connection-sections')||'null');}catch{}if(!Array.isArray(expanded))expanded=['Line'];
-  function render(){const scrollTop=dialog.querySelector('.connection-defaults-scroll')?.scrollTop||0,active=document.activeElement,focusProp=active?.dataset.connectionProp,focusValue=active?.dataset.connectionValue,focusLabel=active?.getAttribute('aria-label');const defaults=boardConnectionDefaults(draft,boardId);dialog.replaceChildren();const header=el('header');header.append(el('h2','Board connection defaults'),el('p','New and inheriting connections. Custom values stay unchanged.','muted'));dialog.append(header);sample(header,defaults);const scroll=el('div',undefined,'connection-defaults-scroll');dialog.append(scroll);const presets=el('div',undefined,'connection-pills');for(const [name,style,pin]of [['Minimal','clean','dot'],['Pins & Yarn','yarn','metal']]){const b=el('button',name);b.type='button';b.onclick=()=>{for(const [k,v]of Object.entries({style,pinStyle:pin,pinColor:'neutral'}))setBoardConnectionProperty(draft,boardId,k,v);update();};presets.append(b);}scroll.append(presets);
+  function render(){const scrollTop=dialog.querySelector('.connection-defaults-scroll')?.scrollTop||0,active=document.activeElement,focusProp=active?.dataset.connectionProp,focusValue=active?.dataset.connectionValue,focusLabel=active?.getAttribute('aria-label');const defaults=boardConnectionDefaults(draft,boardId);dialog.replaceChildren();const header=el('header');header.append(el('h2','Connection defaults'),el('p','Sets the appearance for new connections and connections that inherit board defaults.','muted'));const previewRow=el('div',undefined,'connection-defaults-preview-row');header.append(previewRow);dialog.append(header);sample(previewRow,defaults);const scroll=el('div',undefined,'connection-defaults-scroll');dialog.append(scroll);const presets=el('div',undefined,'connection-pills');for(const [name,style,pin]of [['Minimal','clean','dot'],['Pins & Yarn','yarn','metal']]){const b=el('button',name);b.type='button';b.setAttribute('aria-pressed',String(defaults.style===style&&defaults.pinStyle===pin&&defaults.pinColor==='neutral'));b.onclick=()=>{for(const [k,v]of Object.entries({style,pinStyle:pin,pinColor:'neutral'}))setBoardConnectionProperty(draft,boardId,k,v);update();};presets.append(b);}previewRow.append(presets);
    const sections={Line:['style','color','width','arrow'],Pins:['pinStyle','pinColor','pinSize','pinVisibility'],Labels:['showLabel','showStatus','labelFont','labelSize','labelWeight','labelItalic','labelColor','labelBackground'],Routing:['routing'],Legend:[]};
    for(const [title,keys]of Object.entries(sections)){const details=el('details',undefined,'connection-settings-section');details.dataset.section=title;details.open=expanded.includes(title);const summary=el('summary');summary.append(el('strong',title),el('small',title==='Legend'?(board.connectionLegend||[]).length+' entries':keys.slice(0,title==='Labels'?4:3).map(k=>choices[k]?.find(([v])=>v===defaults[k])?.[1]||String(defaults[k])).join(' · ')));details.append(summary);details.ontoggle=()=>{expanded=expanded.filter(v=>v!==title);if(details.open)expanded.push(title);localStorage.setItem('th-connection-sections',JSON.stringify(expanded));};for(const key of keys)details.append(group(key,defaults[key],{onChange:value=>{setBoardConnectionProperty(draft,boardId,key,value);update();}}));if(title==='Legend'){const legend=el('div',undefined,'connection-legend-editor');for(const [index,item]of (board.connectionLegend||[]).entries()){const row=el('div'),remove=el('button','Remove '+item.name);remove.type='button';remove.onclick=()=>{board.connectionLegend.splice(index,1);update();};row.append(el('span',item.name),remove);legend.append(row);}const name=el('input');name.placeholder='Meaning, e.g. Contradicts';name.maxLength=100;name.setAttribute('aria-label','Legend meaning');const add=el('button','Add legend entry');add.type='button';add.onclick=()=>{if(!name.value.trim())return;if((board.connectionLegend||[]).length>=30){name.setCustomValidity('Legend limit: 30 entries.');name.reportValidity();return;}(board.connectionLegend??=[]).push({name:name.value.trim(),color:defaults.color,style:defaults.style});update();};legend.append(name,add);details.append(legend);}scroll.append(details);}
-   const futureLabel=el('label',undefined,'connection-future'),check=el('input');check.type='checkbox';check.checked=future;check.onchange=()=>future=check.checked;futureLabel.append(check,document.createTextNode('Use for new boards'));scroll.append(futureLabel);
-   const footer=el('footer',undefined,'connection-defaults-footer'),apply=el('button','Apply defaults','primary'),all=el('button','Apply to all…'),cancel=el('button','Cancel');for(const b of [apply,all,cancel])b.type='button';apply.onclick=()=>commit(false);all.onclick=()=>{const confirm=el('div',undefined,'connection-replace-confirm');confirm.setAttribute('role','alert');confirm.append(el('p','Replace every connection’s custom appearance on this board? Labels, notes and citations are kept. One Undo restores the previous appearance.'));const yes=el('button','Replace overrides and apply','primary'),no=el('button','Keep overrides');yes.type=no.type='button';yes.onclick=()=>commit(true);no.onclick=()=>{confirm.remove();};confirm.append(yes,no);footer.prepend(confirm);yes.focus();all.disabled=true;no.onclick=()=>{confirm.remove();all.disabled=false;all.focus();};};cancel.onclick=finish;footer.append(el('small','Individual overrides are preserved.'),apply,all,cancel);dialog.append(footer);scroll.scrollTop=scrollTop;const focusTarget=focusProp?Array.from(dialog.querySelectorAll('[data-connection-prop]')).find(n=>n.dataset.connectionProp===focusProp&&n.dataset.connectionValue===focusValue):focusLabel?Array.from(dialog.querySelectorAll('[aria-label]')).find(n=>n.getAttribute('aria-label')===focusLabel):null;focusTarget?.focus({preventScroll:true});
+   const more=el('details',undefined,'connection-defaults-more');
+   more.open=moreOpen;
+   more.ontoggle=()=>{moreOpen=more.open;};
+   const moreSummary=el('summary','More actions');
+   const actions=el('div',undefined,'connection-defaults-actions');
+   const futureLabel=el('label',undefined,'connection-future'),check=el('input');
+   check.type='checkbox';
+   check.checked=future;
+   check.onchange=()=>{future=check.checked;};
+   futureLabel.append(check,document.createTextNode('Use for new boards'));
+
+   const footer=el('footer',undefined,'connection-defaults-footer');
+   const apply=el('button','Apply defaults','primary');
+   const all=el('button','Replace custom styles on this board…');
+   const cancel=el('button','Cancel');
+   for(const button of [apply,all,cancel])button.type='button';
+   apply.onclick=()=>commit(false);
+   cancel.onclick=finish;
+   all.onclick=()=>{
+    const confirm=el('div',undefined,'connection-replace-confirm');
+    confirm.setAttribute('role','alert');
+    confirm.append(el('p','Replace every connection’s custom appearance on this board? Labels, notes and citations are kept. One Undo restores the previous appearance.'));
+    const yes=el('button','Replace overrides and apply','primary'),no=el('button','Keep overrides');
+    yes.type=no.type='button';
+    yes.onclick=()=>commit(true);
+    confirm.append(yes,no);
+    footer.prepend(confirm);
+    all.disabled=true;
+    more.open=false;
+    no.onclick=()=>{confirm.remove();all.disabled=false;more.open=true;all.focus();};
+    yes.focus();
+   };
+   actions.append(futureLabel,all);
+   more.append(moreSummary,actions);
+   footer.append(more,cancel,apply);
+   dialog.append(footer);
+   scroll.scrollTop=scrollTop;const focusTarget=focusProp?Array.from(dialog.querySelectorAll('[data-connection-prop]')).find(n=>n.dataset.connectionProp===focusProp&&n.dataset.connectionValue===focusValue):focusLabel?Array.from(dialog.querySelectorAll('[aria-label]')).find(n=>n.getAttribute('aria-label')===focusLabel):null;focusTarget?.focus({preventScroll:true});
   }
   function update(){preview(draft);render();}
   function commit(all){const defaults=boardConnectionDefaults(draft,boardId);mutate(()=>{const p=getProject(),target=p.boards.find(b=>b.id===boardId);target.connectionLegend=structuredClone(board.connectionLegend||[]);for(const key of CONNECTION_FIELDS)setBoardConnectionProperty(p,boardId,key,defaults[key],{replaceOverrides:all});});if(future)localStorage.setItem('th-new-connection-defaults',JSON.stringify(defaults));finish();}

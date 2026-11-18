@@ -1088,7 +1088,21 @@ $('#add-evidence').firstChild.replaceWith(document.createRange().createContextua
 window.desktop.onAudienceClosed(()=>{presenting=false;});
 window.desktop.onAudienceCommand(command=>command==='next'?next():previousStep());
 window.addEventListener('resize',()=>stageResize?.());
-const connectionUI=connectionControls({getProject:()=>project,getBoard:()=>activeBoardId,mutate,refresh:renderAll,preview:draft=>{connectionPreview=draft;renderBoard();}});const connectionDefaultsButton=document.createElement('button');connectionDefaultsButton.id='connection-defaults';connectionDefaultsButton.textContent='Board connection defaults…';connectionDefaultsButton.title='Board connection defaults';connectionDefaultsButton.onclick=connectionUI.showDefaults;const boardToolbar=mountBoardToolbar(connectionDefaultsButton);
+const connectionUI=connectionControls({getProject:()=>project,getBoard:()=>activeBoardId,mutate,refresh:renderAll,preview:draft=>{connectionPreview=draft;renderBoard();}});
+const connectionDefaultsButton=document.createElement('button');
+connectionDefaultsButton.id='connection-defaults';
+connectionDefaultsButton.type='button';
+connectionDefaultsButton.title='Board connection defaults';
+connectionDefaultsButton.setAttribute('aria-label','Connection defaults…');
+connectionDefaultsButton.setAttribute('aria-haspopup','dialog');
+for(const [className,label] of [['full-label','Connection defaults…'],['compact-label','Defaults…']]){
+ const text=document.createElement('span');
+ text.className=className;
+ text.textContent=label;
+ connectionDefaultsButton.append(text);
+}
+connectionDefaultsButton.onclick=connectionUI.showDefaults;
+const boardToolbar=mountBoardToolbar(connectionDefaultsButton);
 setupCardMenu({triggers:[$('#add-evidence'),$('#empty-add'),workspaceLayout.addButton,workspaceLayout.railAddButton,boardToolbar.addButton],onChoose:type=>run(()=>addCard(type))});
 const sourceLibrary=mountSourceLibrary({host:$('#sources-panel'),getProject:()=>project,getSelected:()=>selectedKind==='source'?selection[0]:null,getGlobalSearch:()=>search,onSelect:id=>select(id,'source'),onPreview:source=>run(()=>preview(source.id,{viewer:!!viewerKind(source)})),onAdd:source=>addSourceCard(source.id),onRelink:source=>run(async()=>{await window.desktop.relinkSource(source.id);sourceLibrary.refresh(source.id);assetCache.delete(source.id);renderAll();}),onOpen:source=>run(()=>window.desktop.openSource(source.id)),previews:sourcePreviews,desktop:window.desktop});
 mountBoardIntake({host:$('#sources-panel'),enabled:()=>!deskOpen&&mode==='research'&&panel==='sources'&&!intakeBusy,onError:message=>toast(message,true),onReceive:async({files,text})=>{intakeBusy=true;try{await pending;const result=await window.desktop.importEvidence(clone(project),files);projectPath=result.projectPath;isDraftProject=!!result.isDraft;const additions=[];for(const item of [...result.results.filter(r=>r.source),...text]){let source=item.source;if(item.url)source=project.sources.find(s=>s.url===item.url)||additions.find(s=>s.url===item.url)||{id:uid(),title:item.url.slice(0,200),kind:'url',url:item.url,description:'',date:'',author:''};if(!source&&item.text)source={id:uid(),title:item.text.split('\n')[0].slice(0,200),kind:'reference',description:item.text,url:'',date:'',author:''};if(source&&!project.sources.some(s=>s.id===source.id)&&!additions.some(s=>s.id===source.id))additions.push(source);}if(additions.length){mutate(()=>project.sources.push(...additions),{render:false});await persist();selectedKind='source';selection=[additions[0].id];}renderAll();const errors=result.results.filter(r=>r.error);toast('Added '+additions.length+' sources.'+(errors.length?' Could not import: '+errors.map(r=>r.name+': '+r.error).join('; '):''),!!errors.length);}finally{intakeBusy=false;}}});
