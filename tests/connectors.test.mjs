@@ -55,3 +55,57 @@ test('branch groups keep one identity, remap all endpoints and exclude private b
  assert.equal(c.notes,'Shared source notes');
  validateProject(p);
 });
+
+
+test('grouped claims retain individual evidence and split when one relationship changes',async()=>{
+ const {setBranchSide,connectionIds}=await import('../src/branching-connections.mjs');
+ const {newClaim,addClaim,placeClaim,planClaimBranches,applyClaimBranches,updateClaim,removeClaim}=await import('../src/relationship-claims.mjs');
+ const p=blankProject(), board=p.boards[0].id;
+ const [mom,dad,son,daughter]=['Mom','Dad','Son','Daughter'].map(title=>addEvidence(p,{...card('person'),title},board));
+ const seed=addClaim(p,newClaim(mom.evidenceId,son.evidenceId,{type:'Parent of',certainty:'confirmed',notes:'Original source'}));
+ const reuse=addClaim(p,newClaim(dad.evidenceId,son.evidenceId,{type:'Parent of'}));
+ const edge=placeClaim(p,seed.id,board);
+ placeClaim(p,reuse.id,board);
+ const proposed=clone(edge);
+ setBranchSide(proposed,'from',[mom.id,dad.id]);
+ setBranchSide(proposed,'to',[son.id,daughter.id]);
+ const plan=planClaimBranches(p,proposed,seed);
+ assert.equal(plan.created.length,2);
+ applyClaimBranches(p,edge,proposed,plan);
+ assert.equal(p.connections.length,1);
+ assert.equal(placeClaim(p,reuse.id,board).id,edge.id);
+ validateProject(p);
+ assert.equal(p.relationshipClaims.find(claim=>claim.id===seed.id).notes,'Original source');
+ const omitted=edge.branchClaims[3];
+ const partial=clone(p);
+ removeClaim(partial,omitted);
+ validateProject(partial);
+ assert.equal(partial.connections.length,2);
+ assert.deepEqual(connectionIds(partial.connections.find(edge=>edge.branches)),[mom.id,son.id,daughter.id]);
+ assert.equal(partial.connections.find(edge=>edge.claimId===reuse.id).from,dad.id);
+ updateClaim(p,omitted,{type:'Guardian of'});
+ validateProject(p);
+ assert.equal(p.connections.find(edge=>edge.claimId===omitted).to,daughter.id);
+ removeCard(p,son.id);
+ validateProject(p);
+ assert(p.relationshipClaims.some(claim=>claim.id===seed.id));
+});
+
+test('automatic branching clears a trunk obstacle and manual tree splits use board coordinates',async()=>{
+ const {branchGeometry,setBranchSide}=await import('../src/branching-connections.mjs');
+ const edge=newConnection('board','mom','son');
+ setBranchSide(edge,'from',['mom','dad']);
+ setBranchSide(edge,'to',['son','daughter']);
+ const points={mom:{x:100,y:20},dad:{x:100,y:180},son:{x:600,y:20},daughter:{x:600,y:180}};
+ const position=(_end,id)=>points[id], box={x:320,y:80,width:60,height:40};
+ assert.equal(branchGeometry(edge,position).center.y,100);
+ assert.notEqual(branchGeometry(edge,position,[box]).center.y,100);
+ edge.branchLayout='tree';
+ edge.branchPoint={x:350,y:320};
+ edge.branchFromSplit={x:220,y:260};
+ edge.branchToSplit={x:400,y:440};
+ const tree=branchGeometry(edge,position);
+ assert.deepEqual(tree.center,edge.branchPoint);
+ assert.deepEqual(tree.splits,{from:edge.branchFromSplit,to:edge.branchToSplit});
+ assert(tree.path.includes('220 260'));
+});

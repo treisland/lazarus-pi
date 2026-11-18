@@ -2,7 +2,7 @@ import {applyCardAppearance,renderConnectionLabel,renderConnectionPin} from './a
 import {relationshipCertainty} from './people.mjs';
 import {revealedCards,audienceBounds} from './presentation-model.mjs';
 import {imageBounds} from './connectors.mjs';
-import {branchGeometry, connectionIds, isBranched} from './branching-connections.mjs';
+import {branchAnchor, branchGeometry, branchLabelPoint, branchLayoutData, connectionIds, isBranched} from './branching-connections.mjs';
 import {anchor,connectionPath} from './core.mjs';
 const ns='http://www.w3.org/2000/svg';
 const previous=new WeakMap(),mediaStates=new WeakMap();
@@ -50,17 +50,18 @@ export function buildStage(container,d,step=5000){
  const position=end=>{const item=d.cards.find(x=>x.id===c[end]);if(item){const detail=c[end+'Detail'],img=scene.querySelector('[data-stage-card="'+item.id+'"] img'),bounds=imageBounds(item,img,scene.getBoundingClientRect().width/frame.width)||item;return detail?{x:bounds.x+bounds.width*detail.x,y:bounds.y+bounds.height*detail.y}:anchor(item,c[end+'Anchor']);}const j=junctions.find(j=>j.id===c[end]);return j?{x:j.x,y:j.y}:{...c[end+'Point']};};const a=position('from'),b=position('to');
  a.x-=frame.x;a.y-=frame.y;b.x-=frame.x;b.y-=frame.y;
  const bend=c.bends?.length?c.bends.map(p=>({x:p.x-frame.x,y:p.y-frame.y})):c.bend?{x:c.bend.x-frame.x,y:c.bend.y-frame.y}:null;
- const branch=isBranched(c)?branchGeometry(c,(end,id,index)=>{
-   if(!index)return end==='from'?a:b;
-   const point=anchor(d.cards.find(card=>card.id===id),c[end+'Anchor']);
+ const branch=isBranched(c)?branchGeometry({...c,...branchLayoutData(c,frame)},(end,id,index)=>{
+   if(!index&&c[end+'Detail'])return end==='from'?a:b;
+   const point=anchor(d.cards.find(card=>card.id===id),branchAnchor(c,end));
    return {x:point.x-frame.x,y:point.y-frame.y};
- },c.branchPoint?{x:c.branchPoint.x-frame.x,y:c.branchPoint.y-frame.y}:null):null;
+ },d.cards.filter(card=>revealed.has(card.id)&&!connectionIds(c).includes(card.id)).map(card=>({...card,x:card.x-frame.x,y:card.y-frame.y}))):null;
  const path=document.createElementNS(ns,'path');if(branch)path.dataset.stageBranch=c.id;path.setAttribute('d',branch?.path||connectionPath(a,b,c.style,bend));path.setAttribute('stroke',c.color);path.setAttribute('stroke-width',c.width);path.setAttribute('fill','none');path.setAttribute('stroke-linecap','round');
  if(c.certainty==='unverified')path.setAttribute('stroke-dasharray','7 5');else if(c.style==='dotted'&&c.certainty!=='confirmed')path.setAttribute('stroke-dasharray','1 6');else if(c.style==='dashed'&&c.certainty!=='confirmed')path.setAttribute('stroke-dasharray','8 6');
  if(d.transition!=='cut'&&(!old.has(d.viewId+'/'+c.from)||!old.has(d.viewId+'/'+c.to))&&c.style!=='dashed'){path.classList.add('revealed-link');path.style.setProperty('--path-length',Math.max(1,path.getTotalLength()));}
  svg.append(path);for(const point of branch?[...branch.sides.from,...branch.sides.to]:[a,b])renderConnectionPin(pins,c,point,{className:'stage-connection-pin'});
  if(c.arrow)for(const target of branch?.sides.to||[b]){const p=Array.isArray(bend)?bend.at(-1):bend||a,angle=target.angle??Math.atan2(target.y-p.y,target.x-p.x),size=9;const head=document.createElementNS(ns,'path');head.setAttribute('d','M '+(target.x-size*Math.cos(angle-.5))+' '+(target.y-size*Math.sin(angle-.5))+' L '+target.x+' '+target.y+' L '+(target.x-size*Math.cos(angle+.5))+' '+(target.y-size*Math.sin(angle+.5)));head.setAttribute('fill','none');head.setAttribute('stroke',c.color);head.setAttribute('stroke-width',c.width);svg.append(head);}
- renderConnectionLabel(svg,c,branch?.center.x??(a.x+b.x)/2,(branch?.center.y??(a.y+b.y)/2)-10,{pill:false});
+ const label=branch?branchLabelPoint(c,branch.center):{x:(a.x+b.x)/2,y:(a.y+b.y)/2-10};
+ renderConnectionLabel(svg,c,label.x,label.y,{pill:false});
  }
  }
 

@@ -1,3 +1,5 @@
+import {addEvidence,card} from '../src/core.mjs';
+import {addClaim,newClaim,placeClaim} from '../src/relationship-claims.mjs';
 import {boardControl} from './startup-helper.mjs';
 import {sampleProject} from '../src/core.mjs';
 import {inspectorAction,inspectorTab,clickSourceAction} from './inspector-helper.mjs';
@@ -9,7 +11,14 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 const require=createRequire(import.meta.url),temp=await fs.mkdtemp(path.join(os.tmpdir(),'true-holmes-connectors-')),dir=path.join(temp,'project');await fs.mkdir(dir);const fixture=path.join(temp,'image.png');await fs.writeFile(fixture,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=','base64'));
-const seed=sampleProject(),legacyTo=seed.connections[0].to;seed.connections[0].to=null;seed.connections[0].toPoint={x:700,y:500};await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(seed));
+const seed=sampleProject(),legacyTo=seed.connections[0].to;seed.connections[0].to=null;seed.connections[0].toPoint={x:700,y:500};const familyBoard={id:crypto.randomUUID(),title:'Family claims',folderId:null};
+seed.boards.push(familyBoard);
+const [mom,dad,son,daughter]=['Mom','Dad','Son','Daughter'].map((title,index)=>addEvidence(seed,{
+ ...card('person',100+index%2*460,100+Math.floor(index/2)*380),title,width:220,height:160
+},familyBoard.id));
+const rootClaim=addClaim(seed,newClaim(mom.evidenceId,son.evidenceId,{type:'Parent of',certainty:'confirmed'}));
+const familyLink=placeClaim(seed,rootClaim.id,familyBoard.id);
+await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(seed));
 const env={...process.env,TH_TEST_DIR:dir,TH_TEST_ASSET:fixture,TH_TEST_USERDATA:path.join(temp,'profile')};delete env.ELECTRON_RUN_AS_NODE;
 const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||require('electron'),args:process.env.TH_PACKAGED_EXE?[]:['.'],cwd:process.cwd(),env});const page=await app.firstWindow(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
 const save=async()=>{await page.evaluate(()=>window.flushProject());return JSON.parse(await fs.readFile(path.join(dir,'project.json')));};
@@ -18,15 +27,15 @@ const inspect=async id=>{await (await boardControl(page, '[data-panel=relationsh
 try{
  await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=open]').click();await page.waitForSelector('.evidence-card');await page.keyboard.press('Control+s');await page.waitForFunction(()=>document.querySelector('#save-status').textContent==='Saved locally');let p=await save();const c=p.connections[0];
  await inspect(c.id);await boardControl(page,'#inspector','dossier');assert.equal(p.connections[0].to,null);assert(await page.locator('.connection-repair').isVisible());await (await boardControl(page, '[data-field=to]', "dossier")).selectOption(legacyTo);p=await save();assert.equal(p.connections[0].to,legacyTo);assert.equal(p.connections[0].toPoint,undefined);
- await (await boardControl(page, '[data-action=endpoint-junction][data-end=to]', "dossier")).click();p=await save();assert.equal(p.junctions.length,1);assert.equal(p.connections.length,4);const j=p.junctions[0];
+ await (await boardControl(page, '[data-action=endpoint-junction][data-end=to]', "dossier")).click();p=await save();assert.equal(p.junctions.length,1);assert.equal(p.connections.filter(edge=>edge.boardId===seed.boards[0].id).length,4);const j=p.junctions[0];
  await (await boardControl(page, '[data-panel=board]', "navigation")).click();await page.locator('[data-junction="'+j.id+'"]').focus();await page.keyboard.press('Enter');await (await boardControl(page, '[data-field=title]', "dossier")).fill('Shared lead');await page.locator('[data-field=title]').blur();
- await (await boardControl(page, '[data-field=junction-x]', "dossier")).fill('650');await page.locator('[data-field=junction-x]').blur();await (await boardControl(page, '[data-action=connect-junction]', "dossier")).click();await page.locator('select[name=to]').selectOption(p.cards[2].id);await submit();p=await save();assert.equal(p.connections.length,5);assert.equal(p.connections.at(-1).from,j.id);assert.equal(p.junctions[0].x,650);
+ await (await boardControl(page, '[data-field=junction-x]', "dossier")).fill('650');await page.locator('[data-field=junction-x]').blur();await (await boardControl(page, '[data-action=connect-junction]', "dossier")).click();await page.locator('select[name=to]').selectOption(p.cards[2].id);await submit();p=await save();assert.equal(p.connections.filter(edge=>edge.boardId===seed.boards[0].id).length,5);assert.equal(p.connections.at(-1).from,j.id);assert.equal(p.junctions[0].x,650);
  console.log('PASS legacy free endpoint repair and keyboard shared-junction branching persist');
  await page.locator('[data-junction="'+j.id+'"]').focus();await page.keyboard.press('Enter');await inspectorAction(page,'delete');p=await save();assert.equal(p.junctions.length,0);assert(p.connections.some(c=>c.from===null));await page.locator('#viewport').focus();await page.keyboard.press('Control+z');p=await save();assert.equal(p.junctions.length,1);
  console.log('PASS deleting a junction preserves detached lines and Undo restores the network');
  await page.locator('#board-add:visible, #add-evidence:visible').last().click();await page.getByRole('menuitem',{name:'Image',exact:true}).click();await page.waitForSelector('.card-media img');p=await save();const image=p.cards.at(-1);await inspectorTab(page,'Connections');await (await boardControl(page, '[data-action=connect-card]', "dossier")).click();await page.locator('select[name=to]').selectOption(p.cards[2].id);await submit();p=await save();const imageLink=p.connections.at(-1);await (await boardControl(page, '[data-action=endpoint-position][data-end=from]', "dossier")).click();await page.locator('input[name=x]').fill('30');await page.locator('input[name=y]').fill('65');await submit();p=await save();assert.deepEqual(p.connections.at(-1).fromDetail,{x:.3,y:.65});await (await boardControl(page, '[data-field=fromAnchor]', "dossier")).selectOption('top');p=await save();assert.equal(p.connections.at(-1).fromDetail,undefined);
  console.log('PASS image detail pins are editable and selecting an edge pin clears detail coordinates');
- await (await boardControl(page, '[data-panel=board]', "navigation")).click();await page.locator('#fit').click();await page.waitForTimeout(250);const pin=page.locator('[data-card="'+image.id+'"] [data-pin=bottom]');const from=await pin.boundingBox(),viewport=await page.locator('#viewport').boundingBox();await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();await page.mouse.move(viewport.x+viewport.width-15,viewport.y+15,{steps:6});await page.mouse.up();p=await save();assert.equal(p.connections.length,5+1);const tb=await page.locator('[data-card="'+p.cards[2].id+'"]').boundingBox();await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();await page.mouse.move(tb.x+tb.width/2,tb.y,{steps:6});await page.mouse.up();p=await save();assert.equal(p.connections.length,7);assert.equal(p.connections.at(-1).from,image.id);assert.equal(p.connections.at(-1).to,p.cards[2].id);assert.equal(p.connections.at(-1).toAnchor,'top');
+ await (await boardControl(page, '[data-panel=board]', "navigation")).click();await page.locator('#fit').click();await page.waitForTimeout(250);const pin=page.locator('[data-card="'+image.id+'"] [data-pin=bottom]');const from=await pin.boundingBox(),viewport=await page.locator('#viewport').boundingBox();await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();await page.mouse.move(viewport.x+viewport.width-15,viewport.y+15,{steps:6});await page.mouse.up();p=await save();assert.equal(p.connections.filter(edge=>edge.boardId===seed.boards[0].id).length,5+1);const tb=await page.locator('[data-card="'+p.cards[2].id+'"]').boundingBox();await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();await page.mouse.move(tb.x+tb.width/2,tb.y,{steps:6});await page.mouse.up();p=await save();assert.equal(p.connections.filter(edge=>edge.boardId===seed.boards[0].id).length,7);assert.equal(p.connections.at(-1).from,image.id);assert.equal(p.connections.at(-1).to,p.cards[2].id);assert.equal(p.connections.at(-1).toAnchor,'top');
  console.log('PASS pin drag into open board cancels, while a valid top pin attaches');
  if(await page.locator('#inspector').isVisible())await page.locator('#toggle-inspector').click();
  const free=p.connections.at(-1),handle=page.locator('[data-endpoint-connection="'+free.id+'"][data-endpoint=to]');const hb=await handle.boundingBox(),target=await page.locator('[data-card="'+p.cards[3].id+'"]').boundingBox();await page.mouse.move(hb.x+hb.width/2,hb.y+hb.height/2);await page.mouse.down();await page.mouse.move(target.x+target.width/2,target.y+target.height,{steps:6});await page.mouse.up();p=await save();assert.equal(p.connections.at(-1).to,p.cards[3].id);assert.equal(p.connections.at(-1).toPoint,undefined);
@@ -50,7 +59,7 @@ try{
  const edited=()=>save().then(p=>p.connections.find(c=>c.id===shared.id));
  assert.deepEqual((await edited()).branches,{from:[seed.cards[0].id],to:[seed.cards[3].id]});
  assert.equal(await link.locator('[data-branch-card]').count(),4);
- const junction=page.locator('[data-branch-junction="'+shared.id+'"]');
+ const junction=page.locator('[data-branch-junction="'+shared.id+'"]:not([data-branch-handle])');
  const center=await junction.boundingBox();
  await page.mouse.move(center.x+center.width/2,center.y+center.height/2);
  await page.mouse.down();
@@ -88,5 +97,66 @@ try{
  assert.deepEqual(restored.citations,shared.citations);
  assert.deepEqual(errors,[]);
  console.log('PASS two-sided branches, junction drag, reopen, and scoped removal preserve one relationship');
+ await (await boardControl(page,'#board-select','navigation')).selectOption(familyBoard.id);
+ const family=page.locator('[data-connection="'+familyLink.id+'"]');
+ await family.focus();await page.keyboard.press('Enter');
+ await boardControl(page,'#inspector','dossier');
+ for(const [side,person] of [['from',dad],['to',daughter]]){
+   await page.getByRole('button',{name:'Add '+side+' branch…',exact:true}).click();
+   await page.locator('select[name=card]').selectOption(person.id);
+   await page.locator('#dialog-submit').click();
+   const preview=page.locator('textarea[name=pairs]');
+   await preview.waitFor();
+   assert.match(await preview.inputValue(),new RegExp(side==='from'?'Dad Parent of Son':'Dad Parent of Daughter'));
+   await submit();
+ }
+ let claimBoard=await save();
+ const familyEdge=()=>claimBoard.connections.find(edge=>edge.id===familyLink.id);
+ assert.equal(familyEdge().branchClaims.length,4);
+ assert(familyEdge().branchClaims.includes(rootClaim.id));
+ assert.equal(await page.getByRole('button',{name:'Mom Parent of Son · confirmed',exact:true}).count(),1);
+ const labelFits=await family.evaluate(group=>{
+   const text=group.querySelector('.connection-label').getBBox();
+   const background=group.querySelector('.connection-label-background').getBBox();
+   return background.width>text.width&&background.height>text.height;
+ });
+ assert.equal(labelFits,true);
+ await page.locator('#viewport').focus();await page.keyboard.press('Escape');
+ const firstDrag=page.locator('[data-branch-junction="'+familyLink.id+'"]:not([data-branch-handle])');
+ assert.equal(await firstDrag.getAttribute('tabindex'),'-1');
+ const firstBounds=await firstDrag.boundingBox();
+ assert(firstBounds);
+ const x=firstBounds.x+firstBounds.width/2,y=firstBounds.y+firstBounds.height/2;
+ await page.mouse.move(x,y);
+ await page.mouse.down();
+ await page.mouse.move(x+25,y+12,{steps:5});
+ await page.mouse.up();
+ claimBoard=await save();
+ assert(Number.isFinite(familyEdge().branchPoint?.x));
+ assert.equal(familyEdge().branchClaims.length,4);
+ assert.equal(await page.locator('#viewport').isVisible(),true);
+ await page.locator('[data-field=branchLayout]').selectOption('tree');
+ await page.locator('[data-field=branchMode]').selectOption('manual');
+ const split=page.locator('[data-branch-handle=branchToSplit]');
+ const splitBounds=await split.boundingBox();
+ assert(splitBounds);
+ await page.mouse.move(splitBounds.x+splitBounds.width/2,splitBounds.y+splitBounds.height/2);
+ await page.mouse.down();
+ await page.mouse.move(splitBounds.x+splitBounds.width/2+35,splitBounds.y+splitBounds.height/2+18,{steps:5});
+ await page.mouse.up();
+ claimBoard=await save();
+ assert.equal(familyEdge().branchLayout,'tree');
+ assert(Number.isFinite(familyEdge().branchToSplit?.x));
+ await page.getByRole('button',{name:'Reset to automatic',exact:true}).click();
+ claimBoard=await save();
+ assert.equal(familyEdge().branchLayout,'tree');
+ assert.equal(familyEdge().branchPoint,undefined);
+ assert.equal(familyEdge().branchToSplit,undefined);
+ await page.getByRole('button',{name:'Remove Daughter branch',exact:true}).click();
+ claimBoard=await save();
+ assert.equal(familyEdge().branchClaims.length,2);
+ assert.equal(claimBoard.relationshipClaims.length,4);
+ assert.deepEqual(errors,[]);
+ console.log('PASS shared-claim review, family tree, manual split, reset and board-only removal');
  await fs.mkdir('test-results',{recursive:true});await page.screenshot({path:'test-results/connectors.png'});console.log('PASS save/reopen restores the connector network without renderer errors');
 }finally{await app.close();}

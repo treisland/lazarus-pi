@@ -1,7 +1,7 @@
-import {branchLimit, connectionIds, connectionSides, isBranched, setBranchSide, sideIds} from './branching-connections.mjs';
+import {branchLayouts, branchRouteKeys, branchLimit, connectionIds, connectionSides, isBranched, setBranchSide, sideIds} from './branching-connections.mjs';
 import {validateEvidenceAssociations} from './person-evidence-model.mjs';
 import {photoEntity,entityImageSourceId} from './entity-images.mjs';
-import {validateClaims,removeClaim} from './relationship-claims.mjs';
+import {validateClaims,removeClaim,pruneClaimBranch} from './relationship-claims.mjs';
 import {stackedCards} from './board-actions-model.mjs';
 import {validateCardAppearances,effectiveCardAppearance} from './card-appearance.mjs';
 import {validateMediaFit} from './media-fit.mjs';
@@ -133,7 +133,8 @@ export function validateProject(p,{legacy=false}={}) {
    const ids=connectionIds(c);
    assert(ids.length===new Set(ids).size&&ids.every(id=>cs.get(id)?.boardId===c.boardId),'Invalid branch endpoint.');
  }
- if(c.branchPoint!==undefined)assert(isBranched(c)&&c.branchPoint&&number(c.branchPoint.x,-100000,100000)&&number(c.branchPoint.y,-100000,100000),'Invalid branch junction.');
+ if(c.branchLayout!==undefined)assert(isBranched(c)&&branchLayouts.includes(c.branchLayout),'Invalid branch layout.');
+ for(const key of branchRouteKeys)if(c[key]!==undefined)assert(isBranched(c)&&c[key]&&number(c[key].x,-100000,100000)&&number(c[key].y,-100000,100000),'Invalid branch junction.');
  if(c.routing!==undefined)assert(['auto','manual','direct'].includes(c.routing),'Invalid routing.');
  assert(anchors.includes(c.fromAnchor)&&anchors.includes(c.toAnchor),'Invalid anchor.');
  assert(str(c.label,200)&&str(c.notes)&&['clean','thread','yarn','dashed','dotted','elbow'].includes(c.style)&&/^#[a-fA-F0-9]{6}$/.test(c.color)&&number(c.width,1,10)&&typeof c.arrow==='boolean','Invalid connection.');cites(c.citations);
@@ -155,11 +156,12 @@ export function validateProject(p,{legacy=false}={}) {
 export function removeCard(p,cardId){
  for(const b of p.bookmarks||[])if(b.cardId===cardId)b.cardId=null;
  const removedEdges=new Set();
- for(const c of p.connections){
+ for(const c of [...p.connections]){
    const end=connectionSides.find(end=>sideIds(c,end).includes(cardId));
    if(!end)continue;
    const remaining=sideIds(c,end).filter(id=>id!==cardId);
-   if(remaining.length)setBranchSide(c,end,remaining);
+   if(c.branchClaims&&remaining.length)pruneClaimBranch(p,c,cardId);
+   else if(remaining.length)setBranchSide(c,end,remaining);
    else removedEdges.add(c.id);
  }
  p.cards=p.cards.filter(c=>c.id!==cardId);p.connections=p.connections.filter(c=>!removedEdges.has(c.id));for(const v of p.views)if(v.connectionLayout)v.connectionLayout=v.connectionLayout.filter(c=>!removedEdges.has(c.id));

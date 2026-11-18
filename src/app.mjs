@@ -1,4 +1,4 @@
-import {branchGeometry, branchLimit, connectionIds, connectionSides, hasEndpoint, isBranched, setBranchSide, sideIds} from './branching-connections.mjs';
+import {branchAnchor, branchGeometry, branchLabelPoint, branchLayoutKeys, branchLimit, branchRouteKeys, connectionIds, connectionSides, hasEndpoint, isBranched, setBranchSide, sideIds} from './branching-connections.mjs';
 import {mountBoardToolbar} from './board-toolbar.mjs';
 import {mountWorkspaceLayout} from './workspace-layout.mjs';
 import {mountPersonEvidence} from './person-evidence-ui.mjs';
@@ -9,7 +9,7 @@ import {mountVoiceNotes} from './voice-notes-ui.mjs';
 import {entityImageSourceId,photoEntity,setEntityPortrait,useExistingImageAsPortrait,chooseEntityPortrait,mountEntityImageActions} from './entity-images.mjs';
 import {mountResearchWorkspaces} from './research-workspaces.mjs';
 import {eventAttributes,eventDateText} from './timeline-events.mjs';
-import {updateClaim,removeClaim,newClaim,addClaim} from './relationship-claims.mjs';
+import {applyClaimBranches, connectionClaimIds, planClaimBranches, updateClaim,removeClaim,newClaim,addClaim} from './relationship-claims.mjs';
 import {mountBoardActions} from './board-actions-ui.mjs';
 import {mountBoardNavigation} from './board-navigation.mjs';
 import {stackedCards,mediaReplacementImpact,replaceEvidenceMedia} from './board-actions-model.mjs';
@@ -111,7 +111,7 @@ async function caseDeskAction(action,payload={}){if(caseActionBusy)return false;
 function form(title,fields,submit='Continue'){
  return new Promise(resolve=>{
  const d=$('#input-dialog');$('#dialog-title').textContent=title;$('#dialog-submit').textContent=submit;
- $('#dialog-fields').innerHTML=fields.map(f=>'<label>'+esc(f.label)+(f.type==='select'?'<select name="'+esc(f.name)+'">'+f.options.map(o=>'<option value="'+esc(o.value??o)+'" '+((o.value??o)===f.value?'selected':'')+'>'+esc(o.label??o)+'</option>').join('')+'</select>':f.type==='textarea'?'<textarea name="'+esc(f.name)+'" maxlength="'+(f.max||20000)+'">'+esc(f.value||'')+'</textarea>':'<input name="'+esc(f.name)+'" type="'+esc(f.type||'text')+'" maxlength="'+(f.max||200)+'" '+(f.type==='number'?'step="any" ':'')+'value="'+esc(f.value||'')+'" '+(f.required?'required':'')+'>')+'</label>').join('');
+ $('#dialog-fields').innerHTML=fields.map(f=>'<label>'+esc(f.label)+(f.type==='select'?'<select name="'+esc(f.name)+'">'+f.options.map(o=>'<option value="'+esc(o.value??o)+'" '+((o.value??o)===f.value?'selected':'')+'>'+esc(o.label??o)+'</option>').join('')+'</select>':f.type==='textarea'?'<textarea name="'+esc(f.name)+'" maxlength="'+(f.max||20000)+'"'+(f.readOnly?' readonly':'')+'>'+esc(f.value||'')+'</textarea>':'<input name="'+esc(f.name)+'" type="'+esc(f.type||'text')+'" maxlength="'+(f.max||200)+'" '+(f.type==='number'?'step="any" ':'')+'value="'+esc(f.value||'')+'" '+(f.required?'required':'')+'>')+'</label>').join('');
  d.returnValue='';d.showModal();
  const done=()=>{d.removeEventListener('close',done);resolve(d.returnValue==='ok'?Object.fromEntries(new FormData(d.querySelector('form'))):null);};d.addEventListener('close',done);setTimeout(()=>d.querySelector('input,select,textarea')?.focus(),20);
  });
@@ -288,7 +288,7 @@ function renderBoard(){
  if(branched&&ids.some(id=>{const card=resolvedCard(project,id);return card.attributes?.archived||(peopleUI.active()&&!peopleUI.matches(card));}))continue;
  if(search&&!cards.some(x=>ids.includes(x.id)))continue;
  if(ca.sectionId&&ca.sectionId===cb.sectionId&&project.sections.some(s=>s.id===ca.sectionId&&s.collapsed)&&(!branched||ids.every(id=>resolvedCard(project,id).sectionId===ca.sectionId)))continue;
- const a=endpointPosition(project,c,'from',connectionGeometry),b=endpointPosition(project,c,'to',connectionGeometry),branch=branched?branchGeometry(c,(end,id,index)=>index?anchor(visibleGeometry(resolvedCard(project,id)),c[end+'Anchor']):endpointPosition(project,c,end,connectionGeometry)):null,
+ const a=endpointPosition(project,c,'from',connectionGeometry),b=endpointPosition(project,c,'to',connectionGeometry),branch=branched?branchGeometry(c,(end,id,index)=>!index&&c[end+'Detail']?endpointPosition(project,c,end,connectionGeometry):anchor(visibleGeometry(resolvedCard(project,id)),branchAnchor(c,end)),cards.filter(card=>!ids.includes(card.id))):null,
  d=branch?.path||routedPath(project,c,connectionGeometry,routingContext),g=make('g',{'data-connection':c.id,role:'button',tabindex:0,'aria-label':(c.label||'Connection')+' from '+(branched?endpointLabel(project,c,'from'):ca.title)+' to '+(branched?endpointLabel(project,c,'to'):cb.title)});
  const hit=make('path',{d,stroke:'transparent','stroke-width':18,fill:'none',class:'connection-hit'});g.append(hit);
  if(selection.includes(c.id))g.append(make('path',{d,stroke:'#90cbbd','stroke-width':c.width+8,fill:'none',opacity:.4,class:'connection-selection-halo'}));
@@ -302,7 +302,9 @@ function renderBoard(){
  const {x,y,angle}=point,size=10;
  g.append(make('path',{d:'M '+(x-size*Math.cos(angle-.5))+' '+(y-size*Math.sin(angle-.5))+' L '+x+' '+y+' L '+(x-size*Math.cos(angle+.5))+' '+(y-size*Math.sin(angle+.5)),fill:'none',stroke:c.color,'stroke-width':c.width}));
  }}
- renderConnectionLabel(g,c,middle.x,middle.y-(branch?Math.max(22,(c.labelSize||12)+8):0),{statusFallback:peopleUI.active()});
+ svg.append(g);
+ const labelPoint=branch?branchLabelPoint(c,middle):middle;
+ renderConnectionLabel(g,c,labelPoint.x,labelPoint.y,{statusFallback:peopleUI.active()});
  if(branch){
    const selected=selection.includes(c.id),{x,y}=branch.center;
    for(const end of connectionSides)for(const point of branch.sides[end]){
@@ -310,29 +312,32 @@ function renderBoard(){
      const hit=make('path',{d:point.path,stroke:'transparent','stroke-width':16/viewport.zoom,fill:'none',class:'connection-hit','data-branch-card':point.id,role:'button',tabindex:selected?0:-1,'aria-label':'Edit '+name+' branch'});
      g.append(hit);
      renderConnectionPin(controls,c,point,{scale:1/viewport.zoom});
-     document.querySelector('[data-card="'+point.id+'"] .pin[data-pin="'+c[end+'Anchor']+'"]')?.classList.add('connected-anchor');
+     document.querySelector('[data-card="'+point.id+'"] .pin[data-pin="'+branchAnchor(c,end)+'"]')?.classList.add('connected-anchor');
    }
    const dot=make('circle',{cx:x,cy:y,r:(selected?7:5)/viewport.zoom,fill:c.color,stroke:'var(--panel)','stroke-width':2/viewport.zoom});
-   if(selected){
-     dot.setAttribute('data-branch-junction',c.id);
-     dot.setAttribute('class','bend-handle');
-     dot.setAttribute('role','button');
-     dot.setAttribute('tabindex','0');
-     dot.setAttribute('aria-label','Move shared junction');
-     controls.append(dot);
-   }else g.append(dot);
-   svg.append(g);
+   dot.setAttribute('data-branch-junction',c.id);
+   dot.setAttribute('class','bend-handle');
+   dot.setAttribute('role','button');
+   dot.setAttribute('tabindex',selected?'0':'-1');
+   dot.setAttribute('aria-label','Move shared junction');
+   controls.append(dot);
+   if(selected&&branchRouteKeys.some(key=>c[key]))for(const end of connectionSides){
+       const point=branch.splits[end],size=6/viewport.zoom,key=end==='from'?'branchFromSplit':'branchToSplit';
+       const handle=make('rect',{x:point.x-size,y:point.y-size,width:size*2,height:size*2,rx:2/viewport.zoom,
+         fill:'var(--accent)',stroke:'var(--panel)','stroke-width':2/viewport.zoom,
+         'data-branch-junction':c.id,'data-branch-handle':key,class:'bend-handle',role:'button',tabindex:0,'aria-label':'Move '+end+' split'});
+       controls.append(handle);
+   }
    continue;
  }
  for(const [end,p]of [['from',a],['to',b]]){
  const r=connectionPinRadius(c)/viewport.zoom;renderConnectionPin(controls,c,p,{scale:1/viewport.zoom});
  const anchorNode=document.querySelector('[data-card="'+c[end]+'"] .pin[data-pin="'+c[end+'Anchor']+'"]');anchorNode?.classList.add('connected-anchor');
  if(selection.includes(c.id))controls.append(make('circle',{cx:p.x,cy:p.y,r:r+5/viewport.zoom,fill:'none',stroke:'var(--accent)','stroke-width':2/viewport.zoom,class:'endpoint-selection-ring'}));
- const hit=make('circle',{cx:p.x,cy:p.y,r:Math.max(12/viewport.zoom,r+3/viewport.zoom),fill:'transparent',stroke:'none','data-endpoint':end,'data-endpoint-connection':c.id,class:'endpoint-handle',role:'button',tabindex:selection.includes(c.id)?0:-1,'aria-label':'Move '+end+' endpoint'});const title=make('title',{});title.textContent='Drag to reconnect';hit.append(title);if(selection.includes(c.id))controls.append(hit);
+ const hit=make('circle',{cx:p.x,cy:p.y,r:Math.max(12/viewport.zoom,r+3/viewport.zoom),fill:'transparent',stroke:'none','data-endpoint':end,'data-endpoint-connection':c.id,class:'endpoint-handle',role:'button',tabindex:selection.includes(c.id)?0:-1,'aria-label':'Move '+end+' endpoint'});const title=make('title',{});title.textContent=c.claimId?'Drag to move this claim’s pin on the board':'Drag to reconnect';hit.append(title);if(selection.includes(c.id))controls.append(hit);
  }
  if(selection.includes(c.id)){const points=c.bends?.length?c.bends:c.bend?[c.bend]:[];points.forEach((point,index)=>controls.append(make('rect',{x:point.x-6/viewport.zoom,y:point.y-6/viewport.zoom,width:12/viewport.zoom,height:12/viewport.zoom,fill:c.color,stroke:'#fff','stroke-width':2/viewport.zoom,'data-bend-connection':c.id,'data-bend-index':index,class:'bend-handle',role:'button',tabindex:0,'aria-label':'Move bend '+(index+1)})));}
 
- svg.append(g);
  }
  for(const node of layer.querySelectorAll('[data-card]')){const adjacent=project.connections.filter(c=>c.boardId===activeBoardId&&hasEndpoint(c,node.dataset.card)),chosen=adjacent.find(c=>selection.includes(c.id))||adjacent.find(c=>Object.hasOwn(c.appearanceOverrides||{},'pinVisibility'));node.dataset.pinVisibility=chosen?effectiveConnection(appearanceProject,chosen).pinVisibility:boardConnectionDefaults(appearanceProject,activeBoardId).pinVisibility;}
  for(const group of controls.querySelectorAll('.board-anchor-group')){const cardNode=layer.querySelector('[data-card="'+group.dataset.anchorCard+'"]');group.dataset.visibility=cardNode?.dataset.pinVisibility||'connected-hover';group.classList.toggle('occupied',!!cardNode?.querySelector('.pin.'+group.dataset.boardAnchor+'.connected-anchor'));}
@@ -353,7 +358,7 @@ function renderInspector(){
  const el=$('#inspector'),s=selected();
  const subject=mode==='story'?'view:'+project.views[viewIndex]?.id:selectedKind+':'+selection.join(',');if(el.dataset.subject!==subject){el.scrollTop=0;el.dataset.subject=subject;}
  if(mode==='research'&&selectedKind==='evidence'){researchWorkspaces?.renderEvidenceInspector(el,selection[0]);entityImageUI?.decorate(el,s);if(s){const section=document.createElement('section');section.innerHTML='<h3>Linked notes</h3>'+evidenceNotesMarkup(s.id);el.append(section);personEvidence.decorate(el,'evidence',s);}return;}
- if(mode==='research'&&(selectedKind==='claim'||selectedKind==='connection'&&s?.claimId)){researchWorkspaces?.renderClaimInspector(el,s?.claimId||selection[0]);return;}
+ if(mode==='research'&&(selectedKind==='claim'||selectedKind==='connection'&&s?.claimId)){researchWorkspaces?.renderClaimInspector(el,s?.claimId||selection[0]);if(selectedKind==='connection'&&s?.claimId)decorateBranchEditor(el,s);return;}
  if(mode==='story'){
  const v=project.views[viewIndex];
  el.innerHTML='<div class="inspector-title">View settings</div>'+(v?label('View title',input('view-title',v.title))+label('Chapter',options('view-chapter',v.chapterId,project.chapters.map(c=>({value:c.id,label:c.title}))))+viewControls(v)+'<label class="check-field"><input type="checkbox" data-field="view-reveal" '+(v.reveal?'checked':'')+'> Reveal evidence in steps</label><div class="inspector-block"><h3>Reveal order</h3>'+v.cardIds.map((id,i)=>'<div class="story-order-row"><span>'+esc(resolvedCard(project,id)?.title)+'</span><button data-story-order="'+id+'" data-direction="-1" '+(!i?'disabled':'')+' aria-label="Move evidence earlier">↑</button><button data-story-order="'+id+'" data-direction="1" '+(i===v.cardIds.length-1?'disabled':'')+' aria-label="Move evidence later">↓</button></div>').join('')+'<h3>Included evidence</h3>'+allCards(project).filter(c=>c.boardId===v.boardId).map(c=>'<label class="check-field"><input type="checkbox" data-view-card="'+c.id+'" '+(v.cardIds.includes(c.id)?'checked':'')+' '+(c.private?'disabled':'')+'>'+esc(c.title)+(c.private?' · Private':'')+'</label>').join('')+'</div><p class="inspector-help">Approved images, audio and video are rendered without source metadata. Private cards and original files are excluded.</p><button class="secondary wide" data-action="view-up">↑ Move view earlier</button><button class="secondary wide" data-action="view-down">↓ Move view later</button><button class="danger-text" data-action="delete-view">Delete view</button>':'<p class="inspector-help">Save a board view to begin your story.</p>');
@@ -392,19 +397,16 @@ function renderInspector(){
  body+='<button class="danger-text" data-action="delete">Delete '+(selectedKind==='card'?'card':selectedKind)+'</button>';el.innerHTML=body;el.querySelector('[data-field=text]')?.setAttribute('placeholder','Optional details. A title can be enough.');dossier.decorate(el,selectedKind,s);if(['card','source'].includes(selectedKind))personEvidence.decorate(el,selectedKind,s);if(selectedKind==='card'){mediaFitUI.decorate(el,s);cardAppearanceUI.decorate(el,s);}else mediaFitUI.stop();if(selectedKind==='connection'){decorateBranchEditor(el,s);connectionUI.decorate(el,project.connections.filter(c=>selection.includes(c.id)));researchWorkspaces?.decorateConnector(el,s);}boardActions?.decorateInspector(el);if(selectedKind==='card')entityImageUI?.decorate(el,s);
 }
 function branchCandidates(connection){
- if(connection.claimId||connection.needsReconnect||connectionIds(connection).some(id=>!project.cards.some(card=>card.id===id)))return [];
- return allCards(project).filter(card=>card.boardId===connection.boardId&&!card.attributes?.archived&&!hasEndpoint(connection,card.id));
+ if(connection.needsReconnect||connectionIds(connection).some(id=>!project.cards.some(card=>card.id===id)))return [];
+ const usedEvidence=new Set(connectionIds(connection).map(id=>resolvedCard(project,id)?.evidenceId));
+ const shared=connectionClaimIds(connection).length>0;
+ return allCards(project).filter(card=>card.boardId===connection.boardId&&!card.attributes?.archived&&!hasEndpoint(connection,card.id)&&
+   (!shared||card.type==='person'&&!usedEvidence.has(card.evidenceId)));
 }
 function decorateBranchEditor(host,connection){
  const available=branchCandidates(connection);
- if(!isBranched(connection)&&!available.length){
-   if(connection.claimId){
-     const help=document.createElement('p');help.className='inspector-help';
-     help.textContent='To add branches between people, create a connection using “Board connection only”.';
-     host.querySelector('.inspector-title').after(help);
-   }
-   return;
- }
+ if(!isBranched(connection)&&!available.length)return;
+ const shared=connectionClaimIds(connection);
  const editor=document.createElement('section');
  editor.className='inspector-block';
  editor.innerHTML='<h3>Branching connection</h3><p class="inspector-help">Every card on the From side has this relationship to every card on the To side.</p>';
@@ -425,7 +427,7 @@ function decorateBranchEditor(host,connection){
      if(ids.length>1){
        const remove=document.createElement('button');remove.type='button';remove.textContent='Remove';remove.dataset.branchEdit=id;
        remove.setAttribute('aria-label','Remove '+cardName+' branch');
-       remove.onclick=()=>mutate(()=>setBranchSide(connection,end,ids.filter(value=>value!==id)));row.append(remove);
+       remove.onclick=()=>run(()=>editBranchSide(connection,end,ids.filter(value=>value!==id),{remove:true}));row.append(remove);
      }
      group.append(row);
    }
@@ -439,19 +441,80 @@ function decorateBranchEditor(host,connection){
    for(const selector of ['[data-field=from]','[data-field=to]','[data-field=routing]'])host.querySelector(selector)?.closest('label')?.remove();
    for(const button of host.querySelectorAll('[data-action=endpoint-junction]'))button.closest('.inspector-block').remove();
    for(const button of host.querySelectorAll('[data-action=bend],[data-action=clear-bend]'))button.remove();
-   if(connection.branchPoint){
-     const reset=document.createElement('button');reset.type='button';reset.textContent='Reset junction position';
-     reset.onclick=()=>mutate(()=>delete connection.branchPoint);editor.append(reset);
+   const routing=document.createElement('div');
+   routing.innerHTML=label('Layout',options('branchLayout',connection.branchLayout||'trunk',[
+     {value:'trunk',label:'Shared trunk'},{value:'tree',label:'Family tree'}
+   ]))+label('Routing',options('branchMode',branchRouteKeys.some(key=>connection[key])?'manual':'automatic',[
+     {value:'automatic',label:'Automatic'},{value:'manual',label:'Manual'}
+   ]));
+   routing.querySelector('[data-field=branchLayout]').onchange=event=>{
+     const value=event.target.value;
+     event.stopPropagation();
+     mutate(()=>{for(const key of branchLayoutKeys)delete connection[key];connection.branchLayout=value;});
+   };
+   routing.querySelector('[data-field=branchMode]').onchange=event=>{
+     event.stopPropagation();
+     if(event.target.value==='automatic')mutate(()=>{for(const key of branchRouteKeys)delete connection[key];});
+     else{
+       const handle=$('[data-branch-junction="'+connection.id+'"]');
+       const a=endpointPosition(project,connection,'from'),b=endpointPosition(project,connection,'to');
+       const point=handle?{x:Number(handle.getAttribute('cx')),y:Number(handle.getAttribute('cy'))}:{x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+       mutate(()=>{connection.branchPoint=point;});
+     }
+   };
+   editor.firstElementChild.after(routing);
+   if(branchRouteKeys.some(key=>connection[key])){
+     const reset=document.createElement('button');reset.type='button';reset.textContent='Reset to automatic';
+     reset.onclick=()=>mutate(()=>{for(const key of branchRouteKeys)delete connection[key];});routing.append(reset);
    }
  }
- host.querySelector('.inspector-title').after(editor);
+ if(connection.branchClaims){
+   const heading=document.createElement('h4');heading.textContent='Shared claims';editor.append(heading);
+   for(const id of shared){
+     const claim=project.relationshipClaims.find(claim=>claim.id===id);
+     const from=project.evidence.find(item=>item.id===claim.fromEvidenceId),to=project.evidence.find(item=>item.id===claim.toEvidenceId);
+     const button=document.createElement('button');button.type='button';button.className='relationship-link';
+     button.textContent=from.title+' '+claim.type+' '+to.title+' · '+claim.certainty;
+     button.onclick=()=>researchWorkspaces.openClaim(id);editor.append(button);
+   }
+   for(const field of ['label','relationshipType','certainty','arrow'])host.querySelector('[data-field='+field+']')?.closest('label')?.remove();
+ }else if(isBranched(connection)&&connectionIds(connection).every(id=>resolvedCard(project,id)?.type==='person')){
+   const button=document.createElement('button');button.type='button';button.textContent='Link branches to shared claims…';
+   button.onclick=()=>run(()=>editBranchSide(connection));editor.append(button);
+ }
+ const heading=host.querySelector('.inspector-title, h2');
+ if(heading)heading.after(editor);else host.prepend(editor);
 }
 async function chooseBranchCard(connection,end,candidates,replacing){
  const result=await form(replacing?'Replace branch endpoint':'Add branch endpoint',[{name:'card',label:'Evidence card',type:'select',
    options:candidates.map(card=>({value:card.id,label:card.title}))}],replacing?'Replace endpoint':'Add endpoint');
  if(!result||!project.connections.includes(connection))return;
  const ids=sideIds(connection,end);
- mutate(()=>setBranchSide(connection,end,replacing?ids.map(id=>id===replacing?result.card:id):[...ids,result.card]));
+ await editBranchSide(connection,end,replacing?ids.map(id=>id===replacing?result.card:id):[...ids,result.card]);
+}
+async function editBranchSide(connection,end,ids,{remove=false}={}){
+ const before=project;
+ const shared=connectionClaimIds(connection);
+ if(!shared.length&&end){mutate(()=>setBranchSide(connection,end,ids));return;}
+ const proposed=clone(connection);
+ if(end)setBranchSide(proposed,end,ids);
+ const claim=project.relationshipClaims?.find(claim=>claim.id===shared[0]);
+ const template=claim||{type:connection.label.trim().slice(0,100)||'Related to',directed:effectiveConnection(project,connection).arrow};
+ const plan=planClaimBranches(project,proposed,template);
+ if(!remove){
+   const name=id=>project.evidence.find(item=>item.id===id)?.title||'Entity';
+   const preview=plan.ids.map(id=>{
+     const added=plan.created.find(claim=>claim.id===id);
+     const claim=added||project.relationshipClaims.find(claim=>claim.id===id);
+     return name(claim.fromEvidenceId)+' '+claim.type+' '+name(claim.toEvidenceId)+' ('+(added?'create':'reuse')+' · '+claim.certainty+(claim.periodLabel?' · '+claim.periodLabel:'')+')';
+   }).join('\n');
+   const accepted=await form('Review shared claims',[{name:'pairs',label:'Claims shown by this connection',type:'textarea',value:preview,readOnly:true}],'Save branches');
+   if(!accepted||project!==before||!project.connections.includes(connection))return;
+ }
+ const candidate=clone(project);
+ applyClaimBranches(candidate,candidate.connections.find(edge=>edge.id===connection.id),clone(proposed),clone(plan));
+ validateProject(candidate);
+ mutate(()=>{project=candidate;});
 }
 function focusBranch(id,branch){
  select(id,'connection');
@@ -486,7 +549,7 @@ function renderStory(){
 }
 
 function fitBoard(){
- const cards=[...allCards(project).filter(c=>c.boardId===activeBoardId&&!c.attributes?.archived&&!project.sections.some(s=>s.id===c.sectionId&&s.collapsed)).map(visibleGeometry),...junctions(project).filter(j=>j.boardId===activeBoardId).map(j=>({...j,width:24,height:24})),...project.connections.filter(c=>c.boardId===activeBoardId).flatMap(c=>[...['from','to'].filter(end=>c[end]===null).map(end=>c[end+'Point']),...(c.branchPoint?[c.branchPoint]:[])].map(point=>({...point,width:24,height:24})))];
+ const cards=[...allCards(project).filter(c=>c.boardId===activeBoardId&&!c.attributes?.archived&&!project.sections.some(s=>s.id===c.sectionId&&s.collapsed)).map(visibleGeometry),...junctions(project).filter(j=>j.boardId===activeBoardId).map(j=>({...j,width:24,height:24})),...project.connections.filter(c=>c.boardId===activeBoardId).flatMap(c=>[...['from','to'].filter(end=>c[end]===null).map(end=>c[end+'Point']),...branchRouteKeys.map(key=>c[key]).filter(Boolean)].map(point=>({...point,width:24,height:24})))];
  const rect=$('#viewport').getBoundingClientRect();if(!cards.length||rect.width<1)return;
  const minX=Math.min(...cards.map(c=>c.x))-55,minY=Math.min(...cards.map(c=>c.y))-70,maxX=Math.max(...cards.map(c=>c.x+c.width))+55,maxY=Math.max(...cards.map(c=>c.y+c.height))+50;
  viewport.zoom=Math.max(.000001,Math.min(1.1,rect.width/(maxX-minX),rect.height/(maxY-minY)));viewport.x=(rect.width-(maxX-minX)*viewport.zoom)/2-minX*viewport.zoom;viewport.y=(rect.height-(maxY-minY)*viewport.zoom)/2-minY*viewport.zoom;transformWorld();
@@ -806,9 +869,15 @@ $('#viewport').addEventListener('pointerleave',()=>{anchorHoverId='';for(const g
 $('#viewport').addEventListener('pointerdown',e=>{
  if(e.button!==0||e.target.closest('.zoom-controls'))return;
  const branchJunction=e.target.closest('[data-branch-junction]');
- if(branchJunction){drag={kind:'branch-junction',id:branchJunction.dataset.branchJunction,before:clone(project),items:[],start:{x:e.clientX,y:e.clientY},original:{x:Number(branchJunction.getAttribute('cx')),y:Number(branchJunction.getAttribute('cy'))}};$('#viewport').setPointerCapture(e.pointerId);e.preventDefault();return;}
+ if(branchJunction){
+   const bounds=branchJunction.getBBox();
+   drag={kind:'branch-junction',id:branchJunction.dataset.branchJunction,field:branchJunction.dataset.branchHandle||'branchPoint',
+     before:clone(project),items:[],start:{x:e.clientX,y:e.clientY},original:{x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2}};
+   if(selectedKind!=='connection'||selection.length!==1||selection[0]!==drag.id)select(drag.id,'connection');
+   $('#viewport').setPointerCapture(e.pointerId);e.preventDefault();return;
+ }
  const bend=e.target.closest('[data-bend-connection]');if(bend){drag={kind:'bend',id:bend.dataset.bendConnection,index:Number(bend.dataset.bendIndex),before:clone(project),start:{x:e.clientX,y:e.clientY},items:[],moved:false};$('#viewport').setPointerCapture(e.pointerId);e.preventDefault();return;}
- const endpoint=e.target.closest('[data-endpoint]');if(endpoint){const c=project.connections.find(c=>c.id===endpoint.dataset.endpointConnection);if(c.claimId){researchWorkspaces.openClaim(c.claimId);toast('Edit shared claim endpoints in Relationships to update every board.');return;}if(!selection.includes(c.id)){selectedKind='connection';selection=[c.id];renderInspector();renderBoard();}drag={kind:'endpoint',id:c.id,end:endpoint.dataset.endpoint,before:clone(project),start:boardPoint(e),moved:false};$('#viewport').classList.add('connecting');$('#viewport').setPointerCapture(e.pointerId);e.preventDefault();return;}
+ const endpoint=e.target.closest('[data-endpoint]');if(endpoint){const c=project.connections.find(c=>c.id===endpoint.dataset.endpointConnection);if(!selection.includes(c.id)){selectedKind='connection';selection=[c.id];renderInspector();renderBoard();}drag={kind:'endpoint',id:c.id,end:endpoint.dataset.endpoint,before:clone(project),start:boardPoint(e),moved:false};$('#viewport').classList.add('connecting');$('#viewport').setPointerCapture(e.pointerId);e.preventDefault();return;}
  const junction=e.target.closest('[data-junction]');if(junction){const j=junctions(project).find(j=>j.id===junction.dataset.junction);select(j.id,'junction');drag={kind:'junction',id:j.id,start:{x:e.clientX,y:e.clientY},original:{x:j.x,y:j.y},items:[],before:clone(project),moved:false};$('#viewport').setPointerCapture(e.pointerId);e.preventDefault();return;}
  const pin=e.target.closest('[data-pin],[data-board-anchor]');if(pin){const c=resolvedCard(project,pin.dataset.pinCard||pin.dataset.anchorCard),side=pin.dataset.pin||pin.dataset.boardAnchor;drag={kind:'connection',from:c.id,side,start:anchor(c,side)};$('#viewport').classList.add('connecting');$('#viewport').setPointerCapture(e.pointerId);e.preventDefault();return;}
  if(!e.target.closest('[data-resize]')&&e.target.closest('button,audio,video,.card-media')&&!e.target.closest('[data-select-section]')){const mediaCard=e.target.closest('.card-media')?.closest('[data-card]');if(mediaCard){if(!selection.includes(mediaCard.dataset.card))select(mediaCard.dataset.card);else syncMediaViewer();}return;}
@@ -830,7 +899,7 @@ $('#viewport').addEventListener('pointermove',e=>{
  const dx=e.clientX-drag.start.x,dy=e.clientY-drag.start.y;if(Math.abs(dx)+Math.abs(dy)<3&&!drag.moved)return;lastTitlePointer=null;drag.moved=true;
  if(drag.kind==='branch-junction'){
  const c=project.connections.find(c=>c.id===drag.id),clamp=value=>Math.max(-100000,Math.min(100000,value));
- c.branchPoint={x:clamp(drag.original.x+dx/viewport.zoom),y:clamp(drag.original.y+dy/viewport.zoom)};
+ c[drag.field]={x:clamp(drag.original.x+dx/viewport.zoom),y:clamp(drag.original.y+dy/viewport.zoom)};
  renderBoard();return;
  }
  if(drag.kind==='pan'){viewport.x=drag.original.x+dx;viewport.y=drag.original.y+dy;transformWorld();return;}
@@ -842,7 +911,19 @@ $('#viewport').addEventListener('pointermove',e=>{
 });
 function boardPoint(e){const r=$('#viewport').getBoundingClientRect();return {x:(e.clientX-r.left-viewport.x)/viewport.zoom,y:(e.clientY-r.top-viewport.y)/viewport.zoom};}
 function connectionCandidates(event,excluded=[]){const candidates=[];for(const node of $('#cards-layer').children){const id=node.dataset.card;if(excluded.includes(id))continue;const r=node.getBoundingClientRect();for(const side of ['top','right','bottom','left']){const p=side==='top'?{x:r.x+r.width/2,y:r.y}:side==='right'?{x:r.right,y:r.y+r.height/2}:side==='bottom'?{x:r.x+r.width/2,y:r.bottom}:{x:r.x,y:r.y+r.height/2};const hits=document.elementsFromPoint(p.x,p.y),covering=hits.map(n=>n.closest?.('[data-card]')).find(Boolean),topAnchor=hits.some(n=>{const a=n.closest?.('[data-board-anchor]');return a?.dataset.anchorCard===id&&a?.dataset.boardAnchor===side;});if(topAnchor||!covering||covering.dataset.card===id)candidates.push({id,side,...p});}}for(const node of document.querySelectorAll('[data-junction]')){const item=project.junctions.find(j=>j.id===node.dataset.junction);if(!item||item.boardId!==activeBoardId)continue;const r=node.getBoundingClientRect();candidates.push({id:item.id,side:'left',x:r.x+r.width/2,y:r.y+r.height/2});}return candidates;}
-function dropTarget(event){const connection=drag?.kind==='endpoint'?project.connections.find(c=>c.id===drag.id):null,excluded=[drag?.from,connection?.[drag.end==='from'?'to':'from']].filter(Boolean),elements=document.elementsFromPoint(event.clientX,event.clientY),pin=elements.map(n=>n.closest?.('[data-pin],[data-board-anchor]')).find(Boolean),exact=pin?{id:pin.dataset.pinCard||pin.dataset.anchorCard,side:pin.dataset.pin||pin.dataset.boardAnchor}:null;
+function dropTarget(event){
+ const connection=drag?.kind==='endpoint'?project.connections.find(c=>c.id===drag.id):null;
+ const excluded=[drag?.from,connection?.[drag.end==='from'?'to':'from']].filter(Boolean);
+ const claim=connection?.claimId&&project.relationshipClaims.find(claim=>claim.id===connection.claimId);
+ if(claim){
+   const evidenceId=claim[drag.end+'EvidenceId'];
+   // A board pin can move between appearances of the same entity.
+   for(const card of project.cards)if(card.boardId===activeBoardId&&card.evidenceId!==evidenceId)excluded.push(card.id);
+   for(const point of junctions(project))if(point.boardId===activeBoardId)excluded.push(point.id);
+ }
+ const elements=document.elementsFromPoint(event.clientX,event.clientY),
+   pin=elements.map(n=>n.closest?.('[data-pin],[data-board-anchor]')).find(Boolean),
+   exact=pin?{id:pin.dataset.pinCard||pin.dataset.anchorCard,side:pin.dataset.pin||pin.dataset.boardAnchor}:null;
  if(connection?.[drag.end+'Detail']){const image=elements.find(n=>n.matches?.('#cards-layer :is(.source-image,.entity-portrait)')),node=image?.closest('[data-card]');if(node&&!excluded.includes(node.dataset.card)){const item=resolvedCard(project,node.dataset.card),bounds=imageBounds(item,image,viewport.zoom),point=boardPoint(event);if(bounds&&point.x>=bounds.x&&point.x<=bounds.x+bounds.width&&point.y>=bounds.y&&point.y<=bounds.y+bounds.height)return {id:item.id,side:connection[drag.end+'Anchor'],detail:{x:(point.x-bounds.x)/bounds.width,y:(point.y-bounds.y)/bounds.height},point};}}
  const picked=pickConnectionTarget({x:event.clientX,y:event.clientY},connectionCandidates(event,excluded),{excluded,exact,radius:22});if(!picked)return null;const item=endpointItem(project,picked.id);return {...picked,point:item&&'width'in item?anchor(item,picked.side):{x:item.x,y:item.y}};}
 function clearConnectionGesture(){document.querySelector('#connection-draft')?.remove();document.querySelector('#connection-drop-target')?.remove();$('#viewport').classList.remove('connecting');}
