@@ -125,6 +125,8 @@ export function validateProject(p,{legacy=false}={}) {
  }
  const anchors=['top','right','bottom','left'];
  for(const c of p.connections){
+ if(c.labelMode!==undefined)assert(['center','ends','both'].includes(c.labelMode),'Invalid connection label placement.');
+ for(const field of ['fromLabel','toLabel'])if(c[field]!==undefined)assert(str(c[field],200),'Invalid connection end label.');
  if(c.relationshipType!==undefined)assert(['supports','contradicts','related','reports','raises-question'].includes(c.relationshipType),'Invalid relationship type.');
  assert(boards.has(c.boardId)&&(!c.from||!c.to||c.from!==c.to||c.needsReconnect===true),'Invalid connection board or self link.');
  for(const end of ['from','to']){const target=cs.get(c[end])||(p.junctions||[]).find(j=>j.id===c[end]);if(c[end])assert(target&&target.boardId===c.boardId,'Missing connection target or cross-board link.');else assert(c[end]===null&&c[end+'Point']&&number(c[end+'Point'].x,-100000,100000)&&number(c[end+'Point'].y,-100000,100000),'Invalid free endpoint.');const free=c[end+'Point'];if(free!==undefined)assert(free&&number(free.x,-100000,100000)&&number(free.y,-100000,100000),'Invalid free endpoint.');const detail=c[end+'Detail'];if(detail)assert(target&&(p.evidence.find(e=>e.id===target.evidenceId)?.type==='image'||!!entityImageSourceId(p.evidence.find(e=>e.id===target.evidenceId))||p.sources.find(s=>s.id===p.evidence.find(e=>e.id===target.evidenceId)?.sourceId)?.kind==='document')&&number(detail.x,0,1)&&number(detail.y,0,1),'Invalid image detail pin.');}

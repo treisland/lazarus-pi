@@ -28,8 +28,36 @@ export function newClaim(fromEvidenceId,toEvidenceId,values={}){return {id:crypt
 export function addClaim(p,claim){const candidate={...p,relationshipClaims:[...(p.relationshipClaims||[]),claim]};validateClaims(candidate);p.relationshipClaims=candidate.relationshipClaims;return claim;}
 function placement(p,evidenceId,boardId,x){let c=p.cards.find(c=>c.evidenceId===evidenceId&&c.boardId===boardId);if(!c){c={id:crypto.randomUUID(),evidenceId,boardId,x,y:140,width:280,height:260,sectionId:null};p.cards.push(c);}return c;}
 export function placeClaim(p,claimId,boardId){const claim=p.relationshipClaims?.find(c=>c.id===claimId);if(!claim||!p.boards.some(b=>b.id===boardId))throw Error('Choose an existing claim and board.');const existing=p.connections.find(c=>connectionClaimIds(c).includes(claimId)&&c.boardId===boardId);if(existing)return existing;const x=Math.min(98500,Math.max(60,...p.cards.filter(c=>c.boardId===boardId).map(c=>c.x+c.width+60))),a=placement(p,claim.fromEvidenceId,boardId,x),b=placement(p,claim.toEvidenceId,boardId,Math.min(99000,x+380));const edge={id:crypto.randomUUID(),boardId,claimId,from:a.id,to:b.id,fromAnchor:'right',toAnchor:'left',label:'',notes:'',citations:[],color:'#247665',style:'thread',width:3,arrow:false,appearanceOverrides:{},hierarchy:/^reports[ -]to$/i.test(claim.type)};p.connections.push(edge);return edge;}
-export function updateClaim(p,id,patch){const claim=p.relationshipClaims?.find(c=>c.id===id);if(!claim)throw Error('Claim no longer exists.');const proposed={...claim,...patch,id},copy=structuredClone(p),topology=['fromEvidenceId','toEvidenceId','type','directed'].some(key=>claim[key]!==proposed[key]);Object.assign(copy.relationshipClaims.find(c=>c.id===id),proposed);if(topology)retarget(copy,id);validateClaims(copy);Object.assign(claim,proposed);if(topology)retarget(p,id);return claim;}
-function retarget(p,id){const claim=p.relationshipClaims.find(c=>c.id===id);for(const edge of p.connections.filter(c=>c.claimId===id)){const a=placement(p,claim.fromEvidenceId,edge.boardId,100),b=placement(p,claim.toEvidenceId,edge.boardId,480);if(edge.from!==a.id){edge.from=a.id;delete edge.fromDetail;}if(edge.to!==b.id){edge.to=b.id;delete edge.toDetail;}edge.hierarchy=/^reports[ -]to$/i.test(claim.type);}for(const edge of p.connections.filter(c=>c.branchClaims?.includes(id)))rebuildClaimGroup(p,edge);}
+export function updateClaim(p,id,patch){
+ const claim=p.relationshipClaims?.find(c=>c.id===id);
+ if(!claim)throw Error('Claim no longer exists.');
+ const proposed={...claim,...patch,id},copy=structuredClone(p);
+ const topology=['fromEvidenceId','toEvidenceId','type','directed'].some(key=>claim[key]!==proposed[key]);
+ const reversed=claim.fromEvidenceId===proposed.toEvidenceId&&claim.toEvidenceId===proposed.fromEvidenceId;
+ Object.assign(copy.relationshipClaims.find(c=>c.id===id),proposed);
+ if(topology)retarget(copy,id,reversed);
+ validateClaims(copy);
+ Object.assign(claim,proposed);
+ if(topology)retarget(p,id,reversed);
+ return claim;
+}
+function swapEndLabels(edge){
+ const {fromLabel,toLabel}=edge;
+ if(toLabel===undefined)delete edge.fromLabel;else edge.fromLabel=toLabel;
+ if(fromLabel===undefined)delete edge.toLabel;else edge.toLabel=fromLabel;
+}
+function retarget(p,id,reversed){
+ const claim=p.relationshipClaims.find(c=>c.id===id);
+ for(const edge of p.connections.filter(c=>c.claimId===id)){
+   const a=p.cards.find(card=>card.id===edge.from&&card.evidenceId===claim.fromEvidenceId)||placement(p,claim.fromEvidenceId,edge.boardId,100);
+   const b=p.cards.find(card=>card.id===edge.to&&card.evidenceId===claim.toEvidenceId)||placement(p,claim.toEvidenceId,edge.boardId,480);
+   if(edge.from!==a.id){edge.from=a.id;delete edge.fromDetail;}
+   if(edge.to!==b.id){edge.to=b.id;delete edge.toDetail;}
+   if(reversed)swapEndLabels(edge);
+   edge.hierarchy=/^reports[ -]to$/i.test(claim.type);
+ }
+ for(const edge of p.connections.filter(c=>c.branchClaims?.includes(id)))rebuildClaimGroup(p,edge,new Set(),undefined,reversed?id:undefined);
+}
 export function promoteConnector(p,id){const edge=p.connections.find(c=>c.id===id);if(!edge)throw Error('Connection not found.');if(isBranched(edge))throw Error('Share this group from the branching connection inspector.');if(edge.claimId)return p.relationshipClaims.find(c=>c.id===edge.claimId);const a=p.cards.find(c=>c.id===edge.from),b=p.cards.find(c=>c.id===edge.to);if(!isEntity(p.evidence.find(e=>e.id===a?.evidenceId))||!isEntity(p.evidence.find(e=>e.id===b?.evidenceId)))throw Error('Promote connectors between people, organizations or places.');const claim=newClaim(a.evidenceId,b.evidenceId,{type:edge.label.trim()||'Related to',directed:edge.arrow,certainty:edge.certainty||'unverified',notes:edge.notes,citations:structuredClone(edge.citations)});addClaim(p,claim);edge.claimId=claim.id;edge.label='';edge.notes='';edge.citations=[];edge.arrow=false;return claim;}
 export function claimMeaning(p,edge){
  if(edge.branchClaims){
@@ -168,7 +196,7 @@ export function pruneClaimBranch(project, edge, cardId) {
   rebuildClaimGroup(project,edge,new Set(),cardId);
 }
 
-function rebuildClaimGroup(project, edge, excluded = new Set(), removedCard) {
+function rebuildClaimGroup(project, edge, excluded = new Set(), removedCard, reversedClaim) {
   const cards = new Map(project.cards.map(card => [card.id, card]));
   const claims = new Map(project.relationshipClaims.map(claim => [claim.id, claim]));
   const from = sideIds(edge,'from'), to = sideIds(edge,'to');
@@ -214,7 +242,10 @@ function rebuildClaimGroup(project, edge, excluded = new Set(), removedCard) {
     delete replacement.branchClaims;
     for(const key of branchLayoutKeys)delete replacement[key];
   }
-  replacements.forEach((replacement,index)=>{replacement.id=index?crypto.randomUUID():edge.id;});
+  replacements.forEach((replacement,index)=>{
+    replacement.id=index?crypto.randomUUID():edge.id;
+    if(reversedClaim&&replacement.claimId===reversedClaim)swapEndLabels(replacement);
+  });
   project.connections.splice(index,1,...replacements);
   for (const view of project.views) if (view.connectionLayout?.some(item=>item.id===edge.id)) {
     if (!replacements.length) view.connectionLayout=view.connectionLayout.filter(item=>item.id!==edge.id);

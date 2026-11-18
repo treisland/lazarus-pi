@@ -97,6 +97,22 @@ try{
  assert.deepEqual(restored.citations,shared.citations);
  assert.deepEqual(errors,[]);
  console.log('PASS two-sided branches, junction drag, reopen, and scoped removal preserve one relationship');
+ const editEndLabels=async(from,to)=>{
+   for(const [field,value] of [['fromLabel',from],['toLabel',to]]){
+     const input=page.locator('#inspector [data-field='+field+']');
+     await input.fill(value);
+     await input.blur();
+   }
+ };
+ await link.press('Enter');
+ await boardControl(page,'#inspector','dossier');
+ await page.locator('[data-field=labelMode]').selectOption('ends');
+ await editEndLabels('Witness account','Register entry');
+ assert.equal(await link.locator('[data-connection-label=from]').textContent(),'Witness account');
+ await link.press('Shift+F10');
+ await page.getByRole('menuitem',{name:'Reverse direction',exact:true}).click();
+ assert.equal(await link.locator('[data-connection-label=from]').textContent(),'Register entry');
+ assert.equal(await link.locator('[data-connection-label=to]').textContent(),'Witness account');
  await (await boardControl(page,'#board-select','navigation')).selectOption(familyBoard.id);
  const family=page.locator('[data-connection="'+familyLink.id+'"]');
  await family.focus();await page.keyboard.press('Enter');
@@ -144,6 +160,20 @@ try{
    return background.width>text.width&&background.height>text.height;
  });
  assert.equal(labelFits,true);
+ const claimsBeforeLabels=JSON.stringify(claimBoard.relationshipClaims);
+ await page.locator('[data-field=labelMode]').selectOption('ends');
+ await editEndLabels('Parent of','Child of');
+ assert.deepEqual(await family.locator('[data-connection-label=from],[data-connection-label=to]').allTextContents(),['Parent of','Child of']);
+ assert(!(await family.locator('[data-connection-label=center]').allTextContents()).some(text=>text.includes('Parent of')));
+ await page.locator('[data-field=labelMode]').selectOption('both');
+ assert.match(await family.locator('[data-connection-label=center]').textContent(),/Parent of/);
+ claimBoard=await save();
+ assert.equal(JSON.stringify(claimBoard.relationshipClaims),claimsBeforeLabels);
+ await family.press('F2');
+ assert.equal(await page.locator('#input-dialog input[name=fromLabel]').inputValue(),'Parent of');
+ assert.equal(await page.locator('#input-dialog input[name=toLabel]').inputValue(),'Child of');
+ await page.getByRole('button',{name:'Cancel',exact:true}).click();
+
  await page.locator('#viewport').focus();await page.keyboard.press('Escape');
  const firstDrag=page.locator('[data-branch-junction="'+familyLink.id+'"]:not([data-branch-handle])');
  assert.equal(await firstDrag.getAttribute('tabindex'),'-1');
@@ -161,6 +191,8 @@ try{
  await page.locator('[data-field=branchLayout]').selectOption('tree');
  await page.locator('[data-field=branchMode]').selectOption('manual');
  const split=page.locator('[data-branch-handle=branchToSplit]');
+ const toLabel=family.locator('[data-connection-label=to]');
+ const labelBefore=await toLabel.getAttribute('x');
  const splitBounds=await split.boundingBox();
  assert(splitBounds);
  await page.mouse.move(splitBounds.x+splitBounds.width/2,splitBounds.y+splitBounds.height/2);
@@ -169,7 +201,12 @@ try{
  await page.mouse.up();
  claimBoard=await save();
  assert.equal(familyEdge().branchLayout,'tree');
+ const labelBounds=await family.locator('[data-connection-label=from],[data-connection-label=to]').evaluateAll(labels=>
+   labels.map(label=>({x:label.getAttribute('x'),y:label.getAttribute('y')})));
+ assert.notEqual(labelBounds[0].y,labelBounds[1].y);
+
  assert(Number.isFinite(familyEdge().branchToSplit?.x));
+ assert.notEqual(await toLabel.getAttribute('x'),labelBefore);
  await page.getByRole('button',{name:'Reset to automatic',exact:true}).click();
  claimBoard=await save();
  assert.equal(familyEdge().branchLayout,'tree');

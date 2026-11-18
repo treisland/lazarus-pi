@@ -132,3 +132,20 @@ test('deleting a shared claim can preserve a standalone line on every board',asy
    assert.equal(edge.claimCertainty,'disputed');
  }
 });
+
+
+test('reversing a claim keeps end labels with the same entities on every board',async()=>{
+ const {newClaim,addClaim,placeClaim,updateClaim}=await import('../src/relationship-claims.mjs');
+ const p=blankProject(),first=p.boards[0].id,second=crypto.randomUUID();
+ p.boards.push({id:second,title:'Second board',folderId:null});
+ const parent=addEvidence(p,card('person'),first),child=addEvidence(p,card('person'),first);
+ const claim=addClaim(p,newClaim(parent.evidenceId,child.evidenceId,{type:'Parent of'}));
+ const a=placeClaim(p,claim.id,first),b=placeClaim(p,claim.id,second);
+ Object.assign(a,{labelMode:'both',fromLabel:'Parent of',toLabel:'Child of'});
+ Object.assign(b,{labelMode:'ends',fromLabel:'Parent of'});
+ updateClaim(p,claim.id,{fromEvidenceId:child.evidenceId,toEvidenceId:parent.evidenceId});
+ validateProject(p);
+ assert.deepEqual([a.fromLabel,a.toLabel],['Child of','Parent of']);
+ assert.deepEqual([b.fromLabel,b.toLabel],[undefined,'Parent of']);
+ assert.equal(p.relationshipClaims.length,1);
+});

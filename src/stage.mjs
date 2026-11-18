@@ -1,4 +1,4 @@
-import {applyCardAppearance,renderConnectionLabel,renderConnectionPin} from './appearance-render.mjs';
+import {applyCardAppearance,renderConnectionLabels,renderConnectionPin} from './appearance-render.mjs';
 import {relationshipCertainty} from './people.mjs';
 import {revealedCards,audienceBounds} from './presentation-model.mjs';
 import {imageBounds} from './connectors.mjs';
@@ -61,7 +61,7 @@ export function buildStage(container,d,step=5000){
  svg.append(path);for(const point of branch?[...branch.sides.from,...branch.sides.to]:[a,b])renderConnectionPin(pins,c,point,{className:'stage-connection-pin'});
  if(c.arrow)for(const target of branch?.sides.to||[b]){const p=Array.isArray(bend)?bend.at(-1):bend||a,angle=target.angle??Math.atan2(target.y-p.y,target.x-p.x),size=9;const head=document.createElementNS(ns,'path');head.setAttribute('d','M '+(target.x-size*Math.cos(angle-.5))+' '+(target.y-size*Math.sin(angle-.5))+' L '+target.x+' '+target.y+' L '+(target.x-size*Math.cos(angle+.5))+' '+(target.y-size*Math.sin(angle+.5)));head.setAttribute('fill','none');head.setAttribute('stroke',c.color);head.setAttribute('stroke-width',c.width);svg.append(head);}
  const label=branch?branchLabelPoint(c,branch.center):{x:(a.x+b.x)/2,y:(a.y+b.y)/2-10};
- renderConnectionLabel(svg,c,label.x,label.y,{pill:false});
+ renderConnectionLabels(svg,c,label,path,branch,{pill:false});
  }
  }
 

@@ -17,7 +17,7 @@ import {mountWorkspaceAppearance} from './workspace-appearance-ui.mjs';
 import {applyWorkspaceCardTreatment} from './workspace-appearance.mjs';
 import {projectFilesUI} from './project-files-ui.mjs';
 import {effectiveCardAppearance} from './card-appearance.mjs';
-import {applyCardAppearance,renderConnectionLabel,renderConnectionPin,connectionPinRadius} from './appearance-render.mjs';
+import {applyCardAppearance,renderConnectionLabels,renderConnectionPin,connectionPinRadius} from './appearance-render.mjs';
 import {createCardAppearanceUI} from './card-appearance-ui.mjs';
 import {createMediaFitUI,disposeMediaFits} from './media-fit.mjs';
 import {initializeConnectionSettings,effectiveConnection,inheritConnection,overrideConnection,resetConnectionProperty,CONNECTION_FIELDS,boardConnectionDefaults,pickConnectionTarget,pinFill} from './connection-settings.mjs';
@@ -304,7 +304,7 @@ function renderBoard(){
  }}
  svg.append(g);
  const labelPoint=branch?branchLabelPoint(c,middle):middle;
- renderConnectionLabel(g,c,labelPoint.x,labelPoint.y,{statusFallback:peopleUI.active()});
+ renderConnectionLabels(g,c,labelPoint,guide,branch,{statusFallback:peopleUI.active()});
  if(branch){
    const selected=selection.includes(c.id),{x,y}=branch.center;
    for(const end of connectionSides)for(const point of branch.sides[end]){
@@ -362,6 +362,7 @@ function renderInspector(){
    researchWorkspaces?.renderClaimInspector(el,s?.claimId||selection[0]);
    if(selectedKind==='connection'&&s?.claimId){
      decorateBranchEditor(el,s);
+     decorateEndLabels(el,s);
      if(panel==='board'){
        const remove=document.createElement('button');remove.type='button';remove.className='danger-text';
        remove.textContent='Remove board connection…';
@@ -406,7 +407,26 @@ function renderInspector(){
  if(viewerKind(s))body+='<button class="secondary wide" data-view-media="'+s.id+'">Open media viewer</button>';
  body+=label('Title',input('title',s.title))+label('Author / publisher',input('author',s.author||''))+label('Publication date',input('date',s.date||''))+label('URL',input('url',s.url||'','url',4000))+label('Description',area('description',s.description||''))+'<p class="inspector-help">'+(s.asset?'Copied into project · '+esc(s.kind):s.linked?'Linked local file · '+esc(s.kind):'Reference metadata · '+esc(s.kind))+'</p><button class="secondary wide" data-preview="'+s.id+'">Preview source</button><button class="secondary wide" data-open-source="'+s.id+'">Open original…</button>'+(s.linked?'<button class="secondary wide" data-relink="'+s.id+'">Locate / relink file…</button>':'')+'<button class="secondary wide" data-source-card="'+s.id+'">＋ Add source card</button><div class="inspector-block"><h3>Used by</h3>'+sourceUsedByMarkup(s.id)+'</div>';
  }
- body+='<button class="danger-text" data-action="delete">Delete '+(selectedKind==='card'?'card':selectedKind)+'</button>';el.innerHTML=body;el.querySelector('[data-field=text]')?.setAttribute('placeholder','Optional details. A title can be enough.');dossier.decorate(el,selectedKind,s);if(['card','source'].includes(selectedKind))personEvidence.decorate(el,selectedKind,s);if(selectedKind==='card'){mediaFitUI.decorate(el,s);cardAppearanceUI.decorate(el,s);}else mediaFitUI.stop();if(selectedKind==='connection'){decorateBranchEditor(el,s);connectionUI.decorate(el,project.connections.filter(c=>selection.includes(c.id)));researchWorkspaces?.decorateConnector(el,s);}boardActions?.decorateInspector(el);if(selectedKind==='card')entityImageUI?.decorate(el,s);
+ body+='<button class="danger-text" data-action="delete">Delete '+(selectedKind==='card'?'card':selectedKind)+'</button>';el.innerHTML=body;el.querySelector('[data-field=text]')?.setAttribute('placeholder','Optional details. A title can be enough.');dossier.decorate(el,selectedKind,s);if(['card','source'].includes(selectedKind))personEvidence.decorate(el,selectedKind,s);if(selectedKind==='card'){mediaFitUI.decorate(el,s);cardAppearanceUI.decorate(el,s);}else mediaFitUI.stop();if(selectedKind==='connection'){decorateBranchEditor(el,s);decorateEndLabels(el,s);connectionUI.decorate(el,project.connections.filter(c=>selection.includes(c.id)));researchWorkspaces?.decorateConnector(el,s);}boardActions?.decorateInspector(el);if(selectedKind==='card')entityImageUI?.decorate(el,s);
+}
+function decorateEndLabels(host,connection){
+ const editor=document.createElement('section');
+ editor.className='inspector-block';
+ const mode=connection.labelMode||'center';
+ editor.innerHTML='<h3>Connection labels</h3>'+label('Label placement',options('labelMode',mode,[
+   {value:'center',label:'Center label'},{value:'ends',label:'End labels'},{value:'both',label:'Center and end labels'}
+ ]))+(mode==='center'?'':label('From-side label',input('fromLabel',connection.fromLabel||''))+
+   label('To-side label',input('toLabel',connection.toLabel||'')));
+ editor.onchange=event=>{
+   const {field}=event.target.dataset;
+   if(!['labelMode','fromLabel','toLabel'].includes(field))return;
+   event.stopPropagation();
+   const value=event.target.value.trim();
+   mutate(()=>{connection[field]=value;},{render:field==='labelMode'});
+   if(field!=='labelMode'){renderBoard();renderStory();}
+ };
+ const heading=host.querySelector('.inspector-title, h2');
+ if(heading)heading.after(editor);else host.prepend(editor);
 }
 function branchCandidates(connection){
  if(connection.needsReconnect||connectionIds(connection).some(id=>!project.cards.some(card=>card.id===id)))return [];
@@ -526,10 +546,16 @@ async function chooseBranchCard(connection,end,candidates,replacing){
 async function renameBranchClaims(connection){
  const before=project;
  const value=effectiveConnection(project,connection).label;
- const result=await form('Edit relationship label',[{name:'type',label:'Relationship label',value,max:100,required:true}],'Save label');
- if(!result||project!==before||!project.connections.includes(connection)||result.type.trim()===value)return;
- const candidate=clone(project);
- renameConnectionClaims(candidate,candidate.connections.find(edge=>edge.id===connection.id),result.type);
+ const fields=[{name:'type',label:'Relationship label',value,max:100,required:true}];
+ if(connection.labelMode&&connection.labelMode!=='center'||connection.fromLabel||connection.toLabel)fields.push(
+   {name:'fromLabel',label:'From-side label on this connection',value:connection.fromLabel},
+   {name:'toLabel',label:'To-side label on this connection',value:connection.toLabel});
+ const result=await form('Edit relationship label',fields,'Save label');
+ if(!result||project!==before||!project.connections.includes(connection))return;
+ const candidate=clone(project), edge=candidate.connections.find(edge=>edge.id===connection.id);
+ for(const key of ['fromLabel','toLabel'])if(result[key]!==undefined)edge[key]=result[key].trim();
+ if(result.type.trim()===value&&edge.fromLabel===connection.fromLabel&&edge.toLabel===connection.toLabel)return;
+ renameConnectionClaims(candidate,edge,result.type);
  validateProject(candidate);
  mutate(()=>{project=candidate;});
 }

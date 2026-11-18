@@ -11,10 +11,11 @@ export function applyCardAppearance(node,appearance={}){
  node.classList.toggle('hide-citation-footer',appearance.showCitations===false&&!node.querySelector('.private-label'));
 }
 export function connectionLabelText(c,statusFallback=false){const parts=[];if(c.showLabel!==false&&c.label?.trim())parts.push(c.label);if(c.showStatus!==false&&(c.certainty||statusFallback))parts.push(c.claimCertainty==='mixed'?'Mixed certainty':c.claimCertainty==='disputed'?'Disputed':c.certainty==='confirmed'?'Confirmed':'Unverified');return parts.join(' · ');}
-export function renderConnectionLabel(host,c,x,y,{pill=true,statusFallback=false}={}){
+export function renderConnectionLabel(host,c,x,y,{pill=true,statusFallback=false,part='center',anchor='middle'}={}){
  const content=connectionLabelText(c,statusFallback);if(!content)return;const document=host.ownerDocument,ns='http://www.w3.org/2000/svg',size=c.labelSize||12,weight=c.labelWeight||600,background=c.labelBackground||'auto',showBackground=background!=='none'&&(pill||background!=='auto');
- const text=document.createElementNS(ns,'text');text.textContent=content;text.setAttribute('x',x);text.setAttribute('y',y+size*.34);text.setAttribute('text-anchor','middle');text.setAttribute('class','connection-label');text.style.fontFamily={serif:'Georgia,serif',mono:'Consolas,monospace',interface:'"Segoe UI",system-ui,sans-serif'}[c.labelFont||'interface'];text.style.fontSize=size+'px';text.style.fontWeight=weight;text.style.fontStyle=c.labelItalic?'italic':'normal';text.style.stroke='none';text.setAttribute('fill',c.labelColor&&c.labelColor!=='auto'?c.labelColor:showBackground?'#ffffff':c.color);host.append(text);
+ const text=document.createElementNS(ns,'text');text.textContent=content;text.setAttribute('x',x);text.setAttribute('y',y+size*.34);text.setAttribute('text-anchor',anchor);text.dataset.connectionLabel=part;text.setAttribute('class','connection-label');text.style.fontFamily={serif:'Georgia,serif',mono:'Consolas,monospace',interface:'"Segoe UI",system-ui,sans-serif'}[c.labelFont||'interface'];text.style.fontSize=size+'px';text.style.fontWeight=weight;text.style.fontStyle=c.labelItalic?'italic':'normal';text.style.stroke='none';text.setAttribute('fill',c.labelColor&&c.labelColor!=='auto'?c.labelColor:showBackground?'#ffffff':c.color);host.append(text);
  if(showBackground){const bounds=text.getBBox(),rect=document.createElementNS(ns,'rect');rect.setAttribute('x',bounds.x-10);rect.setAttribute('y',bounds.y-5);rect.setAttribute('width',bounds.width+20);rect.setAttribute('height',bounds.height+10);rect.setAttribute('rx',12);rect.setAttribute('fill',background==='auto'?(c.certainty==='confirmed'?'#247665':c.certainty==='unverified'||statusFallback?'#a77825':c.color):background);rect.setAttribute('class','connection-label-background');host.insertBefore(rect,text);}
+ return text;
 }
 
 // Opaque head, separate transparent interaction target; shared with audience export.
@@ -26,4 +27,38 @@ export function renderConnectionPin(host,c,point,{scale=1,className='connection-
  const head=make('circle',{cx:0,cy:0,r,fill,stroke:style==='dot'?'#fff':'#4e5751','stroke-width':1.2*scale});head.classList.add('pin-head');if(offline)head.setAttribute('data-offline-pin',style);g.append(head);
  if(style!=='dot'){g.append(make('path',{d:'M '+(-r*.75)+' '+(-r*.15)+' Q '+(-r*.45)+' '+(-r*1.1)+' '+(r*.55)+' '+(-r*.45),fill:'none',stroke:'#ffffffdd','stroke-width':2*scale,'stroke-linecap':'round'}));g.append(make('path',{d:'M '+(-r*.4)+' '+(r*.65)+' Q '+(r*.6)+' '+(r*.8)+' '+(r*.75)+' 0',fill:'none',stroke:'#4e575177','stroke-width':1.5*scale}));}
  host.append(g);return g;
+}
+
+export function renderConnectionLabels(host, c, center, path, branch, options = {}) {
+ const mode=c.labelMode||'center';
+ if (mode==='center') {
+   renderConnectionLabel(host,c,center.x,center.y,options);
+   return;
+ }
+ const placed=[], size=c.labelSize||12;
+ for (const end of ['from','to']) {
+   const label=c[end+'Label'];
+   if (!label?.trim()||c.showLabel===false) continue;
+   const length=branch?0:path.getTotalLength();
+   const point=branch?.splits[end]||path.getPointAtLength(length*(end==='from'?.18:.82));
+   const tree=branch&&c.branchLayout==='tree';
+   place({...c,label,showStatus:false},tree?point.x+18:point.x,
+     tree?point.y:point.y-Math.max(22,size+8),{...options,part:end,anchor:tree?'start':'middle'});
+ }
+ place(mode==='ends'?{...c,showLabel:false}:c,center.x,center.y,options);
+
+ function place(connection,x,y,settings) {
+   const group=host.ownerDocument.createElementNS(host.namespaceURI,'g');
+   host.append(group);
+   if(!renderConnectionLabel(group,connection,x,y,settings)){group.remove();return;}
+   const box=group.getBBox();
+   let top=box.y;
+   // Give the end labels first choice of space, then move any overlapping label up.
+   for(const prior of [...placed].sort((a,b)=>b.y-a.y)){
+     if(box.x<prior.x+prior.width+4&&box.x+box.width+4>prior.x&&
+        top<prior.y+prior.height+4&&top+box.height+4>prior.y)top=prior.y-box.height-4;
+   }
+   if(top!==box.y)group.setAttribute('transform','translate(0 '+(top-box.y)+')');
+   placed.push({x:box.x,y:top,width:box.width,height:box.height});
+ }
 }
