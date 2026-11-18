@@ -42,7 +42,10 @@ try{
    await page.locator('select[name=card]').selectOption(id);
    await submit();
  };
- await addBranch('from',seed.cards[0].id);
+ await link.press('Shift+F10');
+ await page.locator('.board-context-menu').getByText('Add from branch…',{exact:true}).click();
+ await page.locator('select[name=card]').selectOption(seed.cards[0].id);
+ await submit();
  await addBranch('to',seed.cards[3].id);
  const edited=()=>save().then(p=>p.connections.find(c=>c.id===shared.id));
  assert.deepEqual((await edited()).branches,{from:[seed.cards[0].id],to:[seed.cards[3].id]});
