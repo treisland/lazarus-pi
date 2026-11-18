@@ -237,3 +237,9 @@ Prior work checkpoint: `6051ecf`. Branch: `codex/notes-voice-and-evidence-lifecy
 Portable application: `release/True Holmes-win32-x64/True Holmes.exe`; keep the entire output folder together. Run development mode with `npm start`. App archive SHA-256: `2a160d1c7f1e18a467c48005276f25f51837fe3d0d25865aeb9a29cd1f937825`. The build manifest and verification report agree on the source and archive hash; no runtime source changes were present at build time.
 
 [Scope, upgrade notes and manual checklist](notes-voice-and-evidence-lifecycle.md). Voice-note playback/context/timestamps/pins, restart, confirmed note/evidence deletion, archive/restore, protected orphan review, actual file purge, stale reviews, save-failure recovery and linked originals inside assets are covered. Manual user acceptance remains pending; the milestone stays open. No branch push or PR was requested.
+
+## Milestone 33 local candidate — November 17, 2026
+
+Branch: `codex/audio-and-person-evidence`. Baseline `507e6ab`; verified runtime source `79b02b410bccabaab06bc258a20550aedbcfd153`. Full `npm run check` passed; final association normalization passed focused model/Electron and demo checks. All **32 packaged suites** passed on the rebuilt Windows portable application. Reports: `test-results/person-evidence-full-check.log`, `test-results/person-evidence-packaged-check.log`, `test-results/packaged-verification.json`.
+
+App archive SHA-256: `5dbc2888703f03c8a486161d5fdb5f6525e08c3b6858570ca240b16022ef266a`. Build manifest and packaged report agree on the source and archive hash, with no runtime source changes at build time. Run `release/True Holmes-win32-x64/True Holmes.exe` from its complete output folder, or `npm start` in the repository. [Feature scope, concepts and manual checklist](audio-and-person-evidence.md). User acceptance remains pending; no branch push or PR was requested.

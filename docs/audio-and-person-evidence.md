@@ -36,6 +36,6 @@ Fresh **Sample** investigations demonstrate an associated illustration and pinne
 
 ## Verification
 
-Focused command: `npm run test:person-evidence`. Full gate: `npm run check`. Packaged runner includes the new Electron suite. Verification and manual user acceptance are tracked separately.
+Focused command: `npm run test:person-evidence`. Full gate: `npm run check`. Full local gate passed (`test-results/person-evidence-full-check.log`, exit 0). Final association normalization additionally passed focused model/Electron and demo checks. All 32 packaged suites passed for runtime source `79b02b4` (`test-results/person-evidence-packaged-check.log`, `test-results/packaged-verification.json`, exit 0). Portable application: `release/True Holmes-win32-x64/True Holmes.exe`; development command: `npm start`. User manual acceptance remains pending.
 
 [Audio attachment concept](../design/concepts/true-holmes/attach-existing-audio-poc.png) · [Focused evidence concept](../design/concepts/true-holmes/person-associated-evidence-poc.png) · [Image generation prompts](../design/concepts/true-holmes/audio-and-person-evidence-prompts.md).
