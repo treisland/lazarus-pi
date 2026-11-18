@@ -34,6 +34,13 @@ try{
  await node(first.id).locator('h3').click();
  const before=await box(first.id),zoom=await page.locator('#zoom-label').innerText();
  await workspace();assert(await page.locator('[data-panel=list]').isVisible());
+ const navColumns=await page.locator('#research-nav .nav-item').evaluateAll(rows=>rows.map(row=>({
+  icon:row.querySelector('.outline-icon').getBoundingClientRect().left,
+  label:row.querySelector('span').getBoundingClientRect().left,
+ })));
+ assert(navColumns.length>1);
+ for(const row of navColumns)assert.deepEqual(row,navColumns[0]);
+ console.log('PASS expanded Workspace navigation uses aligned columns across every peer row');
  const after=await box(first.id);near(before.x,after.x);near(before.y,after.y);
  await workspace();assert(await page.locator('#rail-add-evidence').isVisible());
  await node(p.cards[1].id).locator('h3').click();assert(await page.locator('#inspector').isHidden());
