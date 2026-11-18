@@ -39,5 +39,10 @@ export async function boardControl(page, selector, surface) {
 
 export async function openEvidencePlacement(page,cardId){
  await page.locator('[data-board-appearance="'+cardId+'"] [data-select-evidence]').click();
- await page.locator('#inspector [data-jump-card="'+cardId+'"]').click();
+ const placement=page.locator('#inspector [data-jump-card="'+cardId+'"]');
+ if(!await placement.isVisible()){
+  const tab=await placement.evaluate(button=>button.closest('[role=tabpanel]')?.getAttribute('aria-labelledby'));
+  if(tab)await page.locator('#'+tab).click();
+ }
+ await placement.click();
 }

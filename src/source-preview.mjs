@@ -1,5 +1,12 @@
 import {mountAudioResearch} from './audio-research.mjs';
 function element(tag,text,className){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;}
+function showPassage(node, text, quote) {
+  const start = quote ? text.indexOf(quote) : -1;
+  if (start < 0) { node.textContent = text; return; }
+  const highlight = element('mark', quote);
+  node.replaceChildren(text.slice(0, start), highlight, text.slice(start + quote.length));
+  highlight.scrollIntoView({block: 'nearest'});
+}
 
 // Render only local bytes. No PDF annotations, actions, scripting or remote resources.
 export async function mountSourcePreview(container,source,desktop,onExcerpt,initialPage=1,initialRange=null,signal=null,options={}){
@@ -17,7 +24,11 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
   if(options.onCreateEvent)button('Create event from citation',()=>{const player=body.querySelector('audio,video'),start=player&&Number.isFinite(player.currentTime)?player.currentTime:initialRange?.start;return options.onCreateEvent({sourceId:source.id,locator:options.citationLocator&&(!body.querySelector('canvas')||currentPage===initialPage)?options.citationLocator:source.kind==='document'&&body.querySelector('canvas')?'Page '+currentPage:start!==undefined?'Time '+start.toFixed(2)+' seconds':selectedText()?'Selected passage':'Original source',...(source.kind==='document'?{page:currentPage}:{}),...(start!==undefined?{start,end:Math.max(start,initialRange?.end||start)}:{})});});
   if(options.onTakeNote)button('Take note',()=>{const player=body.querySelector('audio,video');options.onTakeNote({sourceId:source.id,...(source.kind==='document'?{page:currentPage}:{}),...(player&&Number.isFinite(player.currentTime)?{start:player.currentTime}:initialRange?{start:initialRange.start,end:initialRange.end}:{})});});
   const selectedText=()=>{const selection=window.getSelection();return selection&&body.contains(selection.anchorNode)&&body.contains(selection.focusNode)?selection.toString().trim():'';};
-  const excerpt=()=>{if(disposed)return;const text=selectedText();if(!text){status.textContent='Select a passage in this preview first.';return;}if(text.length>20000){status.textContent='Select an excerpt under 20,000 characters.';return;}onExcerpt({text,sourceId:source.id,locator:body.querySelector('canvas')?'Page '+currentPage:'Selected passage',...(body.querySelector('canvas')?{page:currentPage}:{})});};
+  const excerpt=(action=onExcerpt)=>{if(disposed)return;const text=selectedText();if(!text){status.textContent='Select a passage in this preview first.';return;}if(text.length>20000){status.textContent='Select an excerpt under 20,000 characters.';return;}return action({text,sourceId:source.id,locator:body.querySelector('canvas')?'Page '+currentPage:'Selected passage',...(body.querySelector('canvas')?{page:currentPage}:{})});};
+  if(options.onCreateStatement&&['document','reference','url'].includes(source.kind)){
+    const capture=button('Create statement from selection',()=>excerpt(options.onCreateStatement));
+    capture.onmousedown=event=>{if(selectedText())event.preventDefault();};
+  }
   try{
     if(source.kind==='video'){const data=await desktop.readAsset(source.id);if(disposed)return cleanup;const video=element('video');video.controls=true;video.src=data;video.preload='metadata';if(initialRange?.start!==undefined)video.addEventListener('loadedmetadata',()=>video.currentTime=Math.min(initialRange.start,video.duration||initialRange.start),{once:true});body.append(video);button('Create video evidence',()=>onExcerpt({sourceId:source.id,type:'source',mediaKind:'video',text:source.description||'',locator:'Full video'}));cleanup=()=>{video.pause();video.removeAttribute('src');video.load();};}
     else if(source.kind==='image'){
@@ -25,11 +36,11 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
       const image=element('img');image.src=data;image.alt=source.title;body.append(image);
       button('Create image evidence',()=>onExcerpt({sourceId:source.id,type:'image',text:source.description||'',locator:'Full image'}));
     }else if(source.kind==='audio'){
-      cleanup=await mountAudioResearch({body,controls,status,source,desktop,onExcerpt,initialRange,signal,onUpdate:options.onAudioUpdate});
+      cleanup=await mountAudioResearch({body,controls,status,source,desktop,onExcerpt,initialRange,signal,onCreateStatement:options.onCreateStatement,onUpdate:options.onAudioUpdate});
     }else if(source.kind==='document'&&(source.asset||source.linked)){
       const data=await desktop.readDocument(source.id);if(disposed)return cleanup;
       if(data.format==='text'){
-        const text=element('pre',data.text,'document-text');body.append(text);button('Create cited excerpt from selection',excerpt);
+        const text=element('pre','','document-text');body.append(text);showPassage(text,data.text,options.highlightQuote);button('Create cited excerpt from selection',excerpt);
       }else{
         status.textContent='Loading local PDF renderer…';
         const pdfjs=await import('../node_modules/pdfjs-dist/build/pdf.mjs');
@@ -53,7 +64,7 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
           renderTask=page.render({canvasContext:canvas.getContext('2d'),viewport});
           await renderTask.promise;if(disposed||token!==generation)return;
           const content=await page.getTextContent();if(disposed||token!==generation)return;
-          transcript=content.items.map(item=>item.str+(item.hasEOL?'\n':' ')).join('');text.textContent=transcript;
+          transcript=content.items.map(item=>item.str+(item.hasEOL?'\n':' ')).join('');showPassage(text,transcript,pageNumber===initialPage?options.highlightQuote:'');
           count.textContent='Page '+pageNumber+' of '+pdf.numPages;previous.disabled=pageNumber<=1;next.disabled=pageNumber>=pdf.numPages;status.textContent='Select text below the page to create a cited excerpt.';
         }
         previous.onclick=()=>show(Math.max(1,currentPage-1)).catch(e=>{if(!disposed&&e.name!=='RenderingCancelledException')status.textContent=e.message;});

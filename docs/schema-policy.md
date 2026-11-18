@@ -75,3 +75,11 @@ Board connections can optionally reference a `claimId`. Their endpoint placement
 ## Optional entity photo layout
 
 Entity records can set `attributes.entityLayout` to `photo` or `compact`, alongside the existing image `portraitSourceId`. Missing layout retains the compact legacy profile. Other values and non-image portrait sources are rejected. Conversion retains the original image source field and canonical evidence identity. Photo entities and compact portraits can retain image-detail endpoints; replacing/removing a portrait moves obsolete detail endpoints to card edges and retains review coordinates. Placement mediaFit remains independent across boards. These fields do not add portrait pixels, source IDs or private profile notes to audience projections.
+
+## Witness statements and investigation claims (milestone 40)
+
+Schema 3 supports private `statement` evidence records. The speaker label remains available if the optional person record is deleted. `attributes.statement` stores the interview and event dates, investigator notes, and excerpts. An excerpt has its own identity within the statement, a verbatim passage, an observation classification, optional attribution and estimate, an optional citation, and an optional shared-origin source. Citations use the same source, page, and time-range validation as other evidence.
+
+The optional `investigationClaims` registry stores free-text assertions, review status and rationale, citations, evidence links, and follow-ups. Each link points to an evidence record, a specific statement excerpt, or a direct source citation and records its role, explanation, and limitations. Follow-ups can cite a resolution source. Deleting an excerpt or evidence record detaches its claim links. Existing relationship claims keep their own registry and board behavior.
+
+Research bundles retain the full records and source assets. Audience projections omit private statements and the investigation-claim registry. Sources used as statement originals or excerpt citations are excluded from audience citations and media delivery while referenced by private statements.

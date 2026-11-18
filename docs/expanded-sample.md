@@ -22,4 +22,12 @@ Start on **Harbor investigation**, then open **Notebook → Start here · featur
 - Story: three saved scenes with presenter notes, reveal and transitions; synthetic narration remains unapproved.
 - Research: a paused watch with a clearly labeled locally generated finding; no network retrieval is required.
 
+## Try Witness Statements and Claims
+
+1. Open **Claims** and search for **Juniper Hospital**. The fictional newsroom exercise includes four assertions and their sources. On the **Juniper Hospital · newsroom exercise** board, open **Timeline** to find the ambulance diversion notice and the hospital's disclosure.
+2. Open **One Juniper Hospital unit switched to paper charts**. The excerpt supports a change observed in the nurse's unit. Select the transcript citation to jump to the highlighted passage. Open the statement to see the full account, private notes and linked claims.
+3. Open **Patient records were stolen from Juniper Hospital**. The claim is open. The public allegation and the nurse's secondhand excerpt trace to the same post. Open each source and compare what it establishes.
+4. Use **Attach evidence** to cite **Later update · hospital confirms data theft**. Set the role to **Supports**, then review the claim and explain what the new source establishes. Edit the open follow-up to mark it resolved and cite the same confirmation.
+5. To add an account, use **Add witness statement** in Evidence or on a person’s dossier. In a text or PDF preview, select a passage and choose **Create statement from selection**. Audio transcript cues have a **Create statement from cue** action. From a statement excerpt, choose **Link to claim** to attach it to an existing assertion or create a new one.
+
 Everything is fictional. Samples are independent editable copies. Save chooses a permanent folder; research export/import carries the canonical claims and copied assets. Media starts unapproved for audience delivery.

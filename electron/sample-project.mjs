@@ -14,6 +14,7 @@ import {newConnection} from '../src/connectors.mjs';
 import {createBookmark} from '../src/bookmarks.mjs';
 import {encodeWav,parseTranscript} from '../src/audio-model.mjs';
 import {createWatch,applyWatchResult} from '../src/research-watches.mjs';
+import {addNewsroomSample} from './sample-investigation.mjs';
 const require=createRequire(import.meta.url),{Store}=require('./storage.cjs');
 const DATE='2026-11-17T12:00:00.000Z';
 const sha=data=>createHash('sha256').update(data).digest('hex');
@@ -108,6 +109,9 @@ export async function createDemo({output,bundle=false,projectId=null}={}){
  const mediaView=makeView('Media consent and synthetic tone',media.id,p.chapters[1].id,[audioCard.id,imageReuse.id,pdfCard.id,quoteReuse.id]);mediaView.narration={sourceId:tone.id,start:0,end:2,delay:.25,volume:.2,autoplay:false,approved:false};
  createBookmark(p,{title:'Start · competing accounts',boardId:overview.id,cardId:quote.id,viewport:{x:20,y:10,zoom:.75}});createBookmark(p,{title:'Media lab',boardId:media.id,cardId:audioCard.id,viewport:{x:20,y:20,zoom:.8}});createBookmark(p,{title:'People and disputed reporting lines',boardId:people.id,cardId:peopleWitness.id,viewport:{x:20,y:10,zoom:.7}});
  const watch=createWatch({title:'Paused fictional research watch · no network run',kind:'page',urls:'https://example.com/harbor-demo-page',keywords:'gate',boardId:overview.id,evidenceId:question.evidenceId,intervalMinutes:60,requestBudget:2},Date.parse(DATE));p.research.watches.push(watch);const fixtureText='FICTIONAL LOCAL FIXTURE: the gate timing remains unresolved. No network retrieval was performed.';applyWatchResult(p,watch.id,{items:[{url:watch.urls[0],title:'Fictional gate update · review exercise',text:fixtureText,hash:sha(fixtureText),publisher:'Local demo fixture',publishedAt:'1908-10-14'}]},Date.parse(DATE));watch.paused=true;watch.lastStatus='Paused demonstration fixture; no network request has been made.';p.research.runs[0].status='fixture';p.research.runs[0].message='Generated locally for the review-inbox exercise; not fetched from the URL.';
+ await addNewsroomSample(p,dir);
+ guide.text+='\n## Newsroom exercise\n\nOpen Claims and search for Juniper Hospital. Compare the paper-charts claim with the open data-theft claim. Open each excerpt in the nurse interview. The public post and secondhand report share one origin. To practice updating a reviewed claim, attach the later hospital confirmation from Sources and resolve the open follow-up.\n';
+ p.notebook=guide.text;
  validateProject(p);const store=new Store();let bundlePath=null;try{await store.attach(dir,p.id);await store.save(p);if(bundle){bundlePath=path.join(dir,'Harbor-demo.thbundle');await store.exportBundle(p,bundlePath);}}finally{await store.release();}
  await fs.writeFile(path.join(dir,'DEMO-README.txt'),'TRUE HOLMES LOCAL DEMONSTRATION\n\nOpen this folder using Project menu > Open project folder.\nAll people, dates, quotations, documents and images are fictional.\nAudio is a synthetic calibration tone, not speech or witness testimony.\nThe research watch is paused and its finding is a locally generated fixture.\nNo network request was performed. Keep it paused for offline testing.\nImages and narration begin unapproved. Review them before audience approval.\nFull walkthrough: docs/manual-test-roadmap.md in the repository.\n\nThis generator refuses existing destinations; edit this copy freely.\n',{flag:'wx'});
  return {dir,project:p,bundlePath};

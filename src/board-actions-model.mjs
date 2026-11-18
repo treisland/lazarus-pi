@@ -19,6 +19,8 @@ export function mediaReplacementImpact(project,placementId){
 }
 export function replaceEvidenceMedia(project,placementId,source){
  const impact=mediaReplacementImpact(project,placementId);if(!impact)throw Error('Evidence no longer exists.');const e=impact.evidence,previous=e.sourceId;
+ if(e.type==='statement')throw Error('Use Edit statement to change the original source.');
+ if(['image','audio'].includes(source.kind)&&e.type==='person'&&project.evidence.some(record=>record.attributes.statement?.personId===e.id))throw Error('This person is linked to a witness statement.');
  // A replacement gets its own source; references to the original remain intact.
  if(project.sources.some(s=>s.id===source.id))throw Error('Replacement needs a new source identity.');
  const review={previousSourceId:previous,newSourceId:source.id,detailPins:impact.detailPins,savedDetailPins:impact.savedDetailPins,ranges:impact.ranges?{start:e.attributes.audioStart,end:e.attributes.audioEnd}:null,crops:impact.placements.filter(c=>c.mediaFit).map(c=>({placementId:c.id,settings:structuredClone(c.mediaFit)})),approved:impact.approved};

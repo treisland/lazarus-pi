@@ -39,6 +39,7 @@ GitHub tracking issues are linked where available. No dates or public release ar
 | [33. Audio attachments and person-focused evidence](https://github.com/treisland/true-holmes/milestone/21) | [Scope and testing](audio-and-person-evidence.md) | Implemented and locally verified; user testing pending |
 | [34. Canvas-first Evidence board](https://github.com/treisland/true-holmes/milestone/22) | Acceptance criteria in milestone | Implemented on branch, display acceptance pending |
 | [39. Evidence board UX polish](https://github.com/treisland/true-holmes/milestone/28) | [Design concepts](../design/concepts/true-holmes/) | Implemented; user testing pending |
+| [40. Witness Statements and Claims](https://github.com/treisland/true-holmes/milestone/29) | [Newsroom sample walkthrough](expanded-sample.md#try-witness-statements-and-claims) | Implemented and demo-verified; user testing pending |
 
 ## 18. Drag-and-drop and paste evidence
 

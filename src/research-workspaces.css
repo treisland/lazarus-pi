@@ -1,4 +1,21 @@
 /* Canonical evidence, timeline and project-wide relationship workspaces. */
+.investigation-claims-layout {
+ display:grid;grid-template-columns:minmax(175px, 270px) minmax(0, 1fr);gap:20px;align-items:start;
+}
+.investigation-stack {display:grid;gap:12px;min-width:0}
+.investigation-stack h3,.investigation-stack h4,.investigation-stack p {margin:0}
+.investigation-stack button {max-width:100%;overflow-wrap:anywhere;text-align:left;justify-self:start}
+.investigation-stack button[aria-current=true] {border-color:var(--accent);background:var(--accent-soft)}
+.investigation-claim-detail,.investigation-entry {border:1px solid var(--border);border-radius:10px;padding:14px;background:var(--panel)}
+.investigation-entry button,.investigation-actions button {margin:5px 5px 0 0}
+.statement-words {white-space:pre-wrap;overflow-wrap:anywhere}
+blockquote.statement-words {border-inline-start:3px solid var(--accent);margin:6px 0;padding:6px 10px}
+body:not(.workspace-focused):not(.media-viewer-open) .workspace:has(#claims-panel:not(.hidden)) {
+ --details-effective:0px;
+ grid-template-columns:var(--navigation-effective) minmax(0,1fr);
+}
+body:not(.workspace-focused):not(.media-viewer-open) .workspace:has(#claims-panel:not(.hidden)) .inspector-shell {display:none}
+@media(max-width:900px) {.investigation-claims-layout {grid-template-columns:minmax(0,1fr)}}
 .evidence-workspace-open .sidebar-search{display:none}
 body.evidence-workspace-open:not(.workspace-focused):not(.media-viewer-open) .workspace:not(:has(.evidence-dossier-header)){--details-effective:0px}
 body.evidence-workspace-open:not(.workspace-focused):not(.media-viewer-open) .inspector-shell:not(:has(.evidence-dossier-header)){display:none}

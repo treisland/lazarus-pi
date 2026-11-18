@@ -268,6 +268,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
  frame.append(header,identity,tabs);
  host.append(frame,...Object.values(panels));
  for(const [key,title,type]of [['title','Title','text'],['status','Review status','text'],['type','Type','text'],['text','Content','textarea']]){
+  if(e.type==='statement'&&['type','text'].includes(key))continue;
   const input=field(key==='title'?fields:panels.details,title,key,e[key],{type,max:key==='text'?20000:200,choices:key==='type'?['note','person','event','quote','source','question','image','audio'].map(v=>[v,v]):key==='status'?reviewStates.map(v=>[v,v]):null});
   input.dataset.field=key;
   if(key==='title')input.onkeydown=event=>{
