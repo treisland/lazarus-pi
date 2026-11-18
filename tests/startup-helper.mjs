@@ -12,7 +12,7 @@ export async function enterInvestigation(page){
 export async function boardControl(page, selector, surface) {
  const trigger = {
   navigation: '#toggle-navigation',
-  dossier: '#board-dossier',
+  dossier: '#restore-inspector',
   filters: '#board-filters',
   layout: '#board-layout',
  }[surface];

@@ -5,13 +5,14 @@ const env={...process.env,TH_TEST_DIR:dir,TH_TEST_USERDATA:path.join(root,'profi
 const node=id=>page.locator('[data-card="'+id+'"]'),box=async id=>node(id).boundingBox(),camera=()=>page.locator('#world').evaluate(n=>n.style.transform),save=async()=>{await page.evaluate(()=>window.flushProject());return JSON.parse(await fs.readFile(path.join(dir,'project.json'),'utf8'));},near=(a,b)=>assert(Math.abs(a-b)<1.1,a+' versus '+b),exit=()=>page.locator('#focus-toolbar').getByRole('button',{name:'Exit focus',exact:true}).click();
 try{
  await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=open]').click();await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='Panel layout fixture');const first=p.cards[0];
- const inspect=()=>page.locator('#board-dossier').click();
+ const inspect=()=>page.locator('#restore-inspector').click();
+ const closeDetails=()=>page.locator('#toggle-inspector').click();
  const workspace=()=>page.locator('#toggle-navigation').click();
  const fit=()=>page.locator('#fit').click();
  const viewportSize=()=>page.locator('#viewport').boundingBox();
  const resize=async(width,height)=>{await app.evaluate(({BrowserWindow},size)=>{const window=BrowserWindow.getAllWindows()[0];window.unmaximize();window.setContentSize(...size);},[width,height]);await page.waitForFunction(([w,h])=>innerWidth===w&&innerHeight===h,[width,height]);};
  assert(await page.locator('#rail-add-evidence').isVisible());assert(await page.locator('#inspector').isHidden());
- const rightTab=await page.locator('#board-dossier').boundingBox();
+ const rightTab=await page.locator('#restore-inspector').boundingBox();
  const canvas=await viewportSize();
  near(rightTab.x+rightTab.width,canvas.x+canvas.width);
  assert(await page.locator('#connection-toolbar').isHidden());
@@ -28,7 +29,7 @@ try{
  console.log('PASS default canvas, on-demand navigation and dossier preserve pan and zoom');
  for(const [width,height] of [[1920,1080],[1536,864],[1280,720],[1100,690]]){
   await resize(width,height);
-  if(await page.locator('#inspector').isVisible())await inspect();
+  if(await page.locator('#inspector').isVisible())await closeDetails();
   const full=await viewportSize();
   assert(full.width>=width-60);
   assert(full.height>=height-150);
@@ -37,11 +38,9 @@ try{
   const initialCamera=await camera();
   await inspect();
   assert.equal(await camera(),initialCamera);
-  if(await page.locator('#pin-dossier').getAttribute('aria-pressed')==='false')await page.locator('#pin-dossier').click();
   const docked=await viewportSize();
   assert.equal(await camera(),initialCamera);
-  if(width>=1200)assert(docked.width<full.width-200);
-  else near(docked.width,full.width);
+  assert(docked.width<full.width-200);
   await fit();
   const fitted=await viewportSize();
   for(const card of p.cards){
@@ -52,7 +51,7 @@ try{
   }
   assert(fitted.height>=height-150);
  }
- await page.locator('#pin-dossier').click();await inspect();
+ await closeDetails();
  await page.locator('#board-filters').click();
  await page.locator('#search').fill('jonah');
  assert.equal(await page.locator('#board-filters').innerText(),'Filters (1)');
@@ -70,17 +69,18 @@ try{
  assert(await page.locator('.sidebar').isHidden());
  assert(await page.locator('.board-heading').isHidden());
  assert(await page.locator('#toggle-navigation').isHidden());
- assert(await page.locator('#board-dossier').isHidden());
+ assert(await page.locator('#restore-inspector').isHidden());
  assert(await page.locator('#inspector').isHidden());
  const focusAfter=await box(first.id);near(focusBefore.x,focusAfter.x);near(focusBefore.y,focusAfter.y);
  await exit();
  assert.equal(await page.evaluate(()=>localStorage.getItem('th-workspace-panels')),preferences);
  assert(await page.locator('#inspector').isHidden());
- console.log('PASS usable canvas at scaled window sizes, responsive docking, toolbar popovers and focus');
+ console.log('PASS usable canvas at scaled window sizes, shared docking, toolbar popovers and focus');
  await node(first.id).locator('h3').click();const returnBefore=await box(first.id);await page.locator('#focus-options-toggle').click();await page.locator('#focus-selection').click();assert(await page.locator('#focus-toolbar').isVisible());const selected=await box(first.id),viewport=await page.locator('#viewport').boundingBox();assert(selected.x>=viewport.x&&selected.y>=viewport.y&&selected.x+selected.width<=viewport.x+viewport.width+1);const focusedCamera=await camera();await page.mouse.move(100,180);await page.mouse.down();await page.mouse.move(150,210,{steps:5});await page.mouse.up();assert.notEqual(await camera(),focusedCamera);const afterPan=await box(first.id),selectedAfterPan=await node(first.id).evaluate(n=>n.classList.contains('selected'));await page.locator('#viewport').focus();await page.keyboard.press('Escape');assert(await page.locator('#focus-toolbar').isHidden());assert.equal(await node(first.id).evaluate(n=>n.classList.contains('selected')),selectedAfterPan);const afterExit=await box(first.id);near(afterPan.x,afterExit.x);near(afterPan.y,afterExit.y);await page.locator('#return-board-view').click();const returned=await box(first.id);near(returnBefore.x,returned.x);near(returnBefore.y,returned.y);console.log('PASS Focus selection frames cards; exit retains panning/selection and Return view remains accurate across panel changes');
  await page.locator('#focus-workspace').click();await page.locator('#focus-toolbar').getByRole('button',{name:'Add evidence',exact:true}).click();await page.locator('#add-card-popover').getByRole('menuitem',{name:'Note',exact:true}).click();const added=(await save()).cards.at(-1);assert(await page.locator('#focus-toolbar').isVisible());await node(added.id).click({button:'right'});await page.locator('#board-context-menu').getByRole('menuitem',{name:'Edit title',exact:true}).click();await page.locator('#board-inline-editor input').fill('Edited during focus');await page.keyboard.press('Escape');assert(await page.locator('#focus-toolbar').isVisible());await node(added.id).click({button:'right'});await page.locator('#board-context-menu').getByRole('menuitem',{name:'Show details',exact:true}).click();assert(await page.locator('#inspector').isVisible());assert(await page.locator('#focus-toolbar').isVisible());await page.locator('#toggle-inspector').click();assert(await page.locator('#inspector').isHidden());console.log('PASS focus keeps Add evidence, inline editing, contextual details and nested Escape behavior available');
- for(let i=0;i<4;i++)await page.locator('#zoom-out').click();await node(image.id).locator('h3').click();const question=p.cards.find(c=>p.evidence.find(e=>e.id===c.evidenceId)?.type==='question'),fromPin=await page.locator('[data-pin-card="'+image.id+'"][data-pin=right]').boundingBox(),toPin=await page.locator('[data-pin-card="'+question.id+'"][data-pin=top]').boundingBox(),edgeCount=(await save()).connections.length;await page.mouse.move(fromPin.x+fromPin.width/2,fromPin.y+fromPin.height/2);await page.mouse.down();await page.mouse.move(toPin.x+toPin.width/2,toPin.y+toPin.height/2,{steps:8});await page.mouse.up();assert.equal((await save()).connections.length,edgeCount+1);await page.keyboard.press('Control+z');assert.equal((await save()).connections.length,edgeCount);assert(await page.locator('#focus-toolbar').isVisible());await page.keyboard.press('Control+Shift+z');assert.equal((await save()).connections.length,edgeCount+1);console.log('PASS drawing connections and content Undo/Redo remain available in focus');await node(image.id).locator('h3').click();await page.keyboard.press('ArrowRight');await node(image.id).click({button:'right'});await page.locator('#board-context-menu').getByRole('menuitem',{name:'Open media / source',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#media-viewer img')?.naturalWidth>0);assert(await page.locator('#media-viewer').isVisible());assert(await page.locator('#focus-toolbar').isVisible());await page.locator('#media-viewer').getByRole('button',{name:'Full screen',exact:true}).click();assert(await page.locator('#media-viewer .viewer-panel-collapse').isHidden());await page.keyboard.press('Escape');assert(await page.locator('#media-viewer').isVisible());await page.keyboard.press('Escape');assert(await page.locator('#media-viewer').isHidden());assert(await page.locator('#focus-toolbar').isVisible());await exit();await workspace();await page.locator('[data-panel=list]').click();assert.equal(await page.locator('#toggle-navigation').getAttribute('aria-expanded'),'true');await workspace();assert(await page.locator('#rail-add-evidence').isVisible());await page.locator('#person-evidence-focus').selectOption(first.evidenceId);assert(await page.locator('#person-evidence-focus').isVisible());await page.locator('#focus-workspace').click();assert(await page.locator('#person-evidence-focus').isVisible());assert(await page.locator('#focus-toolbar').getByRole('button',{name:'Connect evidence',exact:true}).isHidden());await page.locator('.person-evidence-grid').getByRole('button',{name:'Gate photograph',exact:true}).click();await page.locator('#focus-toolbar').getByRole('button',{name:'Show selected details',exact:true}).click();assert(await page.locator('#inspector').isVisible());await page.locator('#inspector [data-field=title]').fill('Edited in evidence focus');await page.locator('#inspector [data-field=title]').blur();assert((await save()).evidence.some(e=>e.title==='Edited in evidence focus'));await page.locator('#focus-toolbar').getByRole('button',{name:'Exit focus',exact:true}).click();console.log('PASS media opens as a focus overlay, Escape closes it first, and associated-evidence pages support focus');
+ for(let i=0;i<4;i++)await page.locator('#zoom-out').click();await node(image.id).locator('h3').click();const question=p.cards.find(c=>p.evidence.find(e=>e.id===c.evidenceId)?.type==='question'),fromPin=await page.locator('[data-pin-card="'+image.id+'"][data-pin=right]').boundingBox(),toPin=await page.locator('[data-pin-card="'+question.id+'"][data-pin=top]').boundingBox(),edgeCount=(await save()).connections.length;await page.mouse.move(fromPin.x+fromPin.width/2,fromPin.y+fromPin.height/2);await page.mouse.down();await page.mouse.move(toPin.x+toPin.width/2,toPin.y+toPin.height/2,{steps:8});await page.mouse.up();assert.equal((await save()).connections.length,edgeCount+1);await page.keyboard.press('Control+z');assert.equal((await save()).connections.length,edgeCount);assert(await page.locator('#focus-toolbar').isVisible());await page.keyboard.press('Control+Shift+z');assert.equal((await save()).connections.length,edgeCount+1);console.log('PASS drawing connections and content Undo/Redo remain available in focus');await node(image.id).locator('h3').click();await page.keyboard.press('ArrowRight');await node(image.id).click({button:'right'});await page.locator('#board-context-menu').getByRole('menuitem',{name:'Open media / source',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#media-viewer img')?.naturalWidth>0);assert(await page.locator('#media-viewer').isVisible());assert(await page.locator('#focus-toolbar').isVisible());await page.locator('#media-viewer').getByRole('button',{name:'Full screen',exact:true}).click();assert(await page.locator('#media-viewer .viewer-panel-collapse').isHidden());await page.keyboard.press('Escape');assert(await page.locator('#media-viewer').isVisible());await page.keyboard.press('Escape');assert(await page.locator('#media-viewer').isHidden());assert(await page.locator('#focus-toolbar').isVisible());await exit();await inspect();await workspace();await page.locator('[data-panel=list]').click();assert(await page.locator('#inspector').isVisible());await closeDetails();assert.equal(await page.locator('#toggle-navigation').getAttribute('aria-expanded'),'true');await workspace();assert(await page.locator('#rail-add-evidence').isVisible());await page.locator('#person-evidence-focus').selectOption(first.evidenceId);assert(await page.locator('#person-evidence-focus').isVisible());await page.locator('#focus-workspace').click();assert(await page.locator('#person-evidence-focus').isVisible());assert(await page.locator('#focus-toolbar').getByRole('button',{name:'Connect evidence',exact:true}).isHidden());await page.locator('.person-evidence-grid').getByRole('button',{name:'Gate photograph',exact:true}).click();await page.locator('#focus-toolbar').getByRole('button',{name:'Show selected details',exact:true}).click();assert(await page.locator('#inspector').isVisible());await page.locator('#inspector [data-field=title]').fill('Edited in evidence focus');await page.locator('#inspector [data-field=title]').blur();assert((await save()).evidence.some(e=>e.title==='Edited in evidence focus'));await page.locator('#focus-toolbar').getByRole('button',{name:'Exit focus',exact:true}).click();console.log('PASS media opens as a focus overlay, Escape closes it first, and associated-evidence pages support focus');
  await page.locator('[data-panel=board]').click();
+ assert(await page.locator('#inspector').isHidden());
  await node(image.id).locator('h3').click();
  await page.locator('#focus-options-toggle').click();await page.locator('#focus-selection').click();
  await page.screenshot({path:'test-results/workspace-focus.png'});
