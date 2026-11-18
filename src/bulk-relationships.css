@@ -1,0 +1,70 @@
+#bulk-selection-tools {
+  position: absolute;
+  z-index: 12;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: var(--shadow);
+}
+#bulk-selection-tools span { padding-inline: 7px; }
+#bulk-selection-tools span:empty { display: none; }
+#bulk-selection-tools[hidden], #bulk-selection-tools [hidden],
+.bulk-relationship-dialog [hidden] { display: none; }
+#bulk-selection-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 6px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+#bulk-selection-menu:popover-open { display: grid; gap: 4px; }
+.evidence-card.bulk-source, .board-section.bulk-source { outline: 3px solid #29977e; outline-offset: 3px; }
+.evidence-card.bulk-target, .board-section.bulk-target { outline: 3px dashed #b58132; outline-offset: 3px; }
+.evidence-card.bulk-source::after, .evidence-card.bulk-target::after {
+  position: absolute;
+  top: 7px;
+  right: 40px;
+  background: #20705e;
+  color: white;
+  border-radius: 5px;
+  padding: 2px 6px;
+  content: '✓';
+  pointer-events: none;
+}
+.evidence-card.bulk-target::after { content: 'Target'; background: #855814; }
+.bulk-relationship-dialog { width: min(630px, 94vw); }
+.bulk-relationship-dialog::backdrop { backdrop-filter: none; background: #10251b2e; }
+.bulk-relationship-dialog form { display: grid; gap: 12px; }
+.bulk-relationship-dialog h2, .bulk-relationship-dialog p { margin: 0; }
+.bulk-relationship-dialog label { display: block; }
+.bulk-relationship-dialog label > :is(select, textarea, input:not([type=checkbox])) { margin-top: 4px; }
+.bulk-relationship-dialog fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.bulk-relationship-dialog [data-pairs] div { max-height: 180px; overflow: auto; }
+.bulk-relationship-dialog [data-pairs] label, .bulk-relationship-dialog [data-claim] label { margin-bottom: 6px; }
+.bulk-relationship-dialog .bulk-sides, .bulk-dialog-actions { display: flex; gap: 8px; align-items: center; }
+.bulk-relationship-dialog .bulk-sides p { overflow-wrap: anywhere; }
+.bulk-relationship-dialog .bulk-sides button { flex: none; }
+.bulk-dialog-actions { justify-content: flex-end; }
+.bulk-relationship-dialog [data-error] { color: var(--text); font-weight: 700; }
+[data-bulk-trunk] { cursor: pointer; }

@@ -3,6 +3,7 @@ import {validateEvidenceAssociations} from './person-evidence-model.mjs';
 import {compareEvents,eventAttributes} from './timeline-events.mjs';
 import {validateBoardLayout} from './board-layouts.mjs';
 import {photoEntity,entityImageSourceId} from './entity-images.mjs';
+import {validateBulkClaims} from './bulk-relationships.mjs';
 import {validateClaims,removeClaim,pruneClaimBranch} from './relationship-claims.mjs';
 import {stackedCards} from './board-actions-model.mjs';
 import {validateCardAppearances,effectiveCardAppearance} from './card-appearance.mjs';
@@ -95,7 +96,7 @@ export function validateProject(p,{legacy=false}={}) {
  assert(o&&str(o.id,200)&&/^[a-zA-Z0-9_-]+$/.test(o.id)&&!all.has(o.id),'Invalid or duplicated identity.');all.add(o.id);
  }
  for(const j of p.junctions||[]){assert(j&&str(j.id,200)&&/^[a-zA-Z0-9_-]+$/.test(j.id)&&!all.has(j.id),'Invalid connection point identity.');all.add(j.id);assert(p.boards.some(b=>b.id===j.boardId)&&str(j.title,200)&&number(j.x,-100000,100000)&&number(j.y,-100000,100000),'Invalid connection point.');}
- validateClaims(p,all);validateCardAppearances(p);validateConnectionSettings(p);validateNotes(p,all);validateEvidenceAssociations(p);validateTags(p,all);validateAudioResearch(p);
+ validateClaims(p,all);validateBulkClaims(p,all);validateCardAppearances(p);validateConnectionSettings(p);validateNotes(p,all);validateEvidenceAssociations(p);validateTags(p,all);validateAudioResearch(p);
  for(const item of [...(p.tags||[]),...(p.bookmarks||[]),...(p.research?.watches||[]),...(p.research?.findings||[])]){assert(item&&str(item.id,200)&&/^[a-zA-Z0-9_-]+$/.test(item.id)&&!all.has(item.id),'Invalid or duplicated registry identity.');all.add(item.id);}
  const cs=new Map(p.cards.map(x=>[x.id,x])),ss=new Set(p.sources.map(x=>x.id)),sections=new Map(p.sections.map(x=>[x.id,x])),chs=new Set(p.chapters.map(x=>x.id)),boards=new Set(p.boards.map(x=>x.id)),evs=new Set(p.evidence.map(e=>e.id)),folders=new Map(p.folders.map(x=>[x.id,x]));
  const cites=arr=>{assert(Array.isArray(arr)&&arr.length<=100,'Invalid citations.');for(const c of arr){assert(c&&ss.has(c.sourceId)&&str(c.locator,2000),'Invalid citation.');if(c.page!==undefined)assert(Number.isInteger(c.page)&&c.page>0&&c.page<=10000,'Invalid citation page.');if(c.start!==undefined)assert(number(c.start,0,1e7)&&number(c.end,c.start,1e7),'Invalid citation time range.');}};
