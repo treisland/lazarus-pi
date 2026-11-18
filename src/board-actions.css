@@ -9,6 +9,7 @@
 body[data-workspace-theme] #viewport .evidence-card .pin[data-pin]:before{display:none}
 
 .board-resize-overlay{pointer-events:all;cursor:nwse-resize}.board-resize-overlay path{pointer-events:none}
+#board-marquee{position:absolute;z-index:16;pointer-events:none;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}
 
 #viewport #connection-legend{bottom:85px}
 

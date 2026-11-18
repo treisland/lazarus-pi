@@ -1,16 +1,38 @@
 import {fitCamera} from './board-actions-model.mjs';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 export function mountBoardNavigation({host,getItems,getSelection,getCamera,setCamera,getContext}){
- let previous=null,frame=0,lastContext='',open=localStorage.getItem('th-board-minimap')==='true',autoCollapsed=false,gesture=null;
+ let previous=null,fittedSelection=null,frame=0,lastContext='',open=localStorage.getItem('th-board-minimap')==='true',autoCollapsed=false,gesture=null;
  const fit=el('button','Fit selection'),back=el('button','Return view');fit.id='fit-selection';fit.title='Fit selected cards (F)';back.id='return-board-view';back.title='Return to the camera before focus';host.querySelector('.zoom-controls').prepend(fit,back);
  const map=el('aside');map.id='board-minimap';map.setAttribute('aria-label','Board overview');const toggle=el('button','▧ Board overview');toggle.setAttribute('aria-expanded',String(open));const body=el('div'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 220 150');svg.setAttribute('role','group');svg.setAttribute('tabindex','0');svg.setAttribute('aria-label','Board minimap. Click to focus; drag the viewport rectangle to pan. Arrow keys pan the board; Fit board and Fit selection frame evidence.');body.append(svg);map.append(toggle,body);host.append(map);
  function applyOpen(){body.hidden=!open;toggle.setAttribute('aria-expanded',String(open));host.classList.toggle('minimap-open',open);schedule();}toggle.onclick=()=>{open=!open;autoCollapsed=false;localStorage.setItem('th-board-minimap',String(open));applyOpen();};
- function focus(items){const rect=host.getBoundingClientRect(),next=fitCamera(items,rect.width,rect.height);if(next){const current=getCamera();if(Math.abs(next.x-current.x)>1e-6||Math.abs(next.y-current.y)>1e-6||Math.abs(next.zoom-current.zoom)>1e-8){previous={...current};setCamera(next);}schedule();}}
- fit.onclick=()=>focus(getItems().filter(c=>getSelection().includes(c.id)));back.onclick=()=>{if(previous){const next=previous;previous=null;setCamera(next);schedule();}};
+ function syncContext(){const context=getContext();if(context!==lastContext){previous=fittedSelection=null;lastContext=context;itemsDirty=shapesDirty=true;}}
+ function fitSelection({toggle=false}={}){
+  syncContext();
+  const ids=new Set(getSelection()),items=getItems().filter(item=>ids.has(item.id));
+  const key=items.map(item=>item.id).sort().join(',');
+  if(toggle&&previous&&(!key||key===fittedSelection)){returnView();return;}
+  const rect=host.getBoundingClientRect(),next=fitCamera(items,rect.width,rect.height);
+  if(!next)return;
+  const current=getCamera();
+  const changed=Math.abs(next.x-current.x)>1e-6||Math.abs(next.y-current.y)>1e-6||Math.abs(next.zoom-current.zoom)>1e-8;
+  if(toggle)previous??={...current};
+  else if(changed)previous={...current};
+  fittedSelection=key;
+  if(changed)setCamera(next);
+  schedule();
+ }
+ function returnView(){
+  syncContext();
+  if(!previous)return;
+  const next=previous;
+  previous=fittedSelection=null;
+  setCamera(next);schedule();
+ }
+ fit.onclick=()=>fitSelection();back.onclick=returnView;
  let geometry=null,cachedItems=[],itemsDirty=true,shapesDirty=true,viewportRect=null;
  function updateRect(node,c){const {left,top,scale,offsetX,offsetY}=geometry;for(const [key,value]of Object.entries({x:(c.x-left)*scale+offsetX,y:(c.y-top)*scale+offsetY,width:Math.max(2,c.width*scale),height:Math.max(2,c.height*scale)}))node.setAttribute(key,value);}
  function render(){
-  frame=0;const context=getContext();if(context!==lastContext){previous=null;lastContext=context;itemsDirty=shapesDirty=true;}
+  frame=0;syncContext();
   if(itemsDirty){cachedItems=getItems();itemsDirty=false;}
   const selected=new Set(getSelection());fit.disabled=!cachedItems.some(c=>selected.has(c.id));back.disabled=!previous;applyVisibility();if(!open||!host.clientWidth||!host.clientHeight)return;
   const camera=getCamera(),view={x:-camera.x/camera.zoom,y:-camera.y/camera.zoom,width:host.clientWidth/camera.zoom,height:host.clientHeight/camera.zoom};
@@ -28,5 +50,5 @@ export function mountBoardNavigation({host,getItems,getSelection,getCamera,setCa
  svg.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();e.stopPropagation();const camera=getCamera(),step=e.shiftKey?120:40;if(!previous)previous={...camera};setCamera({...camera,x:camera.x+(e.key==='ArrowLeft'?step:e.key==='ArrowRight'?-step:0),y:camera.y+(e.key==='ArrowUp'?step:e.key==='ArrowDown'?-step:0)});schedule();};
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&gesture){e.preventDefault();e.stopImmediatePropagation();setCamera(gesture.camera);gesture=null;schedule();}},true);
  new ResizeObserver(()=>{shapesDirty=true;if(host.clientWidth>0&&host.clientWidth<600&&open){open=false;autoCollapsed=true;applyOpen();}else if(host.clientWidth>=600&&autoCollapsed&&localStorage.getItem('th-board-minimap')==='true'){open=true;autoCollapsed=false;applyOpen();}schedule();}).observe(host);applyOpen();
- return {schedule,fitSelection:()=>focus(getItems().filter(c=>getSelection().includes(c.id))),shiftOrigin(dx,dy){if(previous){previous.x+=dx;previous.y+=dy;}schedule();},reset:()=>{previous=null;lastContext=getContext();schedule(true);}};
+ return {schedule,fitSelection,toggleSelection:()=>fitSelection({toggle:true}),shiftOrigin(dx,dy){if(previous){previous.x+=dx;previous.y+=dy;}schedule();},reset:()=>{previous=fittedSelection=null;lastContext=getContext();schedule(true);}};
 }

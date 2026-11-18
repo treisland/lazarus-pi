@@ -15,17 +15,17 @@ export function setupCardMenu({triggers,onChoose}) {
   document.body.append(popover);
   const menu=popover.querySelector('[role="menu"]');
   const items=[...menu.querySelectorAll('[role="menuitem"]')];
-  let opener=null,query='',lastKey=0;
+  let opener=null,context=null,query='',lastKey=0;
 
   function position() {
     if(popover.hidden||!opener)return;
     const rect=opener.getBoundingClientRect();
     popover.style.maxHeight=Math.max(100,window.innerHeight-24)+'px';
-    const desiredTop=rect.bottom+8;
+    const desiredTop=context?.clientY??rect.bottom+8;
     const top=Math.max(12,Math.min(desiredTop,window.innerHeight-240));
     popover.style.top=top+'px';
     popover.style.maxHeight=(window.innerHeight-top-12)+'px';
-    popover.style.left=Math.max(12,Math.min(rect.right-12,window.innerWidth-popover.offsetWidth-12))+'px';
+    popover.style.left=Math.max(12,Math.min(context?.clientX??rect.right-12,window.innerWidth-popover.offsetWidth-12))+'px';
   }
   function focusItem(index) {
     items.forEach((item,i)=>item.tabIndex=i===index?0:-1);
@@ -34,17 +34,17 @@ export function setupCardMenu({triggers,onChoose}) {
   }
   function close(restoreFocus=false) {
     popover.hidden=true;
-    opener?.setAttribute('aria-expanded','false');
+    if(!context)opener?.setAttribute('aria-expanded','false');
     if(restoreFocus)opener?.focus({preventScroll:true});
-    query='';
+    context=null;query='';
   }
-  function open(trigger,last=false) {
-    if(!popover.hidden&&trigger===opener){close(true);return;}
-    close();opener=trigger;
+  function open(trigger,last=false,at=null) {
+    if(!at&&!popover.hidden&&trigger===opener){close(true);return;}
+    close();opener=trigger;context=at;
     // The project menu and card picker should never overlap.
     document.querySelector('#file-menu')?.classList.add('hidden');
     document.querySelector('#file-menu-button')?.setAttribute('aria-expanded','false');
-    popover.hidden=false;opener.setAttribute('aria-expanded','true');
+    popover.hidden=false;if(!context)opener.setAttribute('aria-expanded','true');
     position();focusItem(last?items.length-1:0);
   }
   for(const trigger of triggers) {
@@ -61,7 +61,8 @@ export function setupCardMenu({triggers,onChoose}) {
   menu.addEventListener('click',event=>{
     const item=event.target.closest('[data-add-card]');
     if(!item)return;
-    close();onChoose(item.dataset.addCard);
+    const placement=context?.placement;
+    close();onChoose(item.dataset.addCard,placement);
   });
   menu.addEventListener('keydown',event=>{
     // Menu keys must not move or delete selected evidence on the canvas.
@@ -80,12 +81,12 @@ export function setupCardMenu({triggers,onChoose}) {
     }
   });
   document.addEventListener('pointerdown',event=>{
-    if(!popover.hidden&&!popover.contains(event.target)&&!opener?.contains(event.target))close();
+    if(!popover.hidden&&!popover.contains(event.target)&&(context||!opener?.contains(event.target)))close();
   },true);
   document.addEventListener('focusin',event=>{
     if(!popover.hidden&&!popover.contains(event.target)&&event.target!==opener)close();
   });
   window.addEventListener('resize',position);
   document.addEventListener('scroll',event=>{if(!popover.contains(event.target))position();},true);
-  return {open,close};
+  return {open,close,openAt:(trigger,at)=>open(trigger,false,at)};
 }
