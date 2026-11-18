@@ -1,48 +1,37 @@
 # True Holmes
 
-Local-first visual research and storytelling. Windows x64 candidate **1.0.0-alpha.2**.
+True Holmes is a local-first Windows app for visual investigations and storytelling. Build evidence boards, trace claims back to sources, and turn your research into a story you can present or export offline.
 
-## Run locally
+**First accepted alpha · 1.0.0-alpha.2 · Windows x64**
+
+![True Holmes Family board showing one branching connection from Mom and Dad to Son and Daughter, labeled Parent of and Child of](docs/screenshots/branching-family.png)
+
+## Get started
+
+**From source.** Install Node.js 22.13 or newer, then run these commands in PowerShell. Cloning the private repository and installing dependencies require internet access. The sample and ordinary research workflows run offline.
 
 ```powershell
-git fetch origin
-git switch codex/roadmap-local-implementation
-git pull --ff-only
+git clone https://github.com/treisland/true-holmes.git
+cd true-holmes
 npm ci
 node node_modules/electron/install.js
-npm run demo
 npm start
 ```
 
-For a new checkout, clone `treisland/true-holmes` first. Node.js 22.13 or newer is required. The private repository and dependency installation require network access; ordinary local research works offline.
+At **Case Desk**, choose **Explore sample case** to open a writable copy of the fictional Harbor investigation. It includes cited evidence, images, PDF and audio sources, and a three-scene story. Open **Notebook → Start here · feature tour** for the walkthrough. Choose **New investigation** or **Open project** when you’re ready to work with your own files. [Sample guide](docs/expanded-sample.md)
 
-The app starts at **Case Desk**. Choose **New investigation**, **Open project**, or **Explore sample case**. The sample opens a rich independent writable copy with local illustrations, PDF/text, synthetic audio, cited evidence, competing shared claims, Timeline events and a three-scene story. Open **Notebook → Start here · feature tour** for the walkthrough, or see the [sample guide](docs/expanded-sample.md). New and Sample start as recoverable local drafts, and Save lets you choose a project folder. Return to Case Desk from the project menu. Reopening the last investigation on launch is opt-in.
+![Case Desk start screen with New investigation, Open project, and Explore sample case choices](docs/screenshots/case-desk.png)
 
-`npm run demo` prints a fresh `release/demo/Harbor-<UUID>` folder. Choose Open project on Case Desk or in the project menu. The fictional investigation contains generated illustrations, a playable calibration tone, selectable PDF/text, caption cues, shared evidence, people relationships and story views. This is the same expanded sample available directly from Case Desk. Its watch is paused and media starts unapproved. Follow the [manual walkthrough](docs/manual-test-roadmap.md).
+## What you can do
 
-## Research and present
+- **Build evidence boards.** Reuse evidence across boards and organize it with tags, bookmarks, folders, sections, and timelines. Use branching connections, manual routing, and labels at either end.
+- **Track shared claims.** Connect people and entities, record certainty for each claim, attach citations, and use one board connection to display multiple claims. Choose whether deleting a board display affects the shared claims.
+- **Work with sources.** Preview PDFs, text, images, audio, and video. Capture cited excerpts and timestamped notes. Record private voice notes or configure public-source watches that run while the app and project are open.
+- **Present a story.** Save independent layouts, reveal evidence in order, and preview the audience view. Approve media for presentation or export a standalone HTML story. Keep complete research backups in a separate project bundle.
 
-- Resume investigations from Case Desk with saved workspace context and actual board previews. Search, pin or remove recent entries; locate missing folders and explicitly recover drafts. Removing a recent entry preserves its project files.
-- Reuse canonical evidence across independent boards. Organize collapsible sections, nested folders, bookmarks and dated-event timelines.
-- Connect evidence with accurate attached endpoints, draggable reconnection, shared junctions, image/PDF detail pins, manual bends and bounded automatic routing. Set board line/pin defaults with per-property overrides, optional Pins & Yarn and a legend. Legacy loose connections remain repairable.
-- Manage project tags with chips, autocomplete, bulk edits, merge/archive and explicit board/project filters.
-- Create people/organization/location profiles with portraits, aliases, private notes, supporting evidence and cited confirmed/unverified relationships. Switch between freeform and cycle-safe hierarchy layouts.
-- Preview local images, recordings, video, selectable PDF pages and text. Create cited excerpts, follow exact page/timestamp citations, and navigate source backlinks.
-- Search, pin and archive individual private Markdown notes. Take contextual notes in a docked editor, record private voice clips, follow source timestamps and place linked private excerpts on the board.
-- Browse the Source Library in a wrapping thumbnail grid or list with search, filters, missing-file relinking and destination-aware Add to board. Edit selected evidence in a resizable Evidence Dossier.
-- Inspect audio waveforms, add markers, import TXT/SRT/VTT transcripts, record microphone audio and prepare narration. Capture explicitly asks for microphone permission and stops on cancellation.
-- Save independent story layouts and connector geometry. Organize chapters, framing, card/section reveals, order, highlights and cut/fade/slide/zoom transitions.
-- Explicitly approve media after reviewing its contents. Audience images become PNG; audio/video are re-encoded as WAV/WebM. Content-bound approvals exclude private research and original metadata.
-- Present in a separate window or export a standalone offline audience HTML player. Complete research bundles are separate and include private content and original sources.
-- Configure public RSS/Atom or selected-page watches. Review deduplicated findings and old/new excerpts before accepting cited evidence. Scheduling, alerts and digest run locally while the app and project are open.
+![Story workspace preview with revealed evidence from the fictional Harbor investigation](docs/screenshots/story.png)
 
-## Upgrade existing investigations
-
-Schema 1/2 projects and bundles migrate to schema 3, preserving evidence, placement and source identities. The first upgraded save retains `legacy-v1.json` or `legacy-v2.json`, plus normal recovery. Older builds cannot read schema 3. Keep a separate investigation copy before upgrading. See [schema policy](docs/schema-policy.md).
-
-Unsaved imports and new/sample investigations use recoverable drafts. Case Desk shows available recovery choices; it does not silently replace a saved investigation. Explicit Save chooses a folder. Projects contain `project.json`, `assets/`, recovery/original-format backups and a lock while open. Linked-file grants remain in the local app profile.
-
-## Verify and build
+## Build the Windows portable app
 
 ```powershell
 npm run check
@@ -50,34 +39,10 @@ npm run package
 npm run check:packaged
 ```
 
-Case Desk targeted local verification currently passes **9 catalog/domain checks and 9 Electron journeys**. Its manual acceptance and the final combined/package gate remain pending; these targeted results do not establish a new packaged-build pass.
+Launch `release/True Holmes-win32-x64/True Holmes.exe` with the entire folder intact. The Windows x64 build is unsigned and includes the media renderer. [Third-party notices](THIRD_PARTY_NOTICES.md) · [FFmpeg build provenance](licenses/ffmpeg-provenance.json)
 
-Run `release/True Holmes-win32-x64/True Holmes.exe` with its entire folder intact. This is an unsigned portable application. Packaging records source/build provenance and hashes the actual application archive and media renderer. Packaged verification exercises that artifact.
+## Project files and alpha scope
 
-The bundled FFmpeg renderer requires no system installation. Its licenses and exact build provenance are included in [third-party notices](THIRD_PARTY_NOTICES.md) and [licenses](licenses/ffmpeg-provenance.json), and copied beside the packaged app.
+Projects and recovery copies live locally. New and sample investigations start as recoverable drafts. **Save** lets you choose a permanent project folder. When upgrading schema 1 or 2 projects, keep a separate backup and open the copy in this build. [Schema and migration policy](docs/schema-policy.md)
 
-## Current boundaries
-
-- No CI, public deployment, updater, cloud synchronization, collaboration, AI processing or automatic transcription. Milestone 11 is explicitly planning only.
-- Windows x64 is the local test target. Signing, installers, other operating systems and physical display/microphone acceptance remain external/manual work.
-- Microphone recording: five minutes. Waveform decoding: ten-minute recordings; longer audio retains playback/transcript workflows. Audience clips: five minutes per prepared clip.
-- Original imports: 50 MB through the existing picker/clipboard flows; board drops support local videos up to 2 GB each (4 GB video batch), copied into project storage and streamed for preview. Project JSON: 20 MB. Bundle decoded assets: 100 MB; bundle file: 150 MB. Media preparation/export has additional explicit resource limits.
-- Public comparisons accept up to 100,000 normalized characters per source and bounded project snapshots. Oversized, blocked, offline or rate-limited sources show errors. No paywall/authentication bypass or closed-app monitoring.
-- PDF OCR remains a later follow-up. Routing is best effort within time/search budgets; dense/enclosed layouts may use direct lines. Yarn is an appearance preset.
-- Recovery keeps a previous valid save, not permanent history. Projects are not application-encrypted. Avoid concurrent external writes or cloud-folder synchronization while editing.
-
-[Roadmap](docs/roadmap.md) · [Implementation ledger](docs/implementation-status.md) · [Manual testing](docs/manual-test-roadmap.md) · [Architecture](docs/architecture.md) · [Local results](docs/local-test-report.md)
-
-Milestones 20–23 are implemented and locally verified on the development branch. Launch with `npm start`; [focused testing instructions](docs/manual-test-20-23.md). User acceptance and a rebuilt packaged artifact remain pending.
-
-Media cards now offer Fit, Fill/crop positioning, Actual size and Fit card to media under Appearance. [Milestone 24 and testing](docs/media-fit.md).
-
-Card Appearance now supports title/body typography, text colors, Minimal/Standard/Detailed visibility presets and per-board defaults with placement overrides. Connection text/status and label backgrounds are optional. [Milestone 25 and testing](docs/card-typography.md).
-
-Case Desk now separates local drafts from recovery, offers searchable paginated draft management, guides the first permanent save into a named folder, and explains Open/Import and Backup & share choices. [Milestone 26 and testing](docs/case-desk-clarity.md).
-
-Workspace Appearance includes Forest, Graphite, Paper and Gilded Noir themes; Light/Dark/System modes; coordinated preset/custom accents; canvas controls; and optional neutral-card treatments. Open Appearance → Gilded Noir → Dark → Gold → Apply. [Milestone 27 and testing](docs/workspace-appearance.md).
-
-Connection appearance now has a horizontal toolbar, clearer physical pins and collapsible board defaults with preview, Apply/Cancel, override preservation and explicit Apply to all. [Milestone 28 and testing](docs/connection-workbench.md).
-
-Board actions include card/connection context menus and keyboard/overflow equivalents, anchored editing, safe media replacement, placement stacking, Fit selection / Return view and a collapsible minimap. [Milestone 29 and testing](docs/direct-board-actions.md).
+This alpha targets Windows x64. Signed installers, automatic updates, CI and release automation, other operating systems, and hosted sync or collaboration remain future work. Public-source watches need a network connection and run only while the investigation is open. [Roadmap](docs/roadmap.md) · [Architecture](docs/architecture.md) · [Manual verification](docs/manual-test-roadmap.md)
