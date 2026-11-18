@@ -146,7 +146,7 @@ export function validateProject(p,{legacy=false}={}) {
 }
 export function removeCard(p,cardId){
  for(const b of p.bookmarks||[])if(b.cardId===cardId)b.cardId=null;
- p.cards=p.cards.filter(c=>c.id!==cardId);p.connections=p.connections.filter(c=>c.from!==cardId&&c.to!==cardId);
+ const removedEdges=new Set(p.connections.filter(c=>c.from===cardId||c.to===cardId).map(c=>c.id));p.cards=p.cards.filter(c=>c.id!==cardId);p.connections=p.connections.filter(c=>!removedEdges.has(c.id));for(const v of p.views)if(v.connectionLayout)v.connectionLayout=v.connectionLayout.filter(c=>!removedEdges.has(c.id));
  p.views.forEach(v=>{if(v.cardIds.includes(cardId)){v.cardIds=v.cardIds.filter(x=>x!==cardId);if(v.highlightId===cardId)v.highlightId=null;if(v.layout)v.layout=v.layout.filter(x=>x.id!==cardId);v.needsReview=true;}});
 }
 export function deleteEvidence(p,evidenceId){
@@ -155,6 +155,10 @@ export function deleteEvidence(p,evidenceId){
  p.evidence=p.evidence.filter(e=>e.id!==evidenceId);for(const e of p.evidence)if(e.attributes?.linkedEvidenceIds)e.attributes.linkedEvidenceIds=e.attributes.linkedEvidenceIds.filter(id=>id!==evidenceId);
  for(const w of p.research?.watches||[])if(w.evidenceId===evidenceId)w.evidenceId=null;
  for(const f of p.research?.findings||[])if(f.evidenceId===evidenceId){f.evidenceId=null;if(f.state==='approved')f.state='new';}
+ for(const n of p.notes||[]){n.links=n.links.flatMap(l=>{if(l.evidenceId!==evidenceId)return [l];if(l.sourceId){const {evidenceId:deleted,...context}=l;return [context];}return [];});if(n.pinnedEvidenceIds)n.pinnedEvidenceIds=n.pinnedEvidenceIds.filter(id=>id!==evidenceId);}
+ const detach=text=>typeof text==='string'?text.replace(/\[\[([-\w]+)(?:\|([^\]]*))?\]\]/g,(whole,id,label)=>id===evidenceId?(label||'Deleted evidence')+' (evidence deleted)':whole):text;
+ for(const n of p.notes||[])n.text=detach(n.text);p.notebook=detach(p.notebook);
+
 }
 export function duplicateCards(p,ids){
  const map=new Map(),added=[];
@@ -179,7 +183,7 @@ export function audienceProjection(p,viewId){
  citations:c.citations.filter(ci=>!p.sources.find(s=>s.id===ci.sourceId)?.privateNoteId).map(ci=>({title:p.sources.find(s=>s.id===ci.sourceId)?.title||'Source',locator:ci.locator}))};}),
  ...projectConnections(compositionConnections(p,v),ids)};
 }
-export function timeline(p,boardId){return allCards(p).filter(c=>(!boardId||c.boardId===boardId)&&c.type==='event').sort((a,b)=>(a.attributes.dateStart||'9999').localeCompare(b.attributes.dateStart||'9999'));}
+export function timeline(p,boardId){return allCards(p).filter(c=>(!boardId||c.boardId===boardId)&&!c.attributes?.archived&&c.type==='event').sort((a,b)=>(a.attributes.dateStart||'9999').localeCompare(b.attributes.dateStart||'9999'));}
 export class History {
  constructor(){this.past=[];this.future=[];}
  record(p){this.past.push(clone(p));if(this.past.length>80)this.past.shift();this.future=[];}

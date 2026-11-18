@@ -32,6 +32,8 @@ contextBridge.exposeInMainWorld('desktop',Object.freeze({
  fetchLinkPreview:url=>ipcRenderer.invoke('evidence:link-preview',url),
  linkSource:options=>ipcRenderer.invoke('source:link',options),
  relinkSource:id=>ipcRenderer.invoke('source:relink',id),
+ previewMediaCleanup:()=>ipcRenderer.invoke('media:cleanup-preview'),
+ purgeMediaCleanup:(token,assets)=>ipcRenderer.invoke('media:cleanup-purge',{token,assets}),
  readAsset:id=>ipcRenderer.invoke('source:read',id),
  sourceInfo:id=>ipcRenderer.invoke('source:info',id),
  copyText:value=>ipcRenderer.invoke('clipboard:write',value),

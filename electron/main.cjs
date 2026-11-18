@@ -44,6 +44,7 @@ function secureWindow(file,preload,options={}){
  w.once('ready-to-show',()=>w.show());w.loadFile(path.join(__dirname,'../src',file));return w;
 }
 function handle(name,fn){ipcMain.handle(name,async(event,...args)=>{
+ if(cleanupBusy&&!['media:cleanup-purge','source:read','source:info'].includes(name))throw Error('Finish media cleanup before changing the project.');
  if(!editor||event.sender.id!==editor.webContents.id||event.senderFrame!==editor.webContents.mainFrame)throw Error('Operation not permitted.');
  let operation;try{operation=Promise.resolve().then(()=>fn(...args));if(['audience:prepare','audience:show','audience:export'].includes(name))presentationOperations.add(operation);return await operation;}catch(e){throw Error(e.message||'Operation failed.');}finally{if(operation)presentationOperations.delete(operation);}
 });}
@@ -72,6 +73,16 @@ handle('project:choose-location',async()=>{const selected=await dialog.showOpenD
 handle('project:save-destination',(token,name)=>projectLocations.target(token,name));
 handle('project:show-folder',async()=>{if(!store.dir)throw Error('Save the investigation first.');const error=await shell.openPath(store.dir);if(error)throw Error(error);});
 handle('project:save-as',async(p,options)=>{(await core()).validateProject(p);const dir=options?await projectLocations.create(options.locationToken,options.name):await chooseDirectory('Save your investigation in a project folder');if(!dir)return null;const previous=store.dir;const r=await drafts.saveAs(dir,p);for(const s of p.sources.filter(s=>s.linked)){const old=linkGrants[previous+'|'+s.id];if(old)linkGrants[grantKey(s.id)]=old;}await writeGrants();current=p;await caseDesk.transferDraft(previous,r.path,p).catch(e=>caseDesk.problem=e.message);return r;});
+let cleanupReview=null,cleanupBusy=false;
+handle('media:cleanup-preview',async()=>{if(!current)throw Error('Open a project first.');const review=await require('./media-cleanup.cjs').previewCleanup(store,current);cleanupReview=review;return {token:review.token,files:review.files};});
+handle('media:cleanup-purge',async({token,assets}={})=>{
+ if(cleanupBusy||evidenceImportBusy||recordingGrant||presentationOperations.size)throw Error('Finish recording, importing or presenting before media cleanup.');if(!cleanupReview||token!==cleanupReview.token||!Array.isArray(assets)||!assets.length)throw Error('Review unused media before purging.');
+ cleanupBusy=true;try{const review=cleanupReview,identity=current,dir=store.dir,chosen=review.files.filter(f=>assets.includes(f.asset));if(chosen.length!==assets.length)throw Error('Invalid cleanup selection.');
+ const approval=await dialog.showMessageBox(editor,{type:'warning',message:'Permanently purge '+chosen.length+' unused copied media file(s)?',detail:'This removes the selected copied files from this project. Linked originals stay untouched. This cannot be undone. Undo history and the previous recovery snapshot will be replaced with the cleaned project.',buttons:['Cancel','Purge files'],defaultId:0,cancelId:0,noLink:true});
+ if(approval.response!==1)return null;if(current!==identity||store.dir!==dir)throw Error('Project changed. Review unused media again.');
+ const result=await require('./media-cleanup.cjs').purgeCleanup(store,current,review,assets);current=result.project;cleanupReview=null;localMediaTokens.clear();await rememberDesk(current,store.dir);return result;
+ }finally{cleanupBusy=false;}
+});
 handle('project:save',async p=>{(await core()).validateProject(p);await store.save(p);current=p;await rememberDesk(p,store.dir);return {path:store.dir,isDraft:drafts.isManaged(),savedAt:new Date().toISOString()};});
 handle('project:recover',async()=>{
  if(!store.dir)throw Error('Open a project first.');
