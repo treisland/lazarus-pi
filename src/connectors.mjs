@@ -1,9 +1,10 @@
+import {connectionIds, connectionSides, isBranched, sideIds} from './branching-connections.mjs';
 import {mediaRect,mediaSettings} from './media-fit.mjs';
 import {effectiveConnection} from './connection-settings.mjs';
 import {anchor,connectionPath,resolvedCard,clone,allCards} from './core.mjs';
 export const junctions=p=>p.junctions||[];
 export function endpointItem(p,id){return resolvedCard(p,id)||junctions(p).find(j=>j.id===id)||null;}
-export function endpointLabel(p,c,end){return endpointItem(p,c[end])?.title||'Free endpoint';}
+export function endpointLabel(p,c,end){return sideIds(c,end).map(id=>endpointItem(p,id)?.title||'Free endpoint').join(', ');}
 export function endpointPosition(p,c,end,geometry=x=>x,items=null){
  const item=items?.get(c[end])||endpointItem(p,c[end]);if(!item)return c[end+'Point'];
  if(!('width'in item))return {x:item.x,y:item.y};
@@ -88,17 +89,17 @@ export function duplicateConnectorNetwork(p,ids,map){
  if(boundary.length&&boundary.every(x=>included.has(x)))for(const j of junctions(p).filter(j=>component.has(j.id))){const n={...clone(j),id:crypto.randomUUID(),x:j.x+35,y:j.y+35};map.set(j.id,n.id);added.push(n);}
  }
  (p.junctions??=[]).push(...added);
- const copies=original.filter(c=>(map.has(c.from)||c.from===null)&&(map.has(c.to)||c.to===null)&&(map.has(c.from)||map.has(c.to))).map(c=>{const n={...clone(c),id:crypto.randomUUID(),from:c.from?map.get(c.from):null,to:c.to?map.get(c.to):null};if(c.claimId){const claim=p.relationshipClaims.find(x=>x.id===c.claimId),copy={...clone(claim),id:crypto.randomUUID(),fromEvidenceId:p.cards.find(x=>x.id===n.from).evidenceId,toEvidenceId:p.cards.find(x=>x.id===n.to).evidenceId};p.relationshipClaims.push(copy);n.claimId=copy.id;}for(const field of ['bend','fromPoint','toPoint'])if(n[field]){n[field].x+=35;n[field].y+=35;}if(n.bends)for(const point of n.bends){point.x+=35;point.y+=35;}return n;});p.connections.push(...copies);
+ const copies=original.filter(c=>(!isBranched(c)||connectionIds(c).every(id=>map.has(id)))&&(map.has(c.from)||c.from===null)&&(map.has(c.to)||c.to===null)&&(map.has(c.from)||map.has(c.to))).map(c=>{const n={...clone(c),id:crypto.randomUUID(),from:c.from?map.get(c.from):null,to:c.to?map.get(c.to):null};if(isBranched(c))for(const end of connectionSides)n.branches[end]=c.branches[end].map(id=>map.get(id));if(c.claimId){const claim=p.relationshipClaims.find(x=>x.id===c.claimId),copy={...clone(claim),id:crypto.randomUUID(),fromEvidenceId:p.cards.find(x=>x.id===n.from).evidenceId,toEvidenceId:p.cards.find(x=>x.id===n.to).evidenceId};p.relationshipClaims.push(copy);n.claimId=copy.id;}for(const field of ['bend','fromPoint','toPoint'])if(n[field]){n[field].x+=35;n[field].y+=35;}if(n.branchPoint)n.branchPoint={x:Math.min(100000,n.branchPoint.x+35),y:Math.min(100000,n.branchPoint.y+35)};if(n.bends)for(const point of n.bends){point.x+=35;point.y+=35;}return n;});p.connections.push(...copies);
 }
 export function projectConnections(p,ids){
  const allowed=[],seen=new Set(),nodes=junctions(p),connections=p.connections.filter(c=>!c.needsReconnect&&c.from!==c.to);
  for(const first of connections){if(seen.has(first.id))continue;const component=[],points=new Set(),queue=[first];let safe=true,hasCard=false;
  while(queue.length){const c=queue.pop();if(seen.has(c.id))continue;seen.add(c.id);component.push(c);
- for(const end of ['from','to']){const value=c[end];if(value===null)continue;if(nodes.some(j=>j.id===value)){points.add(value);queue.push(...connections.filter(e=>(e.from===value||e.to===value)&&!seen.has(e.id)));}else{hasCard=true;if(!ids.has(value))safe=false;}}}
+ for(const value of connectionIds(c)){if(value===null)continue;if(nodes.some(j=>j.id===value)){points.add(value);queue.push(...connections.filter(e=>(e.from===value||e.to===value)&&!seen.has(e.id)));}else{hasCard=true;if(!ids.has(value))safe=false;}}}
  if(safe&&hasCard)allowed.push(...component);
  }
  const pointIds=new Set(allowed.flatMap(c=>[c.from,c.to]));
- return {junctions:nodes.filter(j=>pointIds.has(j.id)).map(j=>({id:j.id,x:j.x,y:j.y})),connections:allowed.map(raw=>{const c=effectiveConnection(p,raw);return {id:c.id,from:c.from,to:c.to,fromAnchor:c.fromAnchor,toAnchor:c.toAnchor,label:c.label,...(c.claimCertainty?{claimCertainty:c.claimCertainty}:{}),color:c.color,width:c.width,style:c.style,arrow:c.arrow,pinStyle:c.pinStyle,pinColor:c.pinColor,pinSize:c.pinSize,pinVisibility:c.pinVisibility,...Object.fromEntries(['showLabel','showStatus','labelFont','labelSize','labelWeight','labelItalic','labelColor','labelBackground'].map(key=>[key,c[key]])),...(c.bends?{bends:c.bends.map(point=>({x:point.x,y:point.y}))}:{}),...(p.boards.some(b=>b.id===c.boardId&&b.kind==='people')?{certainty:c.certainty||'unverified'}:{}),...Object.fromEntries(['bend','fromPoint','toPoint','fromDetail','toDetail','routing','certainty'].filter(k=>c[k]!==undefined).map(k=>[k,['routing','certainty'].includes(k)?c[k]:{x:c[k].x,y:c[k].y}]))};})};
+ return {junctions:nodes.filter(j=>pointIds.has(j.id)).map(j=>({id:j.id,x:j.x,y:j.y})),connections:allowed.map(raw=>{const c=effectiveConnection(p,raw);return {id:c.id,from:c.from,to:c.to,...(isBranched(c)?{branches:{from:[...c.branches.from],to:[...c.branches.to]},...(c.branchPoint?{branchPoint:{x:c.branchPoint.x,y:c.branchPoint.y}}:{})}:{}),fromAnchor:c.fromAnchor,toAnchor:c.toAnchor,label:c.label,...(c.claimCertainty?{claimCertainty:c.claimCertainty}:{}),color:c.color,width:c.width,style:c.style,arrow:c.arrow,pinStyle:c.pinStyle,pinColor:c.pinColor,pinSize:c.pinSize,pinVisibility:c.pinVisibility,...Object.fromEntries(['showLabel','showStatus','labelFont','labelSize','labelWeight','labelItalic','labelColor','labelBackground'].map(key=>[key,c[key]])),...(c.bends?{bends:c.bends.map(point=>({x:point.x,y:point.y}))}:{}),...(p.boards.some(b=>b.id===c.boardId&&b.kind==='people')?{certainty:c.certainty||'unverified'}:{}),...Object.fromEntries(['bend','fromPoint','toPoint','fromDetail','toDetail','routing','certainty'].filter(k=>c[k]!==undefined).map(k=>[k,['routing','certainty'].includes(k)?c[k]:{x:c[k].x,y:c[k].y}]))};})};
 }
 
 export function imageBounds(card,image,scale=1){

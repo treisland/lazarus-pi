@@ -1,3 +1,4 @@
+import {branchLimit, connectionIds, connectionSides, isBranched, setBranchSide, sideIds} from './branching-connections.mjs';
 import {validateEvidenceAssociations} from './person-evidence-model.mjs';
 import {photoEntity,entityImageSourceId} from './entity-images.mjs';
 import {validateClaims,removeClaim} from './relationship-claims.mjs';
@@ -127,6 +128,12 @@ export function validateProject(p,{legacy=false}={}) {
  if(c.relationshipType!==undefined)assert(['supports','contradicts','related','reports','raises-question'].includes(c.relationshipType),'Invalid relationship type.');
  assert(boards.has(c.boardId)&&(!c.from||!c.to||c.from!==c.to||c.needsReconnect===true),'Invalid connection board or self link.');
  for(const end of ['from','to']){const target=cs.get(c[end])||(p.junctions||[]).find(j=>j.id===c[end]);if(c[end])assert(target&&target.boardId===c.boardId,'Missing connection target or cross-board link.');else assert(c[end]===null&&c[end+'Point']&&number(c[end+'Point'].x,-100000,100000)&&number(c[end+'Point'].y,-100000,100000),'Invalid free endpoint.');const free=c[end+'Point'];if(free!==undefined)assert(free&&number(free.x,-100000,100000)&&number(free.y,-100000,100000),'Invalid free endpoint.');const detail=c[end+'Detail'];if(detail)assert(target&&(p.evidence.find(e=>e.id===target.evidenceId)?.type==='image'||!!entityImageSourceId(p.evidence.find(e=>e.id===target.evidenceId))||p.sources.find(s=>s.id===p.evidence.find(e=>e.id===target.evidenceId)?.sourceId)?.kind==='document')&&number(detail.x,0,1)&&number(detail.y,0,1),'Invalid image detail pin.');}
+ if(isBranched(c)){
+   assert(c.branches&&connectionSides.every(end=>Array.isArray(c.branches[end])&&c.branches[end].length<branchLimit)&&connectionSides.some(end=>c.branches[end].length)&&!c.claimId,'Invalid connection branches.');
+   const ids=connectionIds(c);
+   assert(ids.length===new Set(ids).size&&ids.every(id=>cs.get(id)?.boardId===c.boardId),'Invalid branch endpoint.');
+ }
+ if(c.branchPoint!==undefined)assert(isBranched(c)&&c.branchPoint&&number(c.branchPoint.x,-100000,100000)&&number(c.branchPoint.y,-100000,100000),'Invalid branch junction.');
  if(c.routing!==undefined)assert(['auto','manual','direct'].includes(c.routing),'Invalid routing.');
  assert(anchors.includes(c.fromAnchor)&&anchors.includes(c.toAnchor),'Invalid anchor.');
  assert(str(c.label,200)&&str(c.notes)&&['clean','thread','yarn','dashed','dotted','elbow'].includes(c.style)&&/^#[a-fA-F0-9]{6}$/.test(c.color)&&number(c.width,1,10)&&typeof c.arrow==='boolean','Invalid connection.');cites(c.citations);
@@ -147,7 +154,15 @@ export function validateProject(p,{legacy=false}={}) {
 }
 export function removeCard(p,cardId){
  for(const b of p.bookmarks||[])if(b.cardId===cardId)b.cardId=null;
- const removedEdges=new Set(p.connections.filter(c=>c.from===cardId||c.to===cardId).map(c=>c.id));p.cards=p.cards.filter(c=>c.id!==cardId);p.connections=p.connections.filter(c=>!removedEdges.has(c.id));for(const v of p.views)if(v.connectionLayout)v.connectionLayout=v.connectionLayout.filter(c=>!removedEdges.has(c.id));
+ const removedEdges=new Set();
+ for(const c of p.connections){
+   const end=connectionSides.find(end=>sideIds(c,end).includes(cardId));
+   if(!end)continue;
+   const remaining=sideIds(c,end).filter(id=>id!==cardId);
+   if(remaining.length)setBranchSide(c,end,remaining);
+   else removedEdges.add(c.id);
+ }
+ p.cards=p.cards.filter(c=>c.id!==cardId);p.connections=p.connections.filter(c=>!removedEdges.has(c.id));for(const v of p.views)if(v.connectionLayout)v.connectionLayout=v.connectionLayout.filter(c=>!removedEdges.has(c.id));
  p.views.forEach(v=>{if(v.cardIds.includes(cardId)){v.cardIds=v.cardIds.filter(x=>x!==cardId);if(v.highlightId===cardId)v.highlightId=null;if(v.layout)v.layout=v.layout.filter(x=>x.id!==cardId);v.needsReview=true;}});
 }
 export function deleteEvidence(p,evidenceId){

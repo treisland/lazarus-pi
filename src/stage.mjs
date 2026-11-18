@@ -2,6 +2,7 @@ import {applyCardAppearance,renderConnectionLabel,renderConnectionPin} from './a
 import {relationshipCertainty} from './people.mjs';
 import {revealedCards,audienceBounds} from './presentation-model.mjs';
 import {imageBounds} from './connectors.mjs';
+import {branchGeometry, connectionIds, isBranched} from './branching-connections.mjs';
 import {anchor,connectionPath} from './core.mjs';
 const ns='http://www.w3.org/2000/svg';
 const previous=new WeakMap(),mediaStates=new WeakMap();
@@ -45,16 +46,21 @@ export function buildStage(container,d,step=5000){
  const junctions=d.junctions||[];const revealed=new Set(ids);for(const j of junctions)revealed.add(j.id);
  const hiddenComponents=new Set();for(const c of d.connections)if((c.from&&!revealed.has(c.from))||(c.to&&!revealed.has(c.to)))for(const end of [c.from,c.to])if(junctions.some(j=>j.id===end))hiddenComponents.add(end);
  let expanded=true;while(expanded){expanded=false;for(const c of d.connections)if(hiddenComponents.has(c.from)||hiddenComponents.has(c.to))for(const end of [c.from,c.to])if(junctions.some(j=>j.id===end)&&!hiddenComponents.has(end)){hiddenComponents.add(end);expanded=true;}}
- for(const c of d.connections.filter(c=>(!c.from||revealed.has(c.from))&&(!c.to||revealed.has(c.to))&&!hiddenComponents.has(c.from)&&!hiddenComponents.has(c.to))){
+ for(const c of d.connections.filter(c=>connectionIds(c).every(id=>!id||revealed.has(id))&&!hiddenComponents.has(c.from)&&!hiddenComponents.has(c.to))){
  const position=end=>{const item=d.cards.find(x=>x.id===c[end]);if(item){const detail=c[end+'Detail'],img=scene.querySelector('[data-stage-card="'+item.id+'"] img'),bounds=imageBounds(item,img,scene.getBoundingClientRect().width/frame.width)||item;return detail?{x:bounds.x+bounds.width*detail.x,y:bounds.y+bounds.height*detail.y}:anchor(item,c[end+'Anchor']);}const j=junctions.find(j=>j.id===c[end]);return j?{x:j.x,y:j.y}:{...c[end+'Point']};};const a=position('from'),b=position('to');
  a.x-=frame.x;a.y-=frame.y;b.x-=frame.x;b.y-=frame.y;
  const bend=c.bends?.length?c.bends.map(p=>({x:p.x-frame.x,y:p.y-frame.y})):c.bend?{x:c.bend.x-frame.x,y:c.bend.y-frame.y}:null;
- const path=document.createElementNS(ns,'path');path.setAttribute('d',connectionPath(a,b,c.style,bend));path.setAttribute('stroke',c.color);path.setAttribute('stroke-width',c.width);path.setAttribute('fill','none');path.setAttribute('stroke-linecap','round');
+ const branch=isBranched(c)?branchGeometry(c,(end,id,index)=>{
+   if(!index)return end==='from'?a:b;
+   const point=anchor(d.cards.find(card=>card.id===id),c[end+'Anchor']);
+   return {x:point.x-frame.x,y:point.y-frame.y};
+ },c.branchPoint?{x:c.branchPoint.x-frame.x,y:c.branchPoint.y-frame.y}:null):null;
+ const path=document.createElementNS(ns,'path');if(branch)path.dataset.stageBranch=c.id;path.setAttribute('d',branch?.path||connectionPath(a,b,c.style,bend));path.setAttribute('stroke',c.color);path.setAttribute('stroke-width',c.width);path.setAttribute('fill','none');path.setAttribute('stroke-linecap','round');
  if(c.certainty==='unverified')path.setAttribute('stroke-dasharray','7 5');else if(c.style==='dotted'&&c.certainty!=='confirmed')path.setAttribute('stroke-dasharray','1 6');else if(c.style==='dashed'&&c.certainty!=='confirmed')path.setAttribute('stroke-dasharray','8 6');
  if(d.transition!=='cut'&&(!old.has(d.viewId+'/'+c.from)||!old.has(d.viewId+'/'+c.to))&&c.style!=='dashed'){path.classList.add('revealed-link');path.style.setProperty('--path-length',Math.max(1,path.getTotalLength()));}
- svg.append(path);for(const point of [a,b])renderConnectionPin(pins,c,point,{className:'stage-connection-pin'});
- if(c.arrow){const p=bend||a,angle=Math.atan2(b.y-p.y,b.x-p.x),size=9;const head=document.createElementNS(ns,'path');head.setAttribute('d','M '+(b.x-size*Math.cos(angle-.5))+' '+(b.y-size*Math.sin(angle-.5))+' L '+b.x+' '+b.y+' L '+(b.x-size*Math.cos(angle+.5))+' '+(b.y-size*Math.sin(angle+.5)));head.setAttribute('fill','none');head.setAttribute('stroke',c.color);head.setAttribute('stroke-width',c.width);svg.append(head);}
- renderConnectionLabel(svg,c,(a.x+b.x)/2,(a.y+b.y)/2-10,{pill:false});
+ svg.append(path);for(const point of branch?[...branch.sides.from,...branch.sides.to]:[a,b])renderConnectionPin(pins,c,point,{className:'stage-connection-pin'});
+ if(c.arrow)for(const target of branch?.sides.to||[b]){const p=Array.isArray(bend)?bend.at(-1):bend||a,angle=target.angle??Math.atan2(target.y-p.y,target.x-p.x),size=9;const head=document.createElementNS(ns,'path');head.setAttribute('d','M '+(target.x-size*Math.cos(angle-.5))+' '+(target.y-size*Math.sin(angle-.5))+' L '+target.x+' '+target.y+' L '+(target.x-size*Math.cos(angle+.5))+' '+(target.y-size*Math.sin(angle+.5)));head.setAttribute('fill','none');head.setAttribute('stroke',c.color);head.setAttribute('stroke-width',c.width);svg.append(head);}
+ renderConnectionLabel(svg,c,branch?.center.x??(a.x+b.x)/2,(branch?.center.y??(a.y+b.y)/2)-10,{pill:false});
  }
  }
 
