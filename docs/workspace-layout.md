@@ -11,7 +11,7 @@ Branch: `codex/panels-and-focus-mode`.
 - Focus hides both panels, the top bar, headings, filters and connection-default controls. A floating toolbar retains Exit focus, Add evidence, Connect, Fit selection and save status. Zoom and the optional minimap remain available.
 - **Ctrl+Shift+F** toggles focus outside text fields/dialogs. **Escape** exits focus after any active editor, media viewer, menu or connection gesture has handled Escape first. The explicit Exit focus button is always available in ordinary focus view.
 - **Show details** in a card's context menu opens a temporary inspector overlay during focus. Appearance actions use that same overlay. Media opens in its own focus overlay. Closing these overlays keeps focus active and leaves the normal panel preferences unchanged.
-- Focus also works on Evidence and person-associated-evidence pages. Board-only Connect/Fit controls are hidden there. Moving to an unsupported page or Case Desk leaves focus.
+- Focus also works on Evidence and person-associated-evidence pages. Board-only Connect/Fit controls are hidden there; Details opens the selected record in a temporary editable inspector. Moving to an unsupported page or Case Desk leaves focus.
 
 Exiting restores the previous panel configuration and keeps the current board position after panning. Return view remains valid across panel-origin changes. Focus itself is temporary and is not restored at startup; normal panel preferences and widths persist. Layout changes do not enter content Undo history or alter saved story compositions.
 
