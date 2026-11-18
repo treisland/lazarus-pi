@@ -3,18 +3,221 @@ import {isBranched, sideIds} from './branching-connections.mjs';
 import {setEvidenceArchived} from './evidence-lifecycle.mjs';
 import {removeCard} from './core.mjs';
 import {eventDateText} from './timeline-events.mjs';
+import {assignTags,createTag,tagKey} from './tags.mjs';
 import {isEntity,entityCategory,newClaim,addClaim,updateClaim,placeClaim,promoteConnector,claimNeighborhood,reportingLevels} from './relationship-claims.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,openBulkClaim}){
+const reviewStates=['Unreviewed','Reported','Documented','Interpretation','Open question'];
+export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,openBulkClaim}){
  let archiveFilter='active',lastFocus='',center='',mode='direct',depth=1,relationshipQuery='',certainty='';
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=e=>{e.stopPropagation();Promise.resolve().then(fn).catch(e=>toast(e.message,true));};return b;};
  const entities=()=>getProject().evidence.filter(isEntity),name=id=>getProject().evidence.find(e=>e.id===id)?.title||'Unknown record';
- function evidence(host,rows){host.replaceChildren();const archiveSelect=el('select');archiveSelect.setAttribute('aria-label','Evidence archive filter');archiveSelect.id='evidence-archive-filter';for(const [value,text]of [['active','Active evidence'],['archived','Archived evidence'],['all','All evidence']]){const o=el('option',text);o.value=value;archiveSelect.append(o);}archiveSelect.value=archiveFilter;archiveSelect.onchange=()=>{archiveFilter=archiveSelect.value;refresh();};rows=rows.filter(c=>archiveFilter==='all'||!!c.attributes?.archived===(archiveFilter==='archived'));const actions=el('div',undefined,'workspace-actions');actions.append(el('h2','Evidence · '+rows.length),button('＋ Add evidence',createRecord),archiveSelect,button('Review unused evidence…',reviewUnused),button('Clean up copied media…',reviewMedia));host.append(actions);if(!rows.length)host.append(el('p','No records match these filters. Add evidence or change the search.','muted'));
- const table=el('div',undefined,'evidence-record-table');for(const c of rows){const row=el('div',undefined,'list-row');row.dataset.evidenceRow=c.evidenceId;const choose=button(c.title,()=>select(c.evidenceId,'evidence'));const photo=el('span');thumbnail?.(photo,c);if(photo.classList.contains('entity-image-preview'))choose.prepend(photo);choose.dataset.selectEvidence=c.evidenceId;choose.setAttribute('aria-pressed',String(getSelection().kind==='evidence'&&getSelection().ids.includes(c.evidenceId)));choose.append(el('small',c.type+' · '+c.status+' · '+(c.appearanceCount?c.appearanceCount+' appearance(s)':'No board appearance')+(c.private?' · Private':'')));row.append(choose);const placement=c.id?button('Show on board',()=>showCard(c.id)):button('Place on board…',()=>placeRecord(c.evidenceId));if(c.id){placement.dataset.jumpCard=c.id;placement.dataset.navigateEvidence=c.evidenceId;const edit=button('Edit',()=>select(c.id,'card'));edit.dataset.selectCard=c.id;edit.setAttribute('aria-label','Edit '+c.title);row.append(edit);}else placement.dataset.placeEvidence=c.evidenceId;row.append(placement);table.append(row);}host.append(table);
+ let layout='list',quick='all',sort='project',evidenceProject,lastRecord='',lastVisible=[],outsideIndex=-1,previewObserver;
+ const checked=new Set();
+ function syncEvidenceProject(projectId){
+  if(evidenceProject===projectId)return;
+  evidenceProject=projectId;
+  checked.clear();
+  lastRecord='';lastVisible=[];outsideIndex=-1;
+  quick='all';archiveFilter='active';sort='project';
+ }
+ function options(label,choices,value,change){
+  const input=el('select');
+  input.setAttribute('aria-label',label);
+  for(const [key,title] of choices){const option=el('option',title);option.value=key;input.append(option);}
+  input.value=value;
+  input.onchange=()=>change(input.value);
+  return input;
+ }
+ function evidence(host,rows){
+  const p=getProject();
+  syncEvidenceProject(p.id);
+  const focused=document.activeElement?.closest('[data-evidence-focus]');
+  const focusKey=host.contains(focused)?focused.dataset.evidenceFocus:'';
+  const searchRange=focusKey==='search'?[focused.selectionStart,focused.selectionEnd,focused.selectionDirection]:null;
+  const keyed=(node,key)=>{node.dataset.evidenceFocus=key;return node;};
+  const contradicted=new Set((p.relationshipClaims||[]).flatMap(claim=>claim.contradictingEvidenceIds));
+  const views=[
+   ['all','All',()=>true],
+   ['unreviewed','Unreviewed',record=>record.status==='Unreviewed'],
+   ['uncited','Missing citation',record=>!record.citations.length],
+   ['contradicts','Contradicts a claim',record=>contradicted.has(record.evidenceId)]
+  ];
+  const unique=new Map();
+  for(const record of rows)if(!unique.has(record.evidenceId))unique.set(record.evidenceId,record);
+  const scoped=[...unique.values()].filter(record=>archiveFilter==='all'||!!record.attributes?.archived===(archiveFilter==='archived'));
+  const visible=scoped.filter(views.find(([key])=>key===quick)[2]);
+  if(sort==='title')visible.sort((a,b)=>a.title.localeCompare(b.title));
+  if(sort==='status')visible.sort((a,b)=>a.status.localeCompare(b.status)||a.title.localeCompare(b.title));
+  const visibleIds=new Set(visible.map(record=>record.evidenceId));
+  for(const id of checked)if(!visibleIds.has(id))checked.delete(id);
+  const active=getSelection();
+  const recordId=active.kind==='evidence'?active.ids[0]:null;
+  if(recordId!==lastRecord||visibleIds.has(recordId))outsideIndex=-1;
+  else if(lastVisible.includes(recordId))outsideIndex=lastVisible.indexOf(recordId);
+  const next=outsideIndex>=0?visible[Math.min(outsideIndex,visible.length-1)]?.evidenceId:null;
+  lastRecord=recordId;
+  lastVisible=[...visibleIds];
+
+  const actions=el('div',undefined,'evidence-workspace-tools');
+  const heading=el('div',undefined,'workspace-actions');
+  heading.append(el('span',visible.length+(visible.length===1?' record':' records'),'evidence-result-count'),button('＋ Add evidence',createRecord));
+  const manage=el('details',undefined,'evidence-manage');
+  const manageItem=(label,action)=>button(label,()=>{manage.open=false;return action();});
+  manage.append(el('summary','Manage evidence'),manageItem('Review unused evidence…',reviewUnused),manageItem('Clean up copied media…',reviewMedia));
+  heading.append(manage);
+  const filters=el('div',undefined,'evidence-controls');
+  const query=keyed(el('input'),'search');
+  query.type='search';query.placeholder='Search evidence…';query.value=searchInput.value;
+  query.setAttribute('aria-label','Search evidence records');
+  query.className='evidence-search';
+   query.oninput=event=>{
+    if(event.isComposing)return;
+   searchInput.value=query.value;
+   searchInput.dispatchEvent(new Event('input'));
+  };
+  const rebuild=()=>evidence(host,rows);
+  const archive=options('Evidence archive filter',[['active','Active evidence'],['archived','Archived evidence'],['all','All evidence']],archiveFilter,value=>{archiveFilter=value;rebuild();});
+  archive.id='evidence-archive-filter';
+  filters.append(query,
+   keyed(options('Evidence scope',[['project','Entire project'],['board','Current board']],getScope(),setScope),'scope'),
+   keyed(archive,'archive'),
+   keyed(options('Sort evidence',[['project','Project order'],['title','Title A–Z'],['status','Status']],sort,value=>{sort=value;rebuild();}),'sort')
+  );
+  for(const value of ['list','grid']){
+   const toggle=keyed(button(value==='list'?'List':'Grid',()=>{layout=value;rebuild();}),'layout-'+value);
+   toggle.setAttribute('aria-pressed',String(layout===value));filters.append(toggle);
+  }
+  const presets=el('div',undefined,'evidence-controls');
+  for(const [key,label,match] of views){
+   const toggle=keyed(button(label+' ('+scoped.filter(match).length+')',()=>{quick=key;rebuild();}),'quick-'+key);
+   toggle.setAttribute('aria-pressed',String(quick===key));presets.append(toggle);
+  }
+  actions.append(heading,filters,presets);
+  if(outsideIndex>=0){
+   const notice=el('div','The selected record is outside this view.','evidence-controls');
+   notice.setAttribute('role','status');
+   if(next)notice.append(button('Review next result',()=>select(next,'evidence')));
+   actions.append(notice);
+  }
+  const bulk=el('div',undefined,'evidence-controls evidence-bulk');
+  if(visible.length){
+   const all=keyed(el('input'),'check-all');
+   all.type='checkbox';all.checked=checked.size===visible.length;all.indeterminate=!!checked.size&&!all.checked;
+   all.setAttribute('aria-label','Select all visible evidence');
+   all.onchange=()=>{checked.clear();if(all.checked)for(const id of visibleIds)checked.add(id);rebuild();};
+   bulk.append(all,el('span',checked.size?checked.size+' selected':'Select all'));
+  }
+  if(checked.size){
+   const ids=[...checked];
+   const current=()=>getProject()===p?ids.filter(id=>p.evidence.some(record=>record.id===id)):[];
+   const change=(set,message)=>{
+    const target=current();
+    if(!target.length)return;
+    mutate(()=>set(target));
+    toast(message+' for '+target.length+' records. Undo is available.');
+   };
+   bulk.append(
+    keyed(button('Change status',async()=>{
+     const result=await form('Change evidence status',[{name:'status',label:'Review status',type:'select',options:reviewStates}],'Apply status');
+     if(result)change(target=>{for(const record of p.evidence)if(target.includes(record.id))record.status=result.status;},'Changed status');
+    }),'bulk-status'),
+    keyed(button('Add tag',async()=>{
+     const result=await form('Tag selected evidence',[{name:'tag',label:'Tag name',required:true,max:200}],'Add tag');
+     const name=result?.tag.trim();
+     if(!name)return;
+     const existing=p.tags.find(tag=>tagKey(tag.name)===tagKey(name));
+     if(existing?.archived){toast('Restore this tag before adding it.',true);return;}
+     change(target=>assignTags(p,target,(existing||createTag(p,name)).id),'Added tag');
+    }),'bulk-tag')
+   );
+   for(const archived of [true,false]){
+    if(!visible.some(record=>checked.has(record.evidenceId)&&!!record.attributes?.archived!==archived))continue;
+    bulk.append(keyed(button(archived?'Archive':'Restore',()=>change(target=>{
+     for(const id of target)setEvidenceArchived(p,id,archived);
+    },archived?'Archived evidence':'Restored evidence')),'bulk-archive-'+archived));
+   }
+   bulk.append(button('Clear selection',()=>{checked.clear();rebuild();host.querySelector('[data-evidence-focus="check-all"]')?.focus();}));
+  }
+  actions.append(bulk);
+  const table=el('div',undefined,'evidence-record-table evidence-'+layout);
+  if(layout==='list'&&visible.length){
+   const header=el('div',undefined,'evidence-list-header');
+   for(const label of ['','Record','Status','Citation'])header.append(el('span',label));
+   table.append(header);
+  }
+  const sources=new Map(p.sources.map(source=>[source.id,source]));
+  previewObserver?.disconnect();
+  const gridPreviews=new Map();
+  if(layout==='grid'){
+   previewObserver=new IntersectionObserver((entries,observer)=>{
+    for(const {target,isIntersecting} of entries){
+     if(!isIntersecting)continue;
+     observer.unobserve(target);
+     recordPreview(target,gridPreviews.get(target),sources);
+     gridPreviews.delete(target);
+    }
+   },{root:host,rootMargin:'200px'});
+  }
+  for(const record of visible){
+   const id=record.evidenceId;
+   const row=el('div',undefined,'evidence-workspace-row');
+   row.dataset.evidenceRow=id;
+   if(record.id)row.dataset.boardAppearance=record.id;
+   row.classList.toggle('evidence-checked',checked.has(id));
+   const checkbox=keyed(el('input'),'check-'+id);
+   checkbox.type='checkbox';checkbox.checked=checked.has(id);
+   checkbox.setAttribute('aria-label','Select '+record.title);
+   checkbox.onchange=()=>{if(checkbox.checked)checked.add(id);else checked.delete(id);rebuild();};
+   const choose=keyed(button('',()=>select(id,'evidence')),'record-'+id);
+   choose.className='evidence-record-button';
+   choose.dataset.selectEvidence=id;
+   choose.setAttribute('aria-pressed',String(recordId===id));
+   const photo=el('span',undefined,'evidence-record-preview');
+   if(layout==='grid'){
+    gridPreviews.set(photo,record);
+    previewObserver.observe(photo);
+    choose.append(photo);
+   }else{
+    thumbnail?.(photo,record);
+    if(photo.classList.contains('entity-image-preview'))choose.append(photo);
+   }
+   const title=el('span',undefined,'evidence-record-name');
+   title.append(el('strong',record.title),el('small',[record.attributes?.entityKind||record.type,record.private?'Private':'',!record.appearanceCount?'No board appearance':''].filter(Boolean).join(' · ')));
+   choose.append(title);
+   row.append(checkbox,choose,el('span',record.status,'evidence-status'));
+   const citation=record.citations[0],source=sources.get(citation?.sourceId);
+   if(citation&&source){
+    const citeButton=button(citationLabel(citation)||source.title,()=>openRecordCitation(citation));
+    citeButton.className='evidence-citation';citeButton.title=source.title;row.append(citeButton);
+   }else row.append(el('span','—','evidence-citation muted'));
+   table.append(row);
+  }
+  host.replaceChildren(actions);
+  if(visible.length)host.append(table);
+  else host.append(el('p','No records match these filters.','muted'));
+  if(focusKey){
+   const replacement=host.querySelector('[data-evidence-focus="'+CSS.escape(focusKey)+'"]');
+   replacement?.focus({preventScroll:true});
+   if(searchRange&&replacement)replacement.setSelectionRange(...searchRange);
+  }
  }
  function field(host,label,key,value,{choices=null,type='text',max=200}={}){const l=el('label',label),n=el(choices?'select':type==='textarea'?'textarea':'input');if(choices)for(const [v,label]of choices){const o=el('option',label);o.value=v;n.append(o);}else if(type!=='textarea')n.type=type;n.value=value??'';n.name=key;n.maxLength=max;n.setAttribute('aria-label',label);l.append(n);host.append(l);return n;}
  function renderEvidenceInspector(host,id){const p=getProject(),e=p.evidence.find(e=>e.id===id);host.replaceChildren();if(!e){host.append(el('h2','Evidence'),el('p','Select an evidence record to inspect it.'));return;}
- host.append(el('h2',e.title));for(const [key,title,type]of [['title','Title','text'],['text','Content','textarea'],['type','Type','text'],['status','Review status','text']]){const input=field(host,title,key,e[key],{type,max:key==='text'?20000:200,choices:key==='type'?['note','person','event','quote','source','question','image','audio'].map(v=>[v,v]):key==='status'?['Unreviewed','Reported','Documented','Interpretation','Open question'].map(v=>[v,v]):null});input.dataset.field=key;}
+ const header=el('div',undefined,'evidence-dossier-header');
+ const close=button('Close',()=>{
+  select(null,'evidence');
+  (document.querySelector('[data-select-evidence="'+CSS.escape(id)+'"]')||evidenceHost.querySelector('.evidence-search'))?.focus();
+ });
+ close.setAttribute('aria-label','Close evidence dossier');
+ header.append(el('h2','Evidence dossier'),close);
+ host.append(header);
+ for(const [key,title,type]of [['title','Title','text'],['status','Review status','text'],['type','Type','text'],['text','Content','textarea']]){
+  const input=field(host,title,key,e[key],{type,max:key==='text'?20000:200,choices:key==='type'?['note','person','event','quote','source','question','image','audio'].map(v=>[v,v]):key==='status'?reviewStates.map(v=>[v,v]):null});
+  input.dataset.field=key;
+  if(key==='title')input.onkeydown=event=>{
+   if(event.key==='Enter'){event.preventDefault();event.stopPropagation();input.blur();}
+  };
+ }
  if(e.type==='person'){const n=field(host,'Entity kind','entityKind',e.attributes.entityKind||'person',{choices:['person','organization','location'].map(v=>[v,v])});n.onchange=()=>mutate(()=>e.attributes.entityKind=n.value);for(const [key,title]of [['role','Role'],['aliases','Aliases'],['profileNotes','Private profile notes']]){const input=field(host,title,key,e.attributes[key],{type:key==='profileNotes'?'textarea':'text',max:key==='profileNotes'?20000:2000});input.dataset.field='attr-'+key;}}
  if(e.type==='event'){
   const dates=el('section',undefined,'event-inspector'),edit=el('button',e.attributes.dateStart?eventDateText(e):'＋ Add date','event-date-chip');
@@ -23,9 +226,47 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   if(e.attributes.location)dates.append(el('p',e.attributes.location));
   host.append(dates);
  }
+ const sources=new Map(p.sources.map(source=>[source.id,source]));
+ const source=sources.get(e.sourceId)||sources.get(e.citations[0]?.sourceId);
+ if(source&&e.type!=='person'){
+  const media=el('section',undefined,'evidence-dossier-media');
+  const image=el('div',undefined,'evidence-record-preview');
+  recordPreview(image,e,sources);
+  media.append(image,button(e.citations[0]?'Open cited source':'Open source',()=>e.citations[0]?openRecordCitation(e.citations[0]):preview(source.id)));
+  host.append(media);
+ }
  const tags=el('section');tags.innerHTML=tagMarkup();host.append(tags);const citations=el('section');citations.innerHTML=citationMarkup(e);host.append(citations);
- const placements=p.cards.filter(c=>c.evidenceId===id),used=el('section',undefined,'workspace-used');used.append(el('h3','Used in'));for(const c of placements){const row=el('div');row.append(button(p.boards.find(b=>b.id===c.boardId)?.title||'Board',()=>showCard(c.id)),button('Remove from this board',()=>mutate(()=>{removeCard(p,c.id);})));used.append(row);}for(const claim of p.relationshipClaims||[])if(claim.fromEvidenceId===id||claim.toEvidenceId===id||claim.supportingEvidenceIds.includes(id)||claim.contradictingEvidenceIds.includes(id))used.append(button(name(claim.fromEvidenceId)+' '+claim.type+' '+name(claim.toEvidenceId),()=>openClaim(claim.id)));
- if(!placements.length)used.append(el('p','No board appearances. The record and citations remain saved.','muted'));used.append(button('Place on board…',()=>placeRecord(id)));host.append(used,button(e.attributes?.archived?'Restore evidence':'Archive evidence',()=>mutate(()=>setEvidenceArchived(p,id,!e.attributes?.archived))),button('Delete evidence everywhere…',()=>deleteRecord(id)));
+ const placements=p.cards.filter(c=>c.evidenceId===id),used=el('section',undefined,'workspace-used');
+ used.append(el('h3','Used in'));
+ for(const c of placements){
+  const row=el('div',undefined,'evidence-placement');
+  const board=p.boards.find(b=>b.id===c.boardId)?.title||'Board';
+  const show=button('Show on board · '+board,()=>showCard(c.id));
+  show.dataset.jumpCard=c.id;
+  row.append(show,button('Remove from this board',()=>mutate(()=>removeCard(p,c.id))));
+  used.append(row);
+ }
+ if(!placements.length)used.append(el('p','No board appearances.','muted'));
+ const place=button('Place on board…',()=>placeRecord(id));
+ place.dataset.placeEvidence=id;
+ used.append(place);
+ const claims=el('section',undefined,'workspace-used');
+ for(const claim of p.relationshipClaims||[]){
+  const roles=[];
+  if(claim.supportingEvidenceIds.includes(id))roles.push('Supports');
+  if(claim.contradictingEvidenceIds.includes(id))roles.push('Contradicts');
+  if(!roles.length&&(claim.fromEvidenceId===id||claim.toEvidenceId===id))roles.push('Entity');
+  if(!roles.length)continue;
+  const link=button('',()=>openClaim(claim.id));
+  link.className='evidence-claim-link';
+  for(const role of roles)link.append(el('span',role,'evidence-claim-role'));
+  link.append(el('span',name(claim.fromEvidenceId)+' '+claim.type+' '+name(claim.toEvidenceId)));
+  claims.append(link);
+ }
+ if(claims.childElementCount){claims.prepend(el('h3','Linked claims'));host.append(claims);}
+ const lifecycle=el('details',undefined,'evidence-record-actions');
+ lifecycle.append(el('summary','Record actions'),button(e.attributes?.archived?'Restore evidence':'Archive evidence',()=>mutate(()=>setEvidenceArchived(p,id,!e.attributes?.archived))),button('Delete evidence everywhere…',()=>deleteRecord(id)));
+ host.append(used,lifecycle);
  }
  function openClaim(id){const c=getProject().relationshipClaims?.find(c=>c.id===id);if(c&&c.fromEvidenceId!==center&&c.toEvidenceId!==center)center=c.fromEvidenceId;select(id,'claim');}
  async function createClaim(){const es=entities();if(es.length<2){toast('Create at least two people, organizations or places in Evidence first.',true);return;}const r=await form('Add relationship claim',[{name:'fromEvidenceId',label:'From entity',value:center||es[0].id,type:'select',options:es.map(e=>({value:e.id,label:e.title}))},{name:'toEvidenceId',label:'To entity',value:es.find(e=>e.id!==(center||es[0].id))?.id,type:'select',options:es.map(e=>({value:e.id,label:e.title}))},{name:'type',label:'Relationship type',value:'Reports to',required:true}],'Create claim');if(!r)return;let claim;const candidate=newClaim(r.fromEvidenceId,r.toEvidenceId,{type:r.type});addClaim({...getProject(),relationshipClaims:[...(getProject().relationshipClaims||[])]},candidate);mutate(()=>claim=addClaim(getProject(),candidate));center=claim.fromEvidenceId;openClaim(claim.id);}
@@ -94,5 +335,5 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
  const used=el('section');used.append(el('h3','Shown on boards'));for(const edge of p.connections.filter(e=>connectionClaimIds(e).includes(id)))used.append(button(p.boards.find(b=>b.id===edge.boardId)?.title||'Board',()=>showCard(claimSource(edge))));used.append(button('Show / add on board…',async()=>{if(!saveChanges())return;const r=await form('Place shared relationship',[{name:'boardId',label:'Board',type:'select',value:getBoard(),options:p.boards.map(b=>({value:b.id,label:b.title}))}],'Place claim');if(r){let edge;mutate(()=>edge=placeClaim(getProject(),id,r.boardId));showCard(claimSource(edge));}}));host.append(used,button('Delete shared claim…',()=>deleteClaim(id)));
  }
  function decorateConnector(host,c){if(!c.claimId&&!isBranched(c))host.append(button('Promote to shared relationship claim',()=>promote(c.id)));}
- return {showArchived(){archiveFilter='all';},evidence,renderRelationships,renderEvidenceInspector,renderClaimInspector,decorateConnector,openClaim,createClaim};
+ return {showArchived(){syncEvidenceProject(getProject().id);archiveFilter='all';quick='all';},evidence,renderRelationships,renderEvidenceInspector,renderClaimInspector,decorateConnector,openClaim,createClaim};
 }

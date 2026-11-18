@@ -35,3 +35,8 @@ export async function boardControl(page, selector, surface) {
  }
  return page.locator(selector);
 }
+
+export async function openEvidencePlacement(page,cardId){
+ await page.locator('[data-board-appearance="'+cardId+'"] [data-select-evidence]').click();
+ await page.locator('#inspector [data-jump-card="'+cardId+'"]').click();
+}

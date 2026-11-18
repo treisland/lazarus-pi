@@ -1,4 +1,4 @@
-import {boardControl} from './startup-helper.mjs';
+import {boardControl,openEvidencePlacement} from './startup-helper.mjs';
 import {revealInspector} from './inspector-helper.mjs';
 import {inspectorAction,inspectorTab,clickSourceAction,connectionStyle} from './inspector-helper.mjs';
 import {enterInvestigation} from './startup-helper.mjs';
@@ -43,13 +43,13 @@ try{
  await (await boardControl(page, '#board-select', "navigation")).selectOption(originalBoard);assert.equal(await page.locator('[data-card="'+personId+'"] h3').textContent(),'Shared witness');assert((await page.locator('[data-card="'+personId+'"] p').textContent()).includes('Updated from'));
  });
  await check('remove a placement preserves shared evidence and Undo restores its references',async()=>{
- await (await boardControl(page, '[data-panel=list]', "navigation")).click();await page.locator('[data-jump-card="'+personId+'"]').click();await inspectorAction(page,'delete');
+ await (await boardControl(page, '[data-panel=list]', "navigation")).click();await openEvidencePlacement(page,personId);await inspectorAction(page,'delete');
  p=await save();assert(p.evidence.some(e=>e.id===personEvidence));assert(p.cards.some(c=>c.evidenceId===personEvidence&&c.boardId===comparisonBoard));assert(!p.cards.some(c=>c.id===personId));
  await page.locator('#undo').click();p=await save();assert(p.cards.some(c=>c.id===personId));assert(p.connections.some(c=>c.from===personId));
  });
  await check('saved layouts survive board moves and frame changes persist independently',async()=>{
  p=await save();const old=p.views[0].layout.find(c=>c.id===personId).x;
- await (await boardControl(page, '[data-panel=list]', "navigation")).click();await page.locator('[data-jump-card="'+personId+'"]').click();await page.locator('#viewport').focus();await page.keyboard.press('ArrowRight');p=await save();
+ await (await boardControl(page, '[data-panel=list]', "navigation")).click();await openEvidencePlacement(page,personId);await page.locator('#viewport').focus();await page.keyboard.press('ArrowRight');p=await save();
  assert.notEqual(p.cards.find(c=>c.id===personId).x,old);assert.equal(p.views[0].layout.find(c=>c.id===personId).x,old);
  await page.locator('[data-mode=story]').click();await (await boardControl(page, '[data-action=frame-layout]', "dossier")).click();await (await boardControl(page, '[data-field=frame-width]', "dossier")).fill('1100');await page.locator('[data-field=frame-width]').blur();
  await (await boardControl(page, '[data-field=view-transition]', "dossier")).selectOption('cut');p=await save();assert.equal(p.views[0].frame.width,1100);assert.equal(p.views[0].transition,'cut');
@@ -61,13 +61,13 @@ try{
  const imagePlacement=(await save()).cards.at(-1);
  await page.locator('[data-mode=story]').click();await (await boardControl(page, '#save-view', "navigation")).click();await page.locator('input[name=title]').fill('Image view');await submit();p=await save();const view=p.views.at(-1);
  let data=await page.evaluate(async p=>window.desktop.prepareView({project:p,viewId:p.views.at(-1).id}),p);assert(!data.cards[0].image);
- await page.locator('[data-mode=research]').click();await (await boardControl(page, '[data-panel=list]', "navigation")).click();await page.locator('[data-jump-card="'+imagePlacement.id+'"]').click();await (await revealInspector(page,'[data-field=audienceImage]' )).check();await page.waitForFunction(()=>{const n=document.querySelector('[data-field=audienceImage]');return n?.checked&&!n.disabled;});p=await save();
+ await page.locator('[data-mode=research]').click();await (await boardControl(page, '[data-panel=list]', "navigation")).click();await openEvidencePlacement(page,imagePlacement.id);await (await revealInspector(page,'[data-field=audienceImage]' )).check();await page.waitForFunction(()=>{const n=document.querySelector('[data-field=audienceImage]');return n?.checked&&!n.disabled;});p=await save();
  data=await page.evaluate(async p=>window.desktop.prepareView({project:p,viewId:p.views.at(-1).id}),p);
  assert(data.cards[0].image?.startsWith('data:image/png;base64,'),data.cards[0].imageError);assert(!Buffer.from(data.cards[0].image.split(',')[1],'base64').includes(Buffer.from('PRIVATE_ORIGINAL_METADATA')));assert(!JSON.stringify(data).includes('assets/'));assert(!data.notes);assert(!data.sources);
  const assetFile=path.join(dir,p.sources.find(s=>s.kind==='image').asset);await fs.appendFile(assetFile,'CHANGED');const changed=await page.evaluate(async p=>window.desktop.prepareView({project:p,viewId:p.views.at(-1).id}),p);assert.equal(changed.cards[0].imageApproved,false);assert(!changed.cards[0].image);await fs.writeFile(assetFile,(await fs.readFile(assetFile)).subarray(0,-7));
  await page.locator('[data-mode=story]').click();await page.locator('[data-view="'+(p.views.length-1)+'"]').first().click();await page.waitForSelector('#story-stage img');await page.screenshot({path:'test-results/story-approved-image.png'});
  await page.locator('#present').click();await page.waitForTimeout(300);const audience=app.windows().find(w=>w!==page);await audience.waitForSelector('.stage-image');assert.equal(await audience.evaluate(()=>typeof window.desktop),'undefined');
- const stage=audience.locator('#audience-stage');await stage.hover();await audience.mouse.wheel(0,-250);const explored=await audience.locator('.stage-scene').getAttribute('style');await audience.locator('#audience-reset').click();assert.notEqual(await audience.locator('.stage-scene').getAttribute('style'),explored);await page.locator('[data-mode=research]').click();await (await boardControl(page, '[data-panel=list]', "navigation")).click();await page.locator('[data-jump-card="'+imagePlacement.id+'"]').click();await (await revealInspector(page,'[data-field=private]' )).check();await audience.waitForFunction(()=>document.querySelectorAll('.stage-card').length===0);await (await revealInspector(page,'[data-field=private]' )).uncheck();await page.evaluate(()=>window.desktop.stopPresentation());
+ const stage=audience.locator('#audience-stage');await stage.hover();await audience.mouse.wheel(0,-250);const explored=await audience.locator('.stage-scene').getAttribute('style');await audience.locator('#audience-reset').click();assert.notEqual(await audience.locator('.stage-scene').getAttribute('style'),explored);await page.locator('[data-mode=research]').click();await (await boardControl(page, '[data-panel=list]', "navigation")).click();await openEvidencePlacement(page,imagePlacement.id);await (await revealInspector(page,'[data-field=private]' )).check();await audience.waitForFunction(()=>document.querySelectorAll('.stage-card').length===0);await (await revealInspector(page,'[data-field=private]' )).uncheck();await page.evaluate(()=>window.desktop.stopPresentation());
  });
  await check('plain text excerpts retain citations and source navigation returns to the board',async()=>{
  await setAsset(txt);await page.locator('[data-mode=research]').click();await (await boardControl(page, '[data-panel=sources]', "navigation")).click();await clickSourceAction(page,'#import-source');await page.waitForSelector('.source-reader .document-text');
@@ -105,7 +105,7 @@ try{
  await (await boardControl(page,'[aria-label="Edit folder Reviewed archive"]','navigation')).click();await page.locator('select[name=operation]').selectOption('delete');await submit();p=await save();assert(!p.folders.some(f=>f.id===folder.id));assert.equal(p.folders.find(f=>f.title==='Nested records').parentId,null);assert.equal(p.boards.find(b=>b.id===board.id).folderId,null);
  });
  await check('drag-to-connect and manual bends persist on the active board',async()=>{
- await (await boardControl(page, '[data-panel=list]', "navigation")).click();await page.locator('[data-jump-card="'+personId+'"]').click();await page.locator('#fit').click();p=await save();const count=p.connections.length,other=p.cards[2].id;
+ await (await boardControl(page, '[data-panel=list]', "navigation")).click();await openEvidencePlacement(page,personId);await page.locator('#fit').click();p=await save();const count=p.connections.length,other=p.cards[2].id;
  const from=await page.locator('[data-pin-card="'+personId+'"][data-pin=right]').boundingBox(),to=await page.locator('[data-pin-card="'+other+'"][data-pin=left]').boundingBox();
  await page.mouse.move(from.x+6,from.y+6);await page.mouse.down();await page.mouse.move(to.x+6,to.y+6,{steps:6});await page.mouse.up();
  await boardControl(page,'#inspector','dossier');await page.waitForSelector('[data-field=fromAnchor]');await connectionStyle(page,'elbow');await (await boardControl(page, '[data-action=bend]', "dossier")).click();await page.locator('input[name=x]').fill('600');await page.locator('input[name=y]').fill('350');await submit();p=await save();assert.equal(p.connections.length,count+1);assert.deepEqual(p.connections.at(-1).bend,{x:600,y:350});assert.equal(p.connections.at(-1).style,'elbow');

@@ -83,6 +83,16 @@ GitHub tracking issues are linked where available. No dates or public release ar
 
 [Evidence workspace proof of concept](../design/concepts/true-holmes/evidence-workspace-poc.png) · [Relationships workspace proof of concept](../design/concepts/true-holmes/relationships-workspace-poc.png)
 
+## 36. Evidence workspace redesign
+
+- Add List and Grid views with shared search, project or board scope, filters, and selection. Use saved portrait crops, photo and video thumbnails, and compact excerpts or fallbacks for other records. Reuse the existing record types.
+- Open one resizable dossier from both views. Keep title, review status, tags, content, citations, and notes editable in place. Put board placement actions under **Used in** and open the dossier as a drawer at narrow widths.
+- Add quick filters for **Unreviewed**, **Missing citation**, and **Contradicts a claim**. Open citations at their page or timestamp and label how a record relates to each claim.
+- Support bulk status changes, tagging, archiving, and restoring with Undo. Put cleanup under **Manage evidence** and label the scope of removal and deletion actions.
+- Verify that switching views preserves filters and selection, that editing a record keeps the review queue usable when the record drops out of the active filter, and that Undo restores the affected records after a bulk change.
+
+[GitHub milestone](https://github.com/treisland/true-holmes/milestone/25) · [Review and editing](../design/concepts/true-holmes/evidence-redesign-review-poc.png) · [Bulk management](../design/concepts/true-holmes/evidence-redesign-management-poc.png) · [Grid with portraits and media](../design/concepts/true-holmes/evidence-redesign-grid-poc.png)
+
 Branch: codex/roadmap-local-implementation. Build: 1.0.0-alpha.2. [Manual test guide](manual-test-roadmap.md).
 
 Next steps: maintainer testing of the accepted milestones 1–15 candidate. Milestones 20–23 are implemented locally; see the [focused manual guide](manual-test-20-23.md). Their user acceptance and packaged verification remain pending. Cloud, collaboration, AI, signed distribution and CI have not been introduced.

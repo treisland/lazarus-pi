@@ -1,4 +1,4 @@
-import {boardControl} from './startup-helper.mjs';
+import {boardControl,openEvidencePlacement} from './startup-helper.mjs';
 import {revealInspector,bringCardToFront} from './inspector-helper.mjs';
 import {inspectorTab,clickSourceAction} from './inspector-helper.mjs';
 import {enterInvestigation} from './startup-helper.mjs';
@@ -40,7 +40,7 @@ try{
   await page.waitForFunction(()=>!window.beforeReopenCard?.isConnected&&document.querySelector('.evidence-card.audio audio')?.duration>0);
   const requests=await calls();assert.deepEqual(requests.at(-1).filters[0].extensions,['mp3','wav','ogg','m4a']);
   await page.locator('.evidence-card.audio audio').evaluate(async n=>{window.retainedAudio=n;n.muted=true;await n.play();});
-  const person=await page.locator('.evidence-card.person').first().getAttribute('data-card');await (await boardControl(page, '[data-panel=list]', "navigation")).click();await page.locator('[data-jump-card="'+person+'"]').click();assert.equal(await page.locator('.evidence-card.audio audio').evaluate(n=>n===window.retainedAudio&&!n.paused),true);
+  const person=await page.locator('.evidence-card.person').first().getAttribute('data-card');await (await boardControl(page, '[data-panel=list]', "navigation")).click();await openEvidencePlacement(page,person);assert.equal(await page.locator('.evidence-card.audio audio').evaluate(n=>n===window.retainedAudio&&!n.paused),true);
   await page.locator('.evidence-card.audio audio').evaluate(n=>n.pause());
  });
  await check('citation and other required-field dialogs cancel with empty inputs',async()=>{
@@ -50,12 +50,12 @@ try{
  });
  // Use an unclaimed record; entity endpoints must stay entities while their shared claims exist.
  await check('older empty media cards can attach media directly on the board',async()=>{
-  const id=await page.locator('.evidence-card.question').first().getAttribute('data-card');await (await boardControl(page, '[data-panel=list]', "navigation")).click();await page.locator('[data-jump-card="'+id+'"]').click();await (await boardControl(page, '[data-field=text]', "dossier")).fill('');await page.locator('[data-field=text]').blur();await inspectorTab(page,'Appearance');await (await revealInspector(page,'[data-field=card-height]')).fill('330');await page.locator('[data-field=card-height]').blur();await (await boardControl(page, '[data-field=type]', "dossier")).selectOption('image');
+  const id=await page.locator('.evidence-card.question').first().getAttribute('data-card');await (await boardControl(page, '[data-panel=list]', "navigation")).click();await openEvidencePlacement(page,id);await (await boardControl(page, '[data-field=text]', "dossier")).fill('');await page.locator('[data-field=text]').blur();await inspectorTab(page,'Appearance');await (await revealInspector(page,'[data-field=card-height]')).fill('330');await page.locator('[data-field=card-height]').blur();await (await boardControl(page, '[data-field=type]', "dossier")).selectOption('image');
   await bringCardToFront(page,id);await choose(files.image);await page.locator('[data-attach-media="'+id+'"]').click();await page.waitForSelector('[data-card="'+id+'"] img');
   assert.equal(await page.locator('[data-card="'+id+'"] img').evaluate(n=>n.complete&&n.naturalWidth>0),true);await inspectorTab(page,'Details');
  });
  await check('audio excerpt cards play only their saved range on the board',async()=>{
-  const id=await page.locator('.evidence-card.audio').first().getAttribute('data-card');await (await boardControl(page, '[data-panel=list]', "navigation")).click();await page.locator('[data-jump-card="'+id+'"]').click();await (await boardControl(page,'[data-preview]','dossier')).click();await page.waitForFunction(()=>document.querySelector('.source-reader audio')?.duration>0);
+  const id=await page.locator('.evidence-card.audio').first().getAttribute('data-card');await (await boardControl(page, '[data-panel=list]', "navigation")).click();await openEvidencePlacement(page,id);await (await boardControl(page,'[data-preview]','dossier')).click();await page.waitForFunction(()=>document.querySelector('.source-reader audio')?.duration>0);
   const ranges=page.locator('.audio-range input');await ranges.nth(0).fill('0.2');await ranges.nth(1).fill('0.7');const sourceCount=(await draft()).project.sources.length;
   await page.getByRole('button',{name:'Create audio excerpt',exact:true}).click();await page.waitForFunction(()=>{const players=document.querySelectorAll('.evidence-card.audio audio');return players.length===2&&players[1].duration>0;});
   const excerpt=page.locator('.evidence-card.audio audio').last();await excerpt.evaluate(async n=>{n.muted=true;await n.play();});await page.waitForFunction(()=>{const n=document.querySelectorAll('.evidence-card.audio audio')[1];return n.paused&&n.currentTime>=.7;});assert.equal((await draft()).project.sources.length,sourceCount);

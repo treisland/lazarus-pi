@@ -1,4 +1,4 @@
-import {boardControl} from './startup-helper.mjs';
+import {boardControl,openEvidencePlacement} from './startup-helper.mjs';
 import {revealInspector} from './inspector-helper.mjs';
 import {inspectorAction,inspectorTab,clickSourceAction,connectionStyle} from './inspector-helper.mjs';
 import {enterInvestigation} from './startup-helper.mjs';
@@ -78,7 +78,7 @@ try{
  await page.keyboard.press('Control+s');await page.waitForTimeout(400);
  });
  await check('drag/resize preserve connector identity and reduced motion',async()=>{
- await (await boardControl(page, '[data-panel=list]', "navigation")).click();const original=JSON.parse(await fs.readFile(path.join(projectDir,'project.json')));await page.locator('[data-jump-card="'+original.cards[0].id+'"]').click();await page.locator('#fit').click();
+ await (await boardControl(page, '[data-panel=list]', "navigation")).click();const original=JSON.parse(await fs.readFile(path.join(projectDir,'project.json')));await openEvidencePlacement(page,original.cards[0].id);await page.locator('#fit').click();
  const card=page.locator('.evidence-card').first();const box=await card.boundingBox();await page.mouse.move(box.x+40,box.y+30);await page.mouse.down();await page.mouse.move(box.x+70,box.y+50,{steps:4});await page.mouse.up();await page.keyboard.press('Control+s');await page.waitForTimeout(300);
  const moved=JSON.parse(await fs.readFile(path.join(projectDir,'project.json')));assert.notEqual(moved.cards[0].x,original.cards[0].x);assert.deepEqual(moved.connections.map(c=>[c.id,c.from,c.to]),original.connections.map(c=>[c.id,c.from,c.to]));
  const handle=await page.locator('.evidence-card.selected .resize-handle').boundingBox();await page.mouse.move(handle.x+5,handle.y+5);await page.mouse.down();await page.mouse.move(handle.x+35,handle.y+25,{steps:4});await page.mouse.up();await page.keyboard.press('Control+s');await page.waitForTimeout(300);const resized=JSON.parse(await fs.readFile(path.join(projectDir,'project.json')));assert(resized.cards[0].width>moved.cards[0].width);
