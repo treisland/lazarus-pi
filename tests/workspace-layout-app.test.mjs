@@ -11,6 +11,11 @@ try{
  const viewportSize=()=>page.locator('#viewport').boundingBox();
  const resize=async(width,height)=>{await app.evaluate(({BrowserWindow},size)=>{const window=BrowserWindow.getAllWindows()[0];window.unmaximize();window.setContentSize(...size);},[width,height]);await page.waitForFunction(([w,h])=>innerWidth===w&&innerHeight===h,[width,height]);};
  assert(await page.locator('.sidebar').isHidden());assert(await page.locator('#inspector').isHidden());
+ const leftTab=await page.locator('#board-workspace').boundingBox();
+ const rightTab=await page.locator('#board-dossier').boundingBox();
+ const canvas=await viewportSize();
+ near(leftTab.x,canvas.x);
+ near(rightTab.x+rightTab.width,canvas.x+canvas.width);
  assert(await page.locator('#connection-toolbar').isHidden());
  assert(await page.locator('#panel-subtitle').isHidden());
  await node(first.id).locator('h3').click();
@@ -66,6 +71,8 @@ try{
  assert(await page.locator('#focus-toolbar').isVisible());
  assert(await page.locator('.sidebar').isHidden());
  assert(await page.locator('.board-heading').isHidden());
+ assert(await page.locator('#board-workspace').isHidden());
+ assert(await page.locator('#board-dossier').isHidden());
  assert(await page.locator('#inspector').isHidden());
  const focusAfter=await box(first.id);near(focusBefore.x,focusAfter.x);near(focusBefore.y,focusAfter.y);
  await exit();

@@ -15,7 +15,6 @@ export function mountWorkspaceLayout({getContext,getCamera,setCamera,fitSelectio
  const viewer=document.querySelector('#media-viewer');const viewerToggle=button('›','Collapse right panel',()=>toggleRight());viewerToggle.className='viewer-panel-collapse';viewer?.querySelector('header')?.append(viewerToggle);
  const leftResize=el('div',undefined,'navigation-resize');leftResize.tabIndex=0;leftResize.setAttribute('role','separator');leftResize.setAttribute('aria-label','Resize navigation');leftResize.setAttribute('aria-orientation','vertical');leftResize.setAttribute('aria-valuemin','180');leftResize.setAttribute('aria-valuemax','360');workspace.append(leftResize);
  const entry=el('span',undefined,'focus-entry'),focusButton=button('Focus','Focus workspace',()=>enter()),options=button('▾','Focus options',()=>showMenu(!menuOpen));focusButton.id='focus-workspace';options.id='focus-options-toggle';options.setAttribute('aria-haspopup','menu');options.setAttribute('aria-expanded','false');entry.append(focusButton,options);document.querySelector('#board-tools').append(entry);
- const boardTools=document.querySelector('#board-tools');
  const workspaceButton=button('Workspace','Workspace',()=>toggleBoardNavigation());
  const dossierButton=button('Dossier','Dossier',()=>{
   if(boardDetailsOpen&&!body.classList.contains('media-viewer-open'))toggleRight();
@@ -27,7 +26,8 @@ export function mountWorkspaceLayout({getContext,getCamera,setCamera,fitSelectio
  workspaceButton.id='board-workspace';dossierButton.id='board-dossier';
  sidebar.id='workspace-navigation';
  workspaceButton.setAttribute('aria-controls',sidebar.id);dossierButton.setAttribute('aria-controls','inspector');
- boardTools.prepend(workspaceButton);boardTools.append(dossierButton);
+ workspaceButton.className='board-edge-tab';dossierButton.className='board-edge-tab';
+ workspace.querySelector('#main').before(workspaceButton,dossierButton);
  const pin=button('Pin','Pin dossier',()=>preserve(()=>{dockPinned=!dockPinned;persist();apply();}));
  pin.id='pin-dossier';rightHead.insertBefore(pin,rightToggle);
  const menu=el('div',undefined,'focus-options');menu.id='focus-options';menu.hidden=true;menu.setAttribute('role','menu');const workspaceOption=button('Focus workspace','Focus workspace',()=>enter()),selectionOption=button('Focus selection','Focus selection',()=>enter({selection:true}));selectionOption.id='focus-selection';for(const b of [workspaceOption,selectionOption])b.setAttribute('role','menuitem');menu.append(workspaceOption,selectionOption);document.body.append(menu);
