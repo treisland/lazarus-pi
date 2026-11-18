@@ -1,3 +1,4 @@
+import {associateEvidence,attachAudio} from '../src/person-evidence-model.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -70,6 +71,7 @@ export async function createDemo({output,bundle=false,projectId=null}={}){
  const junction={id:randomUUID(),boardId:overview.id,title:'Time discrepancy',x:720,y:380};p.junctions.push(junction);
  p.connections.push(newConnection(overview.id,witness.id,quote.id,{label:'reports',certainty:'unverified',citations:[{sourceId:oral.id,locator:'Paragraph 2'}]}),newConnection(overview.id,quote.id,junction.id,{label:'reported time',color:'#5966b6'}),newConnection(overview.id,junction.id,log.id,{label:'compare with register',color:'#b65343',style:'yarn',arrow:true}),newConnection(overview.id,junction.id,question.id,{label:'raises question',style:'dashed'}),newConnection(overview.id,image.id,question.id,{label:'gate detail',fromDetail:{x:.62,y:.48},fromAnchor:'left',style:'clean'}),newConnection(overview.id,question.id,privateNote.id,{label:'Research follow-up',style:'yarn',color:'#b65343'}));
  const audioCard=add('audio','Calibration tone excerpt · 1–2 seconds','Synthetic tone only. Exercise excerpt playback; this is not testimony.',100,120,media.id,{sourceId:tone.id,width:340,height:250,attributes:{audioStart:1,audioEnd:2},citations:[{sourceId:tone.id,locator:'Synthetic tone, 1–2 seconds',start:1,end:2}]});
+ associateEvidence(p,image.evidenceId,[witness.evidenceId]);attachAudio(p,witness.evidenceId,tone,{pin:true});
  const imageReuse=reuseEvidence(p,image.evidenceId,media.id,500,120);imageReuse.width=320;imageReuse.height=310;
  const pdfCard=add('source','Open the PDF at page 2','The invented oral-history summary appears on page two.',100,480,media.id,{sourceId:register.id,citations:[{sourceId:register.id,locator:'Page 2',page:2}]});
  const quoteReuse=reuseEvidence(p,quote.evidenceId,media.id,500,480);

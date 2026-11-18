@@ -24,7 +24,7 @@ export function replaceEvidenceMedia(project,placementId,source){
  const review={previousSourceId:previous,newSourceId:source.id,detailPins:impact.detailPins,savedDetailPins:impact.savedDetailPins,ranges:impact.ranges?{start:e.attributes.audioStart,end:e.attributes.audioEnd}:null,crops:impact.placements.filter(c=>c.mediaFit).map(c=>({placementId:c.id,settings:structuredClone(c.mediaFit)})),approved:impact.approved};
  project.sources.push(source);e.sourceId=source.id;e.audienceImage=false;e.audienceMedia=false;delete e.audienceImageHash;delete e.audienceMediaHash;delete e.attributes.audioStart;delete e.attributes.audioEnd;
  e.attributes.mediaKind=source.kind==='video'?'video':'';if(source.kind==='image')e.type='image';else if(source.kind==='audio')e.type='audio';else if(['image','audio'].includes(e.type))e.type='source';
- e.attributes.mediaReplacementReview=review;
+ e.attributes.mediaReplacementReview=review;if(source.kind!=='audio')for(const target of project.evidence)for(const key of ['attachedAudioEvidenceIds','pinnedAudioEvidenceIds'])if(target.attributes[key])target.attributes[key]=target.attributes[key].filter(id=>id!==e.id);
  for(const {connectionId,end}of impact.detailPins)delete project.connections.find(c=>c.id===connectionId)[end+'Detail'];
  for(const placement of impact.placements)delete placement.mediaFit;
  for(const view of project.views)if(view.cardIds.some(id=>impact.placements.some(c=>c.id===id))){view.needsReview=true;for(const c of view.connectionLayout||[])for(const end of ['from','to'])if(impact.placements.some(p=>p.id===c[end]))delete c[end+'Detail'];}
