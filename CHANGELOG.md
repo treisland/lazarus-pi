@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.5 — 2026-11-18
+
+- Add List and Grid views to Evidence, with portrait and media previews, review filters, and a shared dossier for editing records and opening citations.
+- Add bulk evidence status updates, tagging, archive and restore with Undo. Show which claims each record supports or contradicts.
+- Create board connections in batches and review sourced relationship claims before applying them.
+
 ## 1.0.0-alpha.4 — 2026-11-18
 
 - Add a grouped chronology and a zoomable horizontal timeline with playback, filters, and direct citation access.
