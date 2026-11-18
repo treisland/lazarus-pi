@@ -18,7 +18,7 @@ export function evidenceFromSource(p,sourceId){
 }
 export function attachAudio(p,targetId,source,{mode='evidence',title='',pin=true}={}){
  const target=p.evidence.find(e=>e.id===targetId);if(!target||source?.kind!=='audio'||!['evidence','private'].includes(mode))throw Error('Choose an audio file and an evidence card.');
- const existing=p.sources.find(s=>s.id===source.id);source=existing||source;if(source.kind!=='audio')throw Error('Choose an audio source.');if(mode==='evidence'&&source.privateNoteId)throw Error('A private voice recording cannot become public evidence through attachment.');
+ const existing=p.sources.find(s=>s.id===source.id);source=existing||structuredClone(source);if(source.kind!=='audio')throw Error('Choose an audio source.');if(mode==='evidence'&&source.privateNoteId)throw Error('A private voice recording cannot become public evidence through attachment.');
  if(!existing){source.importedAt??=new Date().toISOString();p.sources.push(source);}
  if(mode==='private'){const note=createNote(p,{title:(title.trim()||source.title).slice(0,200),context:{evidenceId:target.id}});note.audioSourceIds=[source.id];if(pin)note.pinnedEvidenceIds=[target.id];if(!existing)source.privateNoteId=note.id;return {note,source};}
  const before=p.evidence.some(e=>e.sourceId===source.id&&['image','audio','source'].includes(e.type)&&!e.attributes.noteId&&(source.kind!=='audio'||e.attributes.audioStart===undefined)),e=evidenceFromSource(p,source.id);if(!before&&title.trim())e.title=title.trim().slice(0,200);
