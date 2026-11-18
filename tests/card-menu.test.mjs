@@ -15,7 +15,7 @@ const env={...process.env,TH_TEST_DIR:projectDir,TH_TEST_ASSET:media.image,TH_TE
 const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||require('electron'),args:process.env.TH_PACKAGED_EXE?[]:['.'],cwd:process.cwd(),env});
 const page=await app.firstWindow();const errors=[],passed=[];
 page.on('pageerror',e=>errors.push(e.message));page.on('dialog',dialog=>dialog.accept());
-const trigger=page.locator('#add-evidence'),menu=page.locator('#add-card-popover');
+const trigger=page.locator('#board-add:visible, #add-evidence:visible').last(),menu=page.locator('#add-card-popover');
 const activeType=()=>page.evaluate(()=>document.activeElement?.dataset.addCard);
 async function check(name,fn){await fn();passed.push(name);console.log('PASS '+name);}
 try{
@@ -38,7 +38,7 @@ try{
     await page.keyboard.press('Escape');assert.equal(await menu.isVisible(),false);assert.equal(await trigger.evaluate(n=>n===document.activeElement),true);
     assert.deepEqual(await page.locator('[data-card]').evaluateAll(cards=>cards.map(c=>c.getAttribute('style'))),positions);
     await page.keyboard.press('ArrowUp');assert.equal(await activeType(),'audio');
-    await page.keyboard.press('Tab');assert.equal(await menu.isVisible(),false);assert.equal(await page.locator('#board-select').evaluate(n=>n===document.activeElement),true);
+    await page.keyboard.press('Tab');assert.equal(await menu.isVisible(),false);assert.equal(await page.locator('#connect').evaluate(n=>n===document.activeElement),true);
   });
   await check('pointer dismissal, trigger toggle, and keyboard activation',async()=>{
     await trigger.click();await trigger.click();assert.equal(await menu.isVisible(),false);

@@ -1,3 +1,4 @@
+import {boardControl} from './startup-helper.mjs';
 import {_electron as electron} from 'playwright';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -14,7 +15,7 @@ await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(p));const env={.
 const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||require('electron'),args:process.env.TH_PACKAGED_EXE?[]:['.'],env,cwd:process.cwd()}),page=await app.firstWindow(),errors=[];page.on('pageerror',e=>errors.push(e.message));
 const save=async()=>{await page.evaluate(()=>window.flushProject());return JSON.parse(await fs.readFile(path.join(dir,'project.json'),'utf8'));};
 const dialog=page.locator('#connection-defaults-dialog'),prop=(key,v,scope=dialog)=>scope.locator('[data-connection-prop="'+key+'"][data-connection-value="'+v+'"]');
-const open=async()=>{await page.locator('#connection-defaults').click();await dialog.waitFor({state:'visible'});};
+const open=async()=>{await (await boardControl(page, '#connection-defaults', "layout")).click();await dialog.waitFor({state:'visible'});};
 const expand=async name=>{const section=dialog.locator('[data-section="'+name+'"]');if(!await section.getAttribute('open').then(v=>v!==null))await section.locator('summary').click();};
 try{
  await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=open]').click();await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='Connection workbench');await page.locator('#fit').click();
@@ -26,9 +27,21 @@ try{
  console.log('PASS remembered groups, invalid hex rejection, complete preview, single-Undo Apply, pin sizing and visible targets');
  await open();await dialog.getByRole('button',{name:'Apply to all…',exact:true}).click();assert.equal(await dialog.getByRole('button',{name:'Replace overrides and apply'}).isVisible(),true);await dialog.getByRole('button',{name:'Keep overrides',exact:true}).click();await dialog.getByRole('button',{name:'Cancel',exact:true}).click();assert.equal((await save()).connections[0].color,'#bd4545');
  await page.locator('#connections-layer [data-connection="'+p.connections[0].id+'"]').focus();await page.keyboard.press('Enter');const ring=page.locator('.endpoint-selection-ring').first();assert.equal(await ring.getAttribute('fill'),'none');const hit=page.locator('.endpoint-handle').first();assert.equal(await hit.evaluate(n=>getComputedStyle(n).fill),'rgba(0, 0, 0, 0)');assert(await page.locator('#connection-controls-layer').evaluate(n=>Number(getComputedStyle(n).zIndex))>await page.locator('#cards-layer').evaluate(n=>Number(getComputedStyle(n).zIndex)));
- const toolbar=page.locator('#connection-toolbar');await toolbar.locator('summary').filter({hasText:/^Color$/}).click();await toolbar.getByRole('button',{name:'Recent #d4b46a',exact:true}).waitFor({state:'visible'});await page.screenshot({path:'test-results/connection-workbench-toolbar.png'});await page.keyboard.press('Escape');assert.equal(await toolbar.locator('details[open]').count(),0);await toolbar.locator('summary').filter({hasText:/^Pins$/}).click();await prop('pinVisibility','connected',toolbar).click();assert.equal((await save()).connections[0].pinVisibility,'connected');assert.equal(await page.locator('[data-card="'+p.connections[0].from+'"]').getAttribute('data-pin-visibility'),'connected');
- console.log('PASS explicit replacement cancellation, opaque pins above cards, hollow selection, recent colors and selected visibility overrides');
- const quick=async title=>{await toolbar.locator('summary').filter({hasText:new RegExp('^'+title+'$')}).click();};await quick('Color');await toolbar.locator('.connection-property-title button').click();assert.equal((await save()).connections[0].color,'#d4b46a');assert.equal((await save()).connections[0].pinVisibility,'connected');await page.locator('#undo').click();await quick('Width');await prop('width','6',toolbar).click();assert.equal((await save()).connections[0].width,6);await quick('Arrow');await prop('arrow','true',toolbar).click();assert.equal((await save()).connections[0].arrow,true);await quick('Line');await prop('style','elbow',toolbar).click();assert.equal((await save()).connections[0].style,'elbow');await quick('Label');await prop('showLabel','false',toolbar).click();assert.equal((await save()).connections[0].showLabel,false);console.log('PASS toolbar per-property Reset retains other overrides and quick width/arrow/line/label edits persist');
+ await boardControl(page,'#inspector','dossier');
+ const appearance=page.locator('#inspector .connection-appearance');
+ await appearance.locator('.connection-property:has([data-connection-prop=color])').getByRole('button',{name:'Recent #d4b46a',exact:true}).waitFor({state:'visible'});
+ await prop('pinVisibility','connected',appearance).click();
+ assert.equal((await save()).connections[0].pinVisibility,'connected');
+ assert.equal(await page.locator('[data-card="'+p.connections[0].from+'"]').getAttribute('data-pin-visibility'),'connected');
+ await appearance.locator('.connection-property:has([data-connection-prop=color]) .connection-property-title button').click();
+ assert.equal((await save()).connections[0].color,'#d4b46a');
+ assert.equal((await save()).connections[0].pinVisibility,'connected');
+ await page.locator('#undo').click();
+ for(const [key,value] of [['width',6],['arrow',true],['style','elbow'],['showLabel',false]]){
+  await prop(key,String(value),appearance).click();
+  assert.equal((await save()).connections[0][key],value);
+ }
+ console.log('PASS selected connection appearance supports recent colors, overrides and per-property reset');
  await page.locator('#appearance-settings').click();const themeDialog=page.locator('#workspace-appearance-dialog');await themeDialog.locator('[data-appearance-key="theme:gilded-noir"]').click();await themeDialog.locator('[data-appearance-key="mode:dark"]').click();await themeDialog.locator('[data-appearance-key="accent:gold"]').click();await themeDialog.getByRole('button',{name:'Apply',exact:true}).click();await open();await expand('Pins');await page.screenshot({path:'test-results/connection-workbench-noir.png'});await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1100,760));await open();await expand('Labels');const footer=await dialog.locator('footer').boundingBox(),bounds=await page.evaluate(()=>({width:innerWidth,height:innerHeight}));assert(footer.x>=0&&footer.y+footer.height<=bounds.height);await dialog.getByRole('button',{name:'Cancel',exact:true}).click();assert.deepEqual(errors,[]);
  console.log('PASS narrow-window action footer remains visible and no renderer errors');
 }finally{await app.close();}

@@ -8,3 +8,28 @@ export async function enterInvestigation(page){
  }
  throw Error('Case Desk has no usable Resume, recovery or sample action.');
 }
+
+export async function boardControl(page, selector, surface) {
+ const trigger = {
+  navigation: '#board-workspace',
+  dossier: '#board-dossier',
+  filters: '#board-filters',
+  layout: '#board-layout',
+ }[surface];
+ const button = page.locator(trigger);
+ const panel = {
+  navigation: '#workspace-navigation',
+  dossier: '#inspector',
+  filters: '#board-filters-panel',
+  layout: '#board-layout-panel',
+ }[surface];
+ if (surface === 'navigation') await page.locator('#input-dialog[open]').waitFor({state: 'hidden'});
+ if (await button.isVisible() && !await page.locator(panel).isVisible()) await button.click();
+ if (surface === 'filters' && selector.startsWith('[data-tag-filter')) {
+  const disclosure = page.locator('#tag-filters > details');
+  if (await disclosure.isVisible() && !await disclosure.evaluate(node => node.open)) {
+   await disclosure.locator('summary').click();
+  }
+ }
+ return page.locator(selector);
+}
