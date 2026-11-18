@@ -1,5 +1,9 @@
 // No dependencies: the same allowlisted rendering is included in the offline player.
 export function applyCardAppearance(node,appearance={}){
+ node.dataset.statusStyle=appearance.statusStyle||'badge';
+ const reviewStatus=node.querySelector('.status-chip');
+ if(reviewStatus&&appearance.showStatus!==false)node.setAttribute('aria-description',reviewStatus.textContent);
+ else if(reviewStatus)node.removeAttribute('aria-description');
  const fonts={interface:'"Segoe UI",system-ui,sans-serif',serif:'Georgia,serif',mono:'Consolas,monospace'};
  for(const [part,selector]of [['title',':scope > h3, :scope > h2'],['body',':scope > p:not(.image-permission)']])for(const element of node.querySelectorAll(selector))for(const [key,css]of [['Font','fontFamily'],['Size','fontSize'],['Weight','fontWeight'],['Italic','fontStyle'],['Align','textAlign'],['Color','color']]){const value=appearance[part+key];element.style[css]=value===undefined||value==='auto'?'':key==='Font'?fonts[value]:key==='Size'?value+'px':key==='Italic'?value?'italic':'normal':String(value);}
  const hide=(selector,hidden)=>{for(const element of node.querySelectorAll(selector)){element.hidden=hidden;element.style.display=hidden?'none':'';}};

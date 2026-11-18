@@ -33,6 +33,7 @@ export async function boardControl(page, selector, surface) {
    await disclosure.locator('summary').click();
   }
  }
+ if(surface==='navigation'&&['#new-board','#new-folder'].includes(selector)&&!await page.locator('#board-picker').isVisible())await page.locator('#board-picker-trigger').click();
  return page.locator(selector);
 }
 

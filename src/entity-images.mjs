@@ -1,3 +1,4 @@
+import {icon} from './icons.mjs';
 // Entity identity is canonical; photos remain independent source records.
 export function entityImageSourceId(record){return record?.type==='person'?record.attributes?.portraitSourceId||null:record?.type==='image'?record.sourceId:null;}
 export function photoEntity(record){return record?.type==='person'&&record.attributes?.entityLayout==='photo'&&!!entityImageSourceId(record);}
@@ -10,6 +11,94 @@ export function mountEntityImageActions({getProject,mutate,form,refresh,toast,th
  const button=(text,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=e=>{e.stopPropagation();Promise.resolve().then(fn).catch(e=>toast(e.message,true));};return b;};
  async function convert(id,kind='person'){const p=getProject(),record=p.evidence.find(e=>e.id===id);const r=await form('Create entity from image',[{name:'title',label:'Entity name',value:record?.title?.replace(/\.[^.]+$/,'')||'',required:true},{name:'entityKind',label:'Entity kind',type:'select',value:kind,options:[{value:'person',label:'Person'},{value:'organization',label:'Organization'},{value:'location',label:'Place'}]}],'Create entity');if(!r||getProject()!==p)return;convertImageToEntity(structuredClone(p),id,r);mutate(()=>convertImageToEntity(p,id,r));}
  async function portrait(id){const p=getProject(),entities=p.evidence.filter(e=>e.type==='person');if(!entities.length){toast('Create an entity first, or choose Create entity from image.',true);return;}const r=await form('Use image as portrait',[{name:'entityId',label:'Existing entity',type:'select',options:entities.map(e=>({value:e.id,label:e.title}))},{name:'layout',label:'Card layout',type:'select',options:[{value:'photo',label:'Photo first'},{value:'compact',label:'Compact profile'}]}],'Use as portrait');if(!r||getProject()!==p)return;useImageAsPortrait(structuredClone(p),id,r.entityId,r);mutate(()=>useImageAsPortrait(p,id,r.entityId,r));}
- function decorate(host,record){if(!record)return;const section=document.createElement('section');section.className='entity-image-actions';if(record.type==='image'&&getProject().sources.some(s=>s.id===record.sourceId&&s.kind==='image'))section.append(button('Create entity from image…',()=>convert(record.evidenceId||record.id)),button('Use as portrait for…',()=>portrait(record.evidenceId||record.id)));else if(record.type==='person'){if(!host.querySelector('[data-action=portrait]'))section.append(button('Choose / replace portrait…',()=>choosePortrait?.(record.evidenceId||record.id)));if(record.attributes?.portraitSourceId){const preview=document.createElement('div');preview.className='entity-inspector-photo';thumbnail?.(preview,record);section.append(preview);const label=document.createElement('label');label.textContent='Entity card layout';const select=document.createElement('select');select.setAttribute('aria-label','Entity card layout');for(const [value,name]of [['photo','Photo first'],['compact','Compact profile']]){const option=document.createElement('option');option.value=value;option.textContent=name;select.append(option);}select.value=record.attributes.entityLayout||'compact';select.onchange=()=>{const e=getProject().evidence.find(e=>e.id===(record.evidenceId||record.id));mutate(()=>e.attributes.entityLayout=select.value);};label.append(select);section.append(label);}}if(section.childNodes.length){const panel=host.querySelector('#dossier-panel-details');if(panel)panel.prepend(section);else if(host.querySelector('h2'))host.querySelector('h2').after(section);else host.prepend(section);}}
+ function decorate(host,record){
+  if(!record)return;
+  const id=record.evidenceId||record.id;
+  const section=document.createElement('section');
+  section.className='entity-image-actions';
+  let layout, photo, choose;
+
+  if(record.type==='image'&&getProject().sources.some(source=>source.id===record.sourceId&&source.kind==='image')){
+   section.append(button('Create entity from image…',()=>convert(id)),button('Use as portrait for…',()=>portrait(id)));
+  }else if(record.type==='person'){
+   if(!host.querySelector('[data-action=portrait]')){
+    choose=button('Choose / replace portrait…',()=>choosePortrait?.(id));
+    section.append(choose);
+   }
+   if(record.attributes?.portraitSourceId){
+    photo=document.createElement('div');
+    photo.className='entity-inspector-photo';
+    thumbnail?.(photo,record);
+    section.append(photo);
+    layout=document.createElement('label');
+    layout.textContent='Entity card layout';
+    const select=document.createElement('select');
+    select.setAttribute('aria-label','Entity card layout');
+    for(const [value,name] of [['photo','Photo first'],['compact','Compact profile']]){
+     const option=document.createElement('option');
+     option.value=value;
+     option.textContent=name;
+     select.append(option);
+    }
+    select.value=record.attributes.entityLayout||'compact';
+    select.onchange=()=>mutate(()=>{
+     const evidence=getProject().evidence.find(entry=>entry.id===id);
+     evidence.attributes.entityLayout=select.value;
+    });
+    layout.append(select);
+    section.append(layout);
+   }
+  }
+  if(!section.childElementCount)return;
+
+  const placementDetails=host.querySelector('#dossier-panel-details');
+  const evidenceHeader=host.querySelector('.evidence-dossier-header');
+  if(placementDetails){
+   placementDetails.prepend(section);
+   return;
+  }
+  if(!evidenceHeader){
+   const heading=host.querySelector('h2');
+   if(heading)heading.after(section);
+   else host.prepend(section);
+   return;
+  }
+
+  if(layout){
+   const appearance=document.createElement('details');
+   appearance.className='evidence-dossier-group';
+   const heading=document.createElement('summary');
+   heading.textContent='Card appearance';
+   appearance.append(heading,layout);
+   host.append(appearance);
+  }
+
+  const identity=document.createElement('div');
+  identity.className='evidence-dossier-identity';
+  const title=host.querySelector('[data-field=title]')?.closest('label');
+  if(title){
+   const fields=document.createElement('div');
+   fields.className='evidence-dossier-identity-fields';
+   fields.append(title);
+   if(record.type==='person'){
+    const kind=document.createElement('span');
+    const labels={person:'Person',organization:'Organization',location:'Place'};
+    kind.textContent=labels[record.attributes?.entityKind]||'Person';
+    fields.append(kind);
+   }
+   identity.append(fields);
+  }
+  if(photo){
+   if(choose){
+    choose.setAttribute('aria-label',choose.textContent);
+    choose.title='Change portrait';
+    choose.innerHTML=icon('image');
+   }
+   identity.prepend(section);
+  }else{
+   identity.append(section);
+  }
+  evidenceHeader.after(identity);
+ }
  return {convert,portrait,decorate};
 }

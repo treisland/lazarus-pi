@@ -38,6 +38,7 @@ GitHub tracking issues are linked where available. No dates or public release ar
 | [32. Voice-note discovery, Notebook timestamps and evidence lifecycle](https://github.com/treisland/true-holmes/milestone/20) | [Scope and testing](notes-voice-and-evidence-lifecycle.md) | Implemented and locally verified; user testing pending |
 | [33. Audio attachments and person-focused evidence](https://github.com/treisland/true-holmes/milestone/21) | [Scope and testing](audio-and-person-evidence.md) | Implemented and locally verified; user testing pending |
 | [34. Canvas-first Evidence board](https://github.com/treisland/true-holmes/milestone/22) | Acceptance criteria in milestone | Implemented on branch, display acceptance pending |
+| [39. Evidence board UX polish](https://github.com/treisland/true-holmes/milestone/28) | [Design concepts](../design/concepts/true-holmes/) | Implemented; user testing pending |
 
 ## 18. Drag-and-drop and paste evidence
 

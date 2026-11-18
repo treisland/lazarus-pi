@@ -99,3 +99,22 @@ button.evidence-citation{text-align:left;color:var(--accent);border-color:transp
 .event-time-fields{border:1px solid var(--border);border-radius:6px;padding:0 10px}
 .event-time-fields summary{padding-inline:0}
 @media(max-width:900px){.timeline-entry{align-items:stretch;flex-direction:column}.timeline-marker{grid-template-columns:1fr}}
+
+.evidence-dossier-header h2 { font-size: clamp(15px,2vw,20px); overflow-wrap: anywhere; }
+.evidence-dossier-header button { flex: 0 0 36px; height: 36px; padding: 0; font-size: 22px; }
+.evidence-dossier-identity { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 14px; }
+.evidence-dossier-identity-fields { flex: 1 1 120px; min-width: 0; }
+.evidence-dossier-identity-fields label { display: block; color: var(--muted); font-size: 12px; }
+.evidence-dossier-identity-fields input { display: block; margin-top: 4px; width: 100%; font-weight: 650; }
+.evidence-dossier-identity-fields span { display: block; margin-top: 5px; font-size: 12px; color: var(--muted); }
+.evidence-dossier-identity .entity-image-actions { position: relative; margin: 0; padding: 0; border: 0; }
+.evidence-dossier-identity .entity-image-actions:has(.entity-inspector-photo) { flex: 0 0 72px; }
+.evidence-dossier-identity .entity-inspector-photo.entity-image-preview { width: 72px; height: 72px; margin: 0; }
+.evidence-dossier-identity .entity-image-actions:has(.entity-inspector-photo) button {
+ position: absolute; inset: auto 2px 2px auto; width: 32px; height: 32px; margin: 0; padding: 0; background: var(--panel);
+}
+.evidence-dossier-identity .outline-icon { width: 16px; height: 16px; }
+.evidence-dossier-group { border-top: 1px solid var(--border); margin-top: 14px; padding: 10px 0; }
+.evidence-dossier-group > summary { cursor: pointer; font-size: 13px; font-weight: 650; }
+.evidence-dossier-group > label { display: block; margin-top: 10px; }
+.evidence-dossier-group > label select { display: block; width: 100%; margin-top: 6px; }

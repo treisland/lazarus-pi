@@ -1,3 +1,5 @@
+import {icon} from './icons.mjs';
+
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const clamp=value=>Math.max(180,Math.min(360,Number(value)||190));
 export function mountWorkspaceLayout({getContext,getCamera,setCamera,fitSelection,canFitSelection,connect,inspect,onOriginShift=()=>{}}){
@@ -9,21 +11,49 @@ export function mountWorkspaceLayout({getContext,getCamera,setCamera,fitSelectio
  const leftHead=el('header',undefined,'sidebar-panel-header'),leftLabel=el('strong','Navigation'),leftToggle=button('‹','Collapse navigation',()=>toggleLeft());leftToggle.id='toggle-navigation';leftHead.append(leftLabel,leftToggle);sidebar.prepend(leftHead);
  const railAdd=button('＋','Add evidence');railAdd.id='rail-add-evidence';sidebar.insertBefore(railAdd,leftHead.nextSibling);
  const shell=el('div',undefined,'inspector-shell'),rightHead=el('header',undefined,'inspector-panel-header'),rightToggle=button('›','Collapse right panel',()=>toggleRight());rightToggle.id='toggle-inspector';rightHead.append(el('strong','Details'),rightToggle);inspector.before(shell);shell.append(rightHead,inspector);
+ leftToggle.innerHTML=icon('panelLeft');rightToggle.innerHTML=icon('panelRight');
  const restore=button('‹ Details','Show details panel',()=>{if(body.classList.contains('media-viewer-open')){showMedia();viewerToggle.focus();}else{inspect();rightToggle.focus();}});restore.id='restore-inspector';workspace.append(restore);
  const viewer=document.querySelector('#media-viewer');const viewerToggle=button('›','Collapse right panel',()=>toggleRight());viewerToggle.className='viewer-panel-collapse';viewer?.querySelector('header')?.append(viewerToggle);
  const leftResize=el('div',undefined,'navigation-resize');leftResize.tabIndex=0;leftResize.setAttribute('role','separator');leftResize.setAttribute('aria-label','Resize navigation');leftResize.setAttribute('aria-orientation','vertical');leftResize.setAttribute('aria-valuemin','180');leftResize.setAttribute('aria-valuemax','360');workspace.append(leftResize);
  const entry=el('span',undefined,'focus-entry'),focusButton=button('Focus','Focus workspace',()=>enter()),options=button('▾','Focus options',()=>showMenu(!menuOpen));focusButton.id='focus-workspace';options.id='focus-options-toggle';options.setAttribute('aria-haspopup','menu');options.setAttribute('aria-expanded','false');entry.append(focusButton,options);document.querySelector('#board-tools').append(entry);
  sidebar.id='workspace-navigation';
  const menu=el('div',undefined,'focus-options');menu.id='focus-options';menu.hidden=true;menu.setAttribute('role','menu');const workspaceOption=button('Focus workspace','Focus workspace',()=>enter()),selectionOption=button('Focus selection','Focus selection',()=>enter({selection:true}));selectionOption.id='focus-selection';for(const b of [workspaceOption,selectionOption])b.setAttribute('role','menuitem');menu.append(workspaceOption,selectionOption);document.body.append(menu);
- const toolbar=el('nav',undefined,'focus-toolbar');toolbar.id='focus-toolbar';toolbar.hidden=true;toolbar.setAttribute('aria-label','Focus controls');const detailsButton=button('Details','Show selected details',()=>inspect());const exitButton=button('← Exit focus','Exit focus',()=>exit()),add=button('＋ Add evidence','Add evidence'),connectButton=button('⌁ Connect','Connect evidence',()=>connect()),fit=button('Fit selection','Fit selected cards',()=>fitSelection()),label=el('span',undefined,'focus-context'),save=el('span',undefined,'focus-save-status');save.setAttribute('role','status');toolbar.append(exitButton,label,add,connectButton,fit,detailsButton,save);document.body.append(toolbar);
+ const toolbar=el('nav',undefined,'focus-toolbar');toolbar.id='focus-toolbar';toolbar.hidden=true;toolbar.setAttribute('aria-label','Focus controls');const detailsButton=button('Details','Show selected details',()=>inspect());const exitButton=button('← Exit focus','Exit focus',()=>exit()),add=button('＋ Add evidence','Add evidence'),connectButton=button('⌁ Connect','Connect evidence',()=>connect()),fit=button('Fit selection','Fit selected cards',()=>fitSelection()),label=el('span',undefined,'focus-context'),save=el('span',undefined,'focus-save-status');save.setAttribute('role','status');connectButton.innerHTML=icon('link')+'<span>Connect</span>';toolbar.append(exitButton,label,add,connectButton,fit,detailsButton,save);document.body.append(toolbar);
  document.querySelector('#board-select').setAttribute('aria-label','Choose board');
  const navLabels=new Map([...sidebar.querySelectorAll('.nav-item')].map(b=>[b,(b.querySelector('span')?.textContent||b.textContent).trim()]));
+ const navTooltip=el('div',undefined,'nav-rail-tooltip');
+ navTooltip.popover='manual';
+ navTooltip.setAttribute('aria-hidden','true');
+ document.body.append(navTooltip);
+ let tooltipOwner;
+ function hideTooltip(owner){
+  if(tooltipOwner!==owner)return;
+  tooltipOwner=null;
+  if(navTooltip.matches(':popover-open'))navTooltip.hidePopover();
+ }
+ for(const [item,label] of navLabels){
+  const show=()=>{
+   if(!preferences.leftCollapsed)return;
+   tooltipOwner=item;
+   const bounds=item.getBoundingClientRect();
+   navTooltip.textContent=label;
+   navTooltip.style.left=bounds.right+8+'px';
+   navTooltip.style.top=bounds.top+bounds.height/2+'px';
+   if(!navTooltip.matches(':popover-open'))navTooltip.showPopover();
+  };
+  item.addEventListener('focus',show);
+  item.addEventListener('pointerenter',show);
+  item.addEventListener('blur',()=>hideTooltip(item));
+  item.addEventListener('pointerleave',()=>{if(document.activeElement!==item)hideTooltip(item);});
+  item.addEventListener('click',()=>hideTooltip(item));
+ }
  function persist(){localStorage.setItem('th-workspace-panels',JSON.stringify(preferences));}
  function preserve(change){const before=viewport.getBoundingClientRect(),camera={...getCamera()},visible=before.width>0&&before.height>0;change();const after=viewport.getBoundingClientRect();if(visible&&after.width>0&&after.height>0&&(before.left!==after.left||before.top!==after.top)){const dx=before.left-after.left,dy=before.top-after.top;onOriginShift(dx,dy);setCamera({...camera,x:camera.x+dx,y:camera.y+dy});}}
  function apply(){
   body.classList.toggle('navigation-collapsed',preferences.leftCollapsed);body.classList.toggle('inspector-collapsed',preferences.rightCollapsed);body.classList.toggle('workspace-focused',focused);body.classList.toggle('focus-details-visible',focused&&details);body.classList.toggle('focus-media-visible',focused&&media);
-  document.documentElement.style.setProperty('--navigation-width',preferences.leftWidth+'px');leftResize.setAttribute('aria-valuenow',String(preferences.leftWidth));leftToggle.textContent=preferences.leftCollapsed?'☰':'‹';leftToggle.setAttribute('aria-label',preferences.leftCollapsed?'Expand navigation':'Collapse navigation');leftToggle.title=leftToggle.getAttribute('aria-label');leftToggle.setAttribute('aria-expanded',String(!preferences.leftCollapsed));leftToggle.setAttribute('aria-controls',sidebar.id);rightToggle.setAttribute('aria-expanded',String(!preferences.rightCollapsed));restore.hidden=focused||!preferences.rightCollapsed;restore.textContent=body.classList.contains('media-viewer-open')?'‹ Media':'‹ Details';restore.setAttribute('aria-label',body.classList.contains('media-viewer-open')?'Show media viewer':'Show details panel');
-  for(const [b,text]of navLabels){b.title=text;if(preferences.leftCollapsed)b.setAttribute('aria-label',text);else b.removeAttribute('aria-label');}
+  document.documentElement.style.setProperty('--navigation-width',preferences.leftWidth+'px');leftResize.setAttribute('aria-valuenow',String(preferences.leftWidth));leftToggle.setAttribute('aria-label',preferences.leftCollapsed?'Expand navigation':'Collapse navigation');leftToggle.title=leftToggle.getAttribute('aria-label');leftToggle.setAttribute('aria-expanded',String(!preferences.leftCollapsed));leftToggle.setAttribute('aria-controls',sidebar.id);rightToggle.setAttribute('aria-expanded',String(!preferences.rightCollapsed));restore.hidden=focused||!preferences.rightCollapsed;restore.textContent=body.classList.contains('media-viewer-open')?'‹ Media':'‹ Details';restore.setAttribute('aria-label',body.classList.contains('media-viewer-open')?'Show media viewer':'Show details panel');
+  for(const [b,text]of navLabels){if(preferences.leftCollapsed)b.removeAttribute('title');else b.title=text;if(preferences.leftCollapsed)b.setAttribute('aria-label',text);else b.removeAttribute('aria-label');}
+  if(!preferences.leftCollapsed||focused)hideTooltip(tooltipOwner);
   toolbar.hidden=!focused;
  }
  function showMenu(value){menuOpen=value;menu.hidden=!value;options.setAttribute('aria-expanded',String(value));if(value){const r=options.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(r.right-210,innerWidth-218))+'px';menu.style.top=Math.min(r.bottom+6,innerHeight-100)+'px';workspaceOption.focus();}}
