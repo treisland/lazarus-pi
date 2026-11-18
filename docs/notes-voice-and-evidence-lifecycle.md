@@ -14,6 +14,10 @@
 - **Clean up copied media…** previews registered unused sources and unregistered copied files. Shared assets and any source referenced by evidence, portraits, citations, notes, relationships or narration are protected. Linked originals are excluded, even when they live inside the assets folder. Unresolved linked-file permissions must be restored before cleanup can establish which files it owns. A native confirmation is required for physical removal.
 - Purging rechecks the saved project and selected files. It writes a valid cleaned project and recovery snapshot before unlinking files, then resets renderer Undo history. Failed physical removals remain discoverable as unused files on the next review. Ordinary evidence deletion never physically removes files.
 
+## Upgrade and testing
+
+Use a fresh Sample or a copy of an investigation folder for acceptance testing. Existing schema 3 projects and legacy Notebook text remain supported; the legacy text becomes the first note. The portable application runs from its complete output folder. Purging selected copied media intentionally replaces the previous recovery snapshot and clears Undo; keep independently retained backups separate from that operation.
+
 ## Manual acceptance
 
 1. Select a person card, open **Notes**, and record a short clip. Stop recording. Use **Play** and **Open note** from the saved notice. Check the note's linked person and Created / Last edited / Recorded dates.
@@ -27,6 +31,6 @@
 
 ## Verification
 
-Focused commands: `npm run test:notes-workspace`, `npm run test:evidence-lifecycle`. Full source gate: `npm run check`. The packaged runner includes the lifecycle suite for future packaged verification. User acceptance and packaged verification remain separate from the local source gate.
+Focused commands: `npm run test:notes-workspace`, `npm run test:evidence-lifecycle`. Full source gate: `npm run check`. Source `ed7138c` passes the full source gate (`test-results/notes-lifecycle-check.log`, exit 0). The rebuilt portable Windows application is in `release/True Holmes-win32-x64/True Holmes.exe`. All 31 packaged suites passed against source `ed7138c` (`test-results/notes-lifecycle-packaged-check.log`, `test-results/packaged-verification.json`, exit 0). User acceptance remains pending.
 
 [Card voice-note concept](../design/concepts/true-holmes/linked-card-voice-notes-poc.png) · [Notebook timestamps concept](../design/concepts/true-holmes/notebook-timestamps-poc.png).

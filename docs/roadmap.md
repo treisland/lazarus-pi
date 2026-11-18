@@ -35,7 +35,7 @@ GitHub tracking issues are linked where available. No dates or public release ar
 | [29. Direct board editing, stacking and focus navigation](https://github.com/treisland/true-holmes/milestone/19) | [Scope and testing](direct-board-actions.md) | User accepted November 17, 2026 |
 | [30. Add events directly from Timeline](#30-add-events-directly-from-timeline) | [Scope and testing](timeline-and-relationship-workspaces.md) | Implemented and locally verified; user testing pending |
 | [31. Evidence and Relationships workspaces](#31-evidence-and-relationships-workspaces) | [Scope and testing](timeline-and-relationship-workspaces.md) | Implemented and locally verified; user testing pending |
-| [32. Voice-note discovery, Notebook timestamps and evidence lifecycle](https://github.com/treisland/true-holmes/milestone/20) | [Scope and testing](notes-voice-and-evidence-lifecycle.md) | Local implementation; verification and user testing pending |
+| [32. Voice-note discovery, Notebook timestamps and evidence lifecycle](https://github.com/treisland/true-holmes/milestone/20) | [Scope and testing](notes-voice-and-evidence-lifecycle.md) | Implemented and locally verified; user testing pending |
 
 ## 18. Drag-and-drop and paste evidence
 
