@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.4 — 2026-11-18
+
+- Add a grouped chronology and a zoomable horizontal timeline with playback, filters, and direct citation access.
+- Add optional event times, ranges, and time-zone labels, plus quick date editing and a Show in Timeline action on Event cards.
+- Automatically title cards and sources from dropped, pasted, or manually added YouTube links. Preserve custom titles and offer a retry when lookup fails.
+
 ## 1.0.0-alpha.3 — 2026-11-18
 
 - Expose board-wide connection defaults in the board toolbar.
