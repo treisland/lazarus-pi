@@ -1,5 +1,6 @@
 import {branchLayouts, branchRouteKeys, branchLimit, connectionIds, connectionSides, isBranched, setBranchSide, sideIds} from './branching-connections.mjs';
 import {validateEvidenceAssociations} from './person-evidence-model.mjs';
+import {compareEvents,eventAttributes} from './timeline-events.mjs';
 import {validateBoardLayout} from './board-layouts.mjs';
 import {photoEntity,entityImageSourceId} from './entity-images.mjs';
 import {validateClaims,removeClaim,pruneClaimBranch} from './relationship-claims.mjs';
@@ -109,6 +110,7 @@ export function validateProject(p,{legacy=false}={}) {
  for(const key of ['dateStart','dateEnd','datePrecision','location','aliases','role'])if(e.attributes[key]!==undefined)assert(str(e.attributes[key],2000),'Invalid attribute.');
  for(const key of ['dateStart','dateEnd'])if(e.attributes[key])assert(/^\d{4}-\d{2}-\d{2}$/.test(e.attributes[key])&&!Number.isNaN(Date.parse(e.attributes[key])),'Invalid date.');
  if(e.attributes.dateStart&&e.attributes.dateEnd)assert(e.attributes.dateStart<=e.attributes.dateEnd,'Date range ends before it starts.');
+ if(e.type==='event'&&['timeStart','timeEnd','timeZone'].some(key=>e.attributes[key]!==undefined))eventAttributes(e.attributes);
  if(e.attributes.audioStart!==undefined)assert(number(e.attributes.audioStart,0,1e7)&&number(e.attributes.audioEnd,e.attributes.audioStart,1e7),'Invalid audio range.');
  if(e.audienceImage!==undefined)assert(typeof e.audienceImage==='boolean','Invalid image permission.');
  if(e.audienceImageHash!==undefined)assert(/^[a-f0-9]{64}$/.test(e.audienceImageHash),'Invalid image approval.');
@@ -204,7 +206,7 @@ export function audienceProjection(p,viewId){
  citations:c.citations.filter(ci=>!p.sources.find(s=>s.id===ci.sourceId)?.privateNoteId).map(ci=>({title:p.sources.find(s=>s.id===ci.sourceId)?.title||'Source',locator:ci.locator}))};}),
  ...projectConnections(compositionConnections(p,v),ids)};
 }
-export function timeline(p,boardId){return allCards(p).filter(c=>(!boardId||c.boardId===boardId)&&!c.attributes?.archived&&c.type==='event').sort((a,b)=>(a.attributes.dateStart||'9999').localeCompare(b.attributes.dateStart||'9999'));}
+export function timeline(p,boardId){return allCards(p).filter(c=>(!boardId||c.boardId===boardId)&&!c.attributes?.archived&&c.type==='event').sort(compareEvents);}
 export class History {
  constructor(){this.past=[];this.future=[];}
  record(p){this.past.push(clone(p));if(this.past.length>80)this.past.shift();this.future=[];}

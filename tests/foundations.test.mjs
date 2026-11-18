@@ -27,7 +27,7 @@ const page=await app.firstWindow(),errors=[],passed=[];page.on('pageerror',e=>er
 async function save(){await page.evaluate(()=>window.flushProject());return JSON.parse(await fs.readFile(path.join(dir,'project.json')));}
 async function setAsset(file){await app.evaluate((_,file)=>process.env.TH_TEST_ASSET=file,file);}
 async function submit(){await page.locator('#dialog-submit').click();await page.locator('#input-dialog').waitFor({state:'hidden'});await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));}
-async function add(type){await page.locator('#board-add:visible, #add-evidence:visible').last().click();await page.locator('[data-add-card="'+type+'"]').click();await page.waitForFunction(t=>document.querySelector('[data-field=type]')?.value===t,type);}
+async function add(type){await page.locator('#board-add:visible, #add-evidence:visible').last().click();await page.locator('[data-add-card="'+type+'"]').click();if(type==='event'){await page.locator('#dialog-fields input[name=title]').fill('New event');await submit();}await page.waitForFunction(t=>document.querySelector('[data-field=type]')?.value===t,type);}
 async function selectText(selector,needle){await page.locator(selector).evaluate((node,needle)=>{const index=node.textContent.indexOf(needle);if(index<0)throw Error('Text not found');const range=document.createRange();range.setStart(node.firstChild,index);range.setEnd(node.firstChild,index+needle.length);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);},needle);}
 async function check(name,fn){await fn();passed.push(name);console.log('PASS '+name);}
 try{
@@ -93,8 +93,9 @@ try{
  await check('folders, event ranges and private notebook excerpts are usable',async()=>{
  await (await boardControl(page, '#new-folder', "navigation")).click();await page.locator('input[name=title]').fill('Archive research');await submit();
  await (await boardControl(page, '#board-settings', "navigation")).click();await page.locator('select[name=folderId]').selectOption({label:'Archive research'});await submit();p=await save();assert(p.boards.find(b=>b.id===originalBoard).folderId);
- await add('event');await (await boardControl(page, '[data-field=title]', "dossier")).fill('Harbor visit');await page.locator('[data-field=title]').blur();await (await boardControl(page, '[data-field=attr-dateStart]', "dossier")).fill('1908-10-14');await page.locator('[data-field=attr-dateStart]').blur();await (await boardControl(page, '[data-field=attr-dateEnd]', "dossier")).fill('1908-10-15');await page.locator('[data-field=attr-dateEnd]').blur();await (await boardControl(page, '[data-field=attr-datePrecision]', "dossier")).selectOption('approximate');
- await (await boardControl(page, '[data-panel=timeline]', "navigation")).click();assert((await page.locator('.timeline-event').innerText()).includes('1908-10-14'));assert((await page.locator('.timeline-event').innerText()).includes('approximate'));
+ await add('event');await (await boardControl(page, '[data-field=title]', "dossier")).fill('Harbor visit');await page.locator('[data-field=title]').blur();
+ await page.locator('#cards-layer [data-edit-event]').click();await page.locator('input[name=dateStart]').fill('1908-10-14');await page.locator('input[name=dateEnd]').fill('1908-10-15');await page.locator('select[name=datePrecision]').selectOption('approximate');await submit();
+ await (await boardControl(page, '[data-panel=timeline]', "navigation")).click();assert((await page.locator('.timeline-event').innerText()).includes('Oct 14, 1908'));assert((await page.locator('.timeline-event').innerText()).includes('approximate'));
  await (await boardControl(page, '[data-panel=notebook]', "navigation")).click();await page.locator('#notebook').fill('Private idea to investigate.');await page.locator('#notebook').evaluate(n=>n.setSelectionRange(0,n.value.length));await page.locator('#note-to-card').click();p=await save();assert.equal(p.evidence.at(-1).private,true);
  });
  await check('folder navigation, rename and removal preserve boards and descendants',async()=>{

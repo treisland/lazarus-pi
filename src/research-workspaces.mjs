@@ -2,6 +2,7 @@ import {connectionClaimIds} from './relationship-claims.mjs';
 import {isBranched, sideIds} from './branching-connections.mjs';
 import {setEvidenceArchived} from './evidence-lifecycle.mjs';
 import {removeCard} from './core.mjs';
+import {eventDateText} from './timeline-events.mjs';
 import {isEntity,entityCategory,newClaim,addClaim,updateClaim,placeClaim,promoteConnector,claimNeighborhood,reportingLevels} from './relationship-claims.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail}){
@@ -15,7 +16,13 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
  function renderEvidenceInspector(host,id){const p=getProject(),e=p.evidence.find(e=>e.id===id);host.replaceChildren();if(!e){host.append(el('h2','Evidence'),el('p','Select an evidence record to inspect it.'));return;}
  host.append(el('h2',e.title));for(const [key,title,type]of [['title','Title','text'],['text','Content','textarea'],['type','Type','text'],['status','Review status','text']]){const input=field(host,title,key,e[key],{type,max:key==='text'?20000:200,choices:key==='type'?['note','person','event','quote','source','question','image','audio'].map(v=>[v,v]):key==='status'?['Unreviewed','Reported','Documented','Interpretation','Open question'].map(v=>[v,v]):null});input.dataset.field=key;}
  if(e.type==='person'){const n=field(host,'Entity kind','entityKind',e.attributes.entityKind||'person',{choices:['person','organization','location'].map(v=>[v,v])});n.onchange=()=>mutate(()=>e.attributes.entityKind=n.value);for(const [key,title]of [['role','Role'],['aliases','Aliases'],['profileNotes','Private profile notes']]){const input=field(host,title,key,e.attributes[key],{type:key==='profileNotes'?'textarea':'text',max:key==='profileNotes'?20000:2000});input.dataset.field='attr-'+key;}}
- if(e.type==='event')for(const [key,title,type]of [['dateStart','Event start','date'],['dateEnd','Event end','date'],['datePrecision','Date certainty','text'],['location','Location','text']]){const n=field(host,title,key,e.attributes[key],{type,choices:key==='datePrecision'?['unknown','exact','approximate','range','disputed'].map(v=>[v,v]):null});n.dataset.field='attr-'+key;}
+ if(e.type==='event'){
+  const dates=el('section',undefined,'event-inspector'),edit=el('button',e.attributes.dateStart?eventDateText(e):'＋ Add date','event-date-chip');
+  edit.type='button';edit.dataset.editCanonicalEvent=e.id;
+  dates.append(el('h3','Event date and time'),edit);
+  if(e.attributes.location)dates.append(el('p',e.attributes.location));
+  host.append(dates);
+ }
  const tags=el('section');tags.innerHTML=tagMarkup();host.append(tags);const citations=el('section');citations.innerHTML=citationMarkup(e);host.append(citations);
  const placements=p.cards.filter(c=>c.evidenceId===id),used=el('section',undefined,'workspace-used');used.append(el('h3','Used in'));for(const c of placements){const row=el('div');row.append(button(p.boards.find(b=>b.id===c.boardId)?.title||'Board',()=>showCard(c.id)),button('Remove from this board',()=>mutate(()=>{removeCard(p,c.id);})));used.append(row);}for(const claim of p.relationshipClaims||[])if(claim.fromEvidenceId===id||claim.toEvidenceId===id||claim.supportingEvidenceIds.includes(id)||claim.contradictingEvidenceIds.includes(id))used.append(button(name(claim.fromEvidenceId)+' '+claim.type+' '+name(claim.toEvidenceId),()=>openClaim(claim.id)));
  if(!placements.length)used.append(el('p','No board appearances. The record and citations remain saved.','muted'));used.append(button('Place on board…',()=>placeRecord(id)));host.append(used,button(e.attributes?.archived?'Restore evidence':'Archive evidence',()=>mutate(()=>setEvidenceArchived(p,id,!e.attributes?.archived))),button('Delete evidence everywhere…',()=>deleteRecord(id)));

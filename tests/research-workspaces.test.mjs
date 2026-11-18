@@ -2,6 +2,20 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {blankProject,card,addEvidence,addEvidenceRecord,removeCard,deleteEvidence,validateProject,clone,timeline} from '../src/core.mjs';
 import {newClaim,addClaim,placeClaim,updateClaim,promoteConnector,claimNeighborhood,reportingLevels} from '../src/relationship-claims.mjs';
 import {effectiveConnection} from '../src/connection-settings.mjs';import {newConnection} from '../src/connectors.mjs';import {eventAttributes,eventDateText} from '../src/timeline-events.mjs';
+test('optional times sort within a day and can describe a range across midnight',()=>{
+ const {p,b}=fixture(),dateStart='2026-05-14';
+ for(const [title,timeStart] of [['Untimed',''],['Late','23:40'],['Early','09:42']]){
+  const event=card('event');event.title=title;
+  event.attributes=eventAttributes({dateStart,timeStart});addEvidence(p,event,b);
+ }
+ assert.deepEqual(timeline(p,b).map(event=>event.title),['Early','Late','Untimed']);
+ const late=p.evidence.find(event=>event.title==='Late');
+ Object.assign(late.attributes,eventAttributes({...late.attributes,dateEnd:'2026-05-15',timeEnd:'00:20',timeZone:'MST',datePrecision:'disputed'}));
+ validateProject(p);
+ assert.match(eventDateText(late),/MST · disputed/);
+ late.attributes.dateEnd=dateStart;
+ assert.throws(()=>validateProject(p),/end time/);
+});
 function fixture(){const p=blankProject(),b=p.boards[0].id,records=['Alice','Bob','Organization'].map((title,i)=>{const e=card('person');e.title=title;e.attributes.entityKind=i===2?'organization':'person';return addEvidenceRecord(p,e);});p.boards.push({id:crypto.randomUUID(),title:'Second board',folderId:null});return {p,b,records};}
 test('events preserve unknown/approximate/range dates and shared evidence identity',()=>{const {p,b}=fixture();for(const [title,dateStart,dateEnd,datePrecision]of [['Late','2026-11-11','','exact'],['Unknown','','','unknown'],['Early','2026-01-01','2026-01-10','approximate']]){const e=card('event');e.title=title;e.attributes=eventAttributes({dateStart,dateEnd,datePrecision});addEvidence(p,e,b);}assert.deepEqual(timeline(p,b).map(e=>e.title),['Early','Late','Unknown']);assert.match(eventDateText(timeline(p,b)[0]),/approximate/);assert.equal(eventDateText(timeline(p,b)[2]),'Date unknown');assert.throws(()=>eventAttributes({dateStart:'2026-02-30'}));assert.throws(()=>eventAttributes({dateEnd:'2026-01-01'}));assert.throws(()=>eventAttributes({dateStart:'2026-02-02',dateEnd:'2026-01-01'}));validateProject(p);});
 test('a disputed canonical claim updates two boards, including endpoints, with independent visual overrides',()=>{const {p,b,records:[a,bob,org]}=fixture(),claim=addClaim(p,newClaim(a.id,bob.id,{type:'Reports to',certainty:'disputed',periodLabel:'2024–2026'})),edge1=placeClaim(p,claim.id,b),edge2=placeClaim(p,claim.id,p.boards[1].id);edge1.appearanceOverrides.color='#bd4545';assert.equal(p.relationshipClaims.length,1);assert.equal(effectiveConnection(p,edge1).claimCertainty,'disputed');updateClaim(p,claim.id,{type:'Advises',toEvidenceId:org.id,periodLabel:'2025'});assert.equal(effectiveConnection(p,edge2).label,'Advises · 2025');for(const e of [edge1,edge2])assert.equal(p.cards.find(c=>c.id===e.to).evidenceId,org.id);assert.equal(effectiveConnection(p,edge1).color,'#bd4545');validateProject(p);const restored=validateProject(clone(p));assert.equal(restored.relationshipClaims[0].certainty,'disputed');assert.throws(()=>updateClaim(p,claim.id,{toEvidenceId:a.id}));});

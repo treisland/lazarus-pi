@@ -65,6 +65,10 @@ try{
     for(const[type,label]of Object.entries(labels)){
       await app.evaluate((_,file)=>process.env.TH_TEST_ASSET=file,type==='audio'?media.audio:media.image);
       await trigger.click();await page.getByRole('menuitem',{name:label,exact:true}).click();
+      if(type==='event'){
+        await page.locator('#dialog-fields input[name=title]').fill('Observed event');
+        await page.locator('#dialog-submit').click();
+      }
       await page.waitForFunction(type=>document.querySelector('[data-field=type]')?.value===type,type);
       assert.equal(await page.locator('.evidence-card').count(),6);await page.locator('#undo').click();
       assert.equal(await page.locator('.evidence-card').count(),5);
