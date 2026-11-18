@@ -1,0 +1,6 @@
+.evidence-card .card-media.fitted-media{position:relative;flex:1 1 0;min-height:0;overflow:hidden;align-self:stretch}
+.evidence-card .fitted-media>img,.evidence-card .fitted-media>video{display:block;position:absolute;inset:0;width:100%;height:100%;min-height:0;max-height:none;object-fit:var(--media-object-fit,contain);object-position:var(--media-position,50% 50%);margin:0;border-radius:0}
+.evidence-card:has(.fitted-media)>p{flex:0 0 auto;max-height:3.2em;overflow:hidden;margin:6px 0;font-size:12px;line-height:1.4}
+.media-fit-controls{border-bottom:1px solid var(--border);padding-bottom:16px;margin-bottom:16px}.media-fit-controls h3{font-size:13px}.media-fit-controls label{display:block;font-size:11px}.media-fit-controls select{margin:7px 0 10px}.media-fit-controls button{font-size:11px;margin:4px 5px 4px 0}
+.media-crop-overlay{position:absolute;inset:0;z-index:4;cursor:grab;touch-action:none;border:2px dashed #8dd5bb;background:#102b1422;color:white;text-shadow:0 1px 3px #000;font-size:11px;padding:8px}.media-crop-overlay:active{cursor:grabbing}
+.fitted-media .youtube-card-poster img{object-fit:var(--media-object-fit,contain);object-position:var(--media-position,50% 50%)}

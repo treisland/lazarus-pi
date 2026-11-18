@@ -4,14 +4,14 @@ This guide checks the integrated local release against all 15 milestones. Automa
 
 ## Prepare a fresh, editable investigation
 
-1. Pull the implementation branch supplied with the build. Run `npm ci`, then `npm run demo` from the repository.
+1. Pull the implementation branch supplied with the build and run `npm ci`. For a ready-to-explore local copy, run `npm start` and choose **Case Desk → Open sample**. Open **Notebook → Start here · feature tour**. To generate a separate project folder instead, run `npm run demo`.
 2. The command prints a new `release/demo/Harbor-<UUID>` project folder. Run `npm start`, choose **Open project** on Case Desk (or **Open project folder** in the project menu), and select that folder. For the portable build, run `release/True Holmes-win32-x64/True Holmes.exe` and open the same folder after closing the development app.
 3. The generator refuses an existing destination. To specify a new folder or also create a private research bundle, use `npm run demo -- --output "C:\path\to\new-Harbor-copy" --bundle`.
 4. Keep a second fresh demo for destructive/recovery tests. Do not open the same project for writing in two app instances.
 
 The Harbor investigation, people, quotations, dates, portrait, documents and harbor illustration are fictional. Its audio is an eight-second synthetic calibration tone, **not speech or witness testimony**. The research watch is paused; its inbox finding was generated locally, and no network retrieval was performed. Images and narration begin unapproved. Nothing in this fixture establishes a real-world claim.
 
-The demo contains three boards: **Harbor investigation**, **Media & excerpts**, and **People & places**; nested folders, shared evidence, a section, shared junction, image-detail pin, free endpoint, tags, bookmarks, formatted private notes, two-page PDF, selectable text, playable tone, markers, caption cues, three story views and a paused research-watch inbox.
+The demo contains three boards: **Harbor investigation**, **Media & excerpts**, and **People & places**; nested folders, shared evidence, a section, shared junction, image-detail pin, fully attached freeform lines, tags, bookmarks, pinned/source-linked/archived private notes, canonical claims with supporting and contradicting evidence, a shared claim displayed on two boards, dated/disputed/unknown Timeline events, an unplaced evidence record, two-page PDF, selectable text, playable tone, markers, caption cues, three story views and a paused research-watch inbox.
 
 ## 1. Reliability and alpha regression
 

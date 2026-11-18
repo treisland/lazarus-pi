@@ -1,3 +1,10 @@
+import {photoEntity,entityImageSourceId} from './entity-images.mjs';
+import {validateClaims,removeClaim} from './relationship-claims.mjs';
+import {stackedCards} from './board-actions-model.mjs';
+import {validateCardAppearances,effectiveCardAppearance} from './card-appearance.mjs';
+import {validateMediaFit} from './media-fit.mjs';
+import {validateConnectionSettings} from './connection-settings.mjs';
+import {validateNotes} from './notes-model.mjs';
 import {captureConnections,compositionConnections,validateConnectionLayout} from './story-layout.mjs';
 import {validateAudioResearch} from './audio-model.mjs';
 import {validatePeople} from './people.mjs';
@@ -12,7 +19,7 @@ const id = () => globalThis.crypto.randomUUID();
 export const clone = value => structuredClone(value);
 export const CONTENT_FIELDS=['type','title','text','color','status','tags','private','citations','sourceId','attributes','tagIds'];
 export function blankProject(title='Untitled investigation') {
- return {schemaVersion:VERSION,id:id(),title,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),notebook:'',tags:[],bookmarks:[],junctions:[],research:{version:1,watches:[],findings:[],runs:[],digestSeenAt:null},evidence:[],boards:[{id:id(),title:'Overview board',folderId:null}],folders:[],cards:[],sources:[],connections:[],sections:[],chapters:[{id:id(),title:'Chapter 1'}],views:[]};
+ return {schemaVersion:VERSION,id:id(),title,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),notebook:'',tags:[],bookmarks:[],junctions:[],relationshipClaims:[],research:{version:1,watches:[],findings:[],runs:[],digestSeenAt:null},evidence:[],boards:[{id:id(),title:'Overview board',folderId:null}],folders:[],cards:[],sources:[],connections:[],sections:[],chapters:[{id:id(),title:'Chapter 1'}],views:[]};
 }
 export function card(type='note',x=100,y=100) {
  return {id:id(),type,title:type==='question'?'Open question':'New '+type,text:'',x,y,width:260,height:210,color:'#ffffff',status:'Unreviewed',tags:'',private:false,citations:[],sourceId:null,sectionId:null,attributes:{dateStart:'',dateEnd:'',datePrecision:'unknown',location:'',aliases:'',role:''}};
@@ -20,10 +27,11 @@ export function card(type='note',x=100,y=100) {
 export function allCards(p){const index=new Map(p.evidence.map(e=>[e.id,e]));return p.cards.map(c=>({...index.get(c.evidenceId),...c}));}
 export function resolvedCard(p,placementId){const c=p.cards.find(c=>c.id===placementId);return c?{...p.evidence.find(e=>e.id===c.evidenceId),...c}:null;}
 export function evidenceFor(p,placementId){return p.evidence.find(e=>e.id===p.cards.find(c=>c.id===placementId)?.evidenceId);}
+export function addEvidenceRecord(p,c){const evidence={id:id()};for(const key of CONTENT_FIELDS)evidence[key]=clone(c[key]??(key==='attributes'?{}:key==='tagIds'?[]:null));p.evidence.push(evidence);return evidence;}
 export function addEvidence(p,c,boardId=p.boards[0].id){
- const evidence={id:id()};for(const key of CONTENT_FIELDS)evidence[key]=clone(c[key]??(key==='attributes'?{}:key==='tagIds'?[]:null));
- const placement={id:c.id,evidenceId:evidence.id,boardId,x:c.x,y:c.y,width:c.width,height:c.height,sectionId:c.sectionId||null};
- p.evidence.push(evidence);p.cards.push(placement);return placement;
+ const evidence=addEvidenceRecord(p,c);
+ const placement={id:c.id,evidenceId:evidence.id,boardId,x:c.x,y:c.y,width:c.width,height:c.height,sectionId:c.sectionId||null,...(c.mediaFit?{mediaFit:clone(c.mediaFit)}:{}),...(c.cardAppearance?{cardAppearance:clone(c.cardAppearance)}:{})};
+ p.cards.push(placement);return placement;
 }
 export function reuseEvidence(p,evidenceId,boardId,x=100,y=100){
  if(!p.evidence.some(e=>e.id===evidenceId)||!p.boards.some(b=>b.id===boardId))throw Error('Missing evidence or board.');
@@ -52,7 +60,7 @@ function assert(v,msg){if(!v)throw Error(msg);}
 function str(v,max=20000){return typeof v==='string'&&v.length<=max;}
 const number=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
 export function migrateProject(input){
- const p=clone(input);if(p?.schemaVersion===VERSION)return validateProject(p);if(![1,2].includes(p?.schemaVersion))throw Error('Unsupported project format.');
+ const p=clone(input);if(p?.schemaVersion===VERSION){for(const c of p.connections||[])if(c.from&&c.from===c.to)c.needsReconnect=true;return validateProject(p);}if(![1,2].includes(p?.schemaVersion))throw Error('Unsupported project format.');
  if(p.schemaVersion===2)return upgradeCollections(p);
  // Validate legacy data using the same rules by translating without discarding invalid values.
  const boardId='board_'+p.id;
@@ -60,7 +68,7 @@ export function migrateProject(input){
  if(!Array.isArray(p.cards))throw Error('Invalid legacy cards.');
  p.cards=p.cards.map(c=>{
  const evidence={id:'evidence_'+c.id};for(const key of CONTENT_FIELDS)evidence[key]=clone(c[key]??(key==='attributes'?{}:key==='tagIds'?[]:null));p.evidence.push(evidence);
- return {id:c.id,evidenceId:evidence.id,boardId,x:c.x,y:c.y,width:c.width,height:c.height,sectionId:c.sectionId||null};
+ return {id:c.id,evidenceId:evidence.id,boardId,x:c.x,y:c.y,width:c.width,height:c.height,sectionId:c.sectionId||null,...(c.mediaFit?{mediaFit:clone(c.mediaFit)}:{}),...(c.cardAppearance?{cardAppearance:clone(c.cardAppearance)}:{})};
  });
  for(const s of p.sections||[])s.boardId=boardId;
  for(const c of p.connections||[])c.boardId=boardId;
@@ -83,7 +91,7 @@ export function validateProject(p,{legacy=false}={}) {
  assert(o&&str(o.id,200)&&/^[a-zA-Z0-9_-]+$/.test(o.id)&&!all.has(o.id),'Invalid or duplicated identity.');all.add(o.id);
  }
  for(const j of p.junctions||[]){assert(j&&str(j.id,200)&&/^[a-zA-Z0-9_-]+$/.test(j.id)&&!all.has(j.id),'Invalid connection point identity.');all.add(j.id);assert(p.boards.some(b=>b.id===j.boardId)&&str(j.title,200)&&number(j.x,-100000,100000)&&number(j.y,-100000,100000),'Invalid connection point.');}
- validateTags(p,all);validateAudioResearch(p);
+ validateClaims(p,all);validateCardAppearances(p);validateConnectionSettings(p);validateNotes(p,all);validateTags(p,all);validateAudioResearch(p);
  for(const item of [...(p.tags||[]),...(p.bookmarks||[]),...(p.research?.watches||[]),...(p.research?.findings||[])]){assert(item&&str(item.id,200)&&/^[a-zA-Z0-9_-]+$/.test(item.id)&&!all.has(item.id),'Invalid or duplicated registry identity.');all.add(item.id);}
  const cs=new Map(p.cards.map(x=>[x.id,x])),ss=new Set(p.sources.map(x=>x.id)),sections=new Map(p.sections.map(x=>[x.id,x])),chs=new Set(p.chapters.map(x=>x.id)),boards=new Set(p.boards.map(x=>x.id)),evs=new Set(p.evidence.map(e=>e.id)),folders=new Map(p.folders.map(x=>[x.id,x]));
  const cites=arr=>{assert(Array.isArray(arr)&&arr.length<=100,'Invalid citations.');for(const c of arr){assert(c&&ss.has(c.sourceId)&&str(c.locator,2000),'Invalid citation.');if(c.page!==undefined)assert(Number.isInteger(c.page)&&c.page>0&&c.page<=10000,'Invalid citation page.');if(c.start!==undefined)assert(number(c.start,0,1e7)&&number(c.end,c.start,1e7),'Invalid citation time range.');}};
@@ -103,7 +111,9 @@ export function validateProject(p,{legacy=false}={}) {
  if(e.audienceImageHash!==undefined)assert(/^[a-f0-9]{64}$/.test(e.audienceImageHash),'Invalid image approval.');
  }
  for(const c of p.cards){
- assert(Object.keys(c).every(k=>['id','evidenceId','boardId','x','y','width','height','sectionId'].includes(k)),'Placement contains evidence content.');
+ validateMediaFit(c.mediaFit);
+ if(c.stackOrder!==undefined)assert(Number.isInteger(c.stackOrder)&&number(c.stackOrder,0,5000),'Invalid card stacking order.');
+ assert(Object.keys(c).every(k=>['id','evidenceId','boardId','x','y','width','height','sectionId','mediaFit','cardAppearance','stackOrder'].includes(k)),'Placement contains evidence content.');
  assert(evs.has(c.evidenceId)&&boards.has(c.boardId),'Missing evidence or board.');
  assert(number(c.x,-100000,100000)&&number(c.y,-100000,100000)&&number(c.width,160,1200)&&number(c.height,120,1200),'Invalid card geometry.');
  assert(!c.sectionId||(sections.has(c.sectionId)&&sections.get(c.sectionId).boardId===c.boardId),'Missing section.');
@@ -113,11 +123,12 @@ export function validateProject(p,{legacy=false}={}) {
  }
  const anchors=['top','right','bottom','left'];
  for(const c of p.connections){
- assert(boards.has(c.boardId)&&(!c.from||!c.to||c.from!==c.to),'Invalid connection board or self link.');
- for(const end of ['from','to']){const target=cs.get(c[end])||(p.junctions||[]).find(j=>j.id===c[end]);if(c[end])assert(target&&target.boardId===c.boardId,'Missing connection target or cross-board link.');else assert(c[end]===null&&c[end+'Point']&&number(c[end+'Point'].x,-100000,100000)&&number(c[end+'Point'].y,-100000,100000),'Invalid free endpoint.');const free=c[end+'Point'];if(free!==undefined)assert(free&&number(free.x,-100000,100000)&&number(free.y,-100000,100000),'Invalid free endpoint.');const detail=c[end+'Detail'];if(detail)assert(target&&p.evidence.find(e=>e.id===target.evidenceId)?.type==='image'&&number(detail.x,0,1)&&number(detail.y,0,1),'Invalid image detail pin.');}
- if(c.routing!==undefined)assert(['auto','direct'].includes(c.routing),'Invalid routing.');
+ if(c.relationshipType!==undefined)assert(['supports','contradicts','related','reports','raises-question'].includes(c.relationshipType),'Invalid relationship type.');
+ assert(boards.has(c.boardId)&&(!c.from||!c.to||c.from!==c.to||c.needsReconnect===true),'Invalid connection board or self link.');
+ for(const end of ['from','to']){const target=cs.get(c[end])||(p.junctions||[]).find(j=>j.id===c[end]);if(c[end])assert(target&&target.boardId===c.boardId,'Missing connection target or cross-board link.');else assert(c[end]===null&&c[end+'Point']&&number(c[end+'Point'].x,-100000,100000)&&number(c[end+'Point'].y,-100000,100000),'Invalid free endpoint.');const free=c[end+'Point'];if(free!==undefined)assert(free&&number(free.x,-100000,100000)&&number(free.y,-100000,100000),'Invalid free endpoint.');const detail=c[end+'Detail'];if(detail)assert(target&&(p.evidence.find(e=>e.id===target.evidenceId)?.type==='image'||!!entityImageSourceId(p.evidence.find(e=>e.id===target.evidenceId))||p.sources.find(s=>s.id===p.evidence.find(e=>e.id===target.evidenceId)?.sourceId)?.kind==='document')&&number(detail.x,0,1)&&number(detail.y,0,1),'Invalid image detail pin.');}
+ if(c.routing!==undefined)assert(['auto','manual','direct'].includes(c.routing),'Invalid routing.');
  assert(anchors.includes(c.fromAnchor)&&anchors.includes(c.toAnchor),'Invalid anchor.');
- assert(str(c.label,200)&&str(c.notes)&&['clean','thread','yarn','dashed','elbow'].includes(c.style)&&/^#[a-fA-F0-9]{6}$/.test(c.color)&&number(c.width,1,10)&&typeof c.arrow==='boolean','Invalid connection.');cites(c.citations);
+ assert(str(c.label,200)&&str(c.notes)&&['clean','thread','yarn','dashed','dotted','elbow'].includes(c.style)&&/^#[a-fA-F0-9]{6}$/.test(c.color)&&number(c.width,1,10)&&typeof c.arrow==='boolean','Invalid connection.');cites(c.citations);
  if(c.bend)assert(number(c.bend.x,-100000,100000)&&number(c.bend.y,-100000,100000),'Invalid bend.');
  }
  for(const s of p.sections)assert(boards.has(s.boardId)&&str(s.title,200)&&number(s.x,-100000,100000)&&number(s.y,-100000,100000)&&number(s.width,200,100000)&&number(s.height,150,100000)&&typeof s.collapsed==='boolean','Invalid section.');
@@ -126,7 +137,7 @@ export function validateProject(p,{legacy=false}={}) {
  validateConnectionLayout(v,{legacy});
  assert(chs.has(v.chapterId)&&boards.has(v.boardId)&&str(v.title,200)&&str(v.notes)&&typeof v.reveal==='boolean'&&Array.isArray(v.cardIds)&&v.cardIds.length<=5000&&new Set(v.cardIds).size===v.cardIds.length&&v.cardIds.every(x=>cs.has(x)&&cs.get(x).boardId===v.boardId),'Invalid story view.');
  assert(Array.isArray(v.layout),'Missing saved view layout.');
- if(v.layout){assert(Array.isArray(v.layout)&&v.layout.length===v.cardIds.length&&v.layout.length<=5000&&new Set(v.layout.map(x=>x.id)).size===v.layout.length,'Invalid view layout.');for(const c of v.layout)assert(v.cardIds.includes(c.id)&&number(c.x,-100000,100000)&&number(c.y,-100000,100000)&&number(c.width,160,1200)&&number(c.height,120,1200),'Invalid view geometry.');}
+ if(v.layout){assert(Array.isArray(v.layout)&&v.layout.length===v.cardIds.length&&v.layout.length<=5000&&new Set(v.layout.map(x=>x.id)).size===v.layout.length,'Invalid view layout.');for(const c of v.layout)assert(v.cardIds.includes(c.id)&&number(c.x,-100000,100000)&&number(c.y,-100000,100000)&&number(c.width,160,1200)&&number(c.height,120,1200)&&(c.stackOrder===undefined||Number.isInteger(c.stackOrder)&&number(c.stackOrder,0,5000)),'Invalid view geometry.');}
  if(v.frame)assert(number(v.frame.x,-100000,100000)&&number(v.frame.y,-100000,100000)&&number(v.frame.width,100,200000)&&number(v.frame.height,100,200000),'Invalid frame.');
  if(v.highlightId)assert(v.cardIds.includes(v.highlightId),'Invalid highlight target.');
  if(v.transition!==undefined)assert(['cut','fade','slide','zoom'].includes(v.transition),'Invalid transition.');
@@ -140,6 +151,7 @@ export function removeCard(p,cardId){
 }
 export function deleteEvidence(p,evidenceId){
  for(const c of p.cards.filter(c=>c.evidenceId===evidenceId))removeCard(p,c.id);
+ for(const c of [...(p.relationshipClaims||[])]){if(c.fromEvidenceId===evidenceId||c.toEvidenceId===evidenceId)removeClaim(p,c.id);else{c.supportingEvidenceIds=c.supportingEvidenceIds.filter(id=>id!==evidenceId);c.contradictingEvidenceIds=c.contradictingEvidenceIds.filter(id=>id!==evidenceId);}}
  p.evidence=p.evidence.filter(e=>e.id!==evidenceId);for(const e of p.evidence)if(e.attributes?.linkedEvidenceIds)e.attributes.linkedEvidenceIds=e.attributes.linkedEvidenceIds.filter(id=>id!==evidenceId);
  for(const w of p.research?.watches||[])if(w.evidenceId===evidenceId)w.evidenceId=null;
  for(const f of p.research?.findings||[])if(f.evidenceId===evidenceId){f.evidenceId=null;if(f.state==='approved')f.state='new';}
@@ -151,19 +163,20 @@ export function duplicateCards(p,ids){
 }
 export function captureView(p,v){
  captureConnections(p,v);
- v.layout=v.cardIds.map(id=>p.cards.find(c=>c.id===id)).filter(Boolean).map(c=>({id:c.id,x:c.x,y:c.y,width:c.width,height:c.height}));
+ const ranks=new Map(stackedCards(p,v.boardId).map((c,index)=>[c.id,index]));
+ v.layout=v.cardIds.map(id=>p.cards.find(c=>c.id===id)).filter(Boolean).map(c=>({id:c.id,x:c.x,y:c.y,width:c.width,height:c.height,stackOrder:ranks.get(c.id)}));
  v.needsReview=false;
 }
 export function audienceProjection(p,viewId){
  const v=p.views.find(v=>v.id===viewId);if(!v)throw Error('Select a story view first.');
  const order=new Map(v.cardIds.map((id,i)=>[id,i]));
- const visible=allCards(p).filter(c=>order.has(c.id)&&!c.private).sort((a,b)=>order.get(a.id)-order.get(b.id));
+ const visible=allCards(p).filter(c=>order.has(c.id)&&!c.private&&!c.attributes?.noteId&&!p.sources.find(s=>s.id===c.sourceId)?.privateNoteId).sort((a,b)=>order.get(a.id)-order.get(b.id));
  const ids=new Set(visible.map(c=>c.id));
  return {title:p.title,viewId:v.id,viewTitle:v.title,highlightId:ids.has(v.highlightId)?v.highlightId:null,reveal:v.reveal,transition:v.transition||'fade',frame:v.frame?clone(v.frame):null,
- ...presentationSettings(p,v),cards:visible.map(c=>{const position=v.layout?.find(x=>x.id===c.id)||c;return {id:c.id,type:c.type,title:c.title,text:c.text,x:position.x,y:position.y,width:position.width,height:position.height,color:c.color,status:c.status,
+ ...presentationSettings(p,v),cards:visible.map(c=>{const position=v.layout?.find(x=>x.id===c.id)||c;return {id:c.id,type:c.type,title:c.title,text:c.text,cardAppearance:effectiveCardAppearance(p,c),stackOrder:position.stackOrder??v.cardIds.indexOf(c.id),x:position.x,y:position.y,width:position.width,height:position.height,color:c.color,status:c.status,
  mediaKind:c.type==='audio'?'audio':c.attributes?.mediaKind==='video'?'video':null,mediaApproved:!!c.audienceMedia,mediaStart:Number(c.attributes?.audioStart)||0,mediaEnd:Number(c.attributes?.audioEnd)||300,
  imageApproved:c.type==='image'&&p.evidence.find(e=>e.id===c.evidenceId)?.audienceImage===true,
- citations:c.citations.map(ci=>({title:p.sources.find(s=>s.id===ci.sourceId)?.title||'Source',locator:ci.locator}))};}),
+ citations:c.citations.filter(ci=>!p.sources.find(s=>s.id===ci.sourceId)?.privateNoteId).map(ci=>({title:p.sources.find(s=>s.id===ci.sourceId)?.title||'Source',locator:ci.locator}))};}),
  ...projectConnections(compositionConnections(p,v),ids)};
 }
 export function timeline(p,boardId){return allCards(p).filter(c=>(!boardId||c.boardId===boardId)&&c.type==='event').sort((a,b)=>(a.attributes.dateStart||'9999').localeCompare(b.attributes.dateStart||'9999'));}
@@ -175,8 +188,9 @@ export class History {
 }
 export function anchor(c,side){return side==='top'?{x:c.x+c.width/2,y:c.y}:side==='bottom'?{x:c.x+c.width/2,y:c.y+c.height}:side==='left'?{x:c.x,y:c.y+c.height/2}:{x:c.x+c.width,y:c.y+c.height/2};}
 export function connectionPath(a,b,style='clean',bend=null){
+ if(Array.isArray(bend)&&bend.length){const points=[a,...bend,b];return points.map((p,i)=>i?(style==='elbow'?' L '+p.x+' '+points[i-1].y:'')+' L '+p.x+' '+p.y:'M '+p.x+' '+p.y).join('');}
  if(bend)return 'M '+a.x+' '+a.y+' L '+bend.x+' '+bend.y+' L '+b.x+' '+b.y;
  if(style==='elbow'){const x=(a.x+b.x)/2;return 'M '+a.x+' '+a.y+' H '+x+' V '+b.y+' H '+b.x;}
- if(style==='clean'||style==='dashed')return 'M '+a.x+' '+a.y+' L '+b.x+' '+b.y;
+ if(style==='clean'||style==='dashed'||style==='dotted')return 'M '+a.x+' '+a.y+' L '+b.x+' '+b.y;
  const offset=Math.max(45,Math.min(160,Math.abs(b.x-a.x)*.4));return 'M '+a.x+' '+a.y+' C '+(a.x+offset)+' '+a.y+', '+(b.x-offset)+' '+b.y+', '+b.x+' '+b.y;
 }

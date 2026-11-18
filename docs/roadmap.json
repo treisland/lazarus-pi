@@ -103,5 +103,117 @@
     "url": "https://github.com/treisland/true-holmes/milestone/15",
     "issue": 17,
     "issueUrl": "https://github.com/treisland/true-holmes/issues/17"
+  },
+  {
+    "number": 16,
+    "title": "Tidy board and connection cleanup",
+    "url": "https://github.com/treisland/true-holmes/milestone/16",
+    "issue": 18,
+    "issueUrl": "https://github.com/treisland/true-holmes/issues/18"
+  },
+  {
+    "number": 17,
+    "title": "Side-panel and full-screen media viewer",
+    "url": "https://github.com/treisland/true-holmes/milestone/17",
+    "issue": 19,
+    "issueUrl": "https://github.com/treisland/true-holmes/issues/19"
+  },
+  {
+    "number": 18,
+    "title": "Drag-and-drop and paste evidence",
+    "url": null,
+    "issue": null,
+    "issueUrl": null
+  },
+  {
+    "number": 19,
+    "title": "Video citation cards and shared playback",
+    "url": null,
+    "issue": null,
+    "issueUrl": null
+  },
+  {
+    "number": 20,
+    "title": "Notebook and on-board voice notes",
+    "url": null,
+    "issue": null,
+    "issueUrl": null
+  },
+  {
+    "number": 21,
+    "title": "Evidence Dossier inspector",
+    "url": null,
+    "issue": null,
+    "issueUrl": null
+  },
+  {
+    "number": 22,
+    "title": "Source Library redesign",
+    "url": null,
+    "issue": null,
+    "issueUrl": null
+  },
+  {
+    "number": 23,
+    "title": "Connection editing, defaults and Pins & Yarn",
+    "url": null,
+    "issue": null,
+    "issueUrl": null
+  },
+  {
+    "number": 24,
+    "title": "Media fit, crop positioning and fit card to media",
+    "url": null,
+    "issue": null,
+    "issueUrl": null
+  },
+  {
+    "number": 25,
+    "title": "Card typography and optional information",
+    "url": null,
+    "issue": null,
+    "issueUrl": null
+  },
+  {
+    "number": 26,
+    "title": "Case Desk clarity, draft management and file workflows",
+    "url": null,
+    "issue": null,
+    "issueUrl": null
+  },
+  {
+    "number": 27,
+    "title": "Workspace themes, accents and Gilded Noir",
+    "url": null,
+    "issue": null,
+    "issueUrl": null
+  },
+  {
+    "number": 28,
+    "title": "Connection toolbar, clearer pins and staged board defaults",
+    "url": "https://github.com/treisland/true-holmes/milestone/18",
+    "issue": null,
+    "issueUrl": null
+  },
+  {
+    "number": 29,
+    "title": "Direct board editing, stacking and focus navigation",
+    "url": "https://github.com/treisland/true-holmes/milestone/19",
+    "issue": null,
+    "issueUrl": null
+  },
+  {
+    "number": 30,
+    "title": "Add events directly from Timeline",
+    "url": null,
+    "issue": null,
+    "issueUrl": null
+  },
+  {
+    "number": 31,
+    "title": "Evidence and Relationships workspaces",
+    "url": null,
+    "issue": null,
+    "issueUrl": null
   }
 ]

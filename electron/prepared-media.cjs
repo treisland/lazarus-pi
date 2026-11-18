@@ -2,7 +2,7 @@ const fs=require('node:fs/promises'),crypto=require('node:crypto');
 const {renderApprovedMedia,boundedRead}=require('./presentation-media.cjs');
 const cache=new Map(),checks=new Map();let cachedBytes=0;
 async function verifySource(file,expectedHash,signal){const key=file+'|'+expectedHash;if(signal?.aborted)throw Error('Media preparation cancelled.');let pending=checks.get(key);if(!pending){if(checks.size>=8)throw Error('Media verification is busy. Retry shortly.');pending=boundedRead(file).then(bytes=>{if(crypto.createHash('sha256').update(bytes).digest('hex')!==expectedHash)throw Error('Media changed; review and approve it again.');}).finally(()=>checks.delete(key));checks.set(key,pending);}await pending;if(signal?.aborted)throw Error('Media preparation cancelled.');}
-function sourcePrivate(project,id){return project.evidence.some(e=>e.sourceId===id&&e.private);}
+function sourcePrivate(project,id){return !!project.sources.find(s=>s.id===id)?.privateNoteId||project.evidence.some(e=>e.sourceId===id&&e.private);}
 async function prepareMedia(project,projection,viewId,sourcePath,tempRoot,{signal}={}){
  let payloadBytes=0;for(const target of projection.cards){if(target.image){if(payloadBytes+target.image.length>100*1024*1024){delete target.image;target.imageApproved=false;target.imageError='View media exceeds the 100 MB delivery budget. Split this view.';}else payloadBytes+=target.image.length;}}
  const reserve=data=>{if(payloadBytes+data.length>100*1024*1024)throw Error('View media budget exceeded.');payloadBytes+=data.length;};

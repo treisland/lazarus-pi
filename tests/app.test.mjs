@@ -1,3 +1,5 @@
+import {revealInspector} from './inspector-helper.mjs';
+import {inspectorAction,inspectorTab,clickSourceAction,connectionStyle} from './inspector-helper.mjs';
 import {enterInvestigation} from './startup-helper.mjs';
 import {_electron as electron} from 'playwright';
 import {createRequire} from 'node:module';
@@ -15,7 +17,7 @@ const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||req
 const page=await app.firstWindow();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
 const checks=[];async function check(name,fn){await fn();checks.push(name);console.log('PASS '+name);}
 try{
- await enterInvestigation(page);await page.waitForSelector('.evidence-card');await page.waitForTimeout(300);
+ await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=sample]').click();await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='The Harbor Archive');await page.waitForSelector('.evidence-card');await page.waitForTimeout(300);
  await check('editor starts with sample evidence and attached connections',async()=>{assert.equal(await page.locator('.evidence-card').count(),5);assert.equal(await page.locator('[data-connection]').count(),3);assert.equal(await page.evaluate(()=>typeof window.require),'undefined');});
  await check('save, rename, and autosave local project',async()=>{await page.keyboard.press('Control+s');await page.waitForFunction(()=>document.querySelector('#save-status').textContent==='Saved locally');const p=JSON.parse(await fs.readFile(path.join(projectDir,'project.json')));assert.equal(p.title,'The Harbor Archive');await page.locator('#project-title').click();await page.locator('#input-dialog input[name=title]').fill('Local alpha test');await page.locator('#dialog-submit').click();await page.waitForTimeout(1000);assert.equal(JSON.parse(await fs.readFile(path.join(projectDir,'project.json'))).title,'Local alpha test');});
  await check('collapse and expand section keeps connections',async()=>{await page.locator('[data-toggle-section]').first().click();assert.equal(await page.locator('.evidence-card').count(),3);await page.locator('[data-toggle-section]').first().click();assert.equal(await page.locator('.evidence-card').count(),5);});
@@ -34,7 +36,7 @@ try{
  const handle=page.locator('[data-section-resize="'+id+'"]');await handle.scrollIntoViewIfNeeded();const h=await handle.boundingBox();before=await save();await page.mouse.move(h.x+10,h.y+10);await page.mouse.down();await page.mouse.move(h.x+55,h.y+40,{steps:5});await page.mouse.up();p=await save();assert(p.sections[0].width>before.sections[0].width);
  await page.locator('#viewport').focus();await page.keyboard.press('Control+z');
  await page.keyboard.press('Escape');before=await save();await page.locator('#add-section').click();await page.locator('input[name=title]').fill('Empty section');await page.locator('#dialog-submit').click();p=await save();const empty=p.sections.at(-1);assert(p.cards.every(c=>c.sectionId!==empty.id));assert(empty.x>Math.max(...before.cards.map(c=>c.x+c.width),...before.sections.map(c=>c.x+c.width)));
- await page.locator('[data-action=delete]').click();await page.locator('#fit').click();
+ await inspectorAction(page,'delete');await page.locator('#fit').click();
  });
  await check('card attributes, keyboard movement, Undo and duplication',async()=>{const node=page.locator('.evidence-card').first();await node.click();const field=page.locator('[data-field=title]');await field.fill('Reviewed witness');await field.blur();assert.equal(await node.locator('h3').textContent(),'Reviewed witness');await page.locator('#viewport').focus();await page.keyboard.press('ArrowRight');await page.keyboard.press('Control+z');await page.keyboard.press('Control+d');assert.equal(await page.locator('.evidence-card').count(),6);await page.keyboard.press('Control+z');assert.equal(await page.locator('.evidence-card').count(),5);});
  await check('private notebook formatting, checklists and stable evidence links',async()=>{
@@ -49,16 +51,16 @@ try{
  await page.locator('[data-panel=sources]').click();await page.locator('[data-bookmark]').click();await page.waitForSelector('.evidence-card.selected');assert.equal(await page.locator('#board-panel').evaluate(n=>!n.classList.contains('hidden')),true);
  await page.getByRole('button',{name:'Rename bookmark Witness context',exact:true}).click();await page.locator('input[name=title]').fill('Reviewed witness');await page.locator('#dialog-submit').click();await page.waitForFunction(()=>document.querySelector('[data-bookmark]')?.textContent==='Reviewed witness');
  });
- await check('source citation inspector and notebook persist',async()=>{await page.locator('[data-panel=sources]').click();await page.locator('.source-tile').first().click();assert.equal(await page.locator('[data-field=title]').inputValue(),'Harbor oral history');await page.locator('[data-panel=notebook]').click();await page.locator('#notebook').fill('PRIVATE_NOTEBOOK_CANARY');await page.locator('#notebook').blur();await page.keyboard.press('Control+s');await page.waitForTimeout(400);assert.equal(JSON.parse(await fs.readFile(path.join(projectDir,'project.json'))).notebook,'PRIVATE_NOTEBOOK_CANARY');});
- await check('connection edits and source-backed relationships',async()=>{await page.locator('[data-panel=list]').click();await page.locator('[data-inspect-connection]').first().click();await page.locator('[data-field=label]').fill('corroborates');await page.locator('[data-field=label]').blur();await page.locator('[data-field=style]').selectOption('yarn');assert.equal(await page.locator('[data-field=style]').inputValue(),'yarn');await page.locator('[data-panel=board]').click();await page.locator('#fit').click();await page.waitForTimeout(300);await page.screenshot({path:'test-results/'+(process.env.TH_PACKAGED_EXE?'packaged-':'')+'research-light.png'});});
+ await check('source citation inspector and notebook persist',async()=>{await page.locator('[data-panel=sources]').click();await page.getByRole('button',{name:'Harbor oral history',exact:true}).click();assert.equal(await page.locator('[data-field=title]').inputValue(),'Harbor oral history');await page.locator('[data-panel=notebook]').click();await page.locator('#notebook').fill('PRIVATE_NOTEBOOK_CANARY');await page.locator('#notebook').blur();await page.keyboard.press('Control+s');await page.waitForTimeout(400);assert.equal(JSON.parse(await fs.readFile(path.join(projectDir,'project.json'))).notebook,'PRIVATE_NOTEBOOK_CANARY');});
+ await check('connection edits and source-backed relationships',async()=>{await page.locator('[data-panel=relationships]').click();await page.locator('.legacy-connectors > summary').click();await page.locator('[data-inspect-connection]').first().click();await page.locator('[data-field=label]').fill('corroborates');await page.locator('[data-field=label]').blur();await connectionStyle(page,'yarn');assert.equal(await page.locator('[data-field=style]').inputValue(),'yarn');await page.locator('[data-panel=board]').click();await page.locator('#fit').click();await page.waitForTimeout(300);await page.screenshot({path:'test-results/'+(process.env.TH_PACKAGED_EXE?'packaged-':'')+'research-light.png'});});
  await check('chapters, view notes and separate audience privacy',async()=>{await page.locator('[data-mode=story]').click();await page.locator('#presenter-notes').fill('PRIVATE_PRESENTER_CANARY');await page.locator('#presenter-notes').blur();await page.locator('#present').click();await page.waitForTimeout(600);const windows=app.windows();assert.equal(windows.length,2);const audience=windows.find(w=>w!==page);await audience.waitForSelector('.stage-card');const body=await audience.locator('body').innerText();assert(!body.includes('PRIVATE_'));assert(!body.includes('Research next steps'));assert.equal(await audience.evaluate(()=>typeof window.desktop),'undefined');await page.locator('#reveal-next').click();await page.locator('#theme').click();await page.waitForTimeout(300);await page.screenshot({path:'test-results/'+(process.env.TH_PACKAGED_EXE?'packaged-':'')+'story-dark.png'});await audience.screenshot({path:'test-results/'+(process.env.TH_PACKAGED_EXE?'packaged-':'')+'audience.png'});await page.evaluate(()=>window.desktop.stopPresentation());});
  await check('portable research bundle and save/reopen',async()=>{await page.locator('#file-menu-button').click();await page.locator('[data-file=export]').click();await page.waitForTimeout(400);const bundle=JSON.parse(await fs.readFile(env.TH_TEST_EXPORT));assert.equal(bundle.project.notebook,'PRIVATE_NOTEBOOK_CANARY');await page.locator('#file-menu-button').click();await page.locator('[data-file=open]').click();await page.waitForTimeout(400);assert.equal(await page.locator('#project-title').textContent(),'Local alpha test');});
  await check('copied images, linked sources, missing-file feedback and relinking',async()=>{
  await page.locator('[data-mode=research]').click();await page.locator('[data-panel=sources]').click();
- await page.locator('#import-source').click();await page.waitForSelector('#asset-preview img');
+ await clickSourceAction(page,'#import-source');await page.waitForSelector('#asset-preview img');
  assert.equal(await page.locator('#asset-preview img').evaluate(n=>n.complete&&n.naturalWidth>0),true);
  const saved=JSON.parse(await fs.readFile(path.join(projectDir,'project.json')));assert(saved.sources.some(s=>s.asset));
- await page.locator('[data-panel=sources]').click();await page.locator('#link-source').click();await page.waitForSelector('[data-relink]');
+ await page.locator('[data-panel=sources]').click();await clickSourceAction(page,'#link-source');await page.waitForSelector('[data-relink]');
  await fs.rename(fixture,fixture+'.moved');await page.locator('[data-preview]').click();await page.waitForFunction(()=>document.querySelector('#asset-preview').textContent.includes('missing'));
  await fs.rename(fixture+'.moved',fixture);await page.locator('[data-relink]').click();
  await page.locator('[data-preview]').click();await page.waitForSelector('#asset-preview img');
@@ -68,8 +70,8 @@ try{
  await check('new card, citation and keyboard-friendly connection creation',async()=>{
  await page.locator('#add-evidence').click();await page.getByRole('menuitem',{name:'Question',exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-field=title]')?.value==='Open question');
  await page.locator('[data-field=title]').fill('What else needs checking?');await page.locator('[data-field=title]').blur();
- await page.locator('[data-action=cite]').click();await page.locator('input[name=locator]').fill('Page 9');await page.locator('#dialog-submit').click();await page.waitForSelector('.citation');assert.equal(await page.locator('.citation').count(),1);
- await page.locator('[data-action=connect-card]').click();await page.locator('input[name=label]').fill('asks about');await page.locator('#dialog-submit').click();
+ await (await revealInspector(page,'[data-action=cite]')).click();await page.locator('input[name=locator]').fill('Page 9');await page.locator('#dialog-submit').click();await page.waitForSelector('.citation');assert.equal(await page.locator('.citation').count(),1);
+ await inspectorTab(page,'Connections');await page.locator('[data-action=connect-card]').click();await page.locator('input[name=label]').fill('asks about');await page.locator('#dialog-submit').click();
  assert.equal(await page.locator('[data-field=label]').inputValue(),'asks about');
  await page.keyboard.press('Control+s');await page.waitForTimeout(400);
  });
@@ -84,7 +86,7 @@ try{
  await app.evaluate(({app})=>{process.env.TH_TEST_BUNDLE=process.env.TH_TEST_EXPORT;});
  await page.locator('#file-menu-button').click();await page.locator('[data-file=import]').click();await page.waitForTimeout(500);await page.locator('[data-panel=sources]').click();
  assert.equal(await page.locator('.source-tile').count(),4);
- await page.locator('.source-tile').nth(3).click();await page.locator('[data-preview]').click();await page.waitForSelector('#asset-preview img');
+ await page.locator('.source-tile').filter({hasText:'fixture.png'}).first().click();await page.locator('[data-preview]').click();await page.waitForSelector('#asset-preview img');
  });
  assert.deepEqual(errors,[]);
  await fs.writeFile('test-results/'+(process.env.TH_PACKAGED_EXE?'packaged-':'')+'app-report.json',JSON.stringify({passed:checks,rendererErrors:errors,projectDir,finishedAt:new Date().toISOString()},null,2));console.log('PASS all '+checks.length+' local Electron journeys.');

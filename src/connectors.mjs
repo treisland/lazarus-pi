@@ -1,3 +1,5 @@
+import {mediaRect,mediaSettings} from './media-fit.mjs';
+import {effectiveConnection} from './connection-settings.mjs';
 import {anchor,connectionPath,resolvedCard,clone,allCards} from './core.mjs';
 export const junctions=p=>p.junctions||[];
 export function endpointItem(p,id){return resolvedCard(p,id)||junctions(p).find(j=>j.id===id)||null;}
@@ -6,10 +8,10 @@ export function endpointPosition(p,c,end,geometry=x=>x,items=null){
  const item=items?.get(c[end])||endpointItem(p,c[end]);if(!item)return c[end+'Point'];
  if(!('width'in item))return {x:item.x,y:item.y};
  const box=geometry(item),detail=c[end+'Detail'];
- if(detail&&box.id===item.id){const image=box.imageBounds||box;return {x:image.x+image.width*detail.x,y:image.y+image.height*detail.y};}
+ if(detail&&box.id===item.id){const image=box.imageBounds||box,point={x:image.x+image.width*detail.x,y:image.y+image.height*detail.y};if(image.clip){point.x=Math.max(image.clip.x,Math.min(image.clip.x+image.clip.width,point.x));point.y=Math.max(image.clip.y,Math.min(image.clip.y+image.clip.height,point.y));}return point;}
  return anchor(box,c[end+'Anchor']);
 }
-export function newConnection(boardId,from,to,extra={}){return {id:crypto.randomUUID(),boardId,from,to,fromAnchor:'right',toAnchor:'left',label:'relates to',color:'#247665',style:'thread',width:3,arrow:false,notes:'',citations:[],routing:'auto',...extra};}
+export function newConnection(boardId,from,to,extra={}){return {id:crypto.randomUUID(),boardId,from,to,fromAnchor:'right',toAnchor:'left',label:'',color:'#247665',style:'thread',width:3,arrow:false,notes:'',citations:[],routing:'auto',showStatus:false,...extra};}
 export function detachEndpoint(p,c,end){const point=endpointPosition(p,c,end);c[end]=null;c[end+'Point']={...point};delete c[end+'Detail'];}
 export function createJunction(p,c,end){
  const a=endpointPosition(p,c,'from'),b=endpointPosition(p,c,'to'),point=c.bend||{x:(a.x+b.x)/2,y:(a.y+b.y)/2};
@@ -63,7 +65,7 @@ export function routePoints(a,b,rects=[],options={}){
 }
 export function routedPath(p,c,geometry=x=>x,context=null){
  const a=endpointPosition(p,c,'from',geometry,context?.items),b=endpointPosition(p,c,'to',geometry,context?.items);if(!a||!b)return '';
- if(c.bend||c.routing==='direct')return connectionPath(a,b,c.style,c.bend);
+ if(c.bends?.length||c.bend||['direct','manual'].includes(c.routing))return connectionPath(a,b,c.style,c.bends?.length?c.bends:c.bend);
  context??=createRoutingContext(p,c.boardId,geometry);let cache=routeCache.get(p);if(!cache){cache=new Map();routeCache.set(p,cache);}
  const key=[c.boardId,context.version,a.x,a.y,b.x,b.y,c.from,c.to,c.style,c.routing].join('|'),previous=cache.get(c.id);
  if(previous?.key===key){context.stats.cacheHits++;return previous.path;}
@@ -86,23 +88,23 @@ export function duplicateConnectorNetwork(p,ids,map){
  if(boundary.length&&boundary.every(x=>included.has(x)))for(const j of junctions(p).filter(j=>component.has(j.id))){const n={...clone(j),id:crypto.randomUUID(),x:j.x+35,y:j.y+35};map.set(j.id,n.id);added.push(n);}
  }
  (p.junctions??=[]).push(...added);
- const copies=original.filter(c=>(map.has(c.from)||c.from===null)&&(map.has(c.to)||c.to===null)&&(map.has(c.from)||map.has(c.to))).map(c=>{const n={...clone(c),id:crypto.randomUUID(),from:c.from?map.get(c.from):null,to:c.to?map.get(c.to):null};for(const field of ['bend','fromPoint','toPoint'])if(n[field]){n[field].x+=35;n[field].y+=35;}return n;});p.connections.push(...copies);
+ const copies=original.filter(c=>(map.has(c.from)||c.from===null)&&(map.has(c.to)||c.to===null)&&(map.has(c.from)||map.has(c.to))).map(c=>{const n={...clone(c),id:crypto.randomUUID(),from:c.from?map.get(c.from):null,to:c.to?map.get(c.to):null};if(c.claimId){const claim=p.relationshipClaims.find(x=>x.id===c.claimId),copy={...clone(claim),id:crypto.randomUUID(),fromEvidenceId:p.cards.find(x=>x.id===n.from).evidenceId,toEvidenceId:p.cards.find(x=>x.id===n.to).evidenceId};p.relationshipClaims.push(copy);n.claimId=copy.id;}for(const field of ['bend','fromPoint','toPoint'])if(n[field]){n[field].x+=35;n[field].y+=35;}if(n.bends)for(const point of n.bends){point.x+=35;point.y+=35;}return n;});p.connections.push(...copies);
 }
 export function projectConnections(p,ids){
- const allowed=[],seen=new Set(),nodes=junctions(p);
- for(const first of p.connections){if(seen.has(first.id))continue;const component=[],points=new Set(),queue=[first];let safe=true,hasCard=false;
+ const allowed=[],seen=new Set(),nodes=junctions(p),connections=p.connections.filter(c=>!c.needsReconnect&&c.from!==c.to);
+ for(const first of connections){if(seen.has(first.id))continue;const component=[],points=new Set(),queue=[first];let safe=true,hasCard=false;
  while(queue.length){const c=queue.pop();if(seen.has(c.id))continue;seen.add(c.id);component.push(c);
- for(const end of ['from','to']){const value=c[end];if(value===null)continue;if(nodes.some(j=>j.id===value)){points.add(value);queue.push(...p.connections.filter(e=>(e.from===value||e.to===value)&&!seen.has(e.id)));}else{hasCard=true;if(!ids.has(value))safe=false;}}}
+ for(const end of ['from','to']){const value=c[end];if(value===null)continue;if(nodes.some(j=>j.id===value)){points.add(value);queue.push(...connections.filter(e=>(e.from===value||e.to===value)&&!seen.has(e.id)));}else{hasCard=true;if(!ids.has(value))safe=false;}}}
  if(safe&&hasCard)allowed.push(...component);
  }
  const pointIds=new Set(allowed.flatMap(c=>[c.from,c.to]));
- return {junctions:nodes.filter(j=>pointIds.has(j.id)).map(j=>({id:j.id,x:j.x,y:j.y})),connections:allowed.map(c=>({id:c.id,from:c.from,to:c.to,fromAnchor:c.fromAnchor,toAnchor:c.toAnchor,label:c.label,color:c.color,width:c.width,style:c.style,arrow:c.arrow,...(p.boards.some(b=>b.id===c.boardId&&b.kind==='people')?{certainty:c.certainty||'unverified'}:{}),...Object.fromEntries(['bend','fromPoint','toPoint','fromDetail','toDetail','routing','certainty'].filter(k=>c[k]!==undefined).map(k=>[k,['routing','certainty'].includes(k)?c[k]:{x:c[k].x,y:c[k].y}]))}))};
+ return {junctions:nodes.filter(j=>pointIds.has(j.id)).map(j=>({id:j.id,x:j.x,y:j.y})),connections:allowed.map(raw=>{const c=effectiveConnection(p,raw);return {id:c.id,from:c.from,to:c.to,fromAnchor:c.fromAnchor,toAnchor:c.toAnchor,label:c.label,...(c.claimCertainty?{claimCertainty:c.claimCertainty}:{}),color:c.color,width:c.width,style:c.style,arrow:c.arrow,pinStyle:c.pinStyle,pinColor:c.pinColor,pinSize:c.pinSize,pinVisibility:c.pinVisibility,...Object.fromEntries(['showLabel','showStatus','labelFont','labelSize','labelWeight','labelItalic','labelColor','labelBackground'].map(key=>[key,c[key]])),...(c.bends?{bends:c.bends.map(point=>({x:point.x,y:point.y}))}:{}),...(p.boards.some(b=>b.id===c.boardId&&b.kind==='people')?{certainty:c.certainty||'unverified'}:{}),...Object.fromEntries(['bend','fromPoint','toPoint','fromDetail','toDetail','routing','certainty'].filter(k=>c[k]!==undefined).map(k=>[k,['routing','certainty'].includes(k)?c[k]:{x:c[k].x,y:c[k].y}]))};})};
 }
 
 export function imageBounds(card,image,scale=1){
  if(!image?.naturalWidth||!image?.naturalHeight)return null;const rect=image.getBoundingClientRect(),node=image.closest('[data-card],.stage-card'),outer=node?.getBoundingClientRect();if(!outer||!rect.width||!rect.height)return null;
- const fit=Math.min(rect.width/image.naturalWidth,rect.height/image.naturalHeight),width=image.naturalWidth*fit,height=image.naturalHeight*fit;
- return {x:card.x+(rect.x-outer.x+(rect.width-width)/2)/scale,y:card.y+(rect.y-outer.y+(rect.height-height)/2)/scale,width:width/scale,height:height/scale};
+ const geometry=mediaRect(rect.width/scale,rect.height/scale,image.naturalWidth,image.naturalHeight,image.classList?.contains('entity-portrait')?{mode:'fill',x:.5,y:.5}:mediaSettings(card));
+ return {x:card.x+(rect.x-outer.x)/scale+geometry.x,y:card.y+(rect.y-outer.y)/scale+geometry.y,width:geometry.width,height:geometry.height,clip:{x:card.x+(rect.x-outer.x)/scale,y:card.y+(rect.y-outer.y)/scale,width:rect.width/scale,height:rect.height/scale}};
 }
 export function sectionJunctions(p,sectionId){
  const result=[],pending=new Set(junctions(p).map(j=>j.id));

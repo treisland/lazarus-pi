@@ -1,0 +1,38 @@
+# Milestone 22: Source Library redesign
+
+Status: implemented locally, automated regression checked, and user accepted November 17, 2026. Packaged verification for these changes remains separate.
+
+See the [manual test guide](manual-test-20-23.md) and [verification record](local-test-report.md#milestones-20-23-local-implementation).
+
+Make Sources a recognizable, searchable library of original material with a clear path to preview, inspect and add evidence to a board. Reuse the forest-green/mint visual direction and the Evidence Dossier inspector patterns from milestone 21.
+
+![Source Library proof of concept](../design/concepts/true-holmes/source-library-poc.png)
+
+## Scope
+
+- A compact Sources header with source/usage counts, local search, sorting and grid/list controls. One Add source menu contains Import file, Link local file, Record audio and Add reference/link. Retain drag-and-drop as a visible source-import entry point.
+- Responsive thumbnail cards around 240–280 px wide, wrapping into rows with consistent preview areas and card heights. Titles are limited to two lines; show filenames or domains separately and keep full URLs available in details with a copy action.
+- Relevant previews: image thumbnails, video stills and durations, PDF first pages, bounded audio waveforms and website previews when available. Provide readable placeholders for unsupported, unavailable or unfetched previews. Reuse existing media/privacy/network behavior and avoid automatic remote-page fetching for metadata.
+- Type filters: All, Images, Video, Audio, Documents and Links. Additional Missing files and Not on a board filters. A compact list view supports comparing filenames, dates, storage type and usage for larger collections.
+- Each card shows type, readable title, filename/publisher/domain, storage type (Copied into project, Linked file or Web reference), evidence usage count and an overflow menu. Keep missing metadata quiet and make missing-file problems actionable through Locate / relink.
+- Single-click selects a source and opens its details; double-click opens the relevant preview. Show a clear mint selection outline.
+- A resizable Source Details panel with preview, editable title/metadata/context, original URL/file identity, preview/open-original actions and clickable Used by evidence entries. Add to board is the primary action, with destination selection when needed.
+- Source import creates or reuses canonical source records; adding to a board creates the appropriate evidence/placement. Coordinate the inspector with milestone 21 and media viewing/shared-playback work so previews do not introduce overlapping audio.
+
+## Acceptance criteria
+
+The checklist below is for maintainer acceptance. Automated coverage is recorded in the verification record; unchecked items do not mean the feature is absent.
+
+- [ ] Mixed source types form a responsive wrapping grid without horizontal overflow or raw URLs overwhelming card titles; grid/list views remain usable at supported smaller window sizes.
+- [ ] Search, type/storage/problem/usage context, sorting and source counts reflect actual project data and work together without losing selection unexpectedly. Storage context must remain visible; dedicated storage filters are optional.
+- [ ] Previews and placeholders identify each supported source type; missing linked files offer working Locate / relink actions. Preview generation is bounded and lazy for larger projects.
+- [ ] Add source, import/link/record/reference and source drag/drop flows retain their existing file grants, copy semantics, limits, cancellation and failure handling.
+- [ ] Single/double-click behavior, keyboard selection and preview navigation consistently target the intended source. Changing selection never shows stale metadata or previews.
+- [ ] Add to board supports the intended destination and creates appropriate evidence with citations; Used by entries navigate to actual evidence and account for reused appearances.
+- [ ] Metadata edits persist; full URLs/filenames remain inspectable and copyable. Automatic thumbnails retain established behavior, while remote page metadata is fetched only on request.
+- [ ] Playback follows existing media contracts without simultaneous preview audio. Viewing or adding a source never grants audience approval or exposes private research.
+- [ ] Light/dark themes, contrast, keyboard focus, resizing and reduced motion receive suitable automated checks and manual acceptance.
+
+## POC provenance
+
+Generated with the built-in imagegen tool. Prompt: a high-fidelity True Holmes Sources screenshot in dark forest-green and mint, with source search, sorting, type filters, grid/list controls and a three-column wrapping grid of eight mixed sources. Cards show media/document previews, readable titles, filenames/domains, storage and usage indicators. A resizable Source Details panel includes a selected warehouse video preview, Add to board, metadata fields, viewer/original actions and linked Used by evidence. A slim drop strip provides a source-import target. All sample files, metadata and counts are illustrative.

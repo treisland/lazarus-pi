@@ -1,9 +1,22 @@
 const {app,BrowserWindow,ipcMain,dialog,shell,Menu,nativeTheme,screen,nativeImage}=require('electron');
+const {protocol}=require('electron');
+const {VIDEO_LIMIT,mediaResponse}=require('./local-media.cjs');
+protocol.registerSchemesAsPrivileged([{scheme:'holmes-media',privileges:{standard:true,secure:true,stream:true,supportFetchAPI:true,corsEnabled:true}}]);
+const localMediaTokens=new Map();
 const path=require('node:path'),fs=require('node:fs/promises'),{pathToFileURL}=require('node:url');
 const {Store,atomicWrite}=require('./storage.cjs');
 const {Drafts}=require('./drafts.cjs');
+const {ProjectLocations,suggestedName}=require('./project-locations.cjs');const projectLocations=new ProjectLocations();
+const legacyFileAutomation=()=>!!process.env.TH_TEST_DIR&&!process.env.TH_TEST_GUIDED_FILES;
 const {CaseDeskCatalog,cleanThumbnail}=require('./case-desk.cjs');
 const {runWatch}=require('./research-fetch.cjs');
+const {importEvidenceFiles}=require('./evidence-import.cjs');
+let evidenceImportBusy=false;
+handle('evidence:import',async({project,items})=>{
+ if(evidenceImportBusy)throw Error('An evidence import is already running.');evidenceImportBusy=true;
+ try{(await core()).validateProject(project);await drafts.ensure(project);current=project;const results=await importEvidenceFiles(store,project,items);return {results,projectPath:store.dir,isDraft:drafts.isManaged()};}finally{evidenceImportBusy=false;}
+});
+handle('evidence:link-preview',async url=>{const {fetchPublic,plain}=require('./research-fetch.cjs');const page=await fetchPublic(url);const title=plain(/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(page.body)?.[1]||'').slice(0,200);return {title,description:plain(page.body).slice(0,1000)};});
 const {prepareMedia}=require('./prepared-media.cjs');
 const {boundedRead,shutdownMediaRendering}=require('./presentation-media.cjs');
 const {audienceHTML,writeAudienceFile}=require('./audience-export.cjs');
@@ -34,7 +47,7 @@ function handle(name,fn){ipcMain.handle(name,async(event,...args)=>{
  if(!editor||event.sender.id!==editor.webContents.id||event.senderFrame!==editor.webContents.mainFrame)throw Error('Operation not permitted.');
  let operation;try{operation=Promise.resolve().then(()=>fn(...args));if(['audience:prepare','audience:show','audience:export'].includes(name))presentationOperations.add(operation);return await operation;}catch(e){throw Error(e.message||'Operation failed.');}finally{if(operation)presentationOperations.delete(operation);}
 });}
-async function chooseDirectory(title){if(process.env.TH_TEST_DIR)return process.env.TH_TEST_DIR;const r=await dialog.showOpenDialog(editor,{title,properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];}
+async function chooseDirectory(title){if(legacyFileAutomation())return process.env.TH_TEST_DIR;const r=await dialog.showOpenDialog(editor,{title,properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];}
 async function setupProject(p,dir){
  const existing=await fs.stat(path.join(dir,'project.json')).catch(()=>null);if(existing)throw Error('This folder already contains a project. Use Open project.');
  (await core()).validateProject(p);await store.attach(dir,p.id);await store.save(p);current=p;await drafts.clear();await rememberDesk(p,dir,{opened:true});return {project:p,path:dir};
@@ -43,7 +56,7 @@ handle('project:new',async p=>{const dir=await chooseDirectory('Choose an empty 
 async function rememberDesk(project,dir,options={}){try{return await caseDesk.remember(project,dir,{...options,isDraft:path.dirname(dir)===drafts.root});}catch(e){caseDesk.problem='Case Desk could not update its local history. '+e.message;return null;}}
 async function adoptStore(next){if(next===store)return;await store.release();Object.assign(store,{dir:next.dir,lock:next.lock,projectId:next.projectId,fingerprint:next.fingerprint,queue:next.queue});next.lock=null;}
 async function readCaseProject(dir,recovery=false,signal){const bytes=await boundedRead(path.join(dir,recovery?'recovery.json':'project.json'),20*1024*1024,signal);if(signal?.aborted)throw Error('Project read cancelled.');const result=(await core()).migrateProject(JSON.parse(bytes.toString('utf8')));if(signal?.aborted)throw Error('Project read cancelled.');return result;}
-async function readDeskProject(dir,signal){try{return await readCaseProject(dir,false,signal);}catch(e){if(signal?.aborted)throw e;return readCaseProject(dir,true,signal);}}
+async function readDeskProject(dir,signal){try{return await readCaseProject(dir,false,signal);}catch(e){if(signal?.aborted)throw e;const recovered=await readCaseProject(dir,true,signal);Object.defineProperty(recovered,'_draftRecovered',{value:true});return recovered;}}
 async function openProjectDirectory(dir,{expectedProjectId=null,automatic=false,bounded=false}={}){
  dir=path.resolve(dir);const read=recovery=>bounded?caseDesk.nativeRead('project-read:'+dir+':'+recovery,signal=>readCaseProject(dir,recovery,signal),{milliseconds:3000,foreground:true}):store.load(dir,recovery);let project,recovered=false;try{project=await read(false);}catch(e){if(automatic)throw Error('The last investigation could not be reopened. Use Locate folder, Resume, or Open project. '+e.message);if(e.message.includes('taking too long'))throw e;if(process.env.TH_TEST_DIR)project=await read(true);else{const result=await dialog.showMessageBox(editor,{type:'warning',message:'The current project could not be opened.',detail:e.message+' Restore the previous saved state?',buttons:['Cancel','Use recovery copy'],defaultId:0,cancelId:0});if(result.response!==1)return null;project=await read(true);}recovered=true;}
  if(expectedProjectId&&project.id!==expectedProjectId)throw Error('This folder contains a different investigation. Locate the original project or use Open project to add this one.');
@@ -53,7 +66,12 @@ async function openProjectDirectory(dir,{expectedProjectId=null,automatic=false,
 }
 handle('project:open',async()=>{const dir=await chooseDirectory('Open a True Holmes project folder');return dir?openProjectDirectory(dir):null;});
 handle('project:resume-draft',async()=>{if(store.dir&&!drafts.isManaged())return null;const result=await drafts.resume();if(result)current=result.project;return result;});
-handle('project:save-as',async p=>{(await core()).validateProject(p);const dir=await chooseDirectory('Save your investigation in a project folder');if(!dir)return null;const previous=store.dir;const r=await drafts.saveAs(dir,p);for(const s of p.sources.filter(s=>s.linked)){const old=linkGrants[previous+'|'+s.id];if(old)linkGrants[grantKey(s.id)]=old;}await writeGrants();current=p;await caseDesk.transferDraft(previous,r.path,p).catch(e=>caseDesk.problem=e.message);return r;});
+handle('project:file-options',()=>({legacyAutomation:legacyFileAutomation()}));
+handle('project:default-location',async title=>{const parent=path.join(app.getPath('documents'),'True Holmes');await fs.mkdir(parent,{recursive:true});return {...projectLocations.grant(parent),name:suggestedName(title)};});
+handle('project:choose-location',async()=>{const selected=await dialog.showOpenDialog(editor,{title:'Choose where to create the investigation folder',properties:['openDirectory','createDirectory']});return selected.canceled?null:projectLocations.grant(selected.filePaths[0]);});
+handle('project:save-destination',(token,name)=>projectLocations.target(token,name));
+handle('project:show-folder',async()=>{if(!store.dir)throw Error('Save the investigation first.');const error=await shell.openPath(store.dir);if(error)throw Error(error);});
+handle('project:save-as',async(p,options)=>{(await core()).validateProject(p);const dir=options?await projectLocations.create(options.locationToken,options.name):await chooseDirectory('Save your investigation in a project folder');if(!dir)return null;const previous=store.dir;const r=await drafts.saveAs(dir,p);for(const s of p.sources.filter(s=>s.linked)){const old=linkGrants[previous+'|'+s.id];if(old)linkGrants[grantKey(s.id)]=old;}await writeGrants();current=p;await caseDesk.transferDraft(previous,r.path,p).catch(e=>caseDesk.problem=e.message);return r;});
 handle('project:save',async p=>{(await core()).validateProject(p);await store.save(p);current=p;await rememberDesk(p,store.dir);return {path:store.dir,isDraft:drafts.isManaged(),savedAt:new Date().toISOString()};});
 handle('project:recover',async()=>{
  if(!store.dir)throw Error('Open a project first.');
@@ -67,7 +85,8 @@ handle('source:import',async(options={})=>{
  (await core()).validateProject(options.project);
  let file=process.env.TH_TEST_ASSET;
  if(!file){const r=await dialog.showOpenDialog(editor,{title:'Copy a source into this project',properties:['openFile'],filters:[{name:options.kind==='image'?'Images':options.kind==='audio'?'Audio recordings':'Supported sources',extensions:allowedExtensions(options.kind)}]});if(r.canceled)return null;file=r.filePaths[0];}
- checkFileKind(file,options.kind);if((await fs.stat(file)).size>50*1024*1024)throw Error('Alpha import limit: 50 MB per file.');await drafts.ensure(options.project);current=options.project;
+ checkFileKind(file,options.kind);const largeReplacement=options.forReplacement===true&&['.mp4','.webm','.mov'].includes(path.extname(file).toLowerCase())&&(await fs.stat(file)).size>50*1024*1024;if(!largeReplacement&&(await fs.stat(file)).size>50*1024*1024)throw Error('Alpha import limit: 50 MB per file.');await drafts.ensure(options.project);current=options.project;
+ if(largeReplacement){const result=(await importEvidenceFiles(store,current,[{name:path.basename(file),path:file}]))[0];if(result.error)throw Error(result.error);return {id:crypto.randomUUID(),name:path.basename(file),asset:result.source.asset,kind:result.source.kind,projectPath:store.dir,isDraft:drafts.isManaged()};}
  return {...await store.importFile(file),projectPath:store.dir,isDraft:drafts.isManaged()};
 });
 async function linkFile(sourceId,options={}){
@@ -81,10 +100,12 @@ async function linkFile(sourceId,options={}){
 }
 handle('source:link',options=>linkFile(null,options));
 handle('source:relink',async id=>{const s=current?.sources.find(s=>s.id===id&&s.linked);if(!s)throw Error('Linked source not found.');return linkFile(id);});
+handle('clipboard:write',value=>{if(typeof value!=='string'||value.length>10000)throw Error('Invalid clipboard text.');require('electron').clipboard.writeText(value);return true;});
+handle('source:info',async id=>{const source=current?.sources.find(s=>s.id===id);if(!source)throw Error('Source unavailable.');if(!source.asset&&!source.linked)return {available:true};try{const file=await sourcePath(source),stat=await fs.stat(file);return {available:stat.isFile(),bytes:stat.size,modifiedAt:stat.mtime.toISOString()};}catch(e){return {available:false,error:e.message};}});
 handle('source:read',async id=>{
  const s=current?.sources.find(s=>s.id===id);if(!s||(!s.asset&&!s.linked))return null;
  if(!['image','audio','video'].includes(s.kind))return null;
- const file=await sourcePath(s),stat=await fs.stat(file);if(stat.size>50*1024*1024)throw Error('Preview exceeds 50 MB.');
+ const file=await sourcePath(s),stat=await fs.stat(file);if(s.kind==='video'&&stat.size>50*1024*1024){if(stat.size>VIDEO_LIMIT)throw Error('Local video preview exceeds 2 GB.');const key=current.id+'|'+s.id;let token=[...localMediaTokens].find(([,v])=>v.key===key)?.[0];if(!token){token=crypto.randomUUID();if(localMediaTokens.size>=5000)localMediaTokens.delete(localMediaTokens.keys().next().value);localMediaTokens.set(token,{key,projectId:current.id,sourceId:s.id});}return 'holmes-media://asset/'+token;}if(stat.size>50*1024*1024)throw Error('Preview exceeds 50 MB.');
  const ext=path.extname(file).toLowerCase();const types={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.mp3':'audio/mpeg','.wav':'audio/wav','.ogg':'audio/ogg','.m4a':'audio/mp4','.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime'};
  if(!types[ext])throw Error('Unsupported preview.');
  return 'data:'+types[ext]+';base64,'+(await boundedRead(file)).toString('base64');
@@ -97,10 +118,10 @@ handle('source:document',async id=>{
  if(ext==='.pdf'){const data=await boundedRead(file,20*1024*1024);if(!data.subarray(0,5).equals(Buffer.from('%PDF-')))throw Error('This file is not a PDF.');return {format:'pdf',data:data.toString('base64')};}
  throw Error('Only PDF and plain-text documents can be previewed.');
 });
-handle('audio:begin-recording',async()=>{
+handle('audio:begin-recording',async(options={})=>{
  if(recordingGrant?.saveUntil<Date.now())recordingGrant=null;
  if(recordingGrant)throw Error('Finish or cancel the current recording first.');
- const result=await dialog.showMessageBox(editor,{type:'question',title:'Microphone recording',message:'Allow microphone access for this recording?',detail:'Only the microphone is captured. Audio stays local. Recording stops after five minutes. You can review or discard it before saving. Camera and screen capture stay disabled.',buttons:['Cancel','Allow microphone'],defaultId:0,cancelId:0});
+ const result=await dialog.showMessageBox(editor,{type:'question',title:'Microphone recording',message:'Allow microphone access for this recording?',detail:options.purpose==='note'?'Only the microphone is captured. Voice notes are private and save locally when you stop. Cancel discards an active recording. Recording stops after five minutes. Camera and screen capture stay disabled.':'Only the microphone is captured. Audio stays local. Recording stops after five minutes. You can review or discard it before saving. Camera and screen capture stay disabled.',buttons:['Cancel','Allow microphone'],defaultId:0,cancelId:0});
  if(result.response!==1)return null;
  recordingGrant={token:crypto.randomUUID(),captureUntil:Date.now()+30000,saveUntil:Date.now()+360000};return {token:recordingGrant.token};
 });
@@ -118,9 +139,9 @@ handle('audio:import-transcript',async id=>{
  const file=result.filePaths[0];if(!/\.(txt|srt|vtt)$/i.test(file)||(await fs.stat(file)).size>2*1024*1024)throw Error('Choose a TXT, SRT or VTT transcript under 2 MB.');
  const text=await fs.readFile(file,'utf8');if(text.length>500000)throw Error('Transcript limit: 500,000 characters.');return {name:path.basename(file),text};
 });
-handle('source:approve-audio',async id=>{const source=current?.sources.find(s=>s.id===id&&s.kind==='audio');if(!source)throw Error('Choose an audio source first.');const file=await sourcePath(source);if((await fs.stat(file)).size>50*1024*1024)throw Error('Audio exceeds 50 MB.');return {hash:crypto.createHash('sha256').update(await boundedRead(file)).digest('hex')};});
+handle('source:approve-audio',async id=>{const source=current?.sources.find(s=>s.id===id&&s.kind==='audio');if(!source)throw Error('Choose an audio source first.');if(source.privateNoteId)throw Error('Private note recordings cannot be approved for presentation.');const file=await sourcePath(source);if((await fs.stat(file)).size>50*1024*1024)throw Error('Audio exceeds 50 MB.');return {hash:crypto.createHash('sha256').update(await boundedRead(file)).digest('hex')};});
 handle('source:approve-image',async id=>{const source=current?.sources.find(s=>s.id===id&&s.kind==='image');if(!source)throw Error('Select an image source first.');const file=await sourcePath(source),stat=await fs.stat(file);if(stat.size>20*1024*1024)throw Error('Audience image limit: 20 MB.');return {hash:crypto.createHash('sha256').update(await boundedRead(file)).digest('hex')};});
-handle('source:approve-media',async id=>{const source=current?.sources.find(s=>s.id===id&&['audio','video'].includes(s.kind));if(!source)throw Error('Attach a playable audio/video source first.');if(current.evidence.some(e=>e.sourceId===id&&e.private))throw Error('This source is attached to private research.');const file=await sourcePath(source),stat=await fs.stat(file);if(stat.size>50*1024*1024)throw Error('Audience source limit: 50 MB.');return {hash:crypto.createHash('sha256').update(await boundedRead(file)).digest('hex')};});
+handle('source:approve-media',async id=>{const source=current?.sources.find(s=>s.id===id&&['audio','video'].includes(s.kind));if(!source)throw Error('Attach a playable audio/video source first.');if(source.privateNoteId)throw Error('Private note recordings cannot be approved for presentation.');if(current.evidence.some(e=>e.sourceId===id&&e.private))throw Error('This source is attached to private research.');const file=await sourcePath(source),stat=await fs.stat(file);if(stat.size>50*1024*1024)throw Error('Audience source limit: 50 MB.');return {hash:crypto.createHash('sha256').update(await boundedRead(file)).digest('hex')};});
 const imageCache=new Map();
 async function preparedView(project,viewId,{signal}={}){
  (await core()).validateProject(project);const projection=(await core()).audienceProjection(project,viewId);
@@ -158,12 +179,16 @@ handle('project:export',async p=>{
  const portable=structuredClone(p);const added=[];try{for(const s of portable.sources.filter(s=>s.linked)){const item=await store.importFile(await sourcePath(s));s.asset=item.asset;delete s.linked;added.push(item.asset);}await store.exportBundle(portable,file);}finally{for(const asset of added)await fs.unlink(path.join(store.dir,asset)).catch(()=>{});}return {path:file};
 });
 async function importProjectBundle(file){
- const bundle=await caseDesk.nativeRead('bundle-read:'+path.resolve(file),signal=>store.readBundle(file,{signal}),{milliseconds:5000,foreground:true}),parent=await chooseDirectory('Choose a parent folder for the imported project');if(!parent)return null;
- const dir=path.join(parent,'Imported-'+Date.now()+'-'+crypto.randomUUID().slice(0,8)),next=new Store();await fs.mkdir(dir,{recursive:false});await fs.mkdir(path.join(dir,'assets'));try{for(const asset of bundle.assets)await fs.writeFile(path.join(dir,asset.path),Buffer.from(asset.data,'base64'),{flag:'wx'});await next.attach(dir,bundle.project.id);await next.save(bundle.project);await adoptStore(next);}catch(e){await next.release();throw e;}current=bundle.project;await drafts.clear();await rememberDesk(current,dir,{opened:true});return {project:current,path:dir};
+ const bundle=await caseDesk.nativeRead('bundle-read:'+path.resolve(file),signal=>store.readBundle(file,{signal}),{milliseconds:5000,foreground:true});
+ if(!legacyFileAutomation()){const review=await dialog.showMessageBox(editor,{type:'question',message:'Import '+bundle.project.title+'?',detail:bundle.project.boards.length+' boards · '+bundle.project.sources.length+' sources. This research bundle may contain private notes and original files. Import creates a separate editable investigation; existing investigations stay unchanged.',buttons:['Cancel','Choose destination'],defaultId:1,cancelId:0});if(review.response!==1)return null;}
+ const parent=await chooseDirectory('Choose where to create the imported investigation');if(!parent)return null;const location=projectLocations.grant(parent);let dir;for(let index=0;index<1000;index++){try{dir=await projectLocations.create(location.token,suggestedName(bundle.project.title).slice(0,95)+' (imported'+(index?' '+(index+1):'')+')');break;}catch(e){if(!e.message.includes('already exists'))throw e;}}if(!dir)throw Error('Choose a different import location.');
+ if(!legacyFileAutomation()){const review=await dialog.showMessageBox(editor,{type:'question',message:'Create imported copy?',detail:'Creates: '+dir+'\nThe original investigation and bundle remain unchanged.',buttons:['Cancel','Import copy'],defaultId:1,cancelId:0});if(review.response!==1){await fs.rmdir(dir);return null;}}
+ const next=new Store();await fs.mkdir(path.join(dir,'assets'));try{for(const asset of bundle.assets)await fs.writeFile(path.join(dir,asset.path),Buffer.from(asset.data,'base64'),{flag:'wx'});await next.attach(dir,bundle.project.id);await next.save(bundle.project);await adoptStore(next);}catch(e){await next.release();throw e;}current=bundle.project;await drafts.clear();await rememberDesk(current,dir,{opened:true});return {project:current,path:dir};
 }
 handle('project:import',async()=>{let file=process.env.TH_TEST_BUNDLE;if(!file){const result=await dialog.showOpenDialog(editor,{title:'Import project bundle',properties:['openFile'],filters:[{name:'True Holmes project bundle',extensions:['thbundle']}]});if(result.canceled)return null;file=result.filePaths[0];}return importProjectBundle(file);});
 let caseOpening=false;async function caseOperation(fn){if(caseOpening)throw Error('Finish the current Case Desk action first.');caseOpening=true;try{return await fn();}finally{caseOpening=false;}}
 handle('case:choose-project',async()=>caseOperation(async()=>{const dir=await chooseDirectory('Open a True Holmes project folder');return dir?openProjectDirectory(dir,{bounded:true}):null;}));
+handle('case:choose-project-file',async()=>caseOperation(async()=>{const selected=await dialog.showOpenDialog(editor,{title:'Select project.json inside an investigation folder',properties:['openFile'],filters:[{name:'True Holmes project.json',extensions:['json']}]});if(selected.canceled)return null;const file=selected.filePaths[0];if(path.basename(file).toLowerCase()!=='project.json')throw Error('Choose project.json inside an investigation folder. Add images, PDFs and videos through Add evidence.');return openProjectDirectory(path.dirname(file),{bounded:true});}));
 handle('case:window-mode',desk=>{if(typeof desk!=='boolean')throw Error('Invalid window mode.');const min=desk?[760,600]:[1050,700];editor.setMinimumSize(...min);const [width,height]=editor.getSize();if(width<min[0]||height<min[1])editor.setSize(Math.max(width,min[0]),Math.max(height,min[1]));return true;});
 handle('case:state',()=>caseDesk.state(readDeskProject));
 handle('case:remember',async options=>{if(!current||!store.dir)return null;return caseDesk.remember(current,store.dir,{workspace:options?.workspace,thumbnail:options?.thumbnail,isDraft:drafts.isManaged()});});
@@ -172,9 +197,10 @@ handle('case:pin',(id,value)=>caseDesk.pin(id,value));
 handle('case:remove',id=>caseDesk.remove(id));
 handle('case:open',async(id,options={})=>caseOperation(async()=>{const entry=await caseDesk.entry(id);return openProjectDirectory(entry.path,{expectedProjectId:entry.projectId,automatic:options.automatic===true,bounded:true});}));
 handle('case:locate',async id=>caseOperation(async()=>{const entry=await caseDesk.entry(id),dir=await chooseDirectory('Locate '+entry.title);if(!dir)return null;const result=await openProjectDirectory(dir,{expectedProjectId:entry.projectId,bounded:true});if(result){await caseDesk.relocate(id,dir);result.workspace=entry.workspace;}return result;}));
-handle('case:create',async(kind,title)=>caseOperation(async()=>{if(!['new','sample'].includes(kind)||kind==='new'&&(typeof title!=='string'||!title.trim()||title.trim().length>200))throw Error('Choose a valid investigation name.');const project=kind==='sample'?(await core()).sampleProject():(await core()).blankProject(title.trim()),next=new Store(),nextDrafts=new Drafts(next,profile);try{await caseDesk.ensureDraftRoot();await nextDrafts.ensure(project);await adoptStore(next);}catch(e){await next.release();throw e;}current=project;await rememberDesk(project,store.dir,{opened:true});return {project,path:store.dir,isDraft:true};}));
+handle('case:create',async(kind,title)=>caseOperation(async()=>{if(!['new','sample'].includes(kind)||kind==='new'&&(typeof title!=='string'||!title.trim()||title.trim().length>200))throw Error('Choose a valid investigation name.');let project;const next=new Store(),nextDrafts=new Drafts(next,profile);try{await caseDesk.ensureDraftRoot();if(kind==='sample'){const {createDemo}=await import('./sample-project.mjs'),projectId=require('node:crypto').randomUUID();project=(await createDemo({output:path.join(profile,'drafts',projectId),projectId})).project;}else project=(await core()).blankProject(title.trim());await nextDrafts.ensure(project);await adoptStore(next);}catch(e){await next.release();throw e;}current=project;await rememberDesk(project,store.dir,{opened:true});return {project,path:store.dir,isDraft:true};}));
+handle('case:discard-drafts',async ids=>caseOperation(async()=>{if(!Array.isArray(ids)||!ids.length||ids.length>100||new Set(ids).size!==ids.length)throw Error('Select between 1 and 100 drafts.');for(const id of ids){const dir=await caseDesk.draftPath(id);if(store.dir&&path.resolve(store.dir).toLowerCase()===path.resolve(dir).toLowerCase())throw Error('Close the active investigation before discarding its draft.');}const result=await dialog.showMessageBox(editor,{type:'warning',message:'Move '+ids.length+' local draft'+(ids.length===1?'':'s')+' to Recycle Bin?',detail:'This removes the selected drafts and their copied files. Saved investigations elsewhere are unchanged. You can restore discarded folders from your system Recycle Bin.',buttons:['Keep drafts','Discard drafts'],defaultId:0,cancelId:0});if(result.response!==1)return {discarded:[],failed:[],cancelled:true};const discarded=[],failed=[];for(const id of ids)try{await caseDesk.discardDraft(id,{currentPath:store.dir,readProject:readDeskProject,trash:file=>shell.trashItem(file)});discarded.push(id);}catch(e){failed.push({id,error:e.message});}return {discarded,failed};}));
 handle('case:recover-draft',async id=>caseOperation(async()=>{const dir=await caseDesk.draftPath(id);return openProjectDirectory(dir,{bounded:true});}));
-handle('case:open-drop',async value=>caseOperation(async()=>{if(typeof value!=='string'||!path.isAbsolute(value)||value.length>4000)throw Error('Drop an actual project folder or bundle from your file manager.');const target=await caseDesk.nativeRead('drop-stat:'+path.resolve(value),()=>fs.stat(value),{milliseconds:3000,foreground:true});if(target.isDirectory())return openProjectDirectory(value,{bounded:true});if(target.isFile()&&path.extname(value).toLowerCase()==='.thbundle')return importProjectBundle(value);if(target.isFile()&&path.basename(value).toLowerCase()==='project.json')return openProjectDirectory(path.dirname(value),{bounded:true});throw Error('Choose a True Holmes project folder, project.json, or .thbundle file.');}));
+handle('case:open-drop',async value=>caseOperation(async()=>{if(typeof value!=='string'||!path.isAbsolute(value)||value.length>4000)throw Error('Drop an actual project folder or bundle from your file manager.');const target=await caseDesk.nativeRead('drop-stat:'+path.resolve(value),()=>fs.stat(value),{milliseconds:3000,foreground:true});if(target.isDirectory()){if(!legacyFileAutomation()){const review=await dialog.showMessageBox(editor,{type:'question',message:'Open investigation folder?',detail:value+'\nOpens the existing investigation in place. To import a separate copy, choose a .thbundle research bundle.',buttons:['Cancel','Open investigation'],defaultId:1,cancelId:0});if(review.response!==1)return null;}return openProjectDirectory(value,{bounded:true});}if(target.isFile()&&path.extname(value).toLowerCase()==='.thbundle')return importProjectBundle(value);if(target.isFile()&&path.basename(value).toLowerCase()==='project.json')return openProjectDirectory(path.dirname(value),{bounded:true});throw Error('Choose a True Holmes project folder, project.json, or .thbundle file.');}));
 handle('audience:show',async d=>{
  audiencePreparation?.abort();const controller=new AbortController();audiencePreparation=controller;const request=++audienceRequest;const model=await core();model.validateProject(d.project);const immediate=model.audienceProjection(d.project,d.viewId);
  const privateSource=id=>d.project.evidence.some(e=>e.private&&e.sourceId===id);
@@ -194,6 +220,12 @@ handle('app:theme',value=>{nativeTheme.themeSource=value==='dark'?'dark':'light'
 ipcMain.on('audience:ready',event=>{if(audience&&event.sender.id===audience.webContents.id&&lastAudience)event.sender.send('audience:view',lastAudience);});
 ipcMain.on('audience:command',(event,value)=>{if(audience&&event.sender.id===audience.webContents.id&&['next','previous','close'].includes(value)){if(value==='close')audience.close();else editor?.webContents.send('audience:command',value);}});
 app.whenReady().then(async()=>{
+ protocol.handle('holmes-media',async request=>{try{const url=new URL(request.url),entry=localMediaTokens.get(url.pathname.slice(1));if(url.hostname!=='asset'||!entry||current?.id!==entry.projectId)return new Response(null,{status:403});const source=current.sources.find(s=>s.id===entry.sourceId&&s.kind==='video');if(!source)return new Response(null,{status:404});const file=await sourcePath(source),ext=path.extname(file).toLowerCase(),type={'.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime'}[ext];if(!type)return new Response(null,{status:415});return await mediaResponse(request,file,type);}catch{return new Response(null,{status:404});}});
+ // Identify only the explicitly requested YouTube embed; never send a local file path.
+ const {session}=require('electron');
+ session.defaultSession.webRequest.onBeforeSendHeaders({urls:['https://www.youtube-nocookie.com/embed/*']},(details,callback)=>{
+  callback({requestHeaders:{...details.requestHeaders,Referer:'https://true-holmes.local/'}});
+ });
  await fs.mkdir(app.getPath('userData'),{recursive:true});try{linkGrants=JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'linked-sources.json'),'utf8'));}catch{linkGrants={};}
 
  Menu.setApplicationMenu(null);app.on('web-contents-created',(_,wc)=>{

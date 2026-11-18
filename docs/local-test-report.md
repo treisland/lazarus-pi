@@ -1,6 +1,6 @@
 # Local validation history
 
-The sections below record earlier builds. Their counts and limitations are historical; the final alpha.2 candidate record at the end supersedes them. Current manual acceptance uses [the roadmap walkthrough](manual-test-roadmap.md).
+The sections below record earlier builds. Their counts and limitations are historical; the final alpha.2 packaged candidate record supersedes earlier packaged results; the later milestones 20–23 section records separate development verification. Current manual acceptance uses [the roadmap walkthrough](manual-test-roadmap.md).
 
 Current alpha.2 candidate: **223 local checks passed** (112 model/storage and 111 Electron journeys), plus the 400-card / 200-connection routing benchmark. All **15 packaged suites / 111 Electron journeys passed**. See the final candidate record below.
 
@@ -88,3 +88,144 @@ The first packaged attempt caught a test sampling narration approval before asyn
 Reproduce with `npm ci`, `node node_modules/electron/install.js`, `npm run check`, `npm run package`, then `npm run check:packaged`. Use [the 15-milestone manual walkthrough](manual-test-roadmap.md) for acceptance. Schema 1/2→3 migration retains original-format backups; retain an independent copy before upgrading an irreplaceable investigation.
 
 Manual testing still covers real microphones/speakers, physical multi-monitor presentation/clickers, screen readers/forced colors, broader codec/long-media cases, usability and destructive filesystem/power-loss scenarios. This candidate adds no CI, signing, installer/updater, cloud synchronization, collaboration, AI processing, automatic transcription or closed-app monitoring. OCR and Case Desk templates remain later work.
+# Milestones 20–23 local implementation
+
+November 17, 2026 — development source on `codex/roadmap-local-implementation`, version `1.0.0-alpha.2`. This later uncommitted work is separate from the historical packaged candidate recorded below. The existing portable executable was not rebuilt or verified for these changes. User manual acceptance is pending.
+
+`npm run check` completed all 22 constituent scripts, including the original application, storage, migration, media, audio, presentation, navigation, people, tagging, research, Case Desk and performance suites and the new milestone suites. Captured output: `test-results/milestones20-23-full-check.log`. No suite reported a failure. After that gate, focused Source Library/Dossier checks passed again for source-tab keyboard semantics and the primary-button styling fix. Expanded connection checks also passed for keyboard bends, presets, all four target edges after zoom/pan and pointer-cancel rollback. `git diff --check` passed.
+
+## Requirement-to-evidence audit
+
+| Milestone / requirement | Implementation and inspected evidence |
+|---|---|
+| 20: individual notes, legacy text, Markdown/checklists/links, autosave/search/pin/archive | `notes-model.mjs`, `notes-workspace.mjs`; 3 model checks and 5 Electron workflow groups, plus existing notebook/core/application checks |
+| 20: contextual dock, related notes and time/page backlinks | Take note integration in `app.mjs`, source reader and audio reader; Electron workflow captures an interview timestamp, opens its note/excerpt and seeks back to that time |
+| 20: mixed text and private voice clips | Actual fake-device microphone capture through production recording IPC; Stop releases tracks, automatically saves local audio, and clip/text/context survive restart |
+| 20: private excerpt and audience exclusion | Domain tests clear ordinary privacy flags and verify excerpt/voice identities remain excluded; audience projection, reveal groups, preparation and approval paths explicitly exclude private note material |
+| 21: pinned identity/status/context and tabs | `dossier.mjs`/CSS decorates existing handlers; 4 Electron groups verify source thumbnail/context, grouping, edits across immediate tab switches, person fields and remembered tabs |
+| 21: citations/privacy/destructive scopes and existing workflows | Existing foundations, media, audio, people, tags, navigation and application suites run through the new tabs/menu; remove placement and delete everywhere retain distinct controls and existing safeguards |
+| 21: resize and preview lifecycle | Keyboard separator resizing and restart checked; static inspector thumbnails avoid a second playing preview, and stale asynchronous previews are guarded by project/source revision |
+| 22: responsive source grid/list and type previews | `source-library.mjs`/CSS and `source-previews.mjs`; decoded image, video fixture, PDF first page, audio waveform, text and web placeholder fixtures; no automatic remote page metadata requests |
+| 22: search/filter/sort/count/availability | 7 Electron groups cover real source data, combined search/type/usage filters, list selection, missing-file scan and relink, and persisted view preference |
+| 22: import versus evidence, destination and Used by | Source drop deduplicates without adding a card; Add to board creates evidence/citations on the chosen board; Used by accounts for two reused appearances and navigates to the chosen one |
+| 22: details/copy/metadata/selection | Single/double click preview, metadata save, exact copied URL using a clipboard stub, keyboard Details/Used by tabs, preview refresh, and restart assertions |
+| 23: valid endpoints and exact targets | 4 model checks and 9 Electron workflow groups; no new empty/self links, exact top/right/bottom/left highlights and commits after zoom/pan, invalid/Esc/pointer-cancel restoration; covered pins rejected in connector regression |
+| 23: reconnect/legacy repair | Endpoint dragging preserves identity/notes and supports Undo/Redo/reopen; original connector suite repairs a retained free endpoint; migrated self-links remain inspectable and are excluded from audience |
+| 23: independent manual routing and geometry | Multiple bend creation/drag, keyboard adjustment with Undo, saved geometry independence, Auto reset, validated bend limits and story/offline geometry rendering |
+| 23: defaults/overrides/pills/pins/legend | Per-property inheritance/reset model checks, individual overrides, mixed batch changes, explicit override replacement with Undo, Minimal/Pins & Yarn presets, legend and future-new-board preference assertions |
+| 23: detail pins and delivery | PDF detail pin position checked against actual contained image bounds after width/height changes; original image-pin checks retained. Metal pins, dotted lines and bends verified in story and separately loaded standalone offline export |
+| Shared: capacity, focus, themes, reduced motion and compatibility | Full gate retains 400-card/200-connection load/filter, bounded routing, schema/storage/recovery, keyboard/focus and existing theme/reduced-motion checks. Inspected screenshots: `test-results/evidence-dossier.png`, `source-library.png`, `connection-editing.png` |
+
+The implementation audit is complete for local delivery. The milestone acceptance checklists remain unchecked for maintainer testing: physical microphone/touch/pen behavior, subjective visual acceptance, all personal project combinations and a rebuilt packaged artifact are not claimed by automated development checks. [Manual test guide](manual-test-20-23.md).
+
+## Milestone 24: media fit and crop positioning
+
+November 17, 2026, local source on `codex/roadmap-local-implementation`. Added centered Fit, Fill with position sliders and explicit drag/keyboard crop editing, Actual size, Reset position and Fit card to media. Per-placement framing is validated, persisted and copied on duplication while reused evidence remains independent. Local players and YouTube iframes retain their identities when framing changes. Image/PDF detail pins account for fit, position and native size; clipped-away details retain original coordinates and end visibly at the crop boundary.
+
+`npm run check` completed successfully: `test-results/milestone24-full-check.log` ends with `FULL_CHECK_EXIT=0`. After the last crop-boundary geometry adjustment, `npm run test:media-fit` passed 3 model checks and 6 Electron workflow groups, and `npm run test:connectors` / `npm run test:source-library` passed again. `git diff --check` passed. Screenshot inspected: `test-results/media-fit.png`.
+
+The focused suite verifies all three sizing modes, uncapped card media area, crop drag and arrow keys, reset, pointer cancellation, single-step Undo, real rendered detail-pin alignment, Fit card aspect ratio, independent reused placement, duplication, validation, retained local video time/element, YouTube frame dimensions/identity and save/restart. Viewer and existing PDF detail-pin regressions also passed. The full-screen viewer and audience composition framing stay independent of board placement settings. YouTube native sizing means the standard 640 × 360 embed viewport; original resolution is unavailable through the embed.
+
+[Milestone scope and manual test steps](media-fit.md). User acceptance and a rebuilt packaged artifact remain pending. Milestones 20–23 were separately confirmed by the user before this work.
+
+## Milestone 25: card typography and optional information
+
+November 17, 2026, local source on `codex/roadmap-local-implementation`. `npm run check` passed; the captured log `test-results/milestone25-full-check.log` ends with `FULL_CHECK_EXIT=0`. `git diff --check` and syntax checks passed. The existing portable executable was not rebuilt.
+
+Three new model checks and six Electron workflow groups verify:
+- Separate title/body font, size, weight/style, alignment and text-color settings; bounded appearance data and explicit audience field allowlisting.
+- Minimal, Standard and Detailed visibility; no empty body placeholder or empty connection pill; retained body text; and a private marker that remains visible when the citation footer is hidden.
+- Board defaults, per-placement overrides, reset with Undo, independent reused evidence, duplicate model state and save/restart.
+- Optional connection label/status, selectable endpoint-based accessible names, font/color settings, custom and absent backgrounds, inherited defaults and preserved legacy certainty.
+- Actual story preview, a separate audience window, and a separately opened sandboxed standalone export, including hidden metadata and persistent typography.
+- Both themes and existing media/privacy/presentation/navigation/performance/connector workflows through the full gate.
+
+The people-board regression now explicitly turns on Show status before asserting visible Confirmed text. Its certainty storage, citation, directed arrow, line semantics, filtering and persistence assertions remain intact. New connections can stay visually minimal while retained legacy relationships keep their established certainty display. A Windows newline normalization issue in the shared offline rendering script was corrected before the successful combined gate.
+
+Inspected screenshot: `test-results/card-typography.png`. The requested POC is retained in `design/concepts/true-holmes/card-typography-poc.png`. [Scope and manual steps](card-typography.md). User acceptance remains pending; milestone 24 was separately confirmed by the user before this work.
+
+## Title editing follow-up
+
+November 17, 2026. Inspector title saving succeeded in the initial keyboard/source-card reproduction; direct title editing needed a clearer entry point. Added an explicit Edit button, a visibly editable title field and Enter-to-finish. A real pointer test found that board drag capture swallowed title double-clicks; title activation now happens before capture, without treating a dragged title or intervening click as a double-click.
+
+`npm run test:title-editing` passes three Electron workflow groups using the sample Station log card: pointer/keyboard renaming, switching cards without corrupting the next card, direct title double-click, Enter, Undo/Redo, explicit Edit, immediate tab change and save/restart. Dossier, card appearance, viewer and foundation regression suites also passed. These focused checks extend the preceding milestone 25 gate; no new portable artifact was built.
+
+## Milestone 26: Case Desk clarity and file workflows
+
+November 17, 2026, local source on `codex/roadmap-local-implementation`. `npm run check` passed; `test-results/milestone26-full-check.log` ends with `FULL_CHECK_EXIT=0`. Syntax checks and `git diff --check` passed. No portable rebuild, commit or push was performed.
+
+Four new domain checks verify exclusive native-granted folder creation and name validation; discovery/caching of 65 drafts with recovery distinction; active/locked-draft protection, recycling-failure rollback and discoverable restoration; and saved-draft archive markers surviving catalog pruning. Four Electron workflow groups exercise the actual production dialogs/IPC (without the legacy TH_TEST_DIR shortcut): compact three-row summary, 20-row pagination/search/filtering, discard cancellation and safe fixture recycling, guided destination preview and cancellation, readable child-folder creation, subsequent save without a picker, Ctrl+S reentry protection, purpose-based research/audience choices, missing-story guidance, real bundle export, explicit project.json opening and import review into a separate readable folder.
+
+The nine original Case Desk domain checks and nine Case Desk Electron journeys also passed, retaining recovery, native folder/bundle drops, unavailable folders, project-lock behavior, workspace restoration and late-timeout cleanup. Their first-save and open actions now use the guided dialogs. The media regression likewise follows the guided save path and still verifies copied-media relocation/reopen and cancellation without losing the draft.
+
+Visual inspection covered `test-results/case-desk-clarity.png`, `case-desk-draft-manager.png`, and `case-desk-save-dialog.png`. Small-window and reduced-motion checks remain in the Case Desk regression. Recycle Bin calls are replaced with reversible temporary-fixture moves in automation; native system appearance and user acceptance remain manual. [Scope and walkthrough](case-desk-clarity.md).
+
+## Milestone 27: workspace appearance and Gilded Noir
+
+November 17, 2026, local source on `codex/roadmap-local-implementation`. `npm run check` passed: `test-results/milestone27-full-check.log` ends with `FULL_CHECK_EXIT=0`. Expanded targeted appearance checks passed after the fixed-action-footer and metadata contrast refinements. `git diff --check` and syntax checks passed. No portable rebuild, commit or push was performed.
+
+Three model tests verify all four theme palettes in both modes across the seven accents, theme accents and custom black/white/red/gray extremes. Generated accent text against canvas/surface/panel/selection and primary-button text meet a 4.5 contrast ratio; main text and muted text meet their tested thresholds. Validation, legacy preference migration, System resolution and display-only neutral card treatment are covered.
+
+Four Electron workflow groups verify live Gilded Noir preview, custom accents and canvas modes, unchanged evidence fills/text/relationship colors, retained local video element/time, Cancel/Escape rollback without project writes, Apply/restart persistence, shared Case Desk styling, OS-mode changes, the quick light/dark shortcut, custom white accent, compact/reduced-motion layout, Reset rollback and media viewer palette. Apply/Cancel remain visible while appearance controls scroll.
+
+Inspected screenshots: `test-results/gilded-noir-board.png`, `gilded-noir-case-desk.png`, `gilded-noir-appearance.png`. The requested concept is retained at `design/concepts/true-holmes/gilded-noir-poc.png`. [Guide and manual acceptance steps](workspace-appearance.md). User acceptance and packaged verification remain pending; milestone 26 was separately confirmed before this work.
+
+## Milestone 28: connection workbench and clearer pins
+
+November 17, 2026, local source on `codex/roadmap-local-implementation`. `npm run check` passed; `test-results/milestone28-full-check.log` ends with `FULL_CHECK_EXIT=0`. Five connection-domain checks and fourteen connection-editing/workbench Electron journeys cover exact targeting, reconnection/cancellation, transparent hit targets and hollow halos, pin size/visibility, toolbar scope/mixed values/reset/quick edits, validated/recent colors, draft/legend/future-preference rollback, inherited vs explicit override replacement, single-step Undo, remembered accordions, initial preview geometry, narrow footer, persistence and audience/offline pin layers. The complete development gate includes all prior feature suites and the 400-card / 200-connection check (466 ms load; 341 ms redraw/filter).
+
+Runtime screenshots were visually inspected in Forest and Gilded Noir; see `test-results/connection-workbench-toolbar.png`, `connection-workbench-defaults.png` and `connection-workbench-noir.png`. Informational toasts no longer intercept canvas drags; actionable research alerts stay clickable. The media-reopen test explicitly waits for old card DOM detachment before checking new media readiness. Syntax and whitespace checks passed. No commit, push or portable rebuild was performed. User testing and packaged verification pending. [Scope and manual guide](connection-workbench.md); [GitHub milestone](https://github.com/treisland/true-holmes/milestone/18).
+
+Milestone 28 was subsequently accepted by the maintainer's manual tests on November 17, 2026; packaged verification remains pending.
+
+## Milestone 29: direct board editing, stacking and focus navigation
+
+November 17, 2026, local source on `codex/roadmap-local-implementation`. `npm run check` passed; `test-results/milestone29-full-check.log` ends with `FULL_CHECK_EXIT=0`. Three new domain checks and ten Electron journeys cover native right-click, visible overflow and keyboard menus; anchored title/content/label editing; fast inspector disclosure persistence; optional semantic relationship types independent of style; placement-local ordering and stable multi-selection; buried-card resize/pin handles; saved story/offline stacking; Case Desk preview pixel order; native/YouTube/streamed-video replacement above 50 MB; invalid-link cancellation; retained source/graph identity; former research and saved-story coordinates; approval reset; camera-only Fit/Return; minimap pointer/keyboard/cancellation; legend spacing; narrow-window collapse/reopen; Undo/Redo and restart.
+
+The 400-card / 200-connection gate passed: 496 ms load, 720 ms redraw/filter and 1250 ms minimap open plus drag. The full development gate also covers the existing media, privacy, narration, sources, intake, typography, Case Desk and theme workflows. Existing journeys now open collapsed controls through visible summaries and deliberately arrange/focus buried cards before interacting with covered content. Runtime screenshot `test-results/board-actions.png` was visually inspected. Syntax and whitespace checks passed. No commit, push or portable rebuild was performed. User acceptance and packaged verification pending. [Manual guide](direct-board-actions.md); [GitHub milestone](https://github.com/treisland/true-holmes/milestone/19).
+
+## Context-menu flyout regression fix
+
+November 17, 2026: replaced inline expanding context submenus with separate side flyouts. The root menu keeps its position and height; flyouts open right or flip left at the window edge and remain within viewport bounds. Only one submenu stays open. Hover transitions have a short grace period, and Right/Left/Escape preserve parent/child keyboard navigation.
+
+Targeted `npm run test:board-actions`, `npm run test:media` and `npm run test:connection-editing` passed. New rendered assertions cover stable root geometry, actual right-edge invocation, both flyout directions, bounds, hover-to-choice activation, directional arrows and focus return. Screenshots `test-results/context-flyout-right.png` and `test-results/context-flyout-left.png` were visually inspected. Syntax and whitespace checks passed. No commit, push or portable rebuild performed.
+
+November 17, 2026: the maintainer confirmed milestone 29 and the context-menu flyout fix pass manual testing. Their packaged verification remains pending.
+
+## Milestones 30 and 31: Timeline and shared research workspaces
+
+November 17, 2026, branch `codex/roadmap-local-implementation`. Full `npm run check` passed; `test-results/milestone30-31-full-check.log` ends with `FULL_CHECK_EXIT=0`. Six new model checks cover ordered/unknown/ranged event dates, shared claim identity across two boards, endpoint retargeting, independent appearance overrides, placement removal versus canonical deletion, explicit promotion and competing claims, one-to-three-degree traversal, reporting cycles and a 5,000-entity reporting chain, source backlinks, malformed references and audience exclusion of claim notes/citations/support IDs.
+
+The new Electron suite verifies repeated event creation without leaving Timeline, inspector edits, record-only Evidence creation, title/status/tag/citation editing, disputed claims with contradicting evidence and source citations, rendering an edited claim on two boards, Network and Reporting hierarchy controls, source-citation event creation, placement-only removal, and save/reload with no renderer errors. Existing freeform connection journeys now navigate to Relationships and expand its explicit legacy connector section. The pre-existing unplaced-evidence navigation check passes with the retained No board appearance metadata.
+
+Runtime screenshots `test-results/timeline-events-workspace.png`, `evidence-record-workspace.png`, `relationship-claims-workspace.png` and `relationship-network-dark.png` were visually inspected. The existing development regression gate covers board editing/flyouts, media, privacy, sources, intake, notes, typography, navigation, Case Desk, themes, performance and presentation. Syntax and whitespace checks passed. The packaged runner includes the new journey for the next portable build. No commit, push or portable rebuild was performed. User manual acceptance and packaged verification remain pending. [Manual test guide](timeline-and-relationship-workspaces.md).
+
+## Expanded built-in feature sample
+
+November 17, 2026, branch `codex/roadmap-local-implementation`. Case Desk Sample now creates the rich local feature demo as an independent managed draft, using the packaged `electron/sample-project.mjs` generator. The CLI generator reuses that module. Copied assets are generated before the sample opens; each sample has a fresh project identity and destination, and edited older samples remain unchanged.
+
+The sample includes five canonical claims with competing/disputed reporting lines, supporting and contradicting evidence, period and source citations, a claim shown on two boards with a visual override, and a second-degree curator connection. It also includes three dated/disputed/unknown events, an unplaced cited evidence record, original local illustrations, selectable PDF/text, synthetic audio with markers/captions, Fit/Fill image placements, card typography, metal pins, fully attached freeform connectors, pinned/source-linked/archived notes, a paused watch and three saved story scenes. Sources contain matching fictional reporting details. A visible Start here card and pinned Notebook tour explain the features.
+
+`npm run test:demo` and the full `npm run check` passed. `test-results/sample-expansion-full-check.log` ends with `FULL_CHECK_EXIT=0`. Model checks verify actual second-degree expansion, multi-board claim identity, isolated generation, copied asset bytes, research bundle round-trip and audience privacy. Case Desk journeys verify independent sample identities/edits, actual local asset files and populated disputed Relationships. Existing regression journeys that depend on the compact starter explicitly open that fixture; native media journeys account for pre-existing sample media and use an unclaimed record for type conversion. Runtime `test-results/sample-relationships.png` was visually inspected. Syntax and whitespace checks passed. No commit, push or portable rebuild was performed. [Sample walkthrough](expanded-sample.md).
+
+## Image-to-entity cards
+
+November 17, 2026, `codex/roadmap-local-implementation`. Images can be promoted in place to people, organizations or places, or assigned as an existing entity's portrait. Conversion preserves canonical/placement identities, source records, citations, geometry, pre-existing lines and detail pins; old audience image approval is cleared. Photo-first and compact profiles, placement-local image fit/crop, research-page thumbnails, canonical profile metadata and explicit shared-versus-board-only entity connection creation are included. Portrait replacement/removal retains entity/claim identities and original sources while recording obsolete detail pins/crops for review.
+
+Four new model checks and three Electron journeys pass in `npm run test:entity-images`. They cover Person/Organization/Place conversion, bad input and source rejection, provenance/privacy, Undo/Redo, shared appearances, detail-pin preservation and replacement review, photo/compact/fit layouts, entity-to-entity drag creation/cancellation, empty board-only labels, actual generated portrait pixels on Evidence/Relationships/Network/inspector, the image viewer, role/alias edits, attaching a portrait without duplicating an entity, and restart. The full `npm run check` passed (`test-results/entity-images-full-check.log`, `FULL_CHECK_EXIT=0`); the focused suite was rerun after the final compact-layout fit-control guard and meaningful portrait fixture improvements. A legacy source lacking description is normalized to empty card text when added to a board, preventing an invalid-card save.
+
+Runtime `test-results/entity-image-relationships.png` was visually inspected with actual generated portrait art. Syntax and whitespace checks pass. The sample's pinned tour documents the new actions. The packaged runner includes the new Electron suite; no commit, push or portable rebuild was performed. User manual acceptance and packaged verification remain pending. [Manual guide](image-entity-cards.md).
+
+## Existing-image portrait chooser
+
+November 17, 2026. The user accepted the base image-to-entity feature. The person-card and canonical Evidence portrait action now opens a searchable, keyboard-accessible thumbnail chooser of existing image sources, alongside Import new image. Search includes evidence titles and filenames; thumbnails load as they enter the scroll viewport. Reuse adds no source or evidence record, retains image-evidence citations, preserves the entity's photo/compact layout and original source field, and updates all appearances. Existing replacement review detaches obsolete detail pins and resets crops. Cancel/Escape and native import cancellation are no-ops.
+
+The focused entity-image suite passes five model checks and four Electron journeys, including citation-cap atomicity, unused sources, photo evidence, search/no-results, cancellation, canonical/board inspector entry points, no duplicate records, multi-board pixel changes, source preservation, review coordinates and reload. The existing people journey exercises Import new image through the new chooser. `test-results/portrait-existing-image-picker.png` was visually inspected. Full `npm run check` passed (`test-results/existing-portrait-full-check.log`, `FULL_CHECK_EXIT=0`). Syntax and whitespace checks pass. User manual acceptance and packaged verification remain pending. No commit, push or portable rebuild was performed. [Scope and manual tests](image-entity-cards.md).
+
+November 17, 2026: the user confirmed all checks pass for the existing-image portrait chooser. Packaged verification remains pending.
+
+## PG Sopranos project artifact
+
+Created `release/projects/Sopranos-PG-2026-11-17` with 14 locally stored, visually reviewed character/publicity portraits, five boards, 20 entities, 33 evidence records, 28 canonical claims, 23 board displays, three Timeline entries, four story scenes and 38 attributed sources. An offline PG digest and pinned tour separate verified connections, simplified organizational interpretations and broadcast chronology. No mature clips, dialogue or later-series outcomes are included. Source/portrait credits and a native `.thbundle` accompany the editable project.
+
+Strict schema, saved-project round-trip and bundle validation passed (15 bundled assets). The dedicated Electron verification opens all local portraits, Relationships/Network/reporting views, all sources and the offline digest, Timeline, pinned tour and four story scenes with no renderer errors. Text was screened and the portraits, household and Relationships screenshots visually reviewed. Verification evidence is saved with the project in `verification.json`. No application runtime change, commit, push or portable rebuild was needed.

@@ -1,6 +1,6 @@
 # True Holmes roadmap
 
-All milestones have tracking issues. No dates or public release are implied. The local implementation is tracked in [the acceptance ledger](implementation-status.md); milestones stay open for manual acceptance and explicitly identified future/external scope.
+GitHub tracking issues are linked where available. No dates or public release are implied. The local implementation is tracked in [the acceptance ledger](implementation-status.md); milestones stay open for manual acceptance and explicitly identified future/external scope.
 
 | Milestone | Tracking issue | Branch status |
 |---|---|---|
@@ -19,7 +19,67 @@ All milestones have tracking issues. No dates or public release are implied. The
 | [13. Polished tagging and tag management](https://github.com/treisland/true-holmes/milestone/13) | [#13](https://github.com/treisland/true-holmes/issues/13) | Locally and packaged verified; manual acceptance pending |
 | [14. Automated research and alerts](https://github.com/treisland/true-holmes/milestone/14) | [#14](https://github.com/treisland/true-holmes/issues/14) | Locally and packaged verified; manual acceptance pending |
 | [15. Case Desk start screen](https://github.com/treisland/true-holmes/milestone/15) | [#17](https://github.com/treisland/true-holmes/issues/17) | Locally and packaged verified; manual acceptance pending; [scope and POC](case-desk-start-screen.md) |
+| [16. Tidy board and connection cleanup](https://github.com/treisland/true-holmes/milestone/16) | [#18](https://github.com/treisland/true-holmes/issues/18) | Planned. Undoable layout and connector cleanup for Evidence boards. |
+| [17. Side-panel and full-screen media viewer](https://github.com/treisland/true-holmes/milestone/17) | [#19](https://github.com/treisland/true-holmes/issues/19) | Implemented locally; user testing pending. [Viewer guide](media-viewer.md). [Proof of concept](../design/concepts/true-holmes/media-viewer-poc.png) |
+| [18. Drag-and-drop and paste evidence](#18-drag-and-drop-and-paste-evidence) | Local scope | User accepted November 17, 2026; [guide](board-intake.md) |
+| [19. Video citation cards and shared playback](#19-video-citation-cards-and-shared-playback) | Pending | Planned |
+| [20. Notebook and on-board voice notes](notebook-and-voice-notes.md) | Local scope | User accepted November 17, 2026 |
+| [21. Evidence Dossier inspector](evidence-dossier.md) | Local scope | User accepted November 17, 2026; [guide](evidence-dossier.md) |
+| [22. Source Library redesign](source-library.md) | Local scope | User accepted November 17, 2026; [guide](source-library.md) |
+| [23. Connection editing, defaults and Pins & Yarn](connection-editing.md) | Local scope | User accepted November 17, 2026; [guide](connection-editing.md) |
+| [24. Media fit and crop positioning](media-fit.md) | Local scope | User accepted November 17, 2026 |
+| [25. Card typography and optional information](card-typography.md) | Local scope | Implemented and locally verified; user testing pending |
+| [26. Case Desk clarity and file workflows](case-desk-clarity.md) | Local scope | User accepted November 17, 2026 |
+| [27. Workspace themes and Gilded Noir](workspace-appearance.md) | Local scope | User accepted November 17, 2026 |
+| [28. Connection toolbar, clearer pins and staged defaults](https://github.com/treisland/true-holmes/milestone/18) | [Scope and testing](connection-workbench.md) | User accepted November 17, 2026 |
+| [29. Direct board editing, stacking and focus navigation](https://github.com/treisland/true-holmes/milestone/19) | [Scope and testing](direct-board-actions.md) | User accepted November 17, 2026 |
+| [30. Add events directly from Timeline](#30-add-events-directly-from-timeline) | [Scope and testing](timeline-and-relationship-workspaces.md) | Implemented and locally verified; user testing pending |
+| [31. Evidence and Relationships workspaces](#31-evidence-and-relationships-workspaces) | [Scope and testing](timeline-and-relationship-workspaces.md) | Implemented and locally verified; user testing pending |
+
+## 18. Drag-and-drop and paste evidence
+
+- Accept browser links, screenshots, images, audio, video, PDFs, text files and selected text directly on Evidence boards. Show a drop target for supported inputs. Place new cards at the pointer on drop or near the visible board center on paste when the canvas has focus.
+- Reuse source records, citation tools and media viewers. Preserve supplied source URLs on quotes and copy original local files into project assets. Save URLs without network access and fetch link previews only on request. Keep presentation media subject to explicit approval.
+- Arrange batches in a compact grid, select the new cards, and make each batch one undo action. Keep successful imports and identify files that fail. Reuse matching source records while allowing separate evidence cards or placements.
+- Follow-up scope includes dropping onto an existing card to attach a citation and recognizing video links for playback from the original source.
+
+## 19. Video citation cards and shared playback
+
+- Keep a responsive 16:9 video preview, citation and viewer action inside the evidence card as it resizes. Show one play button over the thumbnail while idle. Keep the evidence title and review status easy to scan.
+- Show the publisher and cited timestamp or range when available. Selecting the timestamp seeks to the start of the citation. Provide one **Open in viewer** action for the larger view.
+- Keep one active video playback session across the board and side-panel viewer. Opening the same source in the viewer continues at the current position and preserves play or pause state, volume and speed. Inactive appearances show a still or poster with the playback position. Repeated cards for the same source share that position.
+- Starting another video pauses the previous source and remembers its position. Verify that handoffs and source switches work for local video and YouTube without overlapping audio.
+- Build on the existing automatic YouTube player loading in the side panel and retain **Open on YouTube** for unavailable embeds.
+
+[Video citation card proof of concept](../design/concepts/true-holmes/video-citation-card-poc.png). The thumbnail and timestamp are illustrative.
+
+## 20. Notebook and on-board voice notes
+
+- Give Notebook a searchable list of individual notes with autosave, pinning and archiving. Bring existing project notebook text over as the first note and retain Markdown, checklists and evidence links.
+- Open a docked note editor from **Take note** on an evidence card or source preview. Link the note to the current item and its page or timestamp when available. Show related notes on linked evidence.
+- Let a private note hold text and voice recordings together. Show elapsed time and a visible stop control during recording. Save the clip locally when recording stops and provide inline playback.
+- Let users place a private excerpt card on the board with a link back to the full note. Keep interviews and other source recordings under **Add evidence**.
+- Verify that users can capture a written observation and voice clip from an interview card, reopen the note from the Notebook or the linked evidence, and jump back to the cited timestamp. Verify that the note, clip and excerpt stay private in audience view.
+
+[On-board notes and voice recording proof of concept](../design/concepts/true-holmes/board-notes-and-voice-poc.png).
+
+## 30. Add events directly from Timeline
+
+- Add an **Add event** action to the Timeline toolbar. The form takes a title, a single date or range, and date certainty, with optional location and citation. Allow an unknown date.
+- Save the event as a standard Event card on the active board. Keep Timeline open, insert the new entry in chronological order, and select it in the inspector. Provide a **Show on board** action.
+- Verify that users can add several events without leaving Timeline, that approximate ranges and unknown dates appear correctly, and that the board and Timeline show edits to the same event.
+- Follow-up scope includes **Create event from citation** in the source viewer. Carry over the source and citation locator, and let the researcher enter the reported event date.
+
+## 31. Evidence and Relationships workspaces
+
+- Replace the combined **Evidence & relationships** page with **Evidence** and **Relationships**. Reuse the searchable evidence list and add an inspector for creating and editing records, citations, tags, and review status. Show where each record is used. Give **Remove from board** and **Delete evidence** distinct actions.
+- Start Relationships with a person-centered view of direct connections grouped by people, organizations, and places. Let users create and edit claims in an inspector with relationship type, endpoints, direction where applicable, period, certainty, and supporting or contradicting evidence. Keep competing claims visible.
+- Store each claim once per project using the underlying entity records. Boards can display the same claim and reflect edits to it. Preserve existing freeform board connectors and provide an explicit action to promote a connector to a shared relationship claim.
+- Verify that researchers can manage evidence and claims from their respective pages, trace a disputed reporting line to its citations, and see an edited claim update on two boards. Verify that removing an evidence placement leaves the record and its citations available elsewhere.
+- Follow-up scope includes exploring social circles and degrees of separation in a network view and building a hierarchy from explicit reporting relationships.
+
+[Evidence workspace proof of concept](../design/concepts/true-holmes/evidence-workspace-poc.png) · [Relationships workspace proof of concept](../design/concepts/true-holmes/relationships-workspace-poc.png)
 
 Branch: codex/roadmap-local-implementation. Build: 1.0.0-alpha.2. [Manual test guide](manual-test-roadmap.md).
 
-Next steps: maintainer testing of the accepted milestones 1–15 candidate. Subsequent roadmap additions remain separate. Cloud, collaboration, AI, signed distribution and CI have not been introduced.
+Next steps: maintainer testing of the accepted milestones 1–15 candidate. Milestones 20–23 are implemented locally; see the [focused manual guide](manual-test-20-23.md). Their user acceptance and packaged verification remain pending. Cloud, collaboration, AI, signed distribution and CI have not been introduced.

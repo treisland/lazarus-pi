@@ -1,3 +1,4 @@
+import {applyCardAppearance,renderConnectionLabel,renderConnectionPin} from './appearance-render.mjs';
 import {relationshipCertainty} from './people.mjs';
 import {revealedCards,audienceBounds} from './presentation-model.mjs';
 import {imageBounds} from './connectors.mjs';
@@ -12,11 +13,11 @@ export function buildStage(container,d,step=5000){
  if(!d?.cards?.length){last?.cleanup?.();container.replaceChildren();mediaStates.delete(container);const n=document.createElement('div');n.className='stage-empty';n.textContent='No audience-visible evidence in this view.';container.append(n);return;}
  const frame=d.frame||audienceBounds(d);
  const scene=document.createElement('div');scene.className='stage-scene transition-'+(d.transition||'fade');scene.style.setProperty('--story-duration',(d.transitionDuration??350)+'ms');scene.style.width=frame.width+'px';scene.style.height=frame.height+'px';scene.style.overflow=d.frame?'hidden':'visible';
- const svg=document.createElementNS(ns,'svg');svg.setAttribute('width',frame.width);svg.setAttribute('height',frame.height);scene.append(svg);
+ const svg=document.createElementNS(ns,'svg');svg.setAttribute('width',frame.width);svg.setAttribute('height',frame.height);scene.append(svg);const pins=document.createElementNS(ns,'svg');pins.setAttribute('width',frame.width);pins.setAttribute('height',frame.height);pins.classList.add('stage-pin-layer');pins.style.cssText='position:absolute;inset:0;z-index:10001;overflow:visible;pointer-events:none';scene.append(pins);
  for(const c of visible){
  const el=document.createElement('article');el.className='stage-card '+c.type+(d.transition!=='cut'&&!old.has(d.viewId+'/'+c.id)?' entering':'')+(d.highlightId&&d.highlightId!==c.id?' dimmed':'');
- el.dataset.stageCard=c.id;el.style.cssText='left:'+(c.x-frame.x)+'px;top:'+(c.y-frame.y)+'px;width:'+c.width+'px;height:'+c.height+'px;background:'+c.color;
- const kind=document.createElement('div');kind.className='eyebrow';kind.textContent=c.type+' · '+c.status;
+ el.dataset.stageCard=c.id;el.style.cssText='left:'+(c.x-frame.x)+'px;top:'+(c.y-frame.y)+'px;width:'+c.width+'px;height:'+c.height+'px;background:'+c.color+';z-index:'+(c.stackOrder??0);
+ const kind=document.createElement('div');kind.className='eyebrow';kind.textContent=c.type+' · '+c.status;kind.dataset.audienceMeta='';kind.dataset.type=c.type;kind.dataset.status=c.status;
  const title=document.createElement('h3');title.textContent=c.title;const body=document.createElement('p');body.textContent=c.text;
  el.append(kind,title);
  if(c.type==='image'){
@@ -24,8 +25,8 @@ export function buildStage(container,d,step=5000){
  else{const message=document.createElement('p');message.className='image-permission';message.textContent=c.imageError|| (c.imageApproved?'Preparing approved image…':'Image not approved for audience');el.append(message);}
  }
  if(c.mediaKind){if(c.mediaApproved&&typeof c.media==='string'&&/^data:(audio\/wav|video\/webm);base64,[A-Za-z0-9+/=]+$/.test(c.media)){const oldPlayer=sameView?oldMedia.get(c.id):null,media=oldPlayer||document.createElement(c.mediaKind==='video'?'video':'audio');media.controls=true;media.preload='metadata';media.className='stage-media';media.setAttribute('aria-label','Play '+c.title);if(media.src!==c.media)media.src=c.media;el.append(media);}else{const message=document.createElement('p');message.className='image-permission';message.textContent=c.mediaError||(c.mediaApproved?'Preparing approved media…':'Media not approved for audience');el.append(message);}}
- const cites=document.createElement('small');cites.textContent=c.citations.map(ci=>ci.title+' · '+ci.locator).join(' | ');
- el.append(body,cites);scene.append(el);
+ const cites=document.createElement('small');cites.dataset.audienceCitations='';cites.textContent=c.citations.map(ci=>ci.title+' · '+ci.locator).join(' | ');
+ el.append(body,cites);applyCardAppearance(el,c.cardAppearance);scene.append(el);
  }
  container.append(scene);
  let narration=container.querySelector('.stage-narration');const n=d.narration,key=n?.data,sameNarration=sameView&&last?.narrationKey===key;
@@ -39,7 +40,7 @@ export function buildStage(container,d,step=5000){
 
  container.onplay=e=>{if(e.target instanceof HTMLMediaElement)for(const media of container.querySelectorAll('audio,video'))if(media!==e.target)media.pause();};
 
- function renderLinks(){svg.replaceChildren();
+ function renderLinks(){svg.replaceChildren();pins.replaceChildren();
  const ids=new Set(visible.map(c=>c.id));
  const junctions=d.junctions||[];const revealed=new Set(ids);for(const j of junctions)revealed.add(j.id);
  const hiddenComponents=new Set();for(const c of d.connections)if((c.from&&!revealed.has(c.from))||(c.to&&!revealed.has(c.to)))for(const end of [c.from,c.to])if(junctions.some(j=>j.id===end))hiddenComponents.add(end);
@@ -47,13 +48,13 @@ export function buildStage(container,d,step=5000){
  for(const c of d.connections.filter(c=>(!c.from||revealed.has(c.from))&&(!c.to||revealed.has(c.to))&&!hiddenComponents.has(c.from)&&!hiddenComponents.has(c.to))){
  const position=end=>{const item=d.cards.find(x=>x.id===c[end]);if(item){const detail=c[end+'Detail'],img=scene.querySelector('[data-stage-card="'+item.id+'"] img'),bounds=imageBounds(item,img,scene.getBoundingClientRect().width/frame.width)||item;return detail?{x:bounds.x+bounds.width*detail.x,y:bounds.y+bounds.height*detail.y}:anchor(item,c[end+'Anchor']);}const j=junctions.find(j=>j.id===c[end]);return j?{x:j.x,y:j.y}:{...c[end+'Point']};};const a=position('from'),b=position('to');
  a.x-=frame.x;a.y-=frame.y;b.x-=frame.x;b.y-=frame.y;
- const bend=c.bend?{x:c.bend.x-frame.x,y:c.bend.y-frame.y}:null;
+ const bend=c.bends?.length?c.bends.map(p=>({x:p.x-frame.x,y:p.y-frame.y})):c.bend?{x:c.bend.x-frame.x,y:c.bend.y-frame.y}:null;
  const path=document.createElementNS(ns,'path');path.setAttribute('d',connectionPath(a,b,c.style,bend));path.setAttribute('stroke',c.color);path.setAttribute('stroke-width',c.width);path.setAttribute('fill','none');path.setAttribute('stroke-linecap','round');
- if(c.certainty==='unverified')path.setAttribute('stroke-dasharray','7 5');else if(c.style==='dashed'&&c.certainty!=='confirmed')path.setAttribute('stroke-dasharray','8 6');
+ if(c.certainty==='unverified')path.setAttribute('stroke-dasharray','7 5');else if(c.style==='dotted'&&c.certainty!=='confirmed')path.setAttribute('stroke-dasharray','1 6');else if(c.style==='dashed'&&c.certainty!=='confirmed')path.setAttribute('stroke-dasharray','8 6');
  if(d.transition!=='cut'&&(!old.has(d.viewId+'/'+c.from)||!old.has(d.viewId+'/'+c.to))&&c.style!=='dashed'){path.classList.add('revealed-link');path.style.setProperty('--path-length',Math.max(1,path.getTotalLength()));}
- svg.append(path);
+ svg.append(path);for(const point of [a,b])renderConnectionPin(pins,c,point,{className:'stage-connection-pin'});
  if(c.arrow){const p=bend||a,angle=Math.atan2(b.y-p.y,b.x-p.x),size=9;const head=document.createElementNS(ns,'path');head.setAttribute('d','M '+(b.x-size*Math.cos(angle-.5))+' '+(b.y-size*Math.sin(angle-.5))+' L '+b.x+' '+b.y+' L '+(b.x-size*Math.cos(angle+.5))+' '+(b.y-size*Math.sin(angle+.5)));head.setAttribute('fill','none');head.setAttribute('stroke',c.color);head.setAttribute('stroke-width',c.width);svg.append(head);}
- const text=document.createElementNS(ns,'text');text.setAttribute('x',(a.x+b.x)/2);text.setAttribute('y',(a.y+b.y)/2-10);text.setAttribute('text-anchor','middle');text.setAttribute('fill',c.certainty==='confirmed'?'#247665':c.certainty==='unverified'?'#a77825':c.color);text.textContent=c.label+(c.certainty?' · '+relationshipCertainty(c):'');svg.append(text);
+ renderConnectionLabel(svg,c,(a.x+b.x)/2,(a.y+b.y)/2-10,{pill:false});
  }
  }
 

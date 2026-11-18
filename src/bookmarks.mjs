@@ -3,7 +3,7 @@ export function validateBookmarks(project){
  if(!Array.isArray(project.bookmarks)||project.bookmarks.length>1000)throw Error('Invalid bookmarks.');
  const ids=new Set();for(const b of project.bookmarks){
   if(!b||typeof b.id!=='string'||!/^[a-zA-Z0-9_-]{1,200}$/.test(b.id)||ids.has(b.id)||typeof b.title!=='string'||!b.title.trim()||b.title.length>200||!project.boards.some(board=>board.id===b.boardId))throw Error('Invalid bookmark.');
-  ids.add(b.id);const v=b.viewport;if(!v||!Number.isFinite(v.x)||!Number.isFinite(v.y)||Math.abs(v.x)>1000000||Math.abs(v.y)>1000000||!Number.isFinite(v.zoom)||v.zoom<.05||v.zoom>10)throw Error('Invalid bookmark viewport.');
+  ids.add(b.id);const v=b.viewport;if(!v||!Number.isFinite(v.x)||!Number.isFinite(v.y)||Math.abs(v.x)>1000000||Math.abs(v.y)>1000000||!Number.isFinite(v.zoom)||v.zoom<.000001||v.zoom>10)throw Error('Invalid bookmark viewport.');
   if(b.cardId&&!project.cards.some(c=>c.id===b.cardId&&c.boardId===b.boardId))throw Error('Invalid bookmark evidence.');
  }
 }
