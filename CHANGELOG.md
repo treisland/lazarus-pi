@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-alpha.3 — 2026-11-18
+
+- Expose board-wide connection defaults in the board toolbar.
+- Add Freeform, Top down, Left to right, Radial, and Circular layouts. Automatic layouts preserve branching relationships, and Freeform restores the earlier arrangement.
+- Shift-drag on empty canvas to select cards and collapsed sections. Middle-click to fit the selection and return to the previous view.
+- Right-click empty canvas to open the card picker and place the new card at the pointer.
+
 ## 1.0.0-alpha.2 — local roadmap candidate
 
 - Add Case Desk startup with New/Open/Sample, saved-workspace resume, real board previews, searchable pinned recents, missing-folder location, explicit draft recovery and an opt-in reopen preference. New and sample investigations start as independent recoverable drafts.
