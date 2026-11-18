@@ -691,18 +691,30 @@ function renderInspector(){
  workspaceLayout?.update();
  mediaFitUI.stop();
  const el=$('#inspector'),s=selected();
- const subject=mode==='story'?'view:'+project.views[viewIndex]?.id:selectedKind+':'+selection.join(',');if(el.dataset.subject!==subject){el.scrollTop=0;el.dataset.subject=subject;}
+ const subject=mode==='story'?'view:'+project.views[viewIndex]?.id:selectedKind+':'+selection.join(',');const sameSubject=el.dataset.subject===subject;if(!sameSubject){el.scrollTop=0;el.dataset.subject=subject;}
  if(mode==='research'&&selectedKind==='evidence'&&s){
   const focus=el.contains(document.activeElement)?document.activeElement.dataset.field:null;
   const scroll=el.scrollTop;
-  researchWorkspaces?.renderEvidenceInspector(el,s.id);
+  const activeTab=el.contains(document.activeElement)?document.activeElement.dataset.evidenceDossierTab:null;
+  const panels=researchWorkspaces.renderEvidenceInspector(el,s.id,sameSubject?el.dataset.evidenceDossierTab:null);
   dossier.decorate(el,'evidence',s);
   entityImageUI?.decorate(el,s);
   const section=document.createElement('section');
   section.innerHTML='<h3>Linked notes</h3>'+evidenceNotesMarkup(s.id);
-  el.append(section);
-  personEvidence.decorate(el,'evidence',s);
+  const noteActions=document.createElement('div');
+  noteActions.className='evidence-dossier-note-actions';
+  noteActions.append(...section.querySelectorAll('[data-note-evidence],[data-record-evidence]'));
+  if(!section.querySelector('[data-open-note]')){
+   const empty=document.createElement('p');
+   empty.className='muted';
+   empty.textContent='No linked notes.';
+   section.append(empty);
+  }
+  panels.notes.append(noteActions,section);
+  personEvidence.decorate(el,'evidence',s,{related:panels.related,notes:panels.notes});
+  if(!panels.card.childElementCount)panels.card.textContent='No record-level card appearance settings. Select a placement on a board to edit its appearance.';
   el.scrollTop=scroll;
+  if(activeTab)el.querySelector('[data-evidence-dossier-tab="'+CSS.escape(activeTab)+'"]')?.focus({preventScroll:true});
   if(focus)el.querySelector('[data-field="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true});
   return;
  }

@@ -41,7 +41,7 @@ button.evidence-citation{text-align:left;color:var(--accent);border-color:transp
 .evidence-record-preview[data-evidence-preview-label]::after,.evidence-record-preview .preview-duration{position:absolute;bottom:5px;left:6px;padding:1px 5px;background:var(--surface);border-radius:4px;color:var(--text);font-size:10px}
 .evidence-record-preview[data-evidence-preview-label]::after{content:attr(data-evidence-preview-label)}
 .evidence-record-preview pre{margin:0;white-space:pre-wrap;font-size:11px}
-.evidence-dossier-header{position:sticky;top:-20px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:10px 0;background:var(--surface)}
+.evidence-dossier-header{position:relative;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:10px 0;background:var(--surface)}
 .evidence-dossier-header h2{margin:0}
 .evidence-dossier-media{display:grid;gap:6px}
 .evidence-placement{display:flex;flex-wrap:wrap;align-items:center}
@@ -107,14 +107,35 @@ button.evidence-citation{text-align:left;color:var(--accent);border-color:transp
 .evidence-dossier-identity-fields label { display: block; color: var(--muted); font-size: 12px; }
 .evidence-dossier-identity-fields input { display: block; margin-top: 4px; width: 100%; font-weight: 650; }
 .evidence-dossier-identity-fields span { display: block; margin-top: 5px; font-size: 12px; color: var(--muted); }
-.evidence-dossier-identity .entity-image-actions { position: relative; margin: 0; padding: 0; border: 0; }
-.evidence-dossier-identity .entity-image-actions:has(.entity-inspector-photo) { flex: 0 0 72px; }
-.evidence-dossier-identity .entity-inspector-photo.entity-image-preview { width: 72px; height: 72px; margin: 0; }
-.evidence-dossier-identity .entity-image-actions:has(.entity-inspector-photo) button {
- position: absolute; inset: auto 2px 2px auto; width: 32px; height: 32px; margin: 0; padding: 0; background: var(--panel);
+.evidence-dossier-sticky { position: sticky; top: -20px; z-index: 3; padding-bottom: 1px; background: var(--surface); }
+.evidence-dossier-tabs { margin: 0 0 8px; }
+.evidence-dossier-tabs button { min-width: 0; padding-inline: 2px; }
+#inspector .evidence-dossier-panel > label { display: block; margin: 16px 0; color: var(--muted); font-size: 12px; }
+#inspector .evidence-dossier-panel > label :is(input,select,textarea) { display: block; width: 100%; margin-top: 7px; color: var(--text); }
+.evidence-dossier-identity > .evidence-dossier-portrait { width: 72px; height: 72px; margin: 0; flex: 0 0 72px; }
+.evidence-dossier-initials { display: grid; place-items: center; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); font-size: 22px; font-weight: 650; }
+.evidence-dossier-change-portrait { margin-top: 6px; padding: 4px 8px; font-size: 12px; }
+.evidence-dossier-header .evidence-record-actions { position: relative; padding: 0; border: 0; margin: 0 0 0 auto; }
+.evidence-record-actions summary,.evidence-placement-actions summary { list-style: none; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.evidence-record-actions summary { min-width: 36px; text-align: center; }
+.evidence-dossier-header .evidence-record-actions button { width: max-content; max-width: 220px; height: auto; padding: 7px; font-size: 12px; }
+.evidence-dossier-header .evidence-record-actions[open] { background: var(--panel); }
+.evidence-placement { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px; align-items: start; }
+.evidence-placement > button { text-align: left; }
+.evidence-placement-actions summary { padding: 5px 9px; margin-top: 4px; }
+.evidence-placement-actions { position: relative; }
+.evidence-dossier-action-list {
+ position: absolute; inset: 100% 0 auto auto; z-index: 4; width: max-content; max-width: 220px;
+ padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); box-shadow: var(--shadow);
 }
-.evidence-dossier-identity .outline-icon { width: 16px; height: 16px; }
-.evidence-dossier-group { border-top: 1px solid var(--border); margin-top: 14px; padding: 10px 0; }
-.evidence-dossier-group > summary { cursor: pointer; font-size: 13px; font-weight: 650; }
-.evidence-dossier-group > label { display: block; margin-top: 10px; }
-.evidence-dossier-group > label select { display: block; width: 100%; margin-top: 6px; }
+#inspector .evidence-dossier-action-list button { display: block; width: 100%; margin: 0; text-align: left; }
+.evidence-dossier-list { display: grid; }
+.evidence-dossier-note-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.evidence-dossier-note-actions button { width: auto; }
+.evidence-dossier-audio { margin-top: 16px; border-top: 1px solid var(--border); }
+.evidence-dossier-card-preview { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.evidence-dossier-card-preview[data-layout=compact] { grid-template-columns: auto 1fr; align-items: center; }
+.evidence-dossier-card-preview[data-layout=photo] .entity-image-preview { width: 100%; height: 105px; }
+.evidence-dossier-card-preview[data-layout=photo] img { object-fit: contain; }
+
+.evidence-dossier-identity > .evidence-dossier-portrait.entity-inspector-photo { width: 72px; height: 72px; margin: 0; }

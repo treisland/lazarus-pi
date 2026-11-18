@@ -31,7 +31,63 @@ export function mountPersonEvidence({getProject,getSelectedId,apply,refresh,focu
   function draw(){list.replaceChildren();const values=(tab==='evidence'?getProject().evidence.filter(e=>e.id!==entityId):getProject().sources.filter(s=>!s.privateNoteId)).filter(e=>e.title.toLowerCase().includes(search.value.toLowerCase()));for(const item of values){const b=button(item.title,()=>{if(getProject().id!==identity)throw Error('Project changed.');apply(q=>{const e=tab==='source'?evidenceFromSource(q,item.id):q.evidence.find(e=>e.id===item.id);associateEvidence(q,e.id,[...new Set([...associatedEntityIds(q,e.id),entityId])]);});d.close();});b.dataset.associateExisting=item.id;list.append(b);}if(!values.length)list.append(el('p','No matching records. Import evidence through Sources or Add evidence first.'));}
   d.append(tabs,search,list,button('Cancel',()=>d.close()));search.oninput=draw;draw();d.showModal();
  }
- function decorate(host,kind,item){if(!item)return;const id=kind==='card'?item.evidenceId:item.id,section=el('section',undefined,'person-association-section');section.append(el('h3','Associated with'));let entityIds=[];if(kind==='source')entityIds=getProject().evidence.filter(e=>e.sourceId===id).flatMap(e=>e.attributes?.associatedEntityIds||[]);else if(kind==='note')entityIds=item.links.map(l=>l.evidenceId);else if(kind!=='source')entityIds=[...(item.attributes?.associatedEntityIds||[]),...evidenceEntities(getProject()).filter(e=>(e.attributes.linkedEvidenceIds?.includes(id)||e.attributes.attachedAudioEvidenceIds?.includes(id))).map(e=>e.id)];for(const entity of evidenceEntities(getProject()).filter(e=>entityIds.includes(e.id)))section.append(button(entity.title,()=>focus(entity.id),'association-chip'));const edit=button('Associate with…',()=>associations(kind==='card'?'evidence':kind,id));edit.dataset.associateItem=id;section.append(edit);if(item.type==='person'){const b=button('View associated evidence',()=>focus(id));b.dataset.focusEntity=id;const badges=host.querySelector('.dossier-badges');if(badges)badges.after(b);else section.append(b);}if(kind!=='source'){const b=button('Attach audio…',()=>audio(id));b.dataset.attachAudio=id;section.append(b);for(const audioItem of audioEvidenceFor(getProject(),id)){const row=el('div',undefined,'associated-audio-row'),pinned=item.attributes?.pinnedAudioEvidenceIds?.includes(audioItem.id);row.append(button('▶ '+audioItem.title,()=>play(audioItem.sourceId,audioItem.title,{start:audioItem.attributes.audioStart,end:audioItem.attributes.audioEnd})),button(pinned?'Unpin audio':'Pin audio',()=>apply(q=>pinAudioEvidence(q,id,audioItem.id,!pinned))));section.append(row);}}const parent=host.querySelector('#dossier-panel-notes')||host;parent.append(section);}
+ function decorate(host,kind,item,panels){
+  if(!item)return;
+  const id=kind==='card'?item.evidenceId:item.id;
+  const records=getProject();
+  const entities=evidenceEntities(records);
+  const section=el('section',undefined,'person-association-section');
+  section.append(el('h3','Associated with'));
+  let entityIds;
+  if(kind==='source'){
+   entityIds=records.evidence.filter(e=>e.sourceId===id).flatMap(e=>e.attributes?.associatedEntityIds||[]);
+  }else if(kind==='note'){
+   entityIds=item.links.map(link=>link.evidenceId);
+  }else{
+   entityIds=[
+    ...(item.attributes?.associatedEntityIds||[]),
+    ...entities.filter(e=>e.attributes.linkedEvidenceIds?.includes(id)||e.attributes.attachedAudioEvidenceIds?.includes(id)).map(e=>e.id),
+   ];
+  }
+  for(const entity of entities.filter(e=>entityIds.includes(e.id))){
+   section.append(button(entity.title,()=>focus(entity.id),'association-chip'));
+  }
+  const edit=button('Associate with…',()=>associations(kind==='card'?'evidence':kind,id));
+  edit.dataset.associateItem=id;
+  section.append(edit);
+  if(item.type==='person'){
+   const view=button('View associated evidence',()=>focus(id));
+   view.dataset.focusEntity=id;
+   const badges=host.querySelector('.dossier-badges');
+   if(badges)badges.after(view);
+   else section.append(view);
+  }
+  if(kind!=='source'){
+   const attach=button('Attach audio…',()=>audio(id));
+   attach.dataset.attachAudio=id;
+   const audioSection=panels?el('section',undefined,'evidence-dossier-audio'):section;
+   if(panels){
+    audioSection.append(el('h3','Audio'));
+    panels.notes.querySelector('.evidence-dossier-note-actions').append(attach);
+    panels.notes.append(audioSection);
+   }else{
+    section.append(attach);
+   }
+   const clips=audioEvidenceFor(records,id);
+   for(const audioItem of clips){
+    const row=el('div',undefined,'associated-audio-row');
+    const pinned=item.attributes?.pinnedAudioEvidenceIds?.includes(audioItem.id);
+    row.append(
+     button('▶ '+audioItem.title,()=>play(audioItem.sourceId,audioItem.title,{start:audioItem.attributes.audioStart,end:audioItem.attributes.audioEnd})),
+     button(pinned?'Unpin audio':'Pin audio',()=>apply(q=>pinAudioEvidence(q,id,audioItem.id,!pinned)))
+    );
+    audioSection.append(row);
+   }
+   if(panels&&!clips.length)audioSection.append(el('p','No attached audio.','muted'));
+  }
+  if(panels)panels.related.prepend(section);
+  else (host.querySelector('#dossier-panel-notes')||host).append(section);
+ }
  function render(host,getSearch=()=> ''){
   sync();const p=getProject(),entity=evidenceEntities(p).find(e=>e.id===state.entityId);if(!entity){state.entityId='';return false;}host.replaceChildren();const head=el('div',undefined,'person-evidence-header'),photo=el('div',undefined,'person-evidence-portrait');thumbnail(photo,entity);head.append(photo,el('div'),button('Show / place on board…',()=>showEvidence(entity.id)),button('＋ Associate evidence',addToFocus,'primary'));head.children[1].append(el('small','ASSOCIATED EVIDENCE'),el('h2',entity.title));host.append(head);const actions=el('div',undefined,'workspace-actions');host.append(actions);chooser(host);actions.append(button('Clear person focus',()=>focus('')));
   const query=el('input'),include=el('input'),archive=el('input'),status=el('select'),filters=el('div',undefined,'person-evidence-filters'),tabs=el('div',undefined,'workspace-tabs'),grid=el('div',undefined,'person-evidence-grid');query.type='search';query.id='person-evidence-search';query.placeholder='Search '+entity.title+'’s evidence…';query.setAttribute('aria-label','Search associated evidence');query.value=state.query;include.type=archive.type='checkbox';include.checked=state.relationships;archive.checked=state.archived;include.id='include-relationship-evidence';archive.id='person-evidence-archived';const includeLabel=el('label','Include relationship evidence');includeLabel.prepend(include);const archiveLabel=el('label','Include archived');archiveLabel.prepend(archive);status.setAttribute('aria-label','Associated evidence review state');filters.append(query,includeLabel,archiveLabel,status);host.append(filters,tabs,grid);

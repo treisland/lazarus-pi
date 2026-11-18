@@ -1,4 +1,3 @@
-import {icon} from './icons.mjs';
 // Entity identity is canonical; photos remain independent source records.
 export function entityImageSourceId(record){return record?.type==='person'?record.attributes?.portraitSourceId||null:record?.type==='image'?record.sourceId:null;}
 export function photoEntity(record){return record?.type==='person'&&record.attributes?.entityLayout==='photo'&&!!entityImageSourceId(record);}
@@ -64,41 +63,53 @@ export function mountEntityImageActions({getProject,mutate,form,refresh,toast,th
    return;
   }
 
-  if(layout){
-   const appearance=document.createElement('details');
-   appearance.className='evidence-dossier-group';
-   const heading=document.createElement('summary');
-   heading.textContent='Card appearance';
-   appearance.append(heading,layout);
-   host.append(appearance);
+  const cardPanel=host.querySelector('#evidence-dossier-panel-card');
+  const fields=host.querySelector('.evidence-dossier-identity-fields');
+  if(record.type!=='person'){
+   host.querySelector('#evidence-dossier-panel-details').append(section);
+   return;
+  }
+  const labels={person:'Person',organization:'Organization',location:'Place'};
+  const kind=document.createElement('span');
+  kind.textContent=labels[record.attributes?.entityKind]||'Person';
+  fields.append(kind);
+  const portraitSlot=photo||document.createElement('div');
+  portraitSlot.classList.add('evidence-dossier-portrait');
+  if(!photo){
+   portraitSlot.classList.add('evidence-dossier-initials');
+   const initials=record.title.trim().split(/\s+/u).slice(0,2).map(word=>Array.from(word)[0]).join('');
+   portraitSlot.textContent=initials.toLocaleUpperCase()||'?';
+   portraitSlot.setAttribute('aria-hidden','true');
+  }
+  fields.before(portraitSlot);
+  if(choose){
+   choose.textContent=photo?'Change portrait…':'Add portrait…';
+   choose.className='evidence-dossier-change-portrait';
+   fields.append(choose);
   }
 
-  const identity=document.createElement('div');
-  identity.className='evidence-dossier-identity';
-  const title=host.querySelector('[data-field=title]')?.closest('label');
-  if(title){
-   const fields=document.createElement('div');
-   fields.className='evidence-dossier-identity-fields';
-   fields.append(title);
-   if(record.type==='person'){
-    const kind=document.createElement('span');
-    const labels={person:'Person',organization:'Organization',location:'Place'};
-    kind.textContent=labels[record.attributes?.entityKind]||'Person';
-    fields.append(kind);
-   }
-   identity.append(fields);
+  const heading=document.createElement('h3');
+  heading.textContent='Card appearance';
+  const scope=document.createElement('p');
+  scope.className='muted';
+  scope.textContent='Applies to this record on every board.';
+  cardPanel.append(heading,scope);
+  if(!layout){
+   const hint=document.createElement('p');
+   hint.textContent='Add a portrait to choose an entity card layout.';
+   cardPanel.append(hint);
+   return;
   }
-  if(photo){
-   if(choose){
-    choose.setAttribute('aria-label',choose.textContent);
-    choose.title='Change portrait';
-    choose.innerHTML=icon('image');
-   }
-   identity.prepend(section);
-  }else{
-   identity.append(section);
-  }
-  evidenceHeader.after(identity);
+  const preview=document.createElement('div');
+  preview.className='evidence-dossier-card-preview';
+  const thumb=document.createElement('div');
+  thumbnail?.(thumb,record);
+  const title=document.createElement('strong');
+  title.textContent=record.title;
+  preview.dataset.layout=layout.querySelector('select').value;
+  preview.setAttribute('aria-label','Card layout preview');
+  preview.append(thumb,title);
+  cardPanel.append(layout,preview);
  }
  return {convert,portrait,decorate};
 }

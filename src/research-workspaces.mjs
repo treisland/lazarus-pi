@@ -202,7 +202,62 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   }
  }
  function field(host,label,key,value,{choices=null,type='text',max=200}={}){const l=el('label',label),n=el(choices?'select':type==='textarea'?'textarea':'input');if(choices)for(const [v,label]of choices){const o=el('option',label);o.value=v;n.append(o);}else if(type!=='textarea')n.type=type;n.value=value??'';n.name=key;n.maxLength=max;n.setAttribute('aria-label',label);l.append(n);host.append(l);return n;}
- function renderEvidenceInspector(host,id){const p=getProject(),e=p.evidence.find(e=>e.id===id);host.replaceChildren();if(!e){host.append(el('h2','Evidence'),el('p','Select an evidence record to inspect it.'));return;}
+ function renderEvidenceInspector(host,id,previousTab){
+ const p=getProject(),e=p.evidence.find(e=>e.id===id);
+ const expandedLists=new Set(previousTab?[...host.querySelectorAll('[data-evidence-list-toggle][aria-expanded=true]')].map(toggle=>toggle.dataset.evidenceListToggle):[]);
+ host.replaceChildren();if(!e){host.append(el('h2','Evidence'),el('p','Select an evidence record to inspect it.'));return;}
+ const frame=el('div',undefined,'evidence-dossier-sticky');
+ const identity=el('div',undefined,'evidence-dossier-identity');
+ const fields=el('div',undefined,'evidence-dossier-identity-fields');
+ identity.append(fields);
+ const tabs=el('div',undefined,'dossier-tabs evidence-dossier-tabs');
+ tabs.setAttribute('role','tablist');
+ tabs.setAttribute('aria-label','Evidence dossier sections');
+ const panels={};
+ const tabButtons=[];
+ for(const label of ['Details','Sources','Related','Notes','Card']){
+  const key=label.toLowerCase();
+  const panel=el('section',undefined,'evidence-dossier-panel');
+  const tab=button(label,()=>{
+   const active=document.activeElement;
+   activate(tab);
+   if(active?.matches('[data-field]'))active.blur();
+   document.getElementById(tab.id)?.focus();
+  });
+  tab.onmousedown=event=>{
+   if(document.activeElement?.matches('[data-field]'))event.preventDefault();
+  };
+  panel.id='evidence-dossier-panel-'+key;
+  panel.setAttribute('role','tabpanel');
+  panel.setAttribute('aria-labelledby','evidence-dossier-tab-'+key);
+  tab.id='evidence-dossier-tab-'+key;
+  tab.dataset.evidenceDossierTab=key;
+  tab.setAttribute('role','tab');
+  tab.setAttribute('aria-controls',panel.id);
+  tab.onkeydown=event=>{
+   const index=tabButtons.indexOf(tab),last=tabButtons.length-1;
+   const next={ArrowLeft:(index+last)%(last+1),ArrowRight:(index+1)%(last+1),Home:0,End:last}[event.key];
+   if(next===undefined)return;
+   event.preventDefault();
+   event.stopPropagation();
+   activate(tabButtons[next]);
+   tabButtons[next].focus();
+  };
+  panels[key]=panel;
+  tabButtons.push(tab);
+  tabs.append(tab);
+ }
+ function activate(tab,resetScroll=true){
+  const key=tab.dataset.evidenceDossierTab;
+  host.dataset.evidenceDossierTab=key;
+  for(const item of tabButtons){
+   item.setAttribute('aria-selected',String(item===tab));
+   item.tabIndex=item===tab?0:-1;
+  }
+  for(const [name,panel] of Object.entries(panels))panel.hidden=name!==key;
+  if(resetScroll)host.scrollTop=0;
+ }
+ activate(tabButtons.find(tab=>tab.dataset.evidenceDossierTab===previousTab)||tabButtons[0],false);
  const header=el('div',undefined,'evidence-dossier-header');
  const close=button('×',()=>{
   select(null,'evidence');
@@ -210,21 +265,22 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
  });
  close.setAttribute('aria-label','Close evidence dossier');
  header.append(el('h2','Evidence dossier'),close);
- host.append(header);
+ frame.append(header,identity,tabs);
+ host.append(frame,...Object.values(panels));
  for(const [key,title,type]of [['title','Title','text'],['status','Review status','text'],['type','Type','text'],['text','Content','textarea']]){
-  const input=field(host,title,key,e[key],{type,max:key==='text'?20000:200,choices:key==='type'?['note','person','event','quote','source','question','image','audio'].map(v=>[v,v]):key==='status'?reviewStates.map(v=>[v,v]):null});
+  const input=field(key==='title'?fields:panels.details,title,key,e[key],{type,max:key==='text'?20000:200,choices:key==='type'?['note','person','event','quote','source','question','image','audio'].map(v=>[v,v]):key==='status'?reviewStates.map(v=>[v,v]):null});
   input.dataset.field=key;
   if(key==='title')input.onkeydown=event=>{
    if(event.key==='Enter'){event.preventDefault();event.stopPropagation();input.blur();}
   };
  }
- if(e.type==='person'){const n=field(host,'Entity kind','entityKind',e.attributes.entityKind||'person',{choices:['person','organization','location'].map(v=>[v,v])});n.onchange=()=>mutate(()=>e.attributes.entityKind=n.value);for(const [key,title]of [['role','Role'],['aliases','Aliases'],['profileNotes','Private profile notes']]){const input=field(host,title,key,e.attributes[key],{type:key==='profileNotes'?'textarea':'text',max:key==='profileNotes'?20000:2000});input.dataset.field='attr-'+key;}}
+ if(e.type==='person'){const n=field(panels.details,'Entity kind','entityKind',e.attributes.entityKind||'person',{choices:['person','organization','location'].map(v=>[v,v])});n.onchange=()=>mutate(()=>e.attributes.entityKind=n.value);for(const [key,title]of [['role','Role'],['aliases','Aliases'],['profileNotes','Private profile notes']]){const input=field(panels.details,title,key,e.attributes[key],{type:key==='profileNotes'?'textarea':'text',max:key==='profileNotes'?20000:2000});input.dataset.field='attr-'+key;}}
  if(e.type==='event'){
   const dates=el('section',undefined,'event-inspector'),edit=el('button',e.attributes.dateStart?eventDateText(e):'＋ Add date','event-date-chip');
   edit.type='button';edit.dataset.editCanonicalEvent=e.id;
   dates.append(el('h3','Event date and time'),edit);
   if(e.attributes.location)dates.append(el('p',e.attributes.location));
-  host.append(dates);
+  panels.details.append(dates);
  }
  const sources=new Map(p.sources.map(source=>[source.id,source]));
  const source=sources.get(e.sourceId)||sources.get(e.citations[0]?.sourceId);
@@ -233,50 +289,86 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   const image=el('div',undefined,'evidence-record-preview');
   recordPreview(image,e,sources);
   media.append(image,button(e.citations[0]?'Open cited source':'Open source',()=>e.citations[0]?openRecordCitation(e.citations[0]):preview(source.id)));
-  host.append(media);
+  panels.sources.append(media);
  }
- const tags=el('section');tags.innerHTML=tagMarkup();host.append(tags);const citations=el('section');citations.innerHTML=citationMarkup(e);host.append(citations);
+ const tags=el('section');tags.innerHTML=tagMarkup();panels.details.append(tags);const citations=el('section');citations.innerHTML=citationMarkup(e);panels.sources.append(citations);
  const placements=p.cards.filter(c=>c.evidenceId===id),used=el('section',undefined,'workspace-used');
- used.append(el('h3','Used in'));
+ const placementRows=[];
  for(const c of placements){
   const row=el('div',undefined,'evidence-placement');
   const board=p.boards.find(b=>b.id===c.boardId)?.title||'Board';
-  const show=button('Show on board · '+board,()=>showCard(c.id));
+  const show=button(board,()=>showCard(c.id));
+  show.title='Show on board · '+board;
   show.dataset.jumpCard=c.id;
-  row.append(show,button('Remove from this board',()=>mutate(()=>removeCard(p,c.id))));
-  used.append(row);
+  const actions=el('details',undefined,'evidence-placement-actions');
+  const trigger=el('summary','⋯');
+  trigger.setAttribute('aria-label','Placement actions on '+board);
+  const menu=el('div',undefined,'evidence-dossier-action-list');
+  menu.append(button('Remove from this board',()=>mutate(()=>removeCard(p,c.id))));
+  actions.append(trigger,menu);
+  row.append(show,actions);
+  placementRows.push(row);
  }
- if(!placements.length)used.append(el('p','No board appearances.','muted'));
+
  const place=button('Place on board…',()=>placeRecord(id));
  place.dataset.placeEvidence=id;
- used.append(place);
+ used.append(el('h3','Used in'),place);
+ appendEvidenceRows(used,placementRows,'board placements','No board appearances.',expandedLists);
  const claims=el('section',undefined,'workspace-used evidence-related-claims');
+ const claimRows=[];
  for(const claim of p.relationshipClaims||[]){
   const roles=[];
   if(claim.supportingEvidenceIds.includes(id))roles.push('Supports');
   if(claim.contradictingEvidenceIds.includes(id))roles.push('Contradicts');
-  if(!roles.length&&(claim.fromEvidenceId===id||claim.toEvidenceId===id))roles.push('Entity');
-  if(!roles.length)continue;
+  if(!roles.length&&claim.fromEvidenceId!==id&&claim.toEvidenceId!==id)continue;
   const link=button('',()=>openClaim(claim.id));
   link.className='evidence-claim-link';
   for(const role of roles)link.append(el('span',role,'evidence-claim-role'));
-  link.append(el('span',name(claim.fromEvidenceId)+' '+claim.type+' '+name(claim.toEvidenceId)));
-  claims.append(link);
+  const from=name(claim.fromEvidenceId),to=name(claim.toEvidenceId);
+  const text=claim.fromEvidenceId===id&&claim.toEvidenceId!==id
+   ?claim.type+' · '+to
+   :from+' → '+claim.type+' → '+to;
+  link.append(el('span',text));
+  claimRows.push(link);
  }
- if(claims.childElementCount)claims.prepend(el('h3','Linked claims'));
+ claims.append(el('h3','Linked claims'));
+ appendEvidenceRows(claims,claimRows,'claims','No linked claims.',expandedLists);
  const lifecycle=el('details',undefined,'evidence-record-actions');
- lifecycle.append(el('summary','Record actions'),button(e.attributes?.archived?'Restore evidence':'Archive evidence',()=>mutate(()=>setEvidenceArchived(p,id,!e.attributes?.archived))),button('Delete evidence everywhere…',()=>deleteRecord(id)));
- const sourcesGroup=el('details',undefined,'evidence-dossier-group');
- sourcesGroup.open=true;
- sourcesGroup.append(el('summary','Sources'));
- const preview=host.querySelector('.evidence-dossier-media');
- if(preview)sourcesGroup.append(preview);
- sourcesGroup.append(citations);
- const relatedGroup=el('details',undefined,'evidence-dossier-group');
- relatedGroup.open=true;
- relatedGroup.append(el('summary','Related'),used);
- if(claims.childElementCount)relatedGroup.append(claims);
- host.append(sourcesGroup,relatedGroup,lifecycle);
+ const actionsLabel=el('summary','⋯');
+ actionsLabel.setAttribute('aria-label','Record actions');
+ const recordMenu=el('div',undefined,'evidence-dossier-action-list');
+ recordMenu.append(
+  button(e.attributes?.archived?'Restore evidence':'Archive evidence',()=>mutate(()=>setEvidenceArchived(p,id,!e.attributes?.archived))),
+  button('Delete evidence everywhere…',()=>deleteRecord(id))
+ );
+ lifecycle.append(actionsLabel,recordMenu);
+ header.insertBefore(lifecycle,close);
+ panels.related.append(used,claims);
+ return panels;
+ }
+ function appendEvidenceRows(section,rows,label,empty,expandedLists){
+  if(!rows.length){
+   section.append(el('p',empty,'muted'));
+   return;
+  }
+  const list=el('div',undefined,'evidence-dossier-list');
+  const limit=3;
+  const expanded=rows.length>limit&&expandedLists.has(label);
+  list.id='evidence-dossier-list-'+label.replaceAll(' ','-');
+  list.append(...(expanded?rows:rows.slice(0,limit)));
+  section.append(list);
+  if(rows.length<=limit)return;
+  const toggleLabel=expanded=>expanded?'Show fewer '+label:'View all '+label+' ('+rows.length+')';
+  const more=button(toggleLabel(expanded),()=>{
+   const expanded=more.getAttribute('aria-expanded')!=='true';
+   list.replaceChildren(...(expanded?rows:rows.slice(0,limit)));
+   more.setAttribute('aria-expanded',String(expanded));
+   more.textContent=toggleLabel(expanded);
+  });
+  more.dataset.evidenceListToggle=label;
+  more.setAttribute('aria-expanded',String(expanded));
+  more.setAttribute('aria-controls',list.id);
+  section.append(more);
  }
  function openClaim(id){const c=getProject().relationshipClaims?.find(c=>c.id===id);if(c&&c.fromEvidenceId!==center&&c.toEvidenceId!==center)center=c.fromEvidenceId;select(id,'claim');}
  async function createClaim(){const es=entities();if(es.length<2){toast('Create at least two people, organizations or places in Evidence first.',true);return;}const r=await form('Add relationship claim',[{name:'fromEvidenceId',label:'From entity',value:center||es[0].id,type:'select',options:es.map(e=>({value:e.id,label:e.title}))},{name:'toEvidenceId',label:'To entity',value:es.find(e=>e.id!==(center||es[0].id))?.id,type:'select',options:es.map(e=>({value:e.id,label:e.title}))},{name:'type',label:'Relationship type',value:'Reports to',required:true}],'Create claim');if(!r)return;let claim;const candidate=newClaim(r.fromEvidenceId,r.toEvidenceId,{type:r.type});addClaim({...getProject(),relationshipClaims:[...(getProject().relationshipClaims||[])]},candidate);mutate(()=>claim=addClaim(getProject(),candidate));center=claim.fromEvidenceId;openClaim(claim.id);}
