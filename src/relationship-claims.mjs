@@ -38,7 +38,7 @@ export function claimMeaning(p,edge){
    if(!first)return {};
    const uniform=claims.every(claim=>claim.certainty===first.certainty);
    return {label:first.type,arrow:first.directed,certainty:uniform&&first.certainty==='confirmed'?'confirmed':'unverified',
-     claimCertainty:uniform?first.certainty:undefined};
+     claimCertainty:uniform?first.certainty:'mixed'};
  }
  const c=p.relationshipClaims?.find(c=>c.id===edge.claimId);return c?{label:c.type+(c.periodLabel?' · '+c.periodLabel:''),arrow:c.directed,notes:c.notes,citations:c.citations,certainty:c.certainty==='confirmed'?'confirmed':'unverified',claimCertainty:c.certainty}:{};}
 export function removeClaim(p,id){for(const edge of p.connections.filter(c=>c.branchClaims?.includes(id)))rebuildClaimGroup(p,edge,new Set([id]));const removed=new Set(p.connections.filter(c=>c.claimId===id).map(c=>c.id));for(const view of p.views){if(view.connectionLayout?.some(c=>removed.has(c.id))){view.connectionLayout=view.connectionLayout.filter(c=>!removed.has(c.id));view.needsReview=true;}}p.relationshipClaims=(p.relationshipClaims||[]).filter(c=>c.id!==id);p.connections=p.connections.filter(c=>c.claimId!==id);}
@@ -53,6 +53,24 @@ export function reportingLevels(p){
 
 
 export const connectionClaimIds = edge => edge.branchClaims || (edge.claimId ? [edge.claimId] : []);
+
+export function renameConnectionClaims(project, edge, type) {
+  type=type.trim();
+  if(!type||type.length>100)throw Error('Enter a relationship label of 1 to 100 characters.');
+  const ids=new Set(connectionClaimIds(edge));
+  const changed=new Set();
+  for(const claim of project.relationshipClaims||[])if(ids.has(claim.id)&&claim.type!==type){
+    claim.type=type;
+    changed.add(claim.id);
+  }
+  for(const connection of [...project.connections]){
+    if(changed.has(connection.claimId))connection.hierarchy=/^reports[ -]to$/i.test(type);
+    if(!connection.branchClaims?.some(id=>changed.has(id)))continue;
+    const claims=connection.branchClaims.map(id=>project.relationshipClaims.find(claim=>claim.id===id));
+    if(claims.every(claim=>claim.type===type))connection.hierarchy=/^reports[ -]to$/i.test(type);
+    else rebuildClaimGroup(project,connection);
+  }
+}
 
 function branchPairs(edge, cards) {
   return sideIds(edge,'from').flatMap(from => sideIds(edge,'to').map(to => [

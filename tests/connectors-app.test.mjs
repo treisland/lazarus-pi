@@ -16,7 +16,7 @@ seed.boards.push(familyBoard);
 const [mom,dad,son,daughter]=['Mom','Dad','Son','Daughter'].map((title,index)=>addEvidence(seed,{
  ...card('person',100+index%2*460,100+Math.floor(index/2)*380),title,width:220,height:160
 },familyBoard.id));
-const rootClaim=addClaim(seed,newClaim(mom.evidenceId,son.evidenceId,{type:'Parent of',certainty:'confirmed'}));
+const rootClaim=addClaim(seed,newClaim(mom.evidenceId,son.evidenceId,{certainty:'confirmed'}));
 const familyLink=placeClaim(seed,rootClaim.id,familyBoard.id);
 await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(seed));
 const env={...process.env,TH_TEST_DIR:dir,TH_TEST_ASSET:fixture,TH_TEST_USERDATA:path.join(temp,'profile')};delete env.ELECTRON_RUN_AS_NODE;
@@ -105,6 +105,11 @@ try{
    await page.getByRole('button',{name:'Add '+side+' branch…',exact:true}).click();
    await page.locator('select[name=card]').selectOption(person.id);
    await page.locator('#dialog-submit').click();
+   if(side==='from'){
+     await page.locator('#input-dialog input[name=type]').fill('Parent of');
+     assert.equal(await page.locator('#input-dialog input[name=type]').inputValue(),'Parent of');
+     await page.getByRole('button',{name:'Review claims',exact:true}).click();
+   }
    const preview=page.locator('textarea[name=pairs]');
    await preview.waitFor();
    assert.match(await preview.inputValue(),new RegExp(side==='from'?'Dad Parent of Son':'Dad Parent of Daughter'));
@@ -115,6 +120,24 @@ try{
  assert.equal(familyEdge().branchClaims.length,4);
  assert(familyEdge().branchClaims.includes(rootClaim.id));
  assert.equal(await page.getByRole('button',{name:'Mom Parent of Son · confirmed',exact:true}).count(),1);
+ assert(claimBoard.relationshipClaims.every(claim=>claim.type==='Parent of'));
+ const originalIds=familyEdge().branchClaims;
+ await family.press('F2');
+ await page.locator('#input-dialog input[name=type]').fill('Guardian of');
+ await submit();
+ claimBoard=await save();
+ assert.deepEqual(familyEdge().branchClaims,originalIds);
+ assert(claimBoard.relationshipClaims.every(claim=>claim.type==='Guardian of'));
+ await page.getByRole('button',{name:'Edit relationship label…',exact:true}).click();
+ await page.locator('#input-dialog input[name=type]').fill('Parent of');
+ await submit();
+ const certainty=page.getByRole('combobox',{name:'Certainty for Dad → Daughter',exact:true});
+ await certainty.selectOption('confirmed');
+ claimBoard=await save();
+ const verified=claimBoard.relationshipClaims.find(claim=>claim.fromEvidenceId===dad.evidenceId&&claim.toEvidenceId===daughter.evidenceId);
+ assert.equal(verified.certainty,'confirmed');
+ assert.deepEqual(familyEdge().branchClaims,originalIds);
+ assert.equal(await page.locator('#viewport').isVisible(),true);
  const labelFits=await family.evaluate(group=>{
    const text=group.querySelector('.connection-label').getBBox();
    const background=group.querySelector('.connection-label-background').getBBox();

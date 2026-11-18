@@ -4,7 +4,7 @@ export const ENTITY_KINDS=['person','organization','location'];
 export const entityKind=c=>c.type==='person'?(c.attributes?.entityKind||'person'):c.type==='event'?'event':'evidence';
 export function supportingEvidence(p,c){const ids=new Set(c.attributes?.linkedEvidenceIds||[]);for(const edge of p.connections){const end=['from','to'].find(end=>sideIds(edge,end).includes(c.id));if(!end)continue;for(const id of sideIds(edge,end==='from'?'to':'from')){const other=resolvedCard(p,id);if(other&&entityKind(other)==='evidence')ids.add(other.evidenceId);}}return p.evidence.filter(e=>e.id!==c.evidenceId&&ids.has(e.id));}
 export function matchesPeople(c,filter={}){return (!filter.kind||entityKind(c)===filter.kind)&&(!filter.status||c.status===filter.status);}
-export function relationshipCertainty(c){return c.claimCertainty==='disputed'?'Disputed':c.certainty==='confirmed'?'Confirmed':'Unverified';}
+export function relationshipCertainty(c){return c.claimCertainty==='mixed'?'Mixed certainty':c.claimCertainty==='disputed'?'Disputed':c.certainty==='confirmed'?'Confirmed':'Unverified';}
 export function validatePeople(p){
  const point=v=>v&&Number.isFinite(v.x)&&Math.abs(v.x)<=100000&&Number.isFinite(v.y)&&Math.abs(v.y)<=100000;
  const evs=new Set(p.evidence.map(e=>e.id)),sources=new Map(p.sources.map(s=>[s.id,s]));

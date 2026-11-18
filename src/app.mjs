@@ -9,7 +9,7 @@ import {mountVoiceNotes} from './voice-notes-ui.mjs';
 import {entityImageSourceId,photoEntity,setEntityPortrait,useExistingImageAsPortrait,chooseEntityPortrait,mountEntityImageActions} from './entity-images.mjs';
 import {mountResearchWorkspaces} from './research-workspaces.mjs';
 import {eventAttributes,eventDateText} from './timeline-events.mjs';
-import {applyClaimBranches, connectionClaimIds, planClaimBranches, updateClaim,removeClaim,newClaim,addClaim} from './relationship-claims.mjs';
+import {applyClaimBranches, connectionClaimIds, planClaimBranches, renameConnectionClaims, CLAIM_CERTAINTIES, updateClaim,removeClaim,newClaim,addClaim} from './relationship-claims.mjs';
 import {mountBoardActions} from './board-actions-ui.mjs';
 import {mountBoardNavigation} from './board-navigation.mjs';
 import {stackedCards,mediaReplacementImpact,replaceEvidenceMedia} from './board-actions-model.mjs';
@@ -469,13 +469,32 @@ function decorateBranchEditor(host,connection){
    }
  }
  if(connection.branchClaims){
+   const rename=document.createElement('button');rename.type='button';rename.textContent='Edit relationship label…';
+   rename.onclick=()=>run(()=>renameBranchClaims(connection));editor.append(rename);
    const heading=document.createElement('h4');heading.textContent='Shared claims';editor.append(heading);
    for(const id of shared){
      const claim=project.relationshipClaims.find(claim=>claim.id===id);
      const from=project.evidence.find(item=>item.id===claim.fromEvidenceId),to=project.evidence.find(item=>item.id===claim.toEvidenceId);
      const button=document.createElement('button');button.type='button';button.className='relationship-link';
      button.textContent=from.title+' '+claim.type+' '+to.title+' · '+claim.certainty;
-     button.onclick=()=>researchWorkspaces.openClaim(id);editor.append(button);
+     button.onclick=()=>researchWorkspaces.openClaim(id);
+     const status=document.createElement('label');status.className='field';status.textContent='Certainty';
+     const field=document.createElement('select');
+     field.setAttribute('aria-label','Certainty for '+from.title+' → '+to.title);
+     for(const certainty of CLAIM_CERTAINTIES){
+       const option=document.createElement('option');option.value=certainty;
+       option.textContent=certainty[0].toUpperCase()+certainty.slice(1);
+       field.append(option);
+     }
+     field.value=claim.certainty;
+     field.onchange=()=>{
+       const certainty=field.value;
+       mutate(()=>updateClaim(project,id,{certainty}));
+       $('#inspector [data-branch-certainty="'+id+'"]')?.focus();
+     };
+     field.dataset.branchCertainty=id;
+     status.append(field);
+     const row=document.createElement('div');row.append(button,status);editor.append(row);
    }
    for(const field of ['label','relationshipType','certainty','arrow'])host.querySelector('[data-field='+field+']')?.closest('label')?.remove();
  }else if(isBranched(connection)&&connectionIds(connection).every(id=>resolvedCard(project,id)?.type==='person')){
@@ -492,27 +511,45 @@ async function chooseBranchCard(connection,end,candidates,replacing){
  const ids=sideIds(connection,end);
  await editBranchSide(connection,end,replacing?ids.map(id=>id===replacing?result.card:id):[...ids,result.card]);
 }
+async function renameBranchClaims(connection){
+ const before=project;
+ const value=effectiveConnection(project,connection).label;
+ const result=await form('Edit relationship label',[{name:'type',label:'Relationship label',value,max:100,required:true}],'Save label');
+ if(!result||project!==before||!project.connections.includes(connection)||result.type.trim()===value)return;
+ const candidate=clone(project);
+ renameConnectionClaims(candidate,candidate.connections.find(edge=>edge.id===connection.id),result.type);
+ validateProject(candidate);
+ mutate(()=>{project=candidate;});
+}
 async function editBranchSide(connection,end,ids,{remove=false}={}){
  const before=project;
  const shared=connectionClaimIds(connection);
  if(!shared.length&&end){mutate(()=>setBranchSide(connection,end,ids));return;}
- const proposed=clone(connection);
+ const seed=project.relationshipClaims?.find(claim=>claim.id===shared[0]);
+ let type=seed?.type||connection.label.trim().slice(0,100);
+ if(!remove&&(!type||(!isBranched(connection)&&/^related to$/i.test(type)))){
+   const result=await form('Name the branching relationship',[{name:'type',label:'Relationship label',value:type,max:100,required:true}],'Review claims');
+   if(!result||project!==before||!project.connections.includes(connection))return;
+   type=result.type.trim();
+   if(!type)throw Error('Enter a relationship label.');
+ }
+ const candidate=clone(project), edge=candidate.connections.find(edge=>edge.id===connection.id);
+ if(seed&&seed.type!==type)renameConnectionClaims(candidate,edge,type);
+ const proposed=clone(edge);
  if(end)setBranchSide(proposed,end,ids);
- const claim=project.relationshipClaims?.find(claim=>claim.id===shared[0]);
- const template=claim||{type:connection.label.trim().slice(0,100)||'Related to',directed:effectiveConnection(project,connection).arrow};
- const plan=planClaimBranches(project,proposed,template);
+ const plan=planClaimBranches(candidate,proposed,{type,directed:seed?.directed??effectiveConnection(project,connection).arrow});
  if(!remove){
-   const name=id=>project.evidence.find(item=>item.id===id)?.title||'Entity';
+   const name=id=>candidate.evidence.find(item=>item.id===id)?.title||'Entity';
    const preview=plan.ids.map(id=>{
      const added=plan.created.find(claim=>claim.id===id);
-     const claim=added||project.relationshipClaims.find(claim=>claim.id===id);
-     return name(claim.fromEvidenceId)+' '+claim.type+' '+name(claim.toEvidenceId)+' ('+(added?'create':'reuse')+' · '+claim.certainty+(claim.periodLabel?' · '+claim.periodLabel:'')+')';
+     const claim=added||candidate.relationshipClaims.find(claim=>claim.id===id);
+     const action=added?'create':id===seed?.id&&seed.type!==type?'rename':'reuse';
+     return name(claim.fromEvidenceId)+' '+claim.type+' '+name(claim.toEvidenceId)+' ('+action+' · '+claim.certainty+(claim.periodLabel?' · '+claim.periodLabel:'')+')';
    }).join('\n');
    const accepted=await form('Review shared claims',[{name:'pairs',label:'Claims shown by this connection',type:'textarea',value:preview,readOnly:true}],'Save branches');
    if(!accepted||project!==before||!project.connections.includes(connection))return;
  }
- const candidate=clone(project);
- applyClaimBranches(candidate,candidate.connections.find(edge=>edge.id===connection.id),clone(proposed),clone(plan));
+ applyClaimBranches(candidate,edge,proposed,plan);
  validateProject(candidate);
  mutate(()=>{project=candidate;});
 }
@@ -978,7 +1015,7 @@ mountBoardIntake({host:$('#viewport'),enabled:()=>!deskOpen&&hasWorkspace&&mode=
 $('#viewport').tabIndex=0;$('#viewport').setAttribute('aria-label','Evidence board. Drop files or links here; paste when the board has focus.');
 boardNavigation=mountBoardNavigation({host:$('#viewport'),getItems:()=>{const result=filteredCards({scope:'board'}).map(visibleGeometry),seen=new Set();return [...result,...junctions(project).filter(j=>j.boardId===activeBoardId).map(j=>({...j,width:20,height:20}))].filter(c=>!seen.has(c.id)&&seen.add(c.id));},getSelection:()=>selectedKind==='card'?selection:[],getCamera:()=>({...viewport}),setCamera:value=>{viewport={...value};transformWorld();},getContext:()=>project.id+':'+activeBoardId});
 entityImageUI=mountEntityImageActions({getProject:()=>project,mutate,form,refresh:renderAll,toast,thumbnail:entityThumbnail,choosePortrait:attachPortrait});
-boardActions=mountBoardActions({convertImage:(id,kind)=>entityImageUI.convert(project.cards.find(c=>c.id===id)?.evidenceId,kind),usePortrait:id=>entityImageUI.portrait(project.cards.find(c=>c.id===id)?.evidenceId),focusEntity:id=>personEvidence.focus(id),attachAudio:id=>personEvidence.audio(id),openSharedClaim:id=>researchWorkspaces.openClaim(id),branchActions:connection=>{
+boardActions=mountBoardActions({convertImage:(id,kind)=>entityImageUI.convert(project.cards.find(c=>c.id===id)?.evidenceId,kind),usePortrait:id=>entityImageUI.portrait(project.cards.find(c=>c.id===id)?.evidenceId),focusEntity:id=>personEvidence.focus(id),attachAudio:id=>personEvidence.audio(id),openSharedClaim:id=>researchWorkspaces.openClaim(id),editBranchLabel:connection=>run(()=>renameBranchClaims(connection)),branchActions:connection=>{
  const candidates=branchCandidates(connection);
  return candidates.length?connectionSides.filter(end=>sideIds(connection,end).length<branchLimit).map(end=>({
    label:'Add '+end+' branch…',action:()=>run(()=>chooseBranchCard(connection,end,candidates))
