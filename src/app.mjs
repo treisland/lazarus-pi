@@ -1,5 +1,6 @@
 import {branchAnchor, branchGeometry, branchLabelPoint, branchLayoutKeys, branchLimit, branchRouteKeys, connectionIds, connectionSides, hasEndpoint, isBranched, setBranchSide, sideIds} from './branching-connections.mjs';
 import {mountBoardToolbar} from './board-toolbar.mjs';
+import {applyBoardLayout, planBoardLayout} from './board-layouts.mjs';
 import {mountWorkspaceLayout} from './workspace-layout.mjs';
 import {mountPersonEvidence} from './person-evidence-ui.mjs';
 import {audioRecord} from './person-evidence-model.mjs';
@@ -216,7 +217,15 @@ function updateBoardToolbar(){
  const count=filter.include.length+filter.exclude.length+
   [search,filter.untagged,filter.type,filter.status,filter.privacy,filter.dateFrom,filter.dateTo,
    ...(peopleUI.active()?[peopleUI.filter.kind,peopleUI.filter.certainty]:[])].filter(Boolean).length;
- boardToolbar.update(mode==='research'&&panel==='board',count);
+ const board=project.boards.find(board=>board.id===activeBoardId);
+ boardToolbar.update(mode==='research'&&panel==='board',count,board?.arrangement?.mode||'freeform');
+}
+function arrangeBoard(layout, root=safeSelectedCardId()){
+ const board=project.boards.find(board=>board.id===activeBoardId);
+ const plan=planBoardLayout(project,activeBoardId,layout,root);
+ if(!plan||(!board.arrangement&&layout==='freeform'))return;
+ mutate(()=>applyBoardLayout(project,board,layout,plan));
+ fitBoard({includeCollapsed:true});
 }
 function renderAll(){
  workspaceLayout?.update();
@@ -630,8 +639,9 @@ function renderStory(){
  if(presenting)run(()=>window.desktop.present({project:clone(project),viewId:v.id,step,reduced}));
 }
 
-function fitBoard(){
+function fitBoard({includeCollapsed=false}={}){
  const cards=[...allCards(project).filter(c=>c.boardId===activeBoardId&&!c.attributes?.archived&&!project.sections.some(s=>s.id===c.sectionId&&s.collapsed)).map(visibleGeometry),...junctions(project).filter(j=>j.boardId===activeBoardId).map(j=>({...j,width:24,height:24})),...project.connections.filter(c=>c.boardId===activeBoardId).flatMap(c=>[...['from','to'].filter(end=>c[end]===null).map(end=>c[end+'Point']),...branchRouteKeys.map(key=>c[key]).filter(Boolean)].map(point=>({...point,width:24,height:24})))];
+ if(includeCollapsed)for(const section of project.sections)if(section.boardId===activeBoardId&&section.collapsed)cards.push({...section,width:Math.min(section.width,300),height:68});
  const rect=$('#viewport').getBoundingClientRect();if(!cards.length||rect.width<1)return;
  const minX=Math.min(...cards.map(c=>c.x))-55,minY=Math.min(...cards.map(c=>c.y))-70,maxX=Math.max(...cards.map(c=>c.x+c.width))+55,maxY=Math.max(...cards.map(c=>c.y+c.height))+50;
  viewport.zoom=Math.max(.000001,Math.min(1.1,rect.width/(maxX-minX),rect.height/(maxY-minY)));viewport.x=(rect.width-(maxX-minX)*viewport.zoom)/2-minX*viewport.zoom;viewport.y=(rect.height-(maxY-minY)*viewport.zoom)/2-minY*viewport.zoom;transformWorld();
@@ -1102,7 +1112,7 @@ for(const [className,label] of [['full-label','Connection defaults…'],['compac
  connectionDefaultsButton.append(text);
 }
 connectionDefaultsButton.onclick=connectionUI.showDefaults;
-const boardToolbar=mountBoardToolbar(connectionDefaultsButton);
+const boardToolbar=mountBoardToolbar(connectionDefaultsButton,layout=>run(()=>arrangeBoard(layout)));
 setupCardMenu({triggers:[$('#add-evidence'),$('#empty-add'),workspaceLayout.addButton,workspaceLayout.railAddButton,boardToolbar.addButton],onChoose:type=>run(()=>addCard(type))});
 const sourceLibrary=mountSourceLibrary({host:$('#sources-panel'),getProject:()=>project,getSelected:()=>selectedKind==='source'?selection[0]:null,getGlobalSearch:()=>search,onSelect:id=>select(id,'source'),onPreview:source=>run(()=>preview(source.id,{viewer:!!viewerKind(source)})),onAdd:source=>addSourceCard(source.id),onRelink:source=>run(async()=>{await window.desktop.relinkSource(source.id);sourceLibrary.refresh(source.id);assetCache.delete(source.id);renderAll();}),onOpen:source=>run(()=>window.desktop.openSource(source.id)),previews:sourcePreviews,desktop:window.desktop});
 mountBoardIntake({host:$('#sources-panel'),enabled:()=>!deskOpen&&mode==='research'&&panel==='sources'&&!intakeBusy,onError:message=>toast(message,true),onReceive:async({files,text})=>{intakeBusy=true;try{await pending;const result=await window.desktop.importEvidence(clone(project),files);projectPath=result.projectPath;isDraftProject=!!result.isDraft;const additions=[];for(const item of [...result.results.filter(r=>r.source),...text]){let source=item.source;if(item.url)source=project.sources.find(s=>s.url===item.url)||additions.find(s=>s.url===item.url)||{id:uid(),title:item.url.slice(0,200),kind:'url',url:item.url,description:'',date:'',author:''};if(!source&&item.text)source={id:uid(),title:item.text.split('\n')[0].slice(0,200),kind:'reference',description:item.text,url:'',date:'',author:''};if(source&&!project.sources.some(s=>s.id===source.id)&&!additions.some(s=>s.id===source.id))additions.push(source);}if(additions.length){mutate(()=>project.sources.push(...additions),{render:false});await persist();selectedKind='source';selection=[additions[0].id];}renderAll();const errors=result.results.filter(r=>r.error);toast('Added '+additions.length+' sources.'+(errors.length?' Could not import: '+errors.map(r=>r.name+': '+r.error).join('; '):''),!!errors.length);}finally{intakeBusy=false;}}});
@@ -1114,7 +1124,7 @@ mountBoardIntake({host:$('#viewport'),enabled:()=>!deskOpen&&hasWorkspace&&mode=
 $('#viewport').tabIndex=0;$('#viewport').setAttribute('aria-label','Evidence board. Drop files or links here; paste when the board has focus.');
 boardNavigation=mountBoardNavigation({host:$('#viewport'),getItems:()=>{const result=filteredCards({scope:'board'}).map(visibleGeometry),seen=new Set();return [...result,...junctions(project).filter(j=>j.boardId===activeBoardId).map(j=>({...j,width:20,height:20}))].filter(c=>!seen.has(c.id)&&seen.add(c.id));},getSelection:()=>selectedKind==='card'?selection:[],getCamera:()=>({...viewport}),setCamera:value=>{viewport={...value};transformWorld();},getContext:()=>project.id+':'+activeBoardId});
 entityImageUI=mountEntityImageActions({getProject:()=>project,mutate,form,refresh:renderAll,toast,thumbnail:entityThumbnail,choosePortrait:attachPortrait});
-boardActions=mountBoardActions({convertImage:(id,kind)=>entityImageUI.convert(project.cards.find(c=>c.id===id)?.evidenceId,kind),usePortrait:id=>entityImageUI.portrait(project.cards.find(c=>c.id===id)?.evidenceId),focusEntity:id=>personEvidence.focus(id),attachAudio:id=>personEvidence.audio(id),openSharedClaim:id=>researchWorkspaces.openClaim(id),editBranchLabel:connection=>run(()=>renameBranchClaims(connection)),branchActions:connection=>{
+boardActions=mountBoardActions({centerRadial:id=>arrangeBoard('radial',id),convertImage:(id,kind)=>entityImageUI.convert(project.cards.find(c=>c.id===id)?.evidenceId,kind),usePortrait:id=>entityImageUI.portrait(project.cards.find(c=>c.id===id)?.evidenceId),focusEntity:id=>personEvidence.focus(id),attachAudio:id=>personEvidence.audio(id),openSharedClaim:id=>researchWorkspaces.openClaim(id),editBranchLabel:connection=>run(()=>renameBranchClaims(connection)),branchActions:connection=>{
  const candidates=branchCandidates(connection);
  return candidates.length?connectionSides.filter(end=>sideIds(connection,end).length<branchLimit).map(end=>({
    label:'Add '+end+' branch…',action:()=>run(()=>chooseBranchCard(connection,end,candidates))

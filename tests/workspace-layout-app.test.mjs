@@ -101,5 +101,33 @@ try{
  assert(await page.locator('#focus-toolbar').isHidden());
  assert(await page.locator('#inspector').isHidden());
  assert(await page.locator('#rail-add-evidence').isVisible());
+ const layoutPicker=page.locator('#board-layout'),layoutPanel=page.locator('#board-layout-panel');
+ const chooseLayout=async label=>{
+  await layoutPicker.click();
+  await layoutPanel.getByRole('button',{name:label,exact:true}).click();
+  await layoutPanel.waitFor({state:'hidden'});
+ };
+ const original=await save(),originalCards=original.cards.map(({id,x,y})=>({id,x,y}));
+ await chooseLayout('Top down');
+ const arranged=await save();
+ assert.equal(arranged.boards[0].arrangement.mode,'top-down');
+ assert.deepEqual(arranged.connections,original.connections);
+ assert.notDeepEqual(arranged.cards.map(({id,x,y})=>({id,x,y})),originalCards);
+ await layoutPicker.click();
+ assert.equal(await layoutPanel.getByRole('button',{name:'Top down',exact:true}).getAttribute('aria-pressed'),'true');
+ await page.keyboard.press('Escape');
+ await layoutPanel.waitFor({state:'hidden'});
+ await page.locator('#undo').click();
+ assert.deepEqual((await save()).cards.map(({id,x,y})=>({id,x,y})),originalCards);
+ await page.locator('#redo').click();
+ await chooseLayout('Left to right');
+ await chooseLayout('Circular');
+ await chooseLayout('Freeform');
+ assert.deepEqual((await save()).cards.map(({id,x,y})=>({id,x,y})),originalCards);
+ await node(first.id).click({button:'right'});
+ await page.locator('#board-context-menu').getByRole('menuitem',{name:'Center radial layout here'}).click();
+ assert.equal((await save()).boards[0].arrangement.mode,'radial');
+ await chooseLayout('Freeform');
+ console.log('PASS board layouts, keyboard dismissal, radial shortcut, Undo and Freeform restoration');
 assert.deepEqual(errors,[]);console.log('PASS startup returns to the canvas with temporary panels closed');
 }finally{const process=app.process();let timer;try{await Promise.race([app.close(),new Promise(resolve=>timer=setTimeout(()=>{process?.kill();resolve();},5000))]);}finally{clearTimeout(timer);}}

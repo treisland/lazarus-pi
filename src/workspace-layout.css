@@ -50,6 +50,29 @@ body.canvas-first .zoom-controls #fit { font-size: 12px; width: auto; padding-in
 }
 .board-tool-popover :is(.people-controls,.people-filters,.tag-filters) { padding: 4px; }
 .board-tool-popover .people-toolbar { flex-wrap: wrap; }
+.zoom-controls #board-layout { width: auto; font-size: 12px; white-space: nowrap; }
+#board-layout::after { content: ' ⌄'; }
+#board-layout-panel {
+ position-area: top span-left;
+ position-try-fallbacks: flip-inline, flip-block;
+ margin: 0 0 6px;
+ width: max-content;
+ max-width: min(420px, calc(100vw - 20px));
+ padding: 6px;
+}
+.board-layout-choices { display: grid; min-width: 195px; }
+.board-layout-choices button {
+ display: grid;
+ grid-template-columns: 24px 1fr 18px;
+ align-items: center;
+ gap: 8px;
+ text-align: left;
+ border-color: transparent;
+ background: transparent;
+}
+.board-layout-choices button:is(:hover,[aria-pressed=true]) { background: var(--accent-soft); }
+.board-layout-choices svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.board-layout-choices button[aria-pressed=false] .layout-check { visibility: hidden; }
 @media (max-width: 900px) {
  body.canvas-first .topbar { gap: 6px; padding-inline: 10px; }
  body.canvas-first .topbar .brand { font-size: 15px; gap: 6px; }

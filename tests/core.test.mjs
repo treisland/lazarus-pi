@@ -1,7 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {applyBoardLayout,planBoardLayout} from '../src/board-layouts.mjs';
+import {newConnection} from '../src/connectors.mjs';
 import {sampleProject,validateProject,duplicateCards,removeCard,History,audienceProjection,clone,migrateProject,allCards,evidenceFor,reuseEvidence,deleteEvidence,captureView,card,addEvidence} from '../src/core.mjs';
 test('sample project passes strict identity/reference validation',()=>assert.equal(validateProject(sampleProject()).cards.length,5));
+test('board layouts follow branch endpoints, shared children and cycles',()=>{
+ const p=sampleProject(),board=p.boards[0],[root,left,right,shared,loose]=p.cards;
+ const edge=(from,to)=>newConnection(board.id,from.id,to.id);
+ p.connections=[
+  {...edge(root,left),branches:{from:[],to:[right.id]}},
+  edge(left,shared),edge(right,shared),edge(shared,root)
+ ];
+ const original=clone(p);
+ for(const [mode,axis,size] of [['top-down','y','height'],['left-right','x','width']]){
+  const plan=planBoardLayout(p,board.id,mode,root.id);
+  const positions=new Map(plan.map(position=>[position.item.id,position]));
+  const after=(first,second)=>assert(positions.get(first.id)[axis]+first[size]<=positions.get(second.id)[axis]);
+  assert.equal(plan.length,5);
+  after(root,left);after(root,right);after(left,shared);after(right,shared);after(shared,loose);
+  applyBoardLayout(p,board,mode,plan);
+  validateProject(p);
+ }
+ const radial=planBoardLayout(p,board.id,'radial',shared.id);
+ const center=id=>{const {item,x,y}=radial.find(position=>position.item.id===id);return [x+item.width/2,y+item.height/2];};
+ const [x,y]=center(shared.id);
+ const distance=id=>{const [a,b]=center(id);return Math.hypot(a-x,b-y);};
+ assert(Math.abs(distance(left.id)-distance(right.id))<0.001);
+ assert(Math.abs(distance(left.id)-distance(root.id))<0.001);
+ applyBoardLayout(p,board,'radial',radial);
+ assert.deepEqual(p.connections,original.connections);
+ applyBoardLayout(p,board,'freeform',planBoardLayout(p,board.id,'freeform'));
+ assert.deepEqual(p,original);
+});
 test('duplication remaps only internal links and preserves originals',()=>{const p=sampleProject(),ids=p.cards.slice(0,3).map(c=>c.id),added=duplicateCards(p,ids);assert.equal(added.length,3);assert.equal(p.connections.length,5);for(const c of p.connections.slice(3)){assert(added.includes(c.from));assert(added.includes(c.to));}validateProject(p);});
 test('delete is reference-safe and Undo restores the original identities',()=>{let p=sampleProject();const original=clone(p),h=new History();h.record(p);removeCard(p,p.cards[1].id);validateProject(p);assert.equal(p.connections.length,0);p=h.undo(p);assert.deepEqual(p,original);p=h.redo(p);assert.equal(p.cards.length,4);});
 test('audience uses an allowlist and excludes private cards and source originals',()=>{const p=sampleProject(),privateEvidence=p.evidence.find(c=>c.private),privateCard=p.cards.find(c=>c.evidenceId===privateEvidence.id);privateEvidence.text='SECRET_CANARY';p.notebook='SECRET_NOTEBOOK';p.views[0].notes='SECRET_NOTES';p.views[0].cardIds.push(privateCard.id);p.sources[0].asset='assets/secret.wav';p.sources[0].description='SECRET_SOURCE';const d=audienceProjection(p,p.views[0].id),serialized=JSON.stringify(d);assert(!serialized.includes('SECRET'));assert(!serialized.includes('assets/'));assert(!serialized.includes(privateCard.id));assert.equal(d.cards.length,3);assert(d.cards[0].citations[0].title);});
