@@ -28,5 +28,5 @@ export function mountBoardNavigation({host,getItems,getSelection,getCamera,setCa
  svg.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();e.stopPropagation();const camera=getCamera(),step=e.shiftKey?120:40;if(!previous)previous={...camera};setCamera({...camera,x:camera.x+(e.key==='ArrowLeft'?step:e.key==='ArrowRight'?-step:0),y:camera.y+(e.key==='ArrowUp'?step:e.key==='ArrowDown'?-step:0)});schedule();};
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&gesture){e.preventDefault();e.stopImmediatePropagation();setCamera(gesture.camera);gesture=null;schedule();}},true);
  new ResizeObserver(()=>{shapesDirty=true;if(host.clientWidth>0&&host.clientWidth<600&&open){open=false;autoCollapsed=true;applyOpen();}else if(host.clientWidth>=600&&autoCollapsed&&localStorage.getItem('th-board-minimap')==='true'){open=true;autoCollapsed=false;applyOpen();}schedule();}).observe(host);applyOpen();
- return {schedule,fitSelection:()=>fit.click(),reset:()=>{previous=null;lastContext=getContext();schedule(true);}};
+ return {schedule,fitSelection:()=>focus(getItems().filter(c=>getSelection().includes(c.id))),shiftOrigin(dx,dy){if(previous){previous.x+=dx;previous.y+=dy;}schedule();},reset:()=>{previous=null;lastContext=getContext();schedule(true);}};
 }
