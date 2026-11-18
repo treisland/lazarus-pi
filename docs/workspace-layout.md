@@ -27,3 +27,11 @@ Exiting restores the previous panel configuration and keeps the current board po
 8. Reload with panels collapsed, and reload while focused. Preferences should persist, while focus starts off with a usable navigation/exit path. Repeat at a narrow window size and with a dark theme.
 
 Automated command: `npm run test:workspace-layout`. The full source gate and packaged runner include the new Electron suite. User manual acceptance remains separate from automated verification.
+
+## Verified local candidate
+
+Runtime source: `1ce696e558cebabbefd8fb01358da6f2bb2410dd`. Full source gate passed (`test-results/workspace-layout-full-check.log`, exit 0); the final focused checks also cover editable evidence details, connection drawing/Undo/Redo and nested media full-screen dismissal. All **33 packaged suites** passed against the rebuilt Windows application (`test-results/workspace-layout-packaged-check.log`, `test-results/packaged-verification.json`, exit 0).
+
+Portable application: `release/True Holmes-win32-x64/True Holmes.exe` (keep its complete output folder together). App archive SHA-256: `b08d3f05532e04cbac63ecee6f8c3b422dfcbe38751cb5a7dab7d77d7bae1be4`. The manifest and verification report agree on source/hash; no runtime changes were present at build time. Independent roadmap edits were excluded from the artifact; prototype `output/` files are excluded by the packager.
+
+On another machine, fetch and switch to `codex/panels-and-focus-mode`, run `npm ci`, then `npm start`. User manual acceptance remains pending.
