@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('desktop',Object.freeze({
  importSource:options=>ipcRenderer.invoke('source:import',options),
  importEvidence:async(project,files)=>{if(files.length>64)throw Error('Import up to 64 files at a time.');const items=[];let total=0;for(const file of files){const nativePath=webUtils.getPathForFile(file);if(nativePath){items.push({name:file.name,path:nativePath});continue;}if(file.size>50*1024*1024||total+file.size>100*1024*1024){items.push({name:file.name,error:'Clipboard import exceeds the 50 MB file or 100 MB batch limit.'});continue;}total+=file.size;items.push({name:file.name,bytes:new Uint8Array(await file.arrayBuffer())});}return ipcRenderer.invoke('evidence:import',{project,items});},
  fetchLinkPreview:url=>ipcRenderer.invoke('evidence:link-preview',url),
+ fetchYouTubeTitle:id=>ipcRenderer.invoke('source:youtube-title',id),
  linkSource:options=>ipcRenderer.invoke('source:link',options),
  relinkSource:id=>ipcRenderer.invoke('source:relink',id),
  previewMediaCleanup:()=>ipcRenderer.invoke('media:cleanup-preview'),

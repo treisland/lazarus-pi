@@ -10,6 +10,8 @@ const {ProjectLocations,suggestedName}=require('./project-locations.cjs');const 
 const legacyFileAutomation=()=>!!process.env.TH_TEST_DIR&&!process.env.TH_TEST_GUIDED_FILES;
 const {CaseDeskCatalog,cleanThumbnail}=require('./case-desk.cjs');
 const {runWatch}=require('./research-fetch.cjs');
+const {youtubeTitles}=require('./youtube-titles.cjs');
+handle('source:youtube-title',youtubeTitles());
 const {importEvidenceFiles}=require('./evidence-import.cjs');
 let evidenceImportBusy=false;
 handle('evidence:import',async({project,items})=>{

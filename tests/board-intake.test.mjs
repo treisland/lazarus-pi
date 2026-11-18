@@ -1,6 +1,22 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import path from 'node:path';import os from 'node:os';import {createRequire} from 'node:module';
 import {transferText,addIntakeBatch,safeLink} from '../src/board-intake.mjs';import {blankProject,validateProject} from '../src/core.mjs';
 const require=createRequire(import.meta.url),{Store}=require('../electron/storage.cjs'),{importEvidenceFiles}=require('../electron/evidence-import.cjs');
+test('YouTube metadata requests use only a validated video ID, deduplicate, and retry failures',async()=>{
+ const {youtubeTitles}=require('../electron/youtube-titles.cjs'),requests=[];
+ const lookup=youtubeTitles({request:async(url,options)=>{
+  requests.push(url);
+  assert.equal(url.origin,'https://www.youtube.com');
+  assert.equal(url.pathname,'/oembed');
+  assert.equal(options.redirect,'error');
+  return requests.length===1?new Response('Unavailable',{status:404}):Response.json({title:'  Evidence video  '});
+ }});
+ assert.equal(await lookup('https://example.com'),null);
+ assert.equal(await lookup('abcdefghijk'),null);
+ assert.deepEqual(await Promise.all([lookup('abcdefghijk'),lookup('abcdefghijk')]),['Evidence video','Evidence video']);
+ assert.equal(await lookup('abcdefghijk'),'Evidence video');
+ assert.equal(requests.length,2);
+ assert.equal(requests[1].searchParams.get('url'),'https://www.youtube.com/watch?v=abcdefghijk');
+});
 test('local video streams honor byte ranges, HEAD and invalid ranges',async()=>{
  const {mediaResponse}=require('../electron/local-media.cjs'),dir=await fs.mkdtemp(path.join(os.tmpdir(),'th-video-range-')),file=path.join(dir,'range.webm');await fs.writeFile(file,'0123456789');try{
  const part=await mediaResponse(new Request('https://local/video',{headers:{Range:'bytes=2-5'}}),file,'video/webm');assert.equal(part.status,206);assert.equal(part.headers.get('Content-Range'),'bytes 2-5/10');assert.equal(await part.text(),'2345');

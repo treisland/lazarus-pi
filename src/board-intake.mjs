@@ -1,4 +1,5 @@
 import {card,addEvidence} from './core.mjs';
+import {linkSourceTitle} from './youtube-titles.mjs';
 export function safeLink(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4000?u.href:null;}catch{return null;}}
 export function transferText({text='',uri='',html=''}={}){
  if(text.length>20000||html.length>200000||uri.length>20000)throw Error('Paste up to 20,000 characters of text.');
@@ -15,7 +16,7 @@ export function transferText({text='',uri='',html=''}={}){
 }
 export function addIntakeBatch(project,boardId,point,items){
  const ids=[];for(const [i,item] of items.entries()){
-  let source=item.source;if(item.url)source=project.sources.find(s=>safeLink(s.url)===item.url)||{id:crypto.randomUUID(),title:item.url.slice(0,200),kind:'url',url:item.url,description:'',date:'',author:''};
+  let source=item.source;if(item.url)source=project.sources.find(s=>safeLink(s.url)===item.url)||{id:crypto.randomUUID(),title:linkSourceTitle(item.url),kind:'url',url:item.url,description:'',date:'',author:''};
   if(source&&!project.sources.some(s=>s.id===source.id))project.sources.push(source);
   const type=item.kind==='quote'?'quote':item.kind==='note'?'note':['image','audio'].includes(source?.kind)?source.kind:'source',c=card(type,Math.max(-100000,Math.min(99000,point.x+(i%3)*390)),Math.max(-100000,Math.min(99000,point.y+Math.floor(i/3)*370)));
   c.width=350;c.height=320;c.title=(source?.title||item.text.split('\n')[0]||'Pasted evidence').slice(0,200);c.text=item.text||'';
