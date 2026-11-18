@@ -176,10 +176,57 @@ try{
  assert.equal(familyEdge().branchPoint,undefined);
  assert.equal(familyEdge().branchToSplit,undefined);
  await page.getByRole('button',{name:'Remove Daughter branch',exact:true}).click();
+ await submit();
  claimBoard=await save();
  assert.equal(familyEdge().branchClaims.length,2);
  assert.equal(claimBoard.relationshipClaims.length,4);
  assert.deepEqual(errors,[]);
  console.log('PASS shared-claim review, family tree, manual split, reset and board-only removal');
+ const removeLine=async scope=>{
+   await family.press('Shift+F10');
+   await page.getByRole('menuitem',{name:'Delete connection',exact:true}).click();
+   await page.locator('#input-dialog select[name=scope]').selectOption(scope);
+   await submit();
+ };
+ const undo=async()=>{
+   await page.locator('body').evaluate(body=>body.focus());
+   await page.keyboard.press('Control+z');
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ };
+ await removeLine('board');
+ claimBoard=await save();
+ assert.equal(familyEdge(),undefined);
+ assert.equal(claimBoard.relationshipClaims.length,4);
+ await undo();
+ await removeLine('everywhere');
+ claimBoard=await save();
+ assert.equal(familyEdge(),undefined);
+ assert.equal(claimBoard.relationshipClaims.length,2);
+ await undo();
+ await family.press('Enter');
+ await page.getByRole('button',{name:'Mom Parent of Son · confirmed',exact:true}).click();
+ const removeClaimFromRelationships=async scope=>{
+   await page.getByRole('button',{name:'Delete shared claim…',exact:true}).click();
+   await page.locator('#input-dialog select[name=scope]').selectOption(scope);
+   await submit();
+ };
+ await removeClaimFromRelationships('keep');
+ claimBoard=await save();
+ assert(!claimBoard.relationshipClaims.some(item=>item.id===rootClaim.id));
+ const detached=claimBoard.connections.find(edge=>edge.boardId===familyBoard.id&&edge.from===mom.id&&edge.to===son.id);
+ assert.equal(detached.label,'Parent of');
+ assert.equal(detached.claimId,undefined);
+ assert.equal(familyEdge().from,dad.id);
+ await undo();
+ await (await boardControl(page,'[data-panel=board]','navigation')).click();
+ await family.press('Enter');
+ await page.getByRole('button',{name:'Mom Parent of Son · confirmed',exact:true}).click();
+ await removeClaimFromRelationships('everywhere');
+ claimBoard=await save();
+ assert(!claimBoard.relationshipClaims.some(item=>item.id===rootClaim.id));
+ assert(!claimBoard.connections.some(edge=>edge.boardId===familyBoard.id&&edge.from===mom.id&&edge.to===son.id));
+ assert.equal(familyEdge().from,dad.id);
+ console.log('PASS optional board and Relationships deletion scopes, including grouped claims and Undo');
+
  await fs.mkdir('test-results',{recursive:true});await page.screenshot({path:'test-results/connectors.png'});console.log('PASS save/reopen restores the connector network without renderer errors');
 }finally{await app.close();}

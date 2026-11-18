@@ -109,3 +109,26 @@ test('automatic branching clears a trunk obstacle and manual tree splits use boa
  assert.deepEqual(tree.splits,{from:edge.branchFromSplit,to:edge.branchToSplit});
  assert(tree.path.includes('220 260'));
 });
+
+
+test('deleting a shared claim can preserve a standalone line on every board',async()=>{
+ const {newClaim,addClaim,placeClaim,removeClaim}=await import('../src/relationship-claims.mjs');
+ const p=blankProject(), first=p.boards[0].id, second=crypto.randomUUID();
+ p.boards.push({id:second,title:'Second board',folderId:null});
+ const parent=addEvidence(p,card('person'),first), child=addEvidence(p,card('person'),first);
+ const claim=addClaim(p,newClaim(parent.evidenceId,child.evidenceId,{
+   type:'Parent of',certainty:'disputed',notes:'Keep this note',directed:true,periodLabel:'a'.repeat(200)
+ }));
+ const original=[placeClaim(p,claim.id,first),placeClaim(p,claim.id,second)];
+ removeClaim(p,claim.id,{keepBoardConnections:true});
+ validateProject(p);
+ assert.equal(p.relationshipClaims.length,0);
+ assert.deepEqual(p.connections.map(edge=>edge.id),original.map(edge=>edge.id));
+ for(const edge of p.connections){
+   assert.match(edge.label,/^Parent of/);
+   assert.equal(edge.notes,'Keep this note');
+   assert.equal(edge.claimId,undefined);
+   assert.equal(edge.arrow,true);
+   assert.equal(edge.claimCertainty,'disputed');
+ }
+});

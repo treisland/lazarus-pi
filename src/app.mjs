@@ -358,7 +358,19 @@ function renderInspector(){
  const el=$('#inspector'),s=selected();
  const subject=mode==='story'?'view:'+project.views[viewIndex]?.id:selectedKind+':'+selection.join(',');if(el.dataset.subject!==subject){el.scrollTop=0;el.dataset.subject=subject;}
  if(mode==='research'&&selectedKind==='evidence'){researchWorkspaces?.renderEvidenceInspector(el,selection[0]);entityImageUI?.decorate(el,s);if(s){const section=document.createElement('section');section.innerHTML='<h3>Linked notes</h3>'+evidenceNotesMarkup(s.id);el.append(section);personEvidence.decorate(el,'evidence',s);}return;}
- if(mode==='research'&&(selectedKind==='claim'||selectedKind==='connection'&&s?.claimId)){researchWorkspaces?.renderClaimInspector(el,s?.claimId||selection[0]);if(selectedKind==='connection'&&s?.claimId)decorateBranchEditor(el,s);return;}
+ if(mode==='research'&&(selectedKind==='claim'||selectedKind==='connection'&&s?.claimId)){
+   researchWorkspaces?.renderClaimInspector(el,s?.claimId||selection[0]);
+   if(selectedKind==='connection'&&s?.claimId){
+     decorateBranchEditor(el,s);
+     if(panel==='board'){
+       const remove=document.createElement('button');remove.type='button';remove.className='danger-text';
+       remove.textContent='Remove board connection…';
+       remove.onclick=()=>run(()=>deleteBoardConnections(selection));
+       el.querySelector('h2')?.after(remove);
+     }
+   }
+   return;
+ }
  if(mode==='story'){
  const v=project.views[viewIndex];
  el.innerHTML='<div class="inspector-title">View settings</div>'+(v?label('View title',input('view-title',v.title))+label('Chapter',options('view-chapter',v.chapterId,project.chapters.map(c=>({value:c.id,label:c.title}))))+viewControls(v)+'<label class="check-field"><input type="checkbox" data-field="view-reveal" '+(v.reveal?'checked':'')+'> Reveal evidence in steps</label><div class="inspector-block"><h3>Reveal order</h3>'+v.cardIds.map((id,i)=>'<div class="story-order-row"><span>'+esc(resolvedCard(project,id)?.title)+'</span><button data-story-order="'+id+'" data-direction="-1" '+(!i?'disabled':'')+' aria-label="Move evidence earlier">↑</button><button data-story-order="'+id+'" data-direction="1" '+(i===v.cardIds.length-1?'disabled':'')+' aria-label="Move evidence later">↓</button></div>').join('')+'<h3>Included evidence</h3>'+allCards(project).filter(c=>c.boardId===v.boardId).map(c=>'<label class="check-field"><input type="checkbox" data-view-card="'+c.id+'" '+(v.cardIds.includes(c.id)?'checked':'')+' '+(c.private?'disabled':'')+'>'+esc(c.title)+(c.private?' · Private':'')+'</label>').join('')+'</div><p class="inspector-help">Approved images, audio and video are rendered without source metadata. Private cards and original files are excluded.</p><button class="secondary wide" data-action="view-up">↑ Move view earlier</button><button class="secondary wide" data-action="view-down">↓ Move view later</button><button class="danger-text" data-action="delete-view">Delete view</button>':'<p class="inspector-help">Save a board view to begin your story.</p>');
@@ -549,7 +561,14 @@ async function editBranchSide(connection,end,ids,{remove=false}={}){
    const accepted=await form('Review shared claims',[{name:'pairs',label:'Claims shown by this connection',type:'textarea',value:preview,readOnly:true}],'Save branches');
    if(!accepted||project!==before||!project.connections.includes(connection))return;
  }
+ const removed=remove?shared.filter(id=>!plan.ids.includes(id)):[];
+ let scope;
+ if(removed.length){
+   scope=await chooseBoardDeletion('Remove branch');
+   if(!scope||project!==before||!project.connections.includes(connection))return;
+ }
  applyClaimBranches(candidate,edge,proposed,plan);
+ if(scope?.scope==='everywhere')for(const id of removed)removeClaim(candidate,id);
  validateProject(candidate);
  mutate(()=>{project=candidate;});
 }
@@ -734,14 +753,54 @@ async function saveView(){
 function chooseView(index){narrationUI.stop();viewIndex=Math.max(0,Math.min(project.views.length-1,index));step=1;renderChapters();renderStory();renderInspector();}
 function previousStep(){if(step>1){step--;renderStory();}else chooseView(viewIndex-1);}
 function next(){const v=project.views[viewIndex];if(!v)return;const d=audienceProjection(project,v.id);if(v.reveal&&step<revealGroups(d).length){step++;renderStory();}else if(viewIndex<project.views.length-1)chooseView(viewIndex+1);else toast('End of story.');}
+function chooseBoardDeletion(title){
+ return form(title,[{name:'scope',label:'What should be removed?',type:'select',options:[
+   {value:'board',label:'Only the selected lines on this board · keep shared claims'},
+   {value:'everywhere',label:'Selected lines and their shared claims everywhere'}
+ ]}],'Remove');
+}
+async function deleteBoardConnections(ids,{confirmPlain=false}={}){
+ const before=project, selectedEdges=project.connections.filter(edge=>ids.includes(edge.id));
+ if(!selectedEdges.length)return;
+ const claims=new Set(selectedEdges.flatMap(connectionClaimIds));
+ let deleteClaims=false;
+ if(claims.size){
+   const result=await chooseBoardDeletion('Remove board connection');
+   if(!result||project!==before)return;
+   deleteClaims=result.scope==='everywhere';
+ }else if(confirmPlain&&!confirm('Delete the selected connection'+(selectedEdges.length===1?'':'s')+'? This can be undone.'))return;
+ mutate(()=>{
+   project.connections=project.connections.filter(edge=>!ids.includes(edge.id));
+   for(const view of project.views)if(view.connectionLayout?.some(edge=>ids.includes(edge.id))){
+     view.connectionLayout=view.connectionLayout.filter(edge=>!ids.includes(edge.id));
+     view.needsReview=true;
+   }
+   if(deleteClaims)for(const id of claims)removeClaim(project,id);
+   selection=[];
+ });
+}
+async function deleteSharedClaim(id){
+ const before=project, hasDisplays=project.connections.some(edge=>connectionClaimIds(edge).includes(id));
+ let keepBoardConnections=false;
+ if(hasDisplays){
+   const result=await form('Delete shared claim',[{name:'scope',label:'What should happen to its board connections?',type:'select',options:[
+     {value:'keep',label:'Keep as board-only connections'},
+     {value:'everywhere',label:'Remove from every board'}
+   ]}],'Delete claim');
+   if(!result||project!==before)return;
+   keepBoardConnections=result.scope==='keep';
+ }else if(!confirm('Delete this shared claim? This can be undone.'))return;
+ mutate(()=>{removeClaim(project,id,{keepBoardConnections});selection=[];});
+}
 async function deleteSelection(){
  const s=selected();if(!s)return;
  if(selectedKind==='evidence'){confirmDeleteEvidence(s.id);return;}
- if(selectedKind==='claim'){if(confirm(selectedKind==='evidence'?'Delete this evidence everywhere, including its board appearances and claims?':'Delete this shared claim and all its board displays?'))mutate(()=>{if(selectedKind==='evidence')deleteEvidence(project,s.id);else removeClaim(project,s.id);selection=[];});return;}
+ if(selectedKind==='claim'){await deleteSharedClaim(s.id);return;}
+ if(selectedKind==='connection'){await deleteBoardConnections(selection,{confirmPlain:true});return;}
  const message=selectedKind==='card'?'Remove '+(selection.length>1?selection.length+' selected cards':s.title)+' from this board? This also removes the card from its connections. This can be undone.':selectedKind==='junction'?'Delete '+s.title+'? Attached lines will need reconnection. This can be undone.':'Delete '+(s.title||s.label)+'? This can be undone.';if(!confirm(message))return;
  if(selectedKind==='source'&&project.notes?.some(n=>n.audioSourceIds.includes(s.id))){toast('This recording belongs to a private note.',true);return;}
  if(selectedKind==='source'&&(project.evidence.some(c=>c.sourceId===s.id||c.attributes?.portraitSourceId===s.id||c.citations.some(ci=>ci.sourceId===s.id))||project.connections.some(c=>c.citations.some(ci=>ci.sourceId===s.id))||(project.relationshipClaims||[]).some(c=>c.citations.some(ci=>ci.sourceId===s.id)))){toast('This source is referenced. Remove its card and relationship citations before deleting it.',true);return;}
- mutate(()=>{if(selectedKind==='card')selection.forEach(id=>removeCard(project,id));else if(selectedKind==='connection')project.connections=project.connections.filter(c=>c.id!==s.id);else if(selectedKind==='junction')removeJunction(project,s.id);else if(selectedKind==='section'){project.cards.forEach(c=>{if(c.sectionId===s.id)c.sectionId=null;});project.sections=project.sections.filter(x=>x.id!==s.id);}else{project.sources=project.sources.filter(x=>x.id!==s.id);project.views.forEach(v=>{if(v.narration?.sourceId===s.id)v.narration=null;});}selection=[];});
+ mutate(()=>{if(selectedKind==='card')selection.forEach(id=>removeCard(project,id));else if(selectedKind==='junction')removeJunction(project,s.id);else if(selectedKind==='section'){project.cards.forEach(c=>{if(c.sectionId===s.id)c.sectionId=null;});project.sections=project.sections.filter(x=>x.id!==s.id);}else{project.sources=project.sources.filter(x=>x.id!==s.id);project.views.forEach(v=>{if(v.narration?.sourceId===s.id)v.narration=null;});}selection=[];});
 }
 function toggleSection(id){const s=project.sections.find(s=>s.id===id);if(s)mutate(()=>s.collapsed=!s.collapsed);}
 $('#inspector').addEventListener('change',e=>{
@@ -1020,8 +1079,8 @@ boardActions=mountBoardActions({convertImage:(id,kind)=>entityImageUI.convert(pr
  return candidates.length?connectionSides.filter(end=>sideIds(connection,end).length<branchLimit).map(end=>({
    label:'Add '+end+' branch…',action:()=>run(()=>chooseBranchCard(connection,end,candidates))
  })):[];
- },host:$('#viewport'),getProject:()=>project,getBoard:()=>activeBoardId,getSelection:()=>({kind:selectedKind,ids:[...selection]}),select,mutate,toast,fitSelection:()=>boardNavigation.fitSelection(),focusSelection:()=>workspaceLayout.enter({selection:true}),openMedia:async id=>{const c=resolvedCard(project,id);const sourceId=entityImageSourceId(c)||c?.sourceId;if(sourceId)await preview(sourceId,{viewer:!!viewerKind(project.sources.find(s=>s.id===sourceId))});},replaceMedia,attachMedia,locateOriginal:async id=>{await persist();const result=await window.desktop.relinkSource(id);if(result){assetCache.delete(id);sourceLibrary.refresh(id);renderAll();}},inspect:tab=>{mediaViewer.hide();workspaceLayout.showRight();renderInspector();$('#inspector [data-dossier-tab='+tab+']')?.click();},duplicate:ids=>mutate(()=>{selection=duplicateCards(project,ids);selectedKind='card';}),remove:(ids,kind)=>{mutate(()=>{if(kind==='card')ids.forEach(id=>removeCard(project,id));else project.connections=project.connections.filter(c=>!ids.includes(c.id));selection=[];});},addBendHere:(id,point)=>{const c=project.connections.find(c=>c.id===id);const r=$('#viewport').getBoundingClientRect(),p={x:(point.x-r.left-viewport.x)/viewport.zoom,y:(point.y-r.top-viewport.y)/viewport.zoom};if((c.bends?.length||0)>=20){toast('Connection limit: 20 bends.',true);return;}mutate(()=>{const points=c.bends?.length?[...c.bends]:c.bend?[{...c.bend}]:[];points.push(p);c.bends=points;c.bend={...points[0]};overrideConnection(project,c,'routing','manual');});}});
-researchWorkspaces=mountResearchWorkspaces({evidenceHost:$('#list-panel'),relationshipsHost:$('#relationships-panel'),getProject:()=>project,getBoard:()=>activeBoardId,thumbnail:entityThumbnail,getSelection:()=>({kind:selectedKind,ids:selection}),select:(id,kind)=>{if(kind==='claim'||kind==='evidence')panel=kind==='claim'?'relationships':'list';if(kind==='evidence')tagUI.filter.scope='project';select(id,kind);renderAll();},mutate,refresh:renderAll,form,toast,createRecord:createWorkspaceRecord,placeRecord:placeWorkspaceRecord,showCard:jumpCard,deleteRecord:confirmDeleteEvidence,reviewUnused:()=>lifecycle.reviewEvidence(),reviewMedia:()=>lifecycle.reviewMedia(),tagMarkup:()=>tagUI.inspector(),citationMarkup:citationEditor,cite,preview});
+ },host:$('#viewport'),getProject:()=>project,getBoard:()=>activeBoardId,getSelection:()=>({kind:selectedKind,ids:[...selection]}),select,mutate,toast,fitSelection:()=>boardNavigation.fitSelection(),focusSelection:()=>workspaceLayout.enter({selection:true}),openMedia:async id=>{const c=resolvedCard(project,id);const sourceId=entityImageSourceId(c)||c?.sourceId;if(sourceId)await preview(sourceId,{viewer:!!viewerKind(project.sources.find(s=>s.id===sourceId))});},replaceMedia,attachMedia,locateOriginal:async id=>{await persist();const result=await window.desktop.relinkSource(id);if(result){assetCache.delete(id);sourceLibrary.refresh(id);renderAll();}},inspect:tab=>{mediaViewer.hide();workspaceLayout.showRight();renderInspector();$('#inspector [data-dossier-tab='+tab+']')?.click();},duplicate:ids=>mutate(()=>{selection=duplicateCards(project,ids);selectedKind='card';}),remove:(ids,kind)=>kind==='connection'?run(()=>deleteBoardConnections(ids)):mutate(()=>{ids.forEach(id=>removeCard(project,id));selection=[];}),addBendHere:(id,point)=>{const c=project.connections.find(c=>c.id===id);const r=$('#viewport').getBoundingClientRect(),p={x:(point.x-r.left-viewport.x)/viewport.zoom,y:(point.y-r.top-viewport.y)/viewport.zoom};if((c.bends?.length||0)>=20){toast('Connection limit: 20 bends.',true);return;}mutate(()=>{const points=c.bends?.length?[...c.bends]:c.bend?[{...c.bend}]:[];points.push(p);c.bends=points;c.bend={...points[0]};overrideConnection(project,c,'routing','manual');});}});
+researchWorkspaces=mountResearchWorkspaces({evidenceHost:$('#list-panel'),relationshipsHost:$('#relationships-panel'),getProject:()=>project,getBoard:()=>activeBoardId,thumbnail:entityThumbnail,getSelection:()=>({kind:selectedKind,ids:selection}),select:(id,kind)=>{if(kind==='claim'||kind==='evidence')panel=kind==='claim'?'relationships':'list';if(kind==='evidence')tagUI.filter.scope='project';select(id,kind);renderAll();},mutate,refresh:renderAll,form,toast,createRecord:createWorkspaceRecord,placeRecord:placeWorkspaceRecord,showCard:jumpCard,deleteRecord:confirmDeleteEvidence,deleteClaim:id=>run(()=>deleteSharedClaim(id)),reviewUnused:()=>lifecycle.reviewEvidence(),reviewMedia:()=>lifecycle.reviewMedia(),tagMarkup:()=>tagUI.inspector(),citationMarkup:citationEditor,cite,preview});
 caseDeskUI=mountCaseDesk({host:$('#case-desk'),desktop:window.desktop,onAction:caseDeskAction,getCurrent:()=>hasWorkspace?{title:project.title,path:projectPath}:null,sampleThumbnail:boardThumbnail(project,project.boards[0].id)});
 renderAll();
 (async()=>{try{await window.desktop.setCaseDeskMode(true);const state=await window.desktop.caseDeskState();await caseDeskUI.show(state);if(state.reopenLast&&state.lastId)await caseDeskAction('resume',{id:state.lastId,automatic:true});}catch(e){await caseDeskUI.show({recents:[],drafts:[],reopenLast:false},'Case Desk could not read its local history. New, Open and Sample remain available. '+e.message);}finally{document.documentElement.dataset.startupState='ready';}})();

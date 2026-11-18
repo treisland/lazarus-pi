@@ -41,7 +41,48 @@ export function claimMeaning(p,edge){
      claimCertainty:uniform?first.certainty:'mixed'};
  }
  const c=p.relationshipClaims?.find(c=>c.id===edge.claimId);return c?{label:c.type+(c.periodLabel?' · '+c.periodLabel:''),arrow:c.directed,notes:c.notes,citations:c.citations,certainty:c.certainty==='confirmed'?'confirmed':'unverified',claimCertainty:c.certainty}:{};}
-export function removeClaim(p,id){for(const edge of p.connections.filter(c=>c.branchClaims?.includes(id)))rebuildClaimGroup(p,edge,new Set([id]));const removed=new Set(p.connections.filter(c=>c.claimId===id).map(c=>c.id));for(const view of p.views){if(view.connectionLayout?.some(c=>removed.has(c.id))){view.connectionLayout=view.connectionLayout.filter(c=>!removed.has(c.id));view.needsReview=true;}}p.relationshipClaims=(p.relationshipClaims||[]).filter(c=>c.id!==id);p.connections=p.connections.filter(c=>c.claimId!==id);}
+export function removeClaim(p,id,{keepBoardConnections=false}={}){
+ const claim=p.relationshipClaims?.find(claim=>claim.id===id);
+ if(!claim)return;
+ const removed=new Set();
+ const standalone=edge=>{
+   Object.assign(edge,claimMeaning(p,{claimId:id}));
+   if(edge.label.length>200)edge.label=edge.label.slice(0,199)+'…';
+   edge.citations=structuredClone(edge.citations);
+   edge.certainty=claim.certainty==='confirmed'?'confirmed':'unverified';
+   if(claim.certainty!=='disputed')delete edge.claimCertainty;
+   delete edge.claimId;
+   delete edge.branchClaims;
+   // The board styling can inherit, but the detached line keeps the claim's direction.
+   if(edge.appearanceOverrides!==undefined)edge.appearanceOverrides={...edge.appearanceOverrides,arrow:claim.directed};
+ };
+ for(const edge of [...p.connections]){
+   if(edge.claimId===id){
+     if(keepBoardConnections)standalone(edge);
+     else removed.add(edge.id);
+   }else if(edge.branchClaims?.includes(id)){
+     if(keepBoardConnections){
+       const from=sideIds(edge,'from'),to=sideIds(edge,'to'),index=edge.branchClaims.indexOf(id);
+       const detached=structuredClone(edge);
+       detached.id=crypto.randomUUID();
+       setBranchSide(detached,'from',[from[Math.floor(index/to.length)]]);
+       setBranchSide(detached,'to',[to[index%to.length]]);
+       delete detached.bend;
+       delete detached.bends;
+       if(edge.branchLayout==='tree'){detached.fromAnchor='bottom';detached.toAnchor='top';}
+       standalone(detached);
+       p.connections.push(detached);
+     }
+     rebuildClaimGroup(p,edge,new Set([id]));
+   }
+ }
+ for(const view of p.views)if(view.connectionLayout?.some(c=>removed.has(c.id))){
+   view.connectionLayout=view.connectionLayout.filter(c=>!removed.has(c.id));
+   view.needsReview=true;
+ }
+ p.relationshipClaims=p.relationshipClaims.filter(c=>c.id!==id);
+ p.connections=p.connections.filter(c=>!removed.has(c.id));
+}
 export function claimNeighborhood(p,root,depth=1){const ids=new Set(root?[root]:[]),claims=new Set();for(let i=0;i<depth;i++){const found=[];for(const c of p.relationshipClaims||[])if(ids.has(c.fromEvidenceId)||ids.has(c.toEvidenceId)){claims.add(c.id);found.push(c.fromEvidenceId,c.toEvidenceId);}found.forEach(id=>ids.add(id));}return {entities:p.evidence.filter(e=>ids.has(e.id)),claims:(p.relationshipClaims||[]).filter(c=>claims.has(c.id))};}
 export function reportingLevels(p){
  const entities=p.evidence.filter(isEntity),links=(p.relationshipClaims||[]).filter(c=>c.directed&&/^reports[ -]to$/i.test(c.type)),parents=new Map(entities.map(e=>[e.id,[]]));for(const c of links)parents.get(c.fromEvidenceId).push(c.toEvidenceId);
