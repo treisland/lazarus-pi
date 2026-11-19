@@ -362,7 +362,7 @@ function renderAll(){
  $('#research-nav').classList.toggle('hidden',mode==='story');$('#story-nav').classList.toggle('hidden',mode!=='story');$$('[data-mode]').forEach(b=>{const active=b.dataset.mode===mode;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});$('#present').classList.toggle('primary',mode==='story');
  $('#board-header-navigation').hidden=mode!=='research';
  $('#board-cover').hidden=mode!=='research'||panel!=='board';
- $('#evidence-header-options').hidden=mode!=='research'||!['board','list'].includes(panel);
+ $('#evidence-header-options').hidden=mode!=='research';
  if(['claims','relationships','timeline','research'].includes(panel))$('#analysis-navigation').open=true;
  $('#board-tools').classList.toggle('hidden',mode==='story');for(const id of ['connect','fit','board-selection-actions'])$('#'+id).classList.toggle('hidden',panel!=='board');
  if(panel!=='preview'){sourceAbort?.abort();sourceAbort=null;sourceCleanup?.();sourceCleanup=null;}
