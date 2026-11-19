@@ -8,7 +8,7 @@ import {youtubeId} from './media-viewer.mjs';
 import {safeLink} from './board-intake.mjs';
 import {CONNECTION_FIELDS,overrideConnection,resetConnectionProperty} from './connection-settings.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-export function mountBoardActions({host,getProject,getBoard,getSelection,select,mutate,openMedia,replaceMedia,attachMedia,locateOriginal,inspect,duplicate,remove,fitSelection,fitCardTitle,focusSelection,addBendHere,toast,openSharedClaim,convertImage,usePortrait,focusEntity,attachAudio,branchActions,editBranchLabel,centerRadial,showInTimeline,fetchYouTubeTitle,fetchLinkPreview,openOriginalLink,bulkAction}){
+export function mountBoardActions({host,getProject,getBoard,getSelection,select,mutate,openMedia,replaceMedia,attachMedia,locateOriginal,inspect,duplicate,remove,fitSelection,fitCardTitle,focusSelection,addBendHere,toast,openSharedClaim,convertImage,usePortrait,focusEntity,attachAudio,branchActions,editBranchLabel,centerRadial,showInTimeline,fetchYouTubeTitle,fetchLinkPreview,openOriginalLink,bulkAction,useForCover}){
  let menu=null,editor=null,origin=null,lastLinkPointer=null,lastCardPointer=null,submenuHoverTimer=null;
  const resolve=id=>{const p=getProject(),c=p.cards.find(c=>c.id===id);return c?{...p.evidence.find(e=>e.id===c.evidenceId),...c}:null;};
  function focusOrigin(){const n=origin?.kind==='card'?host.querySelector('[data-card="'+origin.id+'"]'):host.querySelector('[data-connection="'+origin?.id+'"]');n?.focus({preventScroll:true});}
@@ -29,6 +29,7 @@ export function mountBoardActions({host,getProject,getBoard,getSelection,select,
   function openSubmenu(d,focus=false){clearTimeout(submenuHoverTimer);closeSubmenus(d);d.open=true;d.querySelector('summary').setAttribute('aria-expanded','true');placeSubmenu(d);if(focus)d.querySelector('.board-submenu button')?.focus();}
   const sub=label=>{const d=el('details'),s=el('summary',label),panel=el('div',undefined,'board-submenu');s.setAttribute('role','menuitem');s.setAttribute('aria-label',label);s.setAttribute('aria-haspopup','menu');s.setAttribute('aria-expanded','false');panel.setAttribute('role','menu');panel.setAttribute('aria-label',label+' options');d.append(s,panel);menu.append(d);s.onclick=e=>{e.preventDefault();openSubmenu(d);};s.onpointerenter=()=>{clearTimeout(submenuHoverTimer);if(menu.querySelector(':scope > details[open]')&&!d.open)submenuHoverTimer=setTimeout(()=>{if(d.isConnected)openSubmenu(d);},180);else openSubmenu(d);};return d;};
   if(kind==='card'){
+   if(cards.length&&useForCover)add(menu,'Use for investigation cover…',()=>useForCover(ids));
    if(cards.length&&bulkAction){
     add(menu,single?'Connect to…':'Connect selected…',()=>bulkAction(false));
     add(menu,'Create claim…',()=>bulkAction(true));

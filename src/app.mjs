@@ -1,3 +1,4 @@
+import {coverClipping,coverLayer,editProjectCover} from './project-cover-ui.mjs';
 import {mountInvestigationStarter} from './investigation-starter.mjs';
 import {mountBoardPicker} from './board-picker.mjs';
 import {mountInvestigationClaims} from './investigation-claims-ui.mjs';
@@ -354,7 +355,7 @@ function renderAll(){
  updateBoardToolbar();
  $('#project-title').textContent=project.title;$('#source-count').textContent=project.sources.filter(s=>!s.privateNoteId).length;updateSave();$('#undo').disabled=!history.past.length;$('#redo').disabled=!history.future.length;
  $('#research-nav').classList.toggle('hidden',mode==='story');$('#story-nav').classList.toggle('hidden',mode!=='story');$$('[data-mode]').forEach(b=>{const active=b.dataset.mode===mode;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});$('#present').classList.toggle('primary',mode==='story');
- $('#board-tools').classList.toggle('hidden',mode==='story');for(const id of ['connect','fit','board-selection-actions'])$('#'+id).classList.toggle('hidden',panel!=='board');
+ $('#board-tools').classList.toggle('hidden',mode==='story');for(const id of ['connect','fit','board-cover','board-selection-actions'])$('#'+id).classList.toggle('hidden',panel!=='board');
  if(panel!=='preview'){sourceAbort?.abort();sourceAbort=null;sourceCleanup?.();sourceCleanup=null;}
  renderBoards();researchUI.render();updateNavigationButtons();bookmarksUI.render();folderUI.render();
  const names={claims:['Claims','Review assertions, citations and open questions.'],relationships:['Relationships','Manage shared claims, competing accounts and their evidence.'],research:['Keep the investigation current.','Review source changes before adding evidence.'],preview:['Inspect the source.','Read in context, then return to the evidence.'],timeline:['Timeline',''],board:[project.boards.find(board=>board.id===activeBoardId)?.title||'Evidence board',''],sources:['Sources','Keep original sources and precise citations together.'],notebook:['Room to think.','Private observations, research questions, and next steps.'],list:['Evidence','A searchable, keyboard-accessible view of your investigation.']};
@@ -1784,6 +1785,7 @@ document.addEventListener('click',e=>run(async()=>{
   return;
  }
  if(action==='case-desk'){await showCaseDesk();return;}
+ if(action==='cover'){await openCoverEditor();return;}
  if(action==='save'){await saveProject();return;}
  if(action==='export'){const type=(await filesUI.options()).legacyAutomation?'research':await filesUI.share(project);if(!type)return;if(type==='audience'){await exportAudienceStory();return;}if(!await persist())return;const r=await window.desktop.exportProject(clone(project));if(r)toast('Research bundle exported, including private research and original sources.');return;}
  if(!await maySwitch())return;
@@ -2217,7 +2219,7 @@ boardNavigation=mountBoardNavigation({host:$('#viewport'),getItems:()=>[
  ...junctions(project).filter(j=>j.boardId===activeBoardId).map(j=>({...j,width:20,height:20}))
 ],getSelection:()=>selection,getCamera:()=>({...viewport}),setCamera:value=>{viewport={...value};transformWorld();},getContext:()=>project.id+':'+activeBoardId});
 entityImageUI=mountEntityImageActions({getProject:()=>project,mutate,form,refresh:renderAll,toast,thumbnail:entityThumbnail,choosePortrait:attachPortrait});
-boardActions=mountBoardActions({showInTimeline,fitCardTitle,fetchLinkPreview:source=>fetchBoardLinkPreview(source,{refresh:true}),openOriginalLink:url=>window.desktop.openResearchURL(url),fetchYouTubeTitle:id=>fillYouTubeTitle(id,{retry:true}),centerRadial:id=>arrangeBoard('radial',id),convertImage:(id,kind)=>entityImageUI.convert(project.cards.find(c=>c.id===id)?.evidenceId,kind),usePortrait:id=>entityImageUI.portrait(project.cards.find(c=>c.id===id)?.evidenceId),focusEntity:id=>personEvidence.focus(id),attachAudio:id=>personEvidence.audio(id),openSharedClaim:id=>researchWorkspaces.openClaim(id),editBranchLabel:connection=>run(()=>renameBranchClaims(connection)),branchActions:connection=>{
+boardActions=mountBoardActions({useForCover:ids=>openCoverEditor(ids),showInTimeline,fitCardTitle,fetchLinkPreview:source=>fetchBoardLinkPreview(source,{refresh:true}),openOriginalLink:url=>window.desktop.openResearchURL(url),fetchYouTubeTitle:id=>fillYouTubeTitle(id,{retry:true}),centerRadial:id=>arrangeBoard('radial',id),convertImage:(id,kind)=>entityImageUI.convert(project.cards.find(c=>c.id===id)?.evidenceId,kind),usePortrait:id=>entityImageUI.portrait(project.cards.find(c=>c.id===id)?.evidenceId),focusEntity:id=>personEvidence.focus(id),attachAudio:id=>personEvidence.audio(id),openSharedClaim:id=>researchWorkspaces.openClaim(id),editBranchLabel:connection=>run(()=>renameBranchClaims(connection)),branchActions:connection=>{
  const candidates=branchCandidates(connection);
  return candidates.length?connectionSides.filter(end=>sideIds(connection,end).length<branchLimit).map(end=>({
    label:'Add '+end+' branch…',action:()=>run(()=>chooseBranchCard(connection,end,candidates))
@@ -2286,6 +2288,38 @@ const investigationStarter=mountInvestigationStarter({
   mutate(()=>project.connections.push(connection));
  })
 });
+async function openCoverEditor(ids=[],fromBoard=false){
+ const owner=project, layers=[];
+ if(fromBoard){
+  const rect=$('#viewport').getBoundingClientRect();
+  const data=boardThumbnail(owner,activeBoardId,{viewport,width:rect.width,height:rect.height});
+  if(data)layers.push(await coverLayer(data,'Current board view'));
+ }
+ if(ids.length>3){
+  const options=ids.map(id=>({value:id,label:resolvedCard(owner,id)?.title||'Evidence card'}));
+  const picked=await form('Choose cards for the cover',[
+   {name:'first',label:'First card',type:'select',options},
+   ...['second','third'].map(name=>({name,label:name==='second'?'Second card':'Third card',type:'select',options:[{value:'',label:'None'},...options]}))
+  ],'Preview cover');
+  if(!picked||owner!==project)return;
+  ids=[...new Set(Object.values(picked).filter(Boolean))];
+ }
+ for(const id of ids){
+  const item=resolvedCard(owner,id);
+  if(!item)continue;
+  const image=owner.sources.find(s=>s.id===(entityImageSourceId(item)||item.sourceId)&&s.kind==='image');
+  const layer=image?await window.desktop.readAsset(image.id).then(data=>coverLayer(data,item.title)).catch(()=>coverClipping(item)):await coverClipping(item);
+  layers.push(layer);
+ }
+ if(owner.id!==project.id)return;
+ await editProjectCover({current:project.cover,incoming:layers,sources:project.sources.filter(s=>s.kind==='image'),
+  readSource:id=>window.desktop.readAsset(id),onSave:async cover=>{
+   if(owner.id!==project.id)throw Error('The investigation changed.');
+   mutate(()=>{if(cover)project.cover=cover;else delete project.cover;});
+   if(!await persist())throw Error('The cover could not be saved.');
+  }});
+}
+$('#board-cover').onclick=()=>run(()=>openCoverEditor([],true));
 caseDeskUI=mountCaseDesk({host:$('#case-desk'),desktop:window.desktop,onAction:caseDeskAction,getCurrent:()=>hasWorkspace?{title:project.title,path:projectPath}:null,sampleThumbnail:boardThumbnail(project,project.boards[0].id)});
 renderAll();
 (async()=>{try{await window.desktop.setCaseDeskMode(true);const state=await window.desktop.caseDeskState();await caseDeskUI.show(state);if(state.reopenLast&&state.lastId)await caseDeskAction('resume',{id:state.lastId,automatic:true});}catch(e){await caseDeskUI.show({recents:[],drafts:[],reopenLast:false},'Case Desk could not read its local history. New, Open and Sample remain available. '+e.message);}finally{document.documentElement.dataset.startupState='ready';}})();

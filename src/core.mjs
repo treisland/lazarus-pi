@@ -1,3 +1,4 @@
+import {validCover} from './project-cover.mjs';
 import {branchLayouts, branchRouteKeys, branchLimit, connectionIds, connectionSides, isBranched, setBranchSide, sideIds} from './branching-connections.mjs';
 import {validateEvidenceAssociations} from './person-evidence-model.mjs';
 import {compareEvents,eventAttributes} from './timeline-events.mjs';
@@ -86,6 +87,7 @@ function upgradeCollections(p){
  p.schemaVersion=VERSION;validateProject(p,{legacy:true});initializeTags(p);if(p.bookmarks===undefined)p.bookmarks=[];if(p.junctions===undefined)p.junctions=[];researchState(p);for(const v of p.views)if(v.connectionLayout===undefined&&v.junctionLayout===undefined)captureConnections(p,v);return validateProject(p);
 }
 export function validateProject(p,{legacy=false}={}) {
+ if(p?.cover!==undefined)assert(validCover(p.cover),'Invalid investigation cover.');
  validateResearch(p);
  assert(p&&typeof p==='object'&&p.schemaVersion===VERSION,'Unsupported project format.');
  assert(str(p.id,160)&&/^[a-zA-Z0-9_-]+$/.test(p.id)&&str(p.title,200)&&str(p.notebook,500000),'Invalid project details.');
