@@ -169,7 +169,10 @@ function rememberLocation(){
  navigation=navigation.slice(0,navigationIndex+1);navigation.push(null);navigationIndex++;
 }
 function finishLocation(){if(navigationIndex>=0)navigation[navigationIndex]=context();updateNavigationButtons();}
-function updateNavigationButtons(){for(const id of ['history-back','navigation-back']){const b=$('#'+id);if(b)b.disabled=navigationIndex<=0;}for(const id of ['history-forward','navigation-forward']){const b=$('#'+id);if(b)b.disabled=navigationIndex>=navigation.length-1;}}
+function updateNavigationButtons(){
+ $('#history-back').disabled=navigationIndex<=0;
+ $('#history-forward').disabled=navigationIndex>=navigation.length-1;
+}
 function restoreLocation(delta){
  const next=navigationIndex+delta;if(next<0||next>=navigation.length)return;
  navigation[navigationIndex]=context();navigationIndex=next;const state=navigation[next];if(!state)return;
@@ -1912,8 +1915,8 @@ document.addEventListener('click',e=>run(async()=>{
  case'reuse-evidence':await reuseItem();break;
  case'reuse-asset':await chooseExistingAsset();break;
  case'note-to-card':selectedNotebookCard();break;
- case'history-back':case'back-from-source':case'navigation-back':restoreLocation(-1);break;
- case'history-forward':case'navigation-forward':restoreLocation(1);break;
+ case'history-back':restoreLocation(-1);break;
+ case'history-forward':restoreLocation(1);break;
  case'add-evidence':case'empty-add':break; // Handled by the accessible card picker.
  case'add-section':await addSection();break;
  case'add-source':await addSource();break;

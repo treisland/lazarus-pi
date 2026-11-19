@@ -56,7 +56,7 @@ await page.getByLabel('Jump to date').fill('2026-01-15');
 await page.getByRole('button',{name:'Fit all',exact:true}).click();
 await page.locator('.timeline-time-unknown').getByRole('button',{name:'Open citation',exact:true}).click();
 await page.locator('#asset-preview').getByRole('button',{name:'Create event from citation'}).waitFor();
-await page.locator('#navigation-back').click();
+await page.locator('#history-back').click();
 assert(await page.locator('#timeline-view-scale').isVisible());
 await page.locator('.timeline-marker').filter({hasText:'Gate alarm'}).click();
 await page.locator('#inspector .event-inspector [data-jump-card]').click();
@@ -172,5 +172,14 @@ await page.waitForFunction(()=>getComputedStyle(document.querySelector('.inspect
 await page.getByRole('button',{name:'Close evidence dossier'}).click();
 assert(await page.locator('.inspector-shell').isHidden());
 console.log('PASS Evidence List/Grid, scope and review continuity, citation and claim links, bulk edits and Undo, and narrow dossier');
-await page.reload();await enterInvestigation(page);saved=await save();assert.equal(saved.relationshipClaims[0].type,'Advises');assert.equal(saved.relationshipClaims[0].citations.length,1);assert.deepEqual(errors,[]);console.log('PASS restart preserves claims, citations, events and canonical evidence with no renderer errors');
+await page.reload();await enterInvestigation(page);saved=await save();assert.equal(saved.relationshipClaims[0].type,'Advises');assert.equal(saved.relationshipClaims[0].citations.length,1);
+await (await boardControl(page,'[data-panel=relationships]','navigation')).click();
+await page.locator('[data-claim="'+claim.id+'"]').click();
+await page.locator('[data-claim-citation="'+source.id+'"]').click();
+await page.locator('#preview-panel:not(.hidden)').waitFor();
+await page.keyboard.press('Alt+ArrowLeft');
+await page.locator('#claim-editor [name=type]').waitFor();
+assert.equal(await page.locator('#claim-editor [name=type]').inputValue(),'Advises');
+console.log('PASS reopened investigation returns from a citation to the same relationship claim');
+assert.deepEqual(errors,[]);console.log('PASS restart preserves claims, citations, events and canonical evidence with no renderer errors');
 }finally{await app.close();await fs.rm(root,{recursive:true,force:true});}

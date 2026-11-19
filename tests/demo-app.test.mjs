@@ -18,7 +18,7 @@ try{
  assert((await claims.innerText()).includes('2 evidence links share one source'));
  await claims.getByRole('button',{name:/restricted transcript · Second paragraph/}).click();
  await page.locator('.document-text mark').getByText('A coworker told me patient files had been stolen.',{exact:false}).waitFor();
- await page.locator('#navigation-back').click();
+ await page.locator('#history-back').click();
  await claims.getByRole('button',{name:'Attach evidence'}).click();
  const dialog=page.locator('#input-dialog');
  await dialog.locator('[name=sourceId]').selectOption(sourceByTitle('hospital confirms data theft').id);

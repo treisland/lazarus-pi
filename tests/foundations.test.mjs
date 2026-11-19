@@ -73,7 +73,7 @@ try{
  await setAsset(txt);await page.locator('[data-mode=research]').click();await (await boardControl(page, '[data-panel=sources]', "navigation")).click();await clickSourceAction(page,'#import-source');await page.waitForSelector('.source-reader .document-text');
  await selectText('.source-reader .document-text','The harbor gate closed at 9:32.');await page.getByRole('button',{name:'Create cited excerpt from selection',exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-field=type]')?.value==='quote');
  p=await save();const e=p.evidence.at(-1);assert.equal(e.text,'The harbor gate closed at 9:32.');assert.equal(e.citations.length,1);
- const placement=p.cards.at(-1).id;await (await revealInspector(page,'[data-open-citation]')).click();await page.waitForSelector('.source-reader .document-text');await page.locator('#back-from-source').click();assert.equal(await page.locator('.evidence-card.selected').getAttribute('data-card'),placement);
+ const placement=p.cards.at(-1).id;await (await revealInspector(page,'[data-open-citation]')).click();await page.waitForSelector('.source-reader .document-text');await page.locator('#history-back').click();assert.equal(await page.locator('.evidence-card.selected').getAttribute('data-card'),placement);
  await (await revealInspector(page,'[data-open-citation]')).click();await page.locator('[data-source-backlink="'+placement+'"]').click();assert.equal(await page.locator('.evidence-card.selected').getAttribute('data-card'),placement);
  });
  await check('local PDF pages render and excerpts reopen the cited page',async()=>{
