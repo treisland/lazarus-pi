@@ -1,6 +1,6 @@
 import {buildStage} from './stage.mjs';
 let resize;
-window.audience.onView(d=>{document.getElementById('audience-project').textContent=d.title;document.getElementById('audience-title').textContent=d.viewTitle;document.body.classList.toggle('reduced',d.reduced);document.body.classList.toggle('presenter-output',!!d.presenter);resize=buildStage(document.getElementById('audience-stage'),d,d.step);});
+window.audience.onView(d=>{document.getElementById('audience-project').textContent=d.title;document.getElementById('audience-title').textContent=d.viewTitle;document.body.classList.toggle('reduced',d.reduced);document.body.classList.toggle('presenter-output',!!d.presenter);document.body.classList.toggle('presenter-keyed',!!d.cutout);resize=buildStage(document.getElementById('audience-stage'),d,d.step);});
 window.addEventListener('resize',()=>resize?.());
 document.getElementById('audience-prev').onclick=()=>window.audience.command('previous');
 document.getElementById('audience-next').onclick=()=>window.audience.command('next');
@@ -10,5 +10,6 @@ document.getElementById('audience-reset').onclick=()=>resize?.reset?.();
 window.addEventListener('keydown',event=>{
  if(event.key.toLowerCase()==='k'&&!event.repeat&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
   document.body.classList.toggle('presenter-keyed');
+  window.audience.command('cutout');
  }
 });

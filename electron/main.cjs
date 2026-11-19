@@ -221,9 +221,9 @@ handle('audience:show',async d=>{
  audiencePreparation?.abort();const controller=new AbortController();audiencePreparation=controller;const request=++audienceRequest;const model=await core();model.validateProject(d.project);const immediate=model.audienceProjection(d.project,d.viewId);
  const privateSource=id=>d.project.evidence.some(e=>e.private&&e.sourceId===id);
  const revoked=lastAudience&&(lastAudience.viewId!==d.viewId||lastAudience.cards.some(old=>{const next=immediate.cards.find(c=>c.id===old.id),placement=d.project.cards.find(c=>c.id===old.id),e=d.project.evidence.find(e=>e.id===placement?.evidenceId);return !next||old.imageApproved&&!next.imageApproved||old.mediaApproved&&(!next.mediaApproved||privateSource(e?.sourceId));})||lastAudience.narration&&(!d.project.views.find(v=>v.id===d.viewId)?.narration?.approved||privateSource(d.project.views.find(v=>v.id===d.viewId)?.narration?.sourceId)));
- if(revoked&&audience&&!audience.isDestroyed()){lastAudience={...immediate,step:Math.max(1,Math.min(5000,Math.floor(Number(d.step)||1))),reduced:!!d.reduced};audience.webContents.send('audience:view',lastAudience);}
+ if(revoked&&audience&&!audience.isDestroyed()){lastAudience={...immediate,step:Math.max(1,Math.min(5000,Math.floor(Number(d.step)||1))),reduced:!!d.reduced,cutout:!!d.cutout};audience.webContents.send('audience:view',lastAudience);}
  let projection;try{projection=await preparedView(d.project,d.viewId,{signal:controller.signal});}catch(error){if(controller.signal.aborted)return false;throw error;}finally{if(audiencePreparation===controller)audiencePreparation=null;}if(request!==audienceRequest)return false;
- lastAudience={...projection,step:Math.max(1,Math.min(5000,Math.floor(Number(d.step)||1))),reduced:!!d.reduced};
+ lastAudience={...projection,step:Math.max(1,Math.min(5000,Math.floor(Number(d.step)||1))),reduced:!!d.reduced,cutout:!!d.cutout};
  if(!audience||audience.isDestroyed()){
  const displays=screen.getAllDisplays(),primary=screen.getDisplayMatching(editor.getBounds()),other=displays.find(d=>d.id!==primary.id);
  audience=secureWindow('audience.html','audience-preload.cjs',{title:'True Holmes — Audience',width:1280,height:800,...(other?{x:other.bounds.x+20,y:other.bounds.y+20}:{})});
@@ -234,7 +234,7 @@ handle('audience:show',async d=>{
 handle('audience:close',()=>{audienceRequest++;audiencePreparation?.abort();previewPreparation?.abort();audience?.close();return true;});
 handle('app:theme',value=>{nativeTheme.themeSource=value==='dark'?'dark':'light';});
 ipcMain.on('audience:ready',event=>{if(audience&&event.sender.id===audience.webContents.id&&lastAudience)event.sender.send('audience:view',lastAudience);});
-ipcMain.on('audience:command',(event,value)=>{if(audience&&event.sender.id===audience.webContents.id&&['next','previous','close'].includes(value)){if(value==='close')audience.close();else editor?.webContents.send('audience:command',value);}});
+ipcMain.on('audience:command',(event,value)=>{if(audience&&event.sender.id===audience.webContents.id&&['next','previous','close','cutout'].includes(value)){if(value==='close')audience.close();else editor?.webContents.send('audience:command',value);}});
 app.whenReady().then(async()=>{
  protocol.handle('holmes-media',async request=>{try{const url=new URL(request.url),entry=localMediaTokens.get(url.pathname.slice(1));if(url.hostname!=='asset'||!entry||current?.id!==entry.projectId)return new Response(null,{status:403});const source=current.sources.find(s=>s.id===entry.sourceId&&s.kind==='video');if(!source)return new Response(null,{status:404});const file=await sourcePath(source),ext=path.extname(file).toLowerCase(),type={'.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime'}[ext];if(!type)return new Response(null,{status:415});return await mediaResponse(request,file,type);}catch{return new Response(null,{status:404});}});
  // Identify only the explicitly requested YouTube embed; never send a local file path.

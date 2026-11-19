@@ -16,7 +16,7 @@ export function buildStage(container,d,step=5000){
  if(d?.presenter){
   last?.cleanup?.();
   mediaStates.delete(container);
-  buildPresenterStage(container,d,{preview:container.id!=='audience-stage'});
+  buildPresenterStage(container,d,{preview:container.id!=='audience-stage',step});
   return ()=>{};
  }
  if(!d?.cards?.length){last?.cleanup?.();container.replaceChildren();mediaStates.delete(container);const n=document.createElement('div');n.className='stage-empty';n.textContent='No audience-visible evidence in this view.';container.append(n);return;}

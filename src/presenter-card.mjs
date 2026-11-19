@@ -13,6 +13,8 @@ export function validatePresenterStep(view){
   typeof step.headline!=='string'||step.headline.length>160||
   typeof step.detail!=='string'||step.detail.length>480||
   typeof step.hold!=='boolean'||
+  step.imageDetail!=null&&(!Number.isInteger(step.imageDetail.zoom)||step.imageDetail.zoom<2||step.imageDetail.zoom>4||
+   !['x','y'].every(key=>Number.isInteger(step.imageDetail[key])&&step.imageDetail[key]>=0&&step.imageDetail[key]<=100))||
   step.duration!=null&&(!Number.isInteger(step.duration)||step.duration<300||step.duration>3600000)||
   (step.layout==='presenter'?view.cardIds.length!==0:view.cardIds.length>1)){
   throw Error('Invalid presenter step.');
@@ -21,14 +23,15 @@ export function validatePresenterStep(view){
 
 export function presenterProjection(view,card){
  if(!view.presenter)return {};
- const {layout,cameraSide,format,headline,detail}=view.presenter;
+ const {layout,cameraSide,format,headline,detail,imageDetail}=view.presenter;
  return {presenter:{layout,cameraSide,format,
   headline:card?(headline||card.title):'',
-  detail:card&&format==='quote'?(detail||card.text).slice(0,480):''}};
+  detail:card&&format==='quote'?(detail||card.text).slice(0,480):'',
+  ...(card&&format==='image'&&imageDetail?{imageDetail:{x:imageDetail.x,y:imageDetail.y,zoom:imageDetail.zoom}}:{})}};
 }
 
-export function buildPresenterStage(container,data,{preview=false}={}){
- const {layout,cameraSide,format,headline,detail}=data.presenter;
+export function buildPresenterStage(container,data,{preview=false,step=1}={}){
+ const {layout,cameraSide,format,headline,detail,imageDetail}=data.presenter;
  const card=data.cards[0];
  const frame=document.createElement('div');
  frame.className='presenter-frame';
@@ -57,7 +60,14 @@ export function buildPresenterStage(container,data,{preview=false}={}){
    const image=document.createElement('img');
    image.src=card.image;
    image.alt=card.title;
-   content.append(image);
+   const viewport=document.createElement('div');
+   viewport.className='presenter-image-window';
+   if(imageDetail){
+    image.style.transformOrigin=imageDetail.x+'% '+imageDetail.y+'%';
+    image.style.scale=step>1?String(imageDetail.zoom):'1';
+   }
+   viewport.append(image);
+   content.append(viewport);
   }else if(preview&&format==='image'&&card){
    const status=document.createElement('p');
    status.className='presenter-citation';
@@ -79,7 +89,19 @@ export function buildPresenterStage(container,data,{preview=false}={}){
   const oldClue=previous.querySelector('.presenter-clue'),newClue=frame.querySelector('.presenter-clue');
   if(oldClue&&newClue){
    oldClue.dataset.format=format;
-   oldClue.replaceChildren(...newClue.childNodes);
+   const oldImage=oldClue.querySelector('img'),newImage=newClue.querySelector('img');
+   if(oldImage&&newImage&&oldImage.src===newImage.src){
+    const viewport=oldImage.parentNode,newViewport=newImage.parentNode;
+    oldImage.style.transformOrigin=newImage.style.transformOrigin;
+    oldImage.style.scale=newImage.style.scale;
+    for(const child of [...oldClue.children])if(child!==viewport)child.remove();
+    for(const child of [...newClue.children]){
+     if(child===newViewport)continue;
+     oldClue.insertBefore(child,child.tagName==='H2'?viewport:null);
+    }
+   }else{
+    oldClue.replaceChildren(...newClue.childNodes);
+   }
   }
   return;
  }

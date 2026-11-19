@@ -3,7 +3,7 @@ import {buildPresenterStage} from './presenter-card.mjs';
 // Self-contained player; only prepared audience projections are embedded by the exporter.
 export function bootOffline(document,deck){
  let index=0,step=1,zoom=1,pan={x:0,y:0},drag=null,timer,lastIndex=-1;const $=id=>document.getElementById(id),stage=$('stage');
- const groups=d=>!d.reveal?[d.cards.map(c=>c.id)]:d.revealMode==='section'&&d.revealGroups?.length?d.revealGroups.map(g=>g.cardIds):d.cards.map(c=>[c.id]);
+ const groups=d=>d.presenter?.imageDetail&&d.cards[0]?.image?[[d.cards[0].id],[d.cards[0].id]]:!d.reveal?[d.cards.map(c=>c.id)]:d.revealMode==='section'&&d.revealGroups?.length?d.revealGroups.map(g=>g.cardIds):d.cards.map(c=>[c.id]);
  const stop=()=>{clearTimeout(timer);for(const n of document.querySelectorAll('audio,video'))n.pause();};
  function render(reset=false){const sameView=lastIndex===index,oldMedia=new Map([...stage.querySelectorAll('[data-card]')].map(el=>[el.dataset.card,el.querySelector('audio,video')]));if(!sameView)stop();lastIndex=index;const d=deck[index];if(!d){stage.textContent='No audience-visible views.';return;}if(reset){zoom=1;pan={x:0,y:0};}stage.replaceChildren();$('title').textContent=d.title;$('view-title').textContent=d.viewTitle;$('position').textContent='View '+(index+1)+' of '+deck.length+' · reveal '+Math.min(step,groups(d).length)+' of '+groups(d).length;$('views').value=String(index);
  if(d.presenter){
@@ -11,8 +11,8 @@ export function bootOffline(document,deck){
   drag=null;
   $('narration').replaceChildren();
   $('previous').disabled=index===0;
-  $('next').disabled=index===deck.length-1;
-  buildPresenterStage(stage,d,{preview:true});
+  $('next').disabled=index===deck.length-1&&step>=groups(d).length;
+  buildPresenterStage(stage,d,{preview:true,step});
   return;
  }
  const bounds=[];for(const c of d.cards)bounds.push({x:c.x,y:c.y},{x:c.x+c.width,y:c.y+c.height});for(const j of d.junctions||[])bounds.push(j);for(const c of d.connections){if(c.bend)bounds.push(c.bend);for(const key of branchRouteKeys)if(c[key])bounds.push(c[key]);if(c.bends)bounds.push(...c.bends);for(const end of ['from','to'])if(c[end]===null&&c[end+'Point'])bounds.push(c[end+'Point']);}const minX=Math.min(...bounds.map(p=>p.x))-30,minY=Math.min(...bounds.map(p=>p.y))-30;const frame=d.frame||{x:minX,y:minY,width:Math.max(100,Math.max(...bounds.map(p=>p.x))-minX+30),height:Math.max(100,Math.max(...bounds.map(p=>p.y))-minY+30)};

@@ -15,6 +15,8 @@
 .presenter-clue h2.presenter-long-headline{font-size:3.8cqw}
 .presenter-clue blockquote{margin:0;padding-left:1.4cqw;border-left:.25cqw solid #d89545;font-size:2.5cqw;line-height:1.24;overflow-wrap:anywhere;white-space:pre-line;overflow:auto;max-width:100%}
 .presenter-clue img{display:block;max-width:100%;min-height:0;max-height:27cqw;object-fit:contain}
+.presenter-image-window{min-height:0;max-width:100%;overflow:hidden}
+.presenter-image-window img{transition:scale .28s ease-out}
 .presenter-clue .presenter-citation{margin:0;font-size:1.35cqw;color:#dbc8b2;overflow-wrap:anywhere}
 .presenter-enter .presenter-clue{animation:presenter-fade .28s ease-out}
 @keyframes presenter-fade{from{opacity:0}to{opacity:1}}
@@ -26,3 +28,46 @@
 .presenter-output #audience-stage, #stage:has(.presenter-frame){container-type:size}
 #audience-stage .presenter-frame,#stage .presenter-frame{width:min(100cqw,177.7778cqh)}
 .presenter-keyed #audience-stage .presenter-camera{background:#00ff00}
+.story-preview-cutout #story-stage .presenter-camera{background:#00ff00;color:#102110}
+.story-editor-open .workspace{grid-template-columns:minmax(0,1fr)}
+.story-editor-open #main{grid-column:1}
+.story-editor-open .sidebar,.story-editor-open .inspector-shell,.story-editor-open #restore-inspector,.story-editor-open .navigation-resize{display:none}
+.story-editor-open .board-heading{min-height:0;padding:14px 24px}
+.story-editor-open .board-heading h1{margin:0}
+.story-editor-open .board-heading :is(.eyebrow,#panel-subtitle){display:none}
+.story-editor-open #next-view{display:none}
+#story-camera-cutout[aria-pressed=true],#toggle-story-rehearsal[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+#story-rundown{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#story-rundown button{font-size:12px}
+#story-rundown #view-strip{flex:1 0 100%}
+.story-editor-open #story-panel{display:grid;grid-template-columns:minmax(140px,17%) minmax(0,1fr);gap:18px;padding-top:14px;align-content:start;align-items:start}
+.story-editor-open #story-rundown{display:grid;gap:8px}
+.story-editor-open #view-strip{display:grid;gap:7px;padding-top:0}
+.story-editor-open .view-thumb{min-width:0;width:100%;font-size:11px}
+.story-editor-open .view-thumb .thumb-art{height:auto;min-height:22px;justify-content:flex-start;margin:0 0 4px;}
+.story-editor-open .view-thumb .thumb-art small{margin-left:auto;color:var(--muted);white-space:nowrap}
+.story-editor-open .view-thumb .thumb-art i{width:12px;height:16px}
+.story-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,290px);gap:18px;min-width:0}
+.story-preview{min-width:0}
+.story-step-panel{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px;min-width:0}
+.story-step-panel h2{margin-bottom:10px}
+#presenter-step-editor:not([hidden]),.story-card-fields:not([hidden]){display:grid;gap:10px}
+#presenter-step-editor label:not([hidden]){display:grid;gap:4px;font-size:12px}
+#presenter-step-editor .check-field:not([hidden]){display:flex}
+#presenter-step-editor :is(input:not([type=checkbox]),select,textarea){padding:6px 8px;font-size:13px}
+#presenter-step-editor textarea{min-height:58px}
+#presenter-step-editor [hidden],#story-step-fields[hidden],#story-rehearsal-monitor[hidden]{display:none}
+#story-rehearsal-monitor p{white-space:pre-wrap;overflow-wrap:anywhere}
+#story-talking-point{font-size:16px;line-height:1.5}
+#story-rehearsal-monitor h3{margin-top:16px;margin-bottom:4px}
+#story-step-actions{display:flex;flex-wrap:wrap;gap:5px}
+#story-step-actions button{font-size:11px;padding:5px 8px}
+#story-image-detail{margin:0;border:1px solid var(--border);border-radius:8px;padding:8px}
+.story-image-position{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+@media(min-width:951px){
+ .story-editor-open #story-rundown,.story-editor-open .story-preview{position:sticky;top:0}
+ .story-editor-open #view-strip{max-height:60vh;overflow:auto}
+}
+@media(max-width:950px){
+ .story-workspace{grid-template-columns:minmax(0,1fr)}
+}
