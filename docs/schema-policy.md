@@ -82,4 +82,6 @@ Schema 3 supports private `statement` evidence records. The speaker label remain
 
 The optional `investigationClaims` registry stores free-text assertions, review status and rationale, citations, evidence links, and follow-ups. Each link points to an evidence record, a specific statement excerpt, or a direct source citation and records its role, explanation, and limitations. Follow-ups can cite a resolution source. Deleting an excerpt or evidence record detaches its claim links. Existing relationship claims keep their own registry and board behavior.
 
+An assertion can optionally specify `kind` as `claim` or `hypothesis`. An evidence link may point to a different investigation claim or a canonical relationship through `claimId` in place of evidence or a citation. It may also specify a weight (`unassessed`, `weak`, `moderate`, or `strong`) and a known `originSourceId`. Deleting a target claim detaches its incoming links. Older assertions default to claims with unassessed links.
+
 Research bundles retain the full records and source assets. Audience projections omit private statements and the investigation-claim registry. Sources used as statement originals or excerpt citations are excluded from audience citations and media delivery while referenced by private statements.

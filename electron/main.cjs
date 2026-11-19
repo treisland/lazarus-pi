@@ -18,7 +18,8 @@ handle('evidence:import',async({project,items})=>{
  if(evidenceImportBusy)throw Error('An evidence import is already running.');evidenceImportBusy=true;
  try{(await core()).validateProject(project);await drafts.ensure(project);current=project;const results=await importEvidenceFiles(store,project,items);return {results,projectPath:store.dir,isDraft:drafts.isManaged()};}finally{evidenceImportBusy=false;}
 });
-handle('evidence:link-preview',async url=>{const {fetchPublic,plain}=require('./research-fetch.cjs');const page=await fetchPublic(url);const title=plain(/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(page.body)?.[1]||'').slice(0,200);return {title,description:plain(page.body).slice(0,1000)};});
+const {linkPreview}=require('./link-preview.cjs');
+handle('evidence:link-preview',url=>linkPreview(url));
 const {prepareMedia}=require('./prepared-media.cjs');
 const {boundedRead,shutdownMediaRendering}=require('./presentation-media.cjs');
 const {audienceHTML,writeAudienceFile}=require('./audience-export.cjs');

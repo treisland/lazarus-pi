@@ -126,6 +126,8 @@ export function validateProject(p,{legacy=false}={}) {
  assert(!c.sectionId||(sections.has(c.sectionId)&&sections.get(c.sectionId).boardId===c.boardId),'Missing section.');
  }
  for(const s of p.sources){assert(str(s.title,200)&&['reference','url','image','audio','video','document'].includes(s.kind)&&(!s.asset||/^assets\/[a-zA-Z0-9_.-]+$/.test(s.asset))&&(!s.url||str(s.url,4000))&&(!s.description||str(s.description)),'Invalid source.');
+  if(s.linkPreview!==undefined){const preview=s.linkPreview;assert(preview&&str(preview.url,4000)&&str(preview.title,200)&&str(preview.fetchedAt,40)&&
+   (preview.thumbnail===undefined||str(preview.thumbnail,131072)&&/^[A-Za-z0-9+/]+={0,2}$/.test(preview.thumbnail)),'Invalid link preview.');}
  if(s.asset)assert(/\.(png|jpe?g|webp|gif|mp3|wav|ogg|m4a|mp4|webm|mov|pdf|txt)$/i.test(s.asset),'Unsupported asset file type.');
  }
  const anchors=['top','right','bottom','left'];

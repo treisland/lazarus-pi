@@ -4,9 +4,11 @@ import {updateClaim} from './relationship-claims.mjs';
 import {arrangeCards,stackedCards} from './board-actions-model.mjs';
 import {CARD_PRESETS} from './card-appearance.mjs';
 import {isYouTubePlaceholder} from './youtube-titles.mjs';
+import {youtubeId} from './media-viewer.mjs';
+import {safeLink} from './board-intake.mjs';
 import {CONNECTION_FIELDS,overrideConnection,resetConnectionProperty} from './connection-settings.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-export function mountBoardActions({host,getProject,getBoard,getSelection,select,mutate,openMedia,replaceMedia,attachMedia,locateOriginal,inspect,duplicate,remove,fitSelection,focusSelection,addBendHere,toast,openSharedClaim,convertImage,usePortrait,focusEntity,attachAudio,branchActions,editBranchLabel,centerRadial,showInTimeline,fetchYouTubeTitle,bulkAction}){
+export function mountBoardActions({host,getProject,getBoard,getSelection,select,mutate,openMedia,replaceMedia,attachMedia,locateOriginal,inspect,duplicate,remove,fitSelection,focusSelection,addBendHere,toast,openSharedClaim,convertImage,usePortrait,focusEntity,attachAudio,branchActions,editBranchLabel,centerRadial,showInTimeline,fetchYouTubeTitle,fetchLinkPreview,openOriginalLink,bulkAction}){
  let menu=null,editor=null,origin=null,lastLinkPointer=null,lastCardPointer=null,submenuHoverTimer=null;
  const resolve=id=>{const p=getProject(),c=p.cards.find(c=>c.id===id);return c?{...p.evidence.find(e=>e.id===c.evidenceId),...c}:null;};
  function focusOrigin(){const n=origin?.kind==='card'?host.querySelector('[data-card="'+origin.id+'"]'):host.querySelector('[data-connection="'+origin?.id+'"]');n?.focus({preventScroll:true});}
@@ -38,6 +40,17 @@ export function mountBoardActions({host,getProject,getBoard,getSelection,select,
    const media=single&&(entityImageSourceId(cards[0])||cards[0]?.sourceId),source=p.sources.find(s=>s.id===media);if(media){add(menu,'Open media / source',()=>openMedia(id));add(menu,'Replace media…',()=>replaceMedia(id),{disabled:!single});if(source?.linked)add(menu,'Locate original…',()=>locateOriginal(source.id));}else if(single&&(['image','audio'].includes(cards[0]?.type)||cards[0]?.attributes?.mediaKind==='video'))add(menu,'Attach media…',()=>attachMedia(id));
    if(isYouTubePlaceholder(source)||cards[0]?.type==='source'&&isYouTubePlaceholder(source,cards[0].title)){
     add(menu,'Fetch video title',()=>fetchYouTubeTitle(source.id));
+   }
+   const webLink=cards[0]?.type==='source'&&source?.kind==='url'&&!youtubeId(source.url)&&safeLink(source.url);
+   if(webLink){
+    add(menu,'Open original',()=>openOriginalLink(webLink));
+    const preview=source.linkPreview?.url===source.url?source.linkPreview:null;
+    add(menu,preview?'Refresh preview':'Fetch link preview',()=>fetchLinkPreview(source));
+    if(preview?.thumbnail){
+     const evidence=p.evidence.find(item=>item.id===cards[0].evidenceId);
+     add(menu,evidence.attributes.hideLinkThumbnail?'Show preview image':'Hide preview image',
+      ()=>mutate(()=>{evidence.attributes.hideLinkThumbnail=!evidence.attributes.hideLinkThumbnail;}));
+    }
    }
    const appearance=sub('Appearance');for(const [name,color]of [['Ivory','#ffffff'],['Mint','#d7eadd'],['Gold','#f2e0ae'],['Rose','#edc6c0'],['Blue','#c7ddeb']])add(appearance,'Card color '+name,()=>mutate(()=>{for(const evidenceId of new Set(cards.map(c=>c.evidenceId)))p.evidence.find(e=>e.id===evidenceId).color=color;}));for(const [name,value]of Object.entries(CARD_PRESETS))add(appearance,name+' information',()=>mutate(()=>ids.forEach(id=>{const c=p.cards.find(c=>c.id===id);c.cardAppearance={...c.cardAppearance,...value};})));add(appearance,'More appearance…',()=>inspect('appearance'),{disabled:!single});
    const state=sub('Evidence state');for(const status of ['Unreviewed','Reported','Documented','Interpretation','Open question'])add(state,status,()=>mutate(()=>cards.forEach(c=>p.evidence.find(e=>e.id===c.evidenceId).status=status)));

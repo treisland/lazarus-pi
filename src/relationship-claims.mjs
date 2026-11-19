@@ -1,4 +1,5 @@
 import {branchLayoutKeys, branchLimit, connectionSides, isBranched, setBranchSide, sideIds} from './branching-connections.mjs';
+import {detachLinkedClaim} from './investigation-claims.mjs';
 export const CLAIM_CERTAINTIES=['unverified','confirmed','disputed'];
 export const isEntity=e=>e?.type==='person';
 export const entityCategory=e=>isEntity(e)?e.attributes?.entityKind||'person':'evidence';
@@ -109,6 +110,7 @@ export function removeClaim(p,id,{keepBoardConnections=false}={}){
    view.needsReview=true;
  }
  p.relationshipClaims=p.relationshipClaims.filter(c=>c.id!==id);
+ detachLinkedClaim(p,id);
  p.connections=p.connections.filter(c=>!removed.has(c.id));
 }
 export function claimNeighborhood(p,root,depth=1){const ids=new Set(root?[root]:[]),claims=new Set();for(let i=0;i<depth;i++){const found=[];for(const c of p.relationshipClaims||[])if(ids.has(c.fromEvidenceId)||ids.has(c.toEvidenceId)){claims.add(c.id);found.push(c.fromEvidenceId,c.toEvidenceId);}found.forEach(id=>ids.add(id));}return {entities:p.evidence.filter(e=>ids.has(e.id)),claims:(p.relationshipClaims||[]).filter(c=>claims.has(c.id))};}

@@ -1,6 +1,45 @@
 export const excerptKinds = ['firsthand', 'secondhand', 'unclear'];
 export const evidenceRoles = ['supports', 'contradicts', 'context'];
 export const claimStatuses = ['open', 'supported', 'disputed', 'contradicted'];
+export const evidenceWeights = ['unassessed', 'weak', 'moderate', 'strong'];
+
+export function claimLinkOrigin(link, record, excerpt) {
+  return link.originSourceId || excerpt?.originSourceId || link.citation?.sourceId ||
+    excerpt?.citation?.sourceId || record?.sourceId ||
+    (record?.citations?.length === 1 ? record.citations[0].sourceId : undefined);
+}
+
+export function weightedClaimEvidence(links, resolveOrigin) {
+  const groups = new Map();
+  let unassessed = 0;
+  for (const link of links) {
+    if (link.role === 'context') continue;
+    const points = evidenceWeights.indexOf(link.weight);
+    if (points < 1) {
+      unassessed++;
+      continue;
+    }
+    const origin = resolveOrigin(link);
+    const key = origin || link.claimId || link.evidenceId || link.id;
+    const group = groups.get(key) || {origin, supports: 0, contradicts: 0, links: []};
+    group[link.role] = Math.max(group[link.role], points);
+    group.links.push(link);
+    groups.set(key, group);
+  }
+  const result = {supports: [], contradicts: [], mixed: [], unassessed};
+  for (const group of groups.values()) {
+    const balance = group.supports - group.contradicts;
+    const role = balance > 0 ? 'supports' : balance < 0 ? 'contradicts' : 'mixed';
+    result[role].push({...group, points: Math.abs(balance)});
+  }
+  return result;
+}
+
+export function detachLinkedClaim(project, claimId) {
+  for (const claim of project.investigationClaims || []) {
+    claim.evidence = claim.evidence.filter(link => link.claimId !== claimId);
+  }
+}
 
 const id = () => crypto.randomUUID();
 const string = (value, limit) => typeof value === 'string' && value.length <= limit;
@@ -60,17 +99,23 @@ export function validateInvestigativeRecords(project, allIds, validateCitations)
 
   if (project.investigationClaims === undefined) return;
   list(project.investigationClaims, 5000, 'investigation claims', allIds);
+  const claimIds = new Set([...project.investigationClaims, ...(project.relationshipClaims || [])].map(claim => claim.id));
   for (const claim of project.investigationClaims) {
     require(string(claim.title, 500) && claim.title.trim() && claimStatuses.includes(claim.status)
-      && string(claim.rationale, 20000), 'Invalid investigation claim.');
+      && string(claim.rationale, 20000) && (claim.kind === undefined || ['claim', 'hypothesis'].includes(claim.kind)),
+    'Invalid investigation claim.');
     validateCitations(claim.citations);
     list(claim.evidence, 500, 'claim evidence');
     list(claim.followUps, 500, 'claim follow-ups');
     for (const link of claim.evidence) {
-      require((link.evidenceId === null ? link.citation !== null : records.has(link.evidenceId) && link.citation === null)
+      const validTarget = link.claimId
+        ? claimIds.has(link.claimId) && link.claimId !== claim.id && link.evidenceId === null && link.citation === null
+        : link.evidenceId === null ? link.citation !== null : records.has(link.evidenceId) && link.citation === null;
+      require(validTarget && (link.claimId === undefined || link.claimId === null || identity(link.claimId))
         && (link.excerptId === null || excerptsByStatement.get(link.evidenceId)?.has(link.excerptId))
         && evidenceRoles.includes(link.role) && string(link.explanation, 2000)
-        && string(link.limitations, 2000), 'Invalid claim evidence link.');
+        && string(link.limitations, 2000) && (link.weight === undefined || evidenceWeights.includes(link.weight))
+        && (link.originSourceId == null || sources.has(link.originSourceId)), 'Invalid claim evidence link.');
       citation(link.citation);
     }
     for (const followUp of claim.followUps) {
@@ -98,7 +143,7 @@ export function investigationUsesSource(project, sourceId) {
     excerpt => excerpt.originSourceId === sourceId || excerpt.citation?.sourceId === sourceId
   )) || (project.investigationClaims || []).some(claim =>
     claim.citations.some(citation => citation.sourceId === sourceId)
-      || claim.evidence.some(link => link.citation?.sourceId === sourceId)
+      || claim.evidence.some(link => link.citation?.sourceId === sourceId || link.originSourceId === sourceId)
       || claim.followUps.some(followUp => followUp.citation?.sourceId === sourceId)
   );
 }

@@ -6,6 +6,33 @@
 .investigation-stack h3,.investigation-stack h4,.investigation-stack p {margin:0}
 .investigation-stack button {max-width:100%;overflow-wrap:anywhere;text-align:left;justify-self:start}
 .investigation-stack button[aria-current=true] {border-color:var(--accent);background:var(--accent-soft)}
+.investigation-controls {display:flex;flex-wrap:wrap;gap:6px}
+.investigation-controls button[aria-pressed=true] {border-color:var(--accent);background:var(--accent-soft)}
+.investigation-score {padding:12px;border:1px solid var(--border);border-radius:10px}
+.investigation-balance-labels {display:flex;justify-content:space-between;gap:8px}
+.investigation-balance {display:grid;grid-template-columns:1fr 1fr;background:var(--canvas);border-radius:6px}
+.investigation-balance-half {display:flex;min-width:0;min-height:32px}
+.investigation-balance-half.contradicts {flex-direction:row-reverse;border-inline-end:1px solid var(--border)}
+.investigation-balance-half button {
+ flex-grow:0;flex-shrink:0;min-width:0;padding:0;overflow:hidden;text-align:center;
+ border:0;border-radius:0;box-shadow:inset 0 0 0 1px var(--panel);color:#101714;font-weight:700;
+}
+.investigation-status-chart {display:flex;min-height:20px;border-radius:6px;overflow:hidden}
+.investigation-status-chart button {min-width:0;min-height:20px;padding:0;border:0;border-radius:0}
+.investigation-status-chart button[data-tone],.investigation-swatch {background:var(--status-tone)}
+.investigation-status-chart button:is(:focus-visible,[aria-pressed=true]) {box-shadow:inset 0 0 0 2px var(--panel)}
+.investigation-swatch {display:inline-block;width:10px;height:10px;margin-inline-end:6px;border-radius:2px}
+.investigation-status-chip {
+ display:inline-block;white-space:nowrap;padding:3px 8px;border:1px solid var(--status-tone);
+ border-radius:5px;background:color-mix(in srgb,var(--status-tone) 20%,var(--panel));
+}
+.investigation-stack [data-tone=open] {--status-tone:#839aa0}
+.investigation-stack [data-tone=disputed] {--status-tone:#dfaf61}
+.investigation-stack [data-tone=contradicted],.investigation-stack [data-tone=contradicts] {--status-tone:#dd8d79}
+.investigation-stack [data-tone=supported],.investigation-stack [data-tone=supports] {--status-tone:#8ed0a7}
+.investigation-balance-half button[data-tone] {background:var(--status-tone)}
+.investigation-summary-table {width:100%;border-collapse:collapse;text-align:left;overflow-wrap:anywhere}
+.investigation-summary-table th,.investigation-summary-table td {padding:6px;border-bottom:1px solid var(--border)}
 .investigation-claim-detail,.investigation-entry {border:1px solid var(--border);border-radius:10px;padding:14px;background:var(--panel)}
 .investigation-entry button,.investigation-actions button {margin:5px 5px 0 0}
 .statement-words {white-space:pre-wrap;overflow-wrap:anywhere}

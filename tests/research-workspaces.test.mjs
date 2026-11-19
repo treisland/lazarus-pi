@@ -2,6 +2,38 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {blankProject,card,addEvidence,addEvidenceRecord,removeCard,deleteEvidence,validateProject,clone,timeline} from '../src/core.mjs';
 import {newClaim,addClaim,placeClaim,updateClaim,promoteConnector,claimNeighborhood,reportingLevels} from '../src/relationship-claims.mjs';
 import {effectiveConnection} from '../src/connection-settings.mjs';import {newConnection} from '../src/connectors.mjs';import {eventAttributes,eventDateText} from '../src/timeline-events.mjs';
+import {claimEvidence, investigationClaim, weightedClaimEvidence} from '../src/investigation-claims.mjs';
+
+test('weighted hypothesis evidence groups origins, excludes context and applies a net weight', () => {
+ const make = (role, weight, originSourceId) => claimEvidence({role, weight, originSourceId});
+ const items = [
+  make('supports', 'strong', 'interview'), make('supports', 'moderate', 'interview'),
+  make('contradicts', 'weak', 'interview'), make('contradicts', 'moderate', 'log'),
+  make('context', 'strong', 'report'), make('supports', 'unassessed', 'another'),
+  make('supports', 'weak', 'mixed'), make('contradicts', 'weak', 'mixed')
+ ];
+ const result = weightedClaimEvidence(items, link => link.originSourceId);
+ assert.deepEqual(result.supports.map(group => group.points), [2]);
+ assert.equal(result.supports[0].links.length, 3);
+ assert.deepEqual(result.contradicts.map(group => group.points), [2]);
+ assert.equal(result.mixed.length, 1);
+ assert.equal(result.unassessed, 1);
+});
+
+test('deleting a relationship through evidence cleanup detaches hypothesis links', () => {
+ const {p} = fixture();
+ const a = addEvidenceRecord(p, card('person'));
+ const b = addEvidenceRecord(p, card('person'));
+ const relationship = addClaim(p, newClaim(a.id, b.id, {type:'Knows'}));
+ const claim = investigationClaim('They met that morning');
+ const hypothesis = {...investigationClaim('They met to review the report'), kind:'hypothesis'};
+ hypothesis.evidence.push(claimEvidence({claimId:relationship.id}), claimEvidence({claimId:claim.id}));
+ p.investigationClaims = [claim, hypothesis];
+ validateProject(clone(p));
+ deleteEvidence(p, a.id);
+ assert.deepEqual(hypothesis.evidence.map(link => link.claimId), [claim.id]);
+ validateProject(p);
+});
 test('optional times sort within a day and can describe a range across midnight',()=>{
  const {p,b}=fixture(),dateStart='2026-05-14';
  for(const [title,timeStart] of [['Untimed',''],['Late','23:40'],['Early','09:42']]){

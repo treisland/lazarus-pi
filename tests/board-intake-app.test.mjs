@@ -73,5 +73,67 @@ try{
  await page.getByRole('menuitem',{name:'Fetch video title',exact:true}).click();
  await retryNode.getByRole('heading',{name:'Recovered video title'}).waitFor();
  console.log('PASS source creation reuses cached metadata, preserves timestamped URLs and manual titles, and supports retry');
- await page.reload();await enterInvestigation(page);assert.equal((await save()).cards.find(c=>c.id===imageId).height,400);assert.deepEqual(errors,[]);console.log('PASS saved evidence and resized geometry survive restart without renderer errors');
+ await app.evaluate(()=>{
+  const https=process.getBuiltinModule('node:https'),{PassThrough}=process.getBuiltinModule('node:stream'),
+   {EventEmitter}=process.getBuiltinModule('node:events');
+  const original=https.get;
+  globalThis.dropRequests=[];
+  https.get=(url,options,callback)=>{
+   if(url.hostname!=='board-preview.example')return original(url,options,callback);
+   globalThis.dropRequests.push(url.pathname);
+   const request=new EventEmitter();
+   request.setTimeout=()=>request;
+   request.destroy=error=>{if(error)request.emit('error',error);};
+   setImmediate(()=>{
+    const response=new PassThrough(),image=url.pathname==='/cover.png';
+    response.statusCode=200;
+    response.headers={'content-type':image?'image/png':'text/html'};
+    callback(response);
+    response.end(image?Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGMQSdmCFTEMLQkAJntLAZDpB+cAAAAASUVORK5CYII=','base64'):
+     '<head><title>Fallback</title><meta content="Board article &amp; notes" property="og:title"><meta property="og:image" content="/cover.png"></head>');
+   });
+   return request;
+  };
+ });
+ const dropLink=url=>page.evaluate(url=>{
+  const dataTransfer=new DataTransfer(),host=document.querySelector('#viewport'),bounds=host.getBoundingClientRect();
+  dataTransfer.setData('text/uri-list',url);
+  dataTransfer.setData('text/plain','Read the article');
+  dataTransfer.setData('text/html','<a href="'+url+'">Read the article</a>');
+  host.dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer,clientX:bounds.left+155,clientY:bounds.top+155}));
+ },url);
+ const article='https://board-preview.example/article';
+ await dropLink(article);
+ await waitCount(15);
+ await page.getByRole('heading',{name:'Board article & notes',exact:true}).waitFor();
+ await page.waitForFunction(()=>document.querySelector('[data-link-thumbnail]')?.naturalWidth>0);
+ assert.deepEqual(await app.evaluate(()=>globalThis.dropRequests),['/article','/cover.png']);
+ await dropLink(article);
+ await waitCount(16);
+ assert.equal(await page.locator('[data-link-thumbnail]').count(),2);
+ assert.deepEqual(await app.evaluate(()=>globalThis.dropRequests),['/article','/cover.png']);
+ saved=await save();
+ assert.equal(saved.sources.filter(source=>source.url===article).length,1);
+ assert(saved.sources.find(source=>source.url===article).linkPreview.thumbnail);
+ const previewCard=saved.cards.at(-1);
+ assert.equal(previewCard.height,164);
+ await page.locator('#fit-selection').click();
+ const previewHeading=page.locator('[data-card="'+previewCard.id+'"] h3');
+ await previewHeading.click({button:'right'});
+ await page.getByRole('menuitem',{name:'Hide preview image',exact:true}).click();
+ assert.equal(await page.locator('[data-link-thumbnail]').count(),1);
+ await previewHeading.click({button:'right'});
+ await page.getByRole('menuitem',{name:'Show preview image',exact:true}).click();
+ assert.equal(await page.locator('[data-link-thumbnail]').count(),2);
+ await page.locator('#file-menu-button').click();
+ await page.locator('[data-file=auto-link-previews]').click();
+ await dropLink('https://board-preview.example/disabled');
+ await waitCount(17);
+ assert.deepEqual(await app.evaluate(()=>globalThis.dropRequests),['/article','/cover.png']);
+ await page.reload();
+ await enterInvestigation(page);
+ assert.equal((await save()).cards.find(c=>c.id===imageId).height,400);
+ assert.equal(await page.locator('[data-link-thumbnail]').count(),2);
+ assert.deepEqual(errors,[]);
+ console.log('PASS drop previews fetch title and image, reuse a saved source, respect the preference and reload offline');
 }finally{await app.close();}

@@ -18,3 +18,8 @@ body[data-workspace-theme] #viewport .evidence-card .pin[data-pin]:before{displa
 .board-submenu{position:fixed;z-index:1501;width:244px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;padding:6px;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:8px;box-shadow:0 12px 36px #0005}.board-submenu>button{padding:8px 10px}
 
 .board-context-menu details > summary[data-side=left]:after{content:'‹'}
+.board-link-heading{display:flex;align-items:flex-start;gap:9px}
+.board-link-heading>div{min-width:0;overflow-wrap:anywhere}
+.board-link-heading h3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.board-link-heading img{width:25%;max-width:90px;aspect-ratio:4/3;object-fit:cover;border-radius:5px;flex:none}
+.board-link-host{display:block;font-size:11px;overflow-wrap:anywhere}
