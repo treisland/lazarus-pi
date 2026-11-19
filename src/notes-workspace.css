@@ -11,3 +11,16 @@
 .voice-save-notice[hidden]{display:none}.voice-save-notice{position:fixed;top:85px;left:50%;transform:translateX(-50%);z-index:120;display:flex;align-items:center;gap:10px;padding:12px;background:var(--panel);border:1px solid var(--accent);border-radius:8px;box-shadow:0 4px 20px #0005;font-size:12px}
 
 .lifecycle-review{max-width:700px;width:80vw;max-height:80vh;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:24px}.lifecycle-review::backdrop{background:#0009}.lifecycle-row{display:flex;gap:12px;align-items:start;padding:12px;border-bottom:1px solid var(--border)}.lifecycle-row input{width:auto}.lifecycle-row span{display:grid;gap:6px;overflow-wrap:anywhere}.lifecycle-row small{color:var(--muted)}.lifecycle-review footer{display:flex;justify-content:flex-end;gap:12px;padding-top:18px}.dossier-tabs button{min-width:0}
+.note-destination { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.note-destination select { max-width: 270px; padding: 5px 8px; }
+.note-editor-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.note-save-status { color: var(--muted); font-size: 12px; }
+.note-dock .note-editor { gap: 8px; }
+.note-dock .note-editor-heading > button,
+.note-dock .note-timestamps,
+.note-dock .note-editor > .eyebrow,
+.note-dock .note-editor > p,
+.note-dock .note-context:empty,
+.note-dock .note-clips:empty { display: none; }
+.note-dock .notebook-toolbar button { padding: 4px 7px; }
+.note-dock .note-editor #notebook { height: clamp(190px, 39vh, 440px); }
