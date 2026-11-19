@@ -47,14 +47,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     const { sources } = context;
     find('[data-context]').textContent = sources.length ? sources.map(source => source.title).join(' · ') + (sources.length === 9 ? ' · Up to 9 text records included' : '') : 'No case evidence with readable text included';
     let links = [];
-    const linkList = find('[data-context-links]');
-    try {
-      const { urls, omitted } = requestLinks(context);
-      links = urls.filter(url => context.urls.includes(url));
-      linkList.textContent = links.length
-        ? 'Board links included · ' + links.join(' · ') + (omitted ? ' · ' + omitted + ' over the five-link limit' : '')
-        : omitted ? 'Board links exceed the five-link limit.' : '';
-    } catch { linkList.textContent = 'Check the pasted URLs.'; }
+    try { links = requestLinks(context).urls; }
+    catch { /* Input validation runs when the user submits. */ }
     find('[data-preset="Compare sources"]').hidden = sources.length + links.length < 2;
     find('[data-preset="Summarize source"]').hidden = sources.length + links.length < 1;
     const option = provider.selectedOptions[0];
@@ -240,8 +234,21 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     review.append(preview, applyButton);
     updatePreview();
   }
-  function progress({ stage, count, failures = 0 }) {
-    if (!active || !stages[stage]) return;
+  function progress({ stage, count, failures = 0, text }) {
+    if (!active) return;
+    if (stage === 'answer' && active.mode === 'chat') {
+      const transcript = find('.gumshoe-transcript');
+      const nearEnd = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 64;
+      find('[data-stream-answer]').textContent = text;
+      find('[data-chat-wait]').hidden = true;
+      if (nearEnd) transcript.scrollTop = transcript.scrollHeight;
+      return;
+    }
+    if (!stages[stage]) return;
+    if (active.mode === 'chat') {
+      if (stage === 'check' && find('[data-stream-answer]').textContent) setStatus('Checking citations…');
+      return;
+    }
     find('[data-progress]').dataset.activeStage = stage;
     const order = Object.keys(stages);
     for (const step of panel.querySelectorAll('[data-stage]')) {
@@ -270,17 +277,25 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     const prompt = includePrevious ? (brief + '\n\nPrevious exchange for context only:\n' + previous.question + '\n' + previous.result.summary).slice(0, 6000) : brief;
     find('[data-ready]').hidden = true;
     find('[name=gumshoe-include-previous]').checked = false;
-    const operation = {};
+    const operation = { mode };
     active = operation;
     result = null;
     find('[data-review]').replaceChildren();
-    find('[data-progress]').hidden = false;
+    find('[data-progress]').hidden = mode === 'chat';
+    find('[data-pending]').hidden = mode !== 'chat';
+    find('[data-pending-question]').textContent = brief;
+    find('[data-stream-answer]').textContent = '';
+    find('[data-chat-wait]').hidden = false;
+    setStatus('');
+    find('.gumshoe-settings').open = false;
+    find('[data-attachments]').open = false;
     const tiles = find('[data-tiles]');
     tiles.replaceChildren(...[...sources.map(source => source.title), ...urls.map(url => {
       try { return new URL(url).hostname; } catch { return 'Public link'; }
     })].map(title => element('span', title, 'gumshoe-tile')));
     find('[data-cancel]').hidden = false;
-    status.scrollIntoView({ block: 'nearest' });
+    const transcript = find('.gumshoe-transcript');
+    transcript.scrollTop = transcript.scrollHeight;
     runButtons.forEach(button => button.disabled = true);
     const started = performance.now();
     progress({ stage: 'collect', count: sources.length });
@@ -291,6 +306,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
       history.push({ question: brief, result: { summary: response.summary, citations: response.citations, sources: response.sources.map(({ id, title, url, evidenceId, capturedAt }) => ({ id, title, url, evidenceId, capturedAt })) } });
       history = history.slice(-20);
       persistHistory();
+      find('[data-pending]').hidden = true;
       renderHistory();
       result = response;
       resultContext = { caseId: context.project.id, boardId: context.boardId };
@@ -298,15 +314,16 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
       tiles.replaceChildren();
       delete find('[data-progress]').dataset.activeStage;
       const misses = response.failures.length ? ' · ' + response.failures.length + ' links unavailable' : '';
-      setStatus((response.drafts.length ? 'Draft ready to review' : 'Answer ready') + misses);
+      setStatus((response.drafts.length ? 'Draft ready to review' : mode === 'chat' ? '' : 'Answer ready') + misses);
       const ready = find('[data-ready]');
       ready.hidden = !response.drafts.length;
       question.value = '';
-      (ready.hidden ? find('[data-conversation]').lastElementChild : ready).scrollIntoView({ block: 'nearest' });
+      transcript.scrollTop = transcript.scrollHeight;
     } catch (failure) {
       if (active === operation) {
         recordRun(mode, provider.value, 'Interrupted', started);
         find('[data-progress]').hidden = true;
+        find('[data-pending]').hidden = true;
         error(failure.message);
       }
     } finally {
@@ -343,6 +360,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     if (active) desktop.cancelGumshoe().catch(() => {});
     active = result = resultContext = null;
     form.reset();
+    find('[data-pending]').hidden = true;
     find('[data-review]').replaceChildren();
     find('[data-log]').hidden = true;
     find('[data-cancel]').hidden = find('[data-progress]').hidden = find('[data-ready]').hidden = true;

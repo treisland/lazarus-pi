@@ -30,6 +30,15 @@ const server = createServer(async (request, response) => {
       { kind: 'event', title: 'Acme update available', text: 'First available on November 10.', date: '2026-11-10', targetSourceId: null, citations: [{ sourceId: 'S1', quote }] },
       { kind: 'evidence', title: 'Unmatched claim', text: 'This should be blocked.', date: null, targetSourceId: null, citations: [{ sourceId: 'S1', quote: 'This passage does not exist.' }] },
     ] };
+  if (payload.stream) {
+    response.setHeader('Content-Type', 'application/x-ndjson');
+    await new Promise(resolve => setTimeout(resolve, 350));
+    response.write(JSON.stringify({ message: { content: '{"summary":"The advisory' }, done: false }) + '\n');
+    await new Promise(resolve => setTimeout(resolve, 800));
+    const json = JSON.stringify({ ...value, drafts: [] });
+    response.end(JSON.stringify({ message: { content: json.slice('{"summary":"The advisory'.length) }, done: true }) + '\n');
+    return;
+  }
   response.end(JSON.stringify({ message: { content: JSON.stringify(value) } }));
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -71,6 +80,13 @@ try {
   failConnection = false;
   await panel.getByText('Add text or links', { exact: true }).click();
   await panel.getByLabel('Pasted notes').fill(quote);
+  await panel.getByLabel('Research question').fill('When was the update available?');
+  await panel.getByRole('button', { name: 'Ask Gumshoe' }).click();
+  await panel.locator('[data-chat-wait]').waitFor();
+  await expect(panel.locator('[data-stream-answer]')).toHaveText('The advisory');
+  assert.equal(await panel.locator('[data-progress]').isHidden(), true);
+  await panel.locator('[data-pending]').waitFor({ state: 'hidden' });
+  await expect(panel.locator('[data-conversation]')).toContainText('The advisory gives an availability date.');
   await panel.getByLabel('Research question').fill('When was the update available?');
   await panel.getByRole('button', { name: 'Start investigation' }).click();
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Draft ready to review', { timeout: 15000 });

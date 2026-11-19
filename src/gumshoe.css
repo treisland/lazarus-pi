@@ -56,3 +56,18 @@
   animation: gumshoe-connection-spin .8s linear infinite;
 }
 @keyframes gumshoe-connection-spin { to { transform: rotate(360deg); } }
+#gumshoe-panel { display: flex; flex-direction: column; overflow: hidden; gap: 8px; padding: 12px; }
+#gumshoe-panel > header { flex: none; }
+#gumshoe-panel .gumshoe-settings { display: block; margin: 0; flex-shrink: 0; max-height: 30%; overflow: auto; }
+.gumshoe-transcript { flex: 1 1 0; min-height: 30px; overflow-y: auto; overscroll-behavior: contain; padding-inline-end: 4px; }
+#gumshoe-panel form { flex: 0 0 auto; max-height: 56%; overflow: auto; overscroll-behavior: contain; margin: 0; border-top: 1px solid var(--border); padding-top: 8px; }
+#gumshoe-panel form label { margin: 0; }
+#gumshoe-panel form [data-context] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
+#gumshoe-panel .gumshoe-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#gumshoe-panel [data-attachments][open] { max-height: 130px; overflow: auto; }
+#gumshoe-panel [data-stream-answer] { white-space: pre-wrap; }
+.gumshoe-wait { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; color: var(--accent); }
+.gumshoe-wait i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: gumshoe-breathe 1.2s ease-in-out infinite; }
+.gumshoe-wait i:nth-child(2) { animation-delay: .15s; }
+.gumshoe-wait i:nth-child(3) { animation-delay: .3s; }
+@keyframes gumshoe-breathe { 0%, 75%, 100% { opacity: .4; transform: scale(.8); } 35% { opacity: 1; transform: scale(1.2); } }

@@ -76,7 +76,7 @@
     <button type="button" data-diagnostics>Run diagnostics</button><pre data-log hidden></pre>
     <div class="gumshoe-actions"><button type="button" data-save>Save connection</button><button type="button" data-remove-key hidden>Remove key</button><button type="button" data-test>Test connection</button><button type="button" data-list-models>Refresh installed models</button></div><p data-model-status aria-live="polite" hidden></p><p data-connection-status role="status" hidden></p>
   </details>
-  <div data-conversation aria-label="Case conversation"></div>
+  <div class="gumshoe-transcript"><div data-conversation aria-label="Case conversation"></div><article data-pending class="gumshoe-answer" hidden><h3 data-pending-question></h3><p data-stream-answer></p><span data-chat-wait class="gumshoe-wait" role="status" aria-label="Gumshoe is working"><i></i><i></i><i></i></span></article>
   <section data-progress hidden aria-label="Investigation progress">
     <ol class="gumshoe-stages">
       <li data-stage="collect">Collect sources</li><li data-stage="draft">Draft findings</li><li data-stage="check">Check citations</li><li data-stage="prepare">Prepare board preview</li>
@@ -84,15 +84,15 @@
     <div data-tiles class="gumshoe-tiles"></div>
   </section>
   <div class="gumshoe-run-status"><span role="status" aria-live="polite"></span><button type="button" data-cancel hidden>Cancel</button><button type="button" class="primary" data-ready hidden>Review results</button></div>
-  <section data-review aria-label="Review drafts"></section>
+  <section data-review aria-label="Review drafts"></section></div>
   <form>
     <div class="gumshoe-controls">
       <label>Context <select name="gumshoe-scope"><option value="selected">Selected evidence</option><option value="board">This board</option><option value="case">Entire case</option></select></label>
       <label>Model <select name="gumshoe-provider" aria-label="Investigation model"></select></label>
     </div>
-    <p data-context></p><p data-context-links></p>
+    <p data-context></p>
     <div class="gumshoe-actions"><button type="button" data-preset="Summarize source">Summarize source</button><button type="button" data-preset="Compare sources">Compare sources</button><button type="button" data-preset="Draft timeline">Draft timeline</button></div>
-    <details><summary>Add text or links</summary>
+    <details data-attachments><summary>Add text or links</summary>
       <label>Public URLs <textarea name="gumshoe-urls" rows="2" maxlength="15000" placeholder="One link per line"></textarea></label>
       <label>Pasted notes <textarea name="gumshoe-notes" rows="3" maxlength="10000"></textarea></label>
       <label><input type="checkbox" name="gumshoe-firecrawl"> Capture links with Firecrawl Cloud</label>

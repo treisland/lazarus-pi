@@ -1,4 +1,4 @@
-import { generateText, Output } from 'ai';
+import { generateText, Output, parsePartialJson, streamText } from 'ai';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { z } from 'zod';
@@ -47,19 +47,52 @@ export async function localModels(port = 11434) {
     .parse(await boundedJson(response)).models.map(model => model.name).filter(name => !name.endsWith(':cloud'));
 }
 
-export async function runModel(settings, key, { system, prompt, schema, signal }) {
+export async function runModel(settings, key, { system, prompt, schema, signal, onSummary }) {
   const abortSignal = AbortSignal.any([AbortSignal.timeout(120000), ...(signal ? [signal] : [])]);
   if (settings.provider === 'ollama') {
     if (settings.model.endsWith(':cloud')) throw new Error('Select a local Ollama model.');
     const response = await noRedirect(`http://127.0.0.1:${settings.port}/api/chat`, {
       method: 'POST', signal: abortSignal, headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: settings.model, stream: false, format: z.toJSONSchema(schema),
+        model: settings.model, stream: Boolean(onSummary), format: z.toJSONSchema(schema),
         options: { num_predict: 4096 },
         messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
       }),
     });
     if (!response.ok) throw new Error('Ollama could not complete the request.');
+    if (onSummary && response.headers.get('content-type')?.includes('ndjson')) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let pending = '', json = '', size = 0, finished = false, previous;
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          size += value?.byteLength || 0;
+          if (size > 1024 * 1024) throw new Error('Ollama stream exceeds the response limit.');
+          pending += decoder.decode(value, { stream: !done });
+          const lines = pending.split('\n');
+          pending = done ? '' : lines.pop();
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            const chunk = JSON.parse(line);
+            if (chunk.error) throw new Error('Ollama stream failed.');
+            json += chunk.message?.content || '';
+            finished ||= chunk.done === true;
+          }
+          const { value: partial } = await parsePartialJson(json);
+          if (typeof partial?.summary === 'string' && partial.summary !== previous) {
+            previous = partial.summary;
+            onSummary(previous.slice(0, 5000));
+          }
+          if (done) break;
+        }
+        if (!finished) throw new Error('Ollama stream ended early.');
+        return schema.parse(JSON.parse(json));
+      } finally {
+        await reader.cancel().catch(() => {});
+        reader.releaseLock();
+      }
+    }
     const result = await boundedJson(response);
     if (typeof result.message?.content !== 'string' || result.message.content.length > 200000) {
       throw new Error('Ollama returned an invalid response.');
@@ -68,10 +101,20 @@ export async function runModel(settings, key, { system, prompt, schema, signal }
   }
   if (!key) throw new Error('Save an API key for this provider.');
   const provider = settings.provider === 'openai' ? createOpenAI : createAnthropic;
-  const { output } = await generateText({
+  const options = {
     model: provider({ apiKey: key, fetch: noRedirect, baseURL: settings.provider === 'openai' ? 'https://api.openai.com/v1' : 'https://api.anthropic.com/v1' })(settings.model),
     providerOptions: settings.provider === 'openai' ? { openai: { store: false } } : undefined,
     system, prompt, output: Output.object({ schema }), abortSignal, maxRetries: 0, maxOutputTokens: 4096,
-  });
-  return output;
+  };
+  if (onSummary) {
+    const stream = streamText(options);
+    let previous;
+    for await (const partial of stream.partialOutputStream) {
+      if (typeof partial?.summary !== 'string' || partial.summary === previous) continue;
+      previous = partial.summary;
+      onSummary(previous.slice(0, 5000));
+    }
+    return await stream.output;
+  }
+  return (await generateText(options)).output;
 }
