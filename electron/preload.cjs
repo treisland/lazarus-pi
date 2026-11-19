@@ -1,5 +1,16 @@
 const {contextBridge,ipcRenderer,webUtils}=require('electron');
 contextBridge.exposeInMainWorld('desktop',Object.freeze({
+ gumshoeConnections:()=>ipcRenderer.invoke('gumshoe:connections'),
+ saveGumshoeConnection:input=>ipcRenderer.invoke('gumshoe:save',input),
+ gumshoeModels:port=>ipcRenderer.invoke('gumshoe:models',port),
+ testGumshoe:provider=>ipcRenderer.invoke('gumshoe:test',provider),
+ runGumshoe:input=>ipcRenderer.invoke('gumshoe:run',input),
+ cancelGumshoe:()=>ipcRenderer.invoke('gumshoe:cancel'),
+ onGumshoeProgress:fn=>{
+  const listener=(_event,progress)=>fn(progress);
+  ipcRenderer.on('gumshoe:progress',listener);
+  return ()=>ipcRenderer.removeListener('gumshoe:progress',listener);
+ },
  setInterfaceZoom:percent=>ipcRenderer.invoke('app:interface-zoom',percent),
  openCaseProject:()=>ipcRenderer.invoke('case:choose-project'),
  setCaseDeskMode:value=>ipcRenderer.invoke('case:window-mode',value),

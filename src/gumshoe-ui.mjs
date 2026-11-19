@@ -1,0 +1,349 @@
+import { gumshoePlacements } from './gumshoe-board.mjs';
+
+const stages = { collect: 'Collect sources', draft: 'Draft findings', check: 'Check citations', prepare: 'Prepare board preview' };
+const presets = {
+  'Summarize source': 'Summarize the selected source and explain what it supports.',
+  'Compare sources': 'Compare the selected sources. Identify corrections, disagreements, and common sourcing.',
+  'Draft timeline': 'Draft a timeline of supported events. Distinguish different meanings of dates.',
+};
+
+export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNote }) {
+  const panel = document.querySelector('#gumshoe-panel');
+  const toggle = document.querySelector('#gumshoe-toggle');
+  const find = selector => panel.querySelector(selector);
+  const status = find('[role=status]');
+  const form = find('form');
+  const question = find('[name=gumshoe-question]');
+  const provider = find('[name=gumshoe-provider]');
+  const settingsProvider = find('[name=gumshoe-settings-provider]');
+  const runButtons = [...panel.querySelectorAll('[data-gumshoe-mode]')];
+  let connections = {}, active = null, result = null, resultContext = null;
+  let history = [], historyCase = null;
+
+  const element = (tag, text, className) => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  };
+  function setStatus(message) { status.textContent = message; }
+  function error(message) { setStatus(message.replace(/^Error invoking remote method '[^']+': Error: /, '')); }
+  function contextSources() {
+    const { project, boardId, selection, selectedKind } = getContext();
+    const type = find('[name=gumshoe-scope]').value;
+    let ids = selection;
+    if (type === 'board') ids = project.cards.filter(card => card.boardId === boardId).map(card => card.evidenceId);
+    else if (type === 'case') ids = project.evidence.map(item => item.id);
+    else if (selectedKind !== 'evidence') ids = project.cards.filter(card => selection.includes(card.id)).map(card => card.evidenceId);
+    return [...new Set(ids)].map(id => project.evidence.find(item => item.id === id))
+      .filter(item => (item?.text?.trim() || item?.type === 'event') && (type === 'selected' || !item.private))
+      .slice(0, 9).map(item => ({ title: item.title, text: (item.text?.trim() || ('Case timeline record: ' + item.title)).slice(0, 10000), evidenceId: item.id, private: item.private, eventDate: item.type === 'event' ? item.attributes?.dateStart || '' : undefined }));
+  }
+  function refreshContext() {
+    if (panel.hidden) return;
+    const sources = contextSources();
+    find('[data-context]').textContent = sources.length ? sources.map(source => source.title).join(' · ') + (sources.length === 9 ? ' · Up to 9 text records included' : '') : 'No case evidence with readable text included';
+    find('[data-preset="Compare sources"]').hidden = sources.length < 2;
+    find('[data-preset="Summarize source"]').hidden = sources.length < 1;
+    const option = provider.selectedOptions[0];
+    const capture = find('[name=gumshoe-firecrawl]').checked ? 'Firecrawl Cloud receives the listed URLs.' : 'Links are fetched directly.';
+    const model = provider.value === 'ollama' ? 'Ollama receives the included context. Local inference depends on your Ollama configuration.' : option ? option.textContent + ' receives the included context.' : 'Choose a model connection first.';
+    find('[data-disclosure]').textContent = model + ' ' + capture;
+  }
+  async function refreshConnections() {
+    const previous = provider.value;
+    connections = await desktop.gumshoeConnections();
+    provider.replaceChildren();
+    for (const [name, connection] of Object.entries(connections)) {
+      if (name !== 'firecrawl') {
+        provider.append(new Option(name === 'ollama' ? 'Ollama · ' + connection.model : name + ' · ' + connection.model, name));
+      }
+    }
+    if (connections[previous] && previous !== 'firecrawl') provider.value = previous;
+    refreshSettings();
+    refreshContext();
+  }
+  function refreshSettings() {
+    const current = connections[settingsProvider.value];
+    const local = settingsProvider.value === 'ollama';
+    const firecrawl = settingsProvider.value === 'firecrawl';
+    find('[name=gumshoe-model]').value = current?.model || '';
+    find('[name=gumshoe-port]').value = current?.port || 11434;
+    find('[name=gumshoe-key]').value = '';
+    find('[data-model-field]').hidden = firecrawl;
+    find('[data-port-field]').hidden = !local;
+    find('[data-key-field]').hidden = local;
+    find('[data-remove-key]').hidden = local || !current?.hasKey;
+    find('[data-test]').hidden = firecrawl;
+    find('[data-list-models]').hidden = !local;
+    find('[data-key-status]').textContent = current?.hasKey ? 'Key saved' : '';
+  }
+  async function saveSettings(removeKey) {
+    const key = find('[name=gumshoe-key]').value.trim();
+    await desktop.saveGumshoeConnection({
+      provider: settingsProvider.value, model: find('[name=gumshoe-model]').value, port: find('[name=gumshoe-port]').value,
+      key: key || undefined, removeKey,
+    });
+    await refreshConnections();
+    if (settingsProvider.value !== 'firecrawl') provider.value = settingsProvider.value;
+    refreshContext();
+    setStatus(removeKey ? 'Key removed.' : 'Connection saved.');
+  }
+  function renderPassages(container, citations, sources) {
+    for (const citation of citations) {
+      const source = sources.find(item => item.id === citation.sourceId);
+      if (!source) continue;
+      const details = element('details', '', 'gumshoe-citation');
+      details.append(element('summary', source.title), element('blockquote', citation.quote));
+      if (source.evidenceId) {
+        const button = element('button', 'Open evidence');
+        button.type = 'button';
+        button.onclick = () => openEvidence(source.evidenceId).catch(failure => error(failure.message));
+        details.append(button);
+      }
+      if (source.capturedAt) details.append(element('small', 'Captured ' + new Date(source.capturedAt).toLocaleString()));
+      if (source.url) {
+        const button = element('button', 'Open source');
+        button.type = 'button';
+        button.onclick = () => desktop.openResearchURL(source.url).catch(failure => error(failure.message));
+        details.append(button);
+      }
+      container.append(details);
+    }
+  }
+  function renderHistory() {
+    const list = find('[data-conversation]');
+    list.replaceChildren();
+    for (const turn of history) {
+      const answer = element('article', '', 'gumshoe-answer');
+      answer.append(element('h3', turn.question), element('p', turn.result.summary));
+      if (!turn.result.citations.length) answer.append(element('p', 'No matching citation. Verify this answer against the sources.', 'gumshoe-warning'));
+      renderPassages(answer, turn.result.citations, turn.result.sources);
+      const save = element('button', 'Save as note');
+      save.type = 'button';
+      save.onclick = () => {
+        try { saveNote(turn); setStatus('Saved to Notebook.'); }
+        catch (failure) { error(failure.message); }
+      };
+      answer.append(save);
+      list.append(answer);
+    }
+  }
+  function renderReview() {
+    const review = find('[data-review]');
+    review.replaceChildren();
+    if (!result?.drafts.length) return;
+    review.append(element('h3', 'Draft ready to review'));
+    const checks = [];
+    const preview = element('p', '', 'gumshoe-preview');
+    const applyButton = element('button', 'Apply selected changes', 'primary');
+    function updatePreview() {
+      const selected = checks.filter(check => check.checked);
+      const count = selected.length;
+      applyButton.disabled = count === 0;
+      if (!count) {
+        preview.textContent = 'Select a supported draft to preview placement.';
+        return;
+      }
+      const { project } = getContext();
+      try {
+        const additions = selected.filter(check => !result.drafts[Number(check.value)].targetEvidenceId).length;
+        const slots = gumshoePlacements(project, resultContext.boardId, additions);
+        preview.textContent = slots.length + ' new cards beside existing evidence · ' + (count - additions) + ' existing events updated in place';
+      } catch (failure) {
+        preview.textContent = failure.message;
+        applyButton.disabled = true;
+      }
+    }
+    for (const [index, draft] of result.drafts.entries()) {
+      const row = element('article', '', 'gumshoe-draft');
+      const label = element('label', '');
+      const check = element('input', '');
+      check.type = 'checkbox';
+      check.value = index;
+      const target = draft.targetEvidenceId && getContext().project.evidence.find(item => item.id === draft.targetEvidenceId);
+      const privateConflict = target && result.privateContext && !target.private;
+      check.disabled = !draft.supported || privateConflict;
+      check.onchange = updatePreview;
+      checks.push(check);
+      label.append(check, document.createTextNode(draft.title));
+      const kind = draft.targetEvidenceId ? 'Timeline correction' : draft.kind === 'event' ? 'New timeline event' : 'New evidence';
+      row.append(element('small', kind), label, element('p', draft.date ? (draft.targetEvidenceId ? (draft.previousDate || 'Date unknown') + ' → ' : '') + draft.date + ' · ' + draft.text : draft.text));
+      if (privateConflict) row.append(element('p', 'Private context cannot update a public event. Run again with public sources or use a private event.', 'gumshoe-warning'));
+      if (!draft.supported) row.append(element('p', 'Needs review · ' + draft.reason, 'gumshoe-warning'));
+      renderPassages(row, draft.citations, result.sources);
+      review.append(row);
+    }
+    applyButton.type = 'button';
+    applyButton.onclick = () => {
+      try {
+        apply(resultContext, result, checks.filter(check => check.checked).map(check => Number(check.value)));
+        review.replaceChildren();
+        result = null;
+        find('[data-ready]').hidden = true;
+        setStatus('Selected drafts added to the board.');
+      } catch (failure) { error(failure.message); }
+    };
+    review.append(preview, applyButton);
+    updatePreview();
+  }
+  function progress({ stage, count, failures = 0 }) {
+    if (!active || !stages[stage]) return;
+    find('[data-progress]').dataset.activeStage = stage;
+    const order = Object.keys(stages);
+    for (const step of panel.querySelectorAll('[data-stage]')) {
+      const position = order.indexOf(step.dataset.stage);
+      step.dataset.state = position < order.indexOf(stage) ? 'done' : step.dataset.stage === stage ? 'active' : 'waiting';
+    }
+    setStatus(stages[stage] + (Number.isFinite(count) ? ' · ' + count : '') + (failures ? ' · ' + failures + ' unavailable' : ''));
+  }
+  desktop.onGumshoeProgress(progress);
+  async function run(mode) {
+    if (active) return;
+    if (!form.reportValidity()) return;
+    if (!provider.value) { error('Save a connection in Gumshoe settings first.'); return; }
+    const context = getContext();
+    const sources = contextSources();
+    const text = find('[name=gumshoe-notes]').value.trim();
+    if (text) sources.push({ title: 'Pasted notes', text, private: true });
+    const urls = find('[name=gumshoe-urls]').value.trim().split(/\s+/).filter(Boolean);
+    if (urls.length > 5 || urls.some(url => !/^https?:\/\//i.test(url))) { error('Enter up to five public HTTP(S) links.'); return; }
+    if (!sources.length && !urls.length) { error('Select evidence, paste text, or add a link.'); return; }
+    const brief = question.value.trim();
+    const previous = history.at(-1);
+    const includePrevious = mode === 'chat' && Boolean(previous) && find('[name=gumshoe-include-previous]').checked;
+    const prompt = includePrevious ? (brief + '\n\nPrevious exchange for context only:\n' + previous.question + '\n' + previous.result.summary).slice(0, 6000) : brief;
+    find('[data-ready]').hidden = true;
+    find('[name=gumshoe-include-previous]').checked = false;
+    const operation = {};
+    active = operation;
+    result = null;
+    find('[data-review]').replaceChildren();
+    find('[data-progress]').hidden = false;
+    const tiles = find('[data-tiles]');
+    tiles.replaceChildren(...[...sources.map(source => source.title), ...urls.map(url => {
+      try { return new URL(url).hostname; } catch { return 'Public link'; }
+    })].map(title => element('span', title, 'gumshoe-tile')));
+    find('[data-cancel]').hidden = false;
+    status.scrollIntoView({ block: 'nearest' });
+    runButtons.forEach(button => button.disabled = true);
+    const started = performance.now();
+    progress({ stage: 'collect', count: sources.length });
+    try {
+      const response = await desktop.runGumshoe({ mode, provider: provider.value, question: prompt, urls, sources, includePrevious, firecrawl: find('[name=gumshoe-firecrawl]').checked });
+      if (active !== operation || getContext().project.id !== context.project.id) return;
+      recordRun(mode, response.provider, 'Ready', started, response.sources.length, response.drafts.length);
+      history.push({ question: brief, result: { summary: response.summary, citations: response.citations, sources: response.sources.map(({ id, title, url, evidenceId, capturedAt }) => ({ id, title, url, evidenceId, capturedAt })) } });
+      history = history.slice(-20);
+      persistHistory();
+      renderHistory();
+      result = response;
+      resultContext = { caseId: context.project.id, boardId: context.boardId };
+      for (const step of panel.querySelectorAll('[data-stage]')) step.dataset.state = 'done';
+      tiles.replaceChildren();
+      delete find('[data-progress]').dataset.activeStage;
+      const misses = response.failures.length ? ' · ' + response.failures.length + ' links unavailable' : '';
+      setStatus((response.drafts.length ? 'Draft ready to review' : 'Answer ready') + misses);
+      const ready = find('[data-ready]');
+      ready.hidden = !response.drafts.length;
+      question.value = '';
+      (ready.hidden ? find('[data-conversation]').lastElementChild : ready).scrollIntoView({ block: 'nearest' });
+    } catch (failure) {
+      if (active === operation) {
+        recordRun(mode, provider.value, 'Interrupted', started);
+        find('[data-progress]').hidden = true;
+        error(failure.message);
+      }
+    } finally {
+      if (active === operation) {
+        active = null;
+        find('[data-cancel]').hidden = true;
+        runButtons.forEach(button => button.disabled = false);
+      }
+    }
+  }
+  function recordRun(mode, providerName, outcome, started, sourceCount, draftCount) {
+    const key = 'lazarus-pi:gumshoe-diagnostics';
+    try {
+      const entries = JSON.parse(localStorage.getItem(key) || '[]');
+      entries.push({ mode, provider: providerName, outcome, durationMs: Math.round(performance.now() - started),
+        sourceCount, draftCount, at: new Date().toISOString() });
+      localStorage.setItem(key, JSON.stringify(entries.slice(-50)));
+    } catch { /* Diagnostics must not interrupt an investigation. */ }
+  }
+  find('[data-diagnostics]').onclick = () => {
+    const output = find('[data-log]');
+    output.hidden = !output.hidden;
+    if (output.hidden) return;
+    try {
+      const entries = JSON.parse(localStorage.getItem('lazarus-pi:gumshoe-diagnostics') || '[]');
+      output.textContent = entries.length ? JSON.stringify(entries, null, 2) : 'No run diagnostics yet.';
+    } catch { output.textContent = 'Diagnostics unavailable.'; }
+  };
+  function persistHistory() {
+    try { localStorage.setItem('lazarus-pi:gumshoe:' + historyCase, JSON.stringify(history)); }
+    catch { /* Chat remains available for this session if storage is full. */ }
+  }
+  function reset() {
+    if (active) desktop.cancelGumshoe().catch(() => {});
+    active = result = resultContext = null;
+    form.reset();
+    find('[data-review]').replaceChildren();
+    find('[data-log]').hidden = true;
+    find('[data-cancel]').hidden = find('[data-progress]').hidden = find('[data-ready]').hidden = true;
+    runButtons.forEach(button => button.disabled = false);
+    historyCase = getContext().project.id;
+    try { history = JSON.parse(localStorage.getItem('lazarus-pi:gumshoe:' + historyCase) || '[]'); }
+    catch { history = []; }
+    renderHistory();
+    setStatus('');
+    refreshContext();
+  }
+  toggle.onclick = () => {
+    panel.hidden = !panel.hidden;
+    toggle.setAttribute('aria-expanded', String(!panel.hidden));
+    if (panel.hidden) return;
+    if (historyCase !== getContext().project.id) reset();
+    refreshConnections().catch(failure => error(failure.message));
+    question.focus();
+  };
+  form.onsubmit = event => { event.preventDefault(); run(event.submitter?.dataset.gumshoeMode || 'chat'); };
+  for (const button of panel.querySelectorAll('[data-preset]')) button.onclick = () => {
+    question.value = presets[button.dataset.preset];
+    question.focus();
+  };
+  find('[name=gumshoe-scope]').onchange = provider.onchange = find('[name=gumshoe-firecrawl]').onchange = refreshContext;
+  settingsProvider.onchange = refreshSettings;
+  find('[data-save]').onclick = () => saveSettings(false).catch(failure => error(failure.message));
+  find('[data-remove-key]').onclick = () => saveSettings(true).catch(failure => error(failure.message));
+  find('[data-test]').onclick = async () => {
+    setStatus('Testing saved connection…');
+    try { await desktop.testGumshoe(settingsProvider.value); setStatus('Connection ready.'); }
+    catch (failure) { error(failure.message); }
+  };
+  find('[data-list-models]').onclick = async () => {
+    try {
+      const models = await desktop.gumshoeModels(Number(find('[name=gumshoe-port]').value));
+      find('#gumshoe-models').replaceChildren(...models.map(model => new Option(model, model)));
+      setStatus(models.length ? models.length + ' installed models. Choose one in Model ID.' : 'No local models found.');
+    } catch (failure) { error(failure.message); }
+  };
+  find('[data-cancel]').onclick = () => desktop.cancelGumshoe().catch(failure => error(failure.message));
+  find('[data-ready]').onclick = () => {
+    renderReview();
+    find('[data-review]').scrollIntoView({ block: 'nearest' });
+  };
+  panel.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    if (active) desktop.cancelGumshoe().catch(failure => error(failure.message));
+    else { panel.hidden = true; toggle.setAttribute('aria-expanded', 'false'); toggle.focus(); }
+    event.stopPropagation();
+  });
+  find('[data-clear]').onclick = () => { history = []; persistHistory(); renderHistory(); };
+  function close() {
+    reset();
+    panel.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+  }
+  return { reset, close, refreshContext };
+}

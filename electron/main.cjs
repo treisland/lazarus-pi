@@ -54,6 +54,38 @@ const store=new Store();let editor,audience,current,lastAudience,quitting=false,
 // Keep existing Case Desk data, drafts and linked-source permissions after the rename.
 const profile=process.env.TH_TEST_USERDATA||path.join(app.getPath('appData'),'True Holmes');
 app.setPath('userData',profile);
+const gumshoeConnections=require('./gumshoe-connections.cjs').gumshoeConnections(profile,require('electron').safeStorage);
+let gumshoeJob;
+handle('gumshoe:connections',()=>gumshoeConnections.list());
+handle('gumshoe:save',input=>gumshoeConnections.save(input));
+handle('gumshoe:models',async port=>{
+ try{return await (await import('./gumshoe-model.mjs')).localModels(port);}
+ catch{throw Error('Could not list local Ollama models. Check that Ollama is running.');}
+});
+handle('gumshoe:test',async provider=>{
+ try{
+  const {settings,key}=await gumshoeConnections.get(provider);
+  const {z}=await import('zod');
+  const result=await (await import('./gumshoe-model.mjs')).runModel(settings,key,{
+   system:'Return a structured response.',prompt:'Set the value of ready to true.',schema:z.object({ready:z.boolean()}),signal:AbortSignal.timeout(20000),
+  });
+  if(!result.ready)throw Error();
+  return true;
+ }catch{throw Error('Connection test failed. Check your key, model access, and provider availability.');}
+});
+handle('gumshoe:cancel',()=>{gumshoeJob?.abort();});
+handle('gumshoe:run',async input=>{
+ if(gumshoeJob)throw Error('An investigation is already running.');
+ const controller=new AbortController();gumshoeJob=controller;
+ const sender=editor.webContents;
+ try{
+  return await (await import('./gumshoe-run.mjs')).investigate(input,gumshoeConnections,controller.signal,(stage,detail)=>{
+   if(!sender.isDestroyed()&&!controller.signal.aborted)sender.send('gumshoe:progress',{stage,...detail});
+  });
+ }catch{
+  throw Error(controller.signal.aborted?'Investigation cancelled.':'Gumshoe could not complete the run. Check the connection and whether your sources contain readable text.');
+ }finally{gumshoeJob=null;}
+});
 const drafts=new Drafts(store,profile),caseDesk=new CaseDeskCatalog(profile,{thumbnail:safeCaseThumbnail});
 function safeCaseThumbnail(value){const checked=cleanThumbnail(value);if(!checked)return null;try{let image=nativeImage.createFromDataURL(checked);if(image.isEmpty())return null;const size=image.getSize();if(size.width>800||size.height>450)return null;let result='data:image/png;base64,'+image.toPNG().toString('base64');if(result.length>500000){image=image.resize({width:360,height:190,quality:'good'});result='data:image/png;base64,'+image.toPNG().toString('base64');}return cleanThumbnail(result);}catch{return null;}}
 const core=()=>import(pathToFileURL(path.join(__dirname,'../src/core.mjs')).href);
