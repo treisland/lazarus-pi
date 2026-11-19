@@ -20,6 +20,33 @@ const checks=[];async function check(name,fn){await fn();checks.push(name);conso
 try{
  await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=sample]').click();await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='The Harbor Archive');await page.waitForSelector('.evidence-card');await page.waitForTimeout(300);
  await check('editor starts with sample evidence and attached connections',async()=>{assert.equal(await page.locator('.evidence-card').count(),5);assert.equal(await page.locator('[data-connection]').count(),3);assert.equal(await page.evaluate(()=>typeof window.require),'undefined');});
+ await check('interface zoom scales the editor and preserves the board camera',async()=>{
+  const modifier=process.platform==='darwin'?'Meta':'Control';
+  const camera=()=>page.evaluate(()=>{
+   const board=document.querySelector('#viewport').getBoundingClientRect();
+   const matrix=new DOMMatrix(getComputedStyle(document.querySelector('#world')).transform);
+   return {x:(board.width/2-matrix.e)/matrix.a,y:(board.height/2-matrix.f)/matrix.a,scale:matrix.a,dpr:devicePixelRatio};
+  });
+  const before=await camera();
+  const view=page.locator('#workspace-view-menu');
+  await view.locator('summary').click();
+  await view.getByRole('combobox',{name:'Interface zoom',exact:true}).selectOption('125');
+  const waitForZoom=percent=>page.waitForFunction(value=>localStorage.getItem('th-interface-zoom')===value,String(percent));
+  await waitForZoom(125);
+  const after=await camera();
+  assert(Math.abs(after.dpr/before.dpr-1.25)<.01);
+  assert.equal(after.scale,before.scale);
+  assert(Math.abs(after.x-before.x)<1&&Math.abs(after.y-before.y)<1);
+  await view.getByRole('button',{name:'Workspace appearance'}).click();
+  const settings=page.locator('#workspace-appearance-dialog');
+  assert.equal(await settings.getByRole('combobox',{name:'Interface zoom',exact:true}).inputValue(),'125');
+  await page.keyboard.press(modifier+'+-');
+  await waitForZoom(110);
+  assert.equal(await settings.getByRole('combobox',{name:'Interface zoom',exact:true}).inputValue(),'110');
+  await page.keyboard.press(modifier+'+0');
+  await waitForZoom(100);
+  await settings.getByRole('button',{name:'Cancel'}).click();
+ });
  await check('save, rename, and autosave local project',async()=>{await page.keyboard.press('Control+s');await page.waitForFunction(()=>document.querySelector('#save-status').textContent==='Saved locally');const p=JSON.parse(await fs.readFile(path.join(projectDir,'project.json')));assert.equal(p.title,'The Harbor Archive');await page.locator('#project-title').click();await page.locator('#input-dialog input[name=title]').fill('Local alpha test');await page.locator('#dialog-submit').click();await page.waitForTimeout(1000);assert.equal(JSON.parse(await fs.readFile(path.join(projectDir,'project.json'))).title,'Local alpha test');});
  await check('collapse and expand section keeps connections',async()=>{await page.locator('[data-toggle-section]').first().click();assert.equal(await page.locator('.evidence-card').count(),3);await page.locator('[data-toggle-section]').first().click();assert.equal(await page.locator('.evidence-card').count(),5);});
  await check('sections support explicit membership, group dragging, resizing and undo',async()=>{
@@ -89,6 +116,18 @@ try{
  await page.locator('#file-menu-button').click();await page.locator('[data-file=import]').click();await page.waitForTimeout(500);await (await boardControl(page, '[data-panel=sources]', "navigation")).click();
  assert.equal(await page.locator('.source-tile').count(),4);
  await page.locator('.source-tile').filter({hasText:'fixture.png'}).first().click();await (await boardControl(page,'[data-preview]','dossier')).click();await page.waitForSelector('#asset-preview img');
+ });
+ await check('interface zoom is restored in the Case Desk',async()=>{
+  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1050,700));
+  const unscaled=await page.evaluate(()=>devicePixelRatio);
+  await page.locator('#workspace-view-menu summary').click();
+  await page.locator('#workspace-view-menu select').selectOption('150');
+  await page.waitForFunction(()=>localStorage.getItem('th-interface-zoom')==='150');
+  assert(await page.locator('#file-menu-button').evaluate(button=>button.getBoundingClientRect().right<=innerWidth));
+  await page.reload();
+  await page.waitForFunction(baseline=>Math.abs(devicePixelRatio/baseline-1.5)<.01,unscaled);
+  await page.locator('.case-desk-appearance').click();
+  assert.equal(await page.locator('#workspace-appearance-dialog select').inputValue(),'150');
  });
  assert.deepEqual(errors,[]);
  await fs.writeFile('test-results/'+(process.env.TH_PACKAGED_EXE?'packaged-':'')+'app-report.json',JSON.stringify({passed:checks,rendererErrors:errors,projectDir,finishedAt:new Date().toISOString()},null,2));console.log('PASS all '+checks.length+' local Electron journeys.');

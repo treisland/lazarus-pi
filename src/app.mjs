@@ -29,6 +29,7 @@ import {mountBoardActions} from './board-actions-ui.mjs';
 import {mountBoardNavigation} from './board-navigation.mjs';
 import {stackedCards,mediaReplacementImpact,replaceEvidenceMedia} from './board-actions-model.mjs';
 import {mountWorkspaceAppearance} from './workspace-appearance-ui.mjs';
+import {mountInterfaceZoom} from './interface-zoom.mjs';
 import {applyWorkspaceCardTreatment} from './workspace-appearance.mjs';
 import {projectFilesUI} from './project-files-ui.mjs';
 import {effectiveCardAppearance} from './card-appearance.mjs';
@@ -84,7 +85,7 @@ const cardIcon=type=>type==='statement'?icon('source'):icons[type];
 const researchUI=setupResearchUI({getProject:()=>project,getBoard:()=>activeBoardId,mutate,form,toast,jumpCard,navigateEvidence,onBoard:switchBoard,showPanel:()=>{panel='research';mode='research';selection=[];renderAll();}});
 let isDraftProject=false,exportingAudience=false;
 let activeBoardId=project.boards[0].id,storyToken=0,navigation=[],navigationIndex=-1;
-const workspaceAppearance=mountWorkspaceAppearance({onChange:settings=>{for(const node of document.querySelectorAll('#cards-layer [data-card]')){const c=resolvedCard(project,node.dataset.card);if(c)applyWorkspaceCardTreatment(node,c,settings);}}});
+const workspaceAppearance=mountWorkspaceAppearance({interfaceZoom:()=>interfaceZoom.settings,onChange:settings=>{for(const node of document.querySelectorAll('#cards-layer [data-card]')){const c=resolvedCard(project,node.dataset.card);if(c)applyWorkspaceCardTreatment(node,c,settings);}}});
 document.addEventListener('open-workspace-appearance',()=>workspaceAppearance.show());
 const narrationUI=setupNarration({getProject:()=>project,getView:()=>project.views[viewIndex],mutate,persist,desktop:window.desktop,toast});
 const cardAppearanceUI=createCardAppearanceUI({getProject:()=>project,getBoard:()=>activeBoardId,mutate});
@@ -2691,9 +2692,25 @@ async function openCoverEditor(ids=[],fromBoard=false){
   }});
 }
 const viewMenu=$('#workspace-view-menu');
+const interfaceZoom=mountInterfaceZoom({
+ async apply(percent){
+  const board=$('#viewport'),before=board.getBoundingClientRect(),boardId=activeBoardId;
+  await window.desktop.setInterfaceZoom(percent);
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const after=board.getBoundingClientRect();
+  if(activeBoardId===boardId&&before.width&&before.height&&after.width&&after.height){
+   const dx=(after.width-before.width)/2,dy=(after.height-before.height)/2;
+   viewport.x+=dx;viewport.y+=dy;
+   boardNavigation.shiftOrigin(dx,dy);
+   transformWorld();
+  }
+ },
+ onError:error=>toast(error.message,true)
+});
+viewMenu.querySelector('div').prepend(interfaceZoom.menu);
 $('#board-cover').onclick=()=>run(()=>openCoverEditor([],true));
 document.addEventListener('click',event=>{
- if(viewMenu.open&&(!viewMenu.contains(event.target)||event.target.closest('button')))viewMenu.open=false;
+ if(viewMenu.open&&(!viewMenu.contains(event.target)||(event.target.closest('button')&&!interfaceZoom.menu.contains(event.target))))viewMenu.open=false;
 });
 viewMenu.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&viewMenu.open){viewMenu.open=false;viewMenu.querySelector('summary').focus();event.stopPropagation();}

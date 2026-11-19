@@ -252,6 +252,10 @@ handle('audience:show',async d=>{
 });
 handle('audience:close',()=>{audienceRequest++;audiencePreparation?.abort();previewPreparation?.abort();audience?.close();return true;});
 handle('app:theme',value=>{nativeTheme.themeSource=value==='dark'?'dark':'light';});
+handle('app:interface-zoom',percent=>{
+ if(![80,90,100,110,125,150].includes(percent))throw Error('Invalid interface zoom.');
+ editor.webContents.setZoomFactor(percent/100);
+});
 ipcMain.on('audience:ready',event=>{if(audience&&event.sender.id===audience.webContents.id&&lastAudience)event.sender.send('audience:view',lastAudience);});
 ipcMain.on('audience:command',(event,value)=>{if(audience&&event.sender.id===audience.webContents.id&&['next','previous','close','cutout'].includes(value)){if(value==='close')audience.close();else editor?.webContents.send('audience:command',value);}});
 app.whenReady().then(async()=>{

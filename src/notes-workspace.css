@@ -29,3 +29,10 @@
 .notebook-modes button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
 .notebook-toolbar[hidden] { display: none; }
 .note-timestamps[hidden] { display: none; }
+@media (max-height: 550px) {
+ .note-dock:not([hidden]) { display:flex; flex-direction:column; overflow:hidden; }
+ .note-dock > header { flex:none; }
+ .note-dock .note-editor { overflow:auto; min-height:0; }
+ .note-dock .note-editor-footer { position:sticky; bottom:0; background:var(--panel); padding-block:5px; }
+ .note-dock .note-editor #notebook { min-height:110px; height:32vh; }
+}

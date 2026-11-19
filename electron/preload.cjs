@@ -1,5 +1,6 @@
 const {contextBridge,ipcRenderer,webUtils}=require('electron');
 contextBridge.exposeInMainWorld('desktop',Object.freeze({
+ setInterfaceZoom:percent=>ipcRenderer.invoke('app:interface-zoom',percent),
  openCaseProject:()=>ipcRenderer.invoke('case:choose-project'),
  setCaseDeskMode:value=>ipcRenderer.invoke('case:window-mode',value),
  caseDeskState:()=>ipcRenderer.invoke('case:state'),

@@ -82,6 +82,14 @@ body.canvas-first .zoom-controls #fit { font-size: 12px; width: auto; padding-in
  body.canvas-first .board-heading { flex-wrap: wrap; }
  body.canvas-first #board-tools { justify-content: flex-start; }
 }
+@media (max-width: 800px) {
+ body:has(>.workspace) { display:flex; flex-direction:column; }
+ body > .topbar { height:auto; min-height:52px; flex:none; flex-wrap:wrap; padding-block:5px; }
+ body > .workspace { flex:1; min-height:0; }
+ body:not(.navigation-collapsed) > .workspace { --navigation-effective:min(var(--navigation-width,190px),28vw); }
+ body:not(.inspector-collapsed) > .workspace { --details-effective:min(var(--inspector-width,360px),30vw); }
+ body.media-viewer-open:not(.inspector-collapsed) > .workspace { --details-effective:min(var(--viewer-width,460px),30vw); }
+}
 
 .board-select-native { position: absolute; inline-size: 1px !important; block-size: 1px !important; opacity: 0; pointer-events: none; }
 #board-picker-trigger { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 36px; text-align: left; }
