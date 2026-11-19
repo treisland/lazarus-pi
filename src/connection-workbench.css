@@ -16,7 +16,7 @@ body[data-workspace-theme] #viewport .evidence-card[data-pin-visibility=connecte
  .connection-defaults-scroll { padding: 0 16px 12px; }
 }
 
-#connection-defaults { anchor-name: --connection-defaults-trigger; }
+#board-options > summary { anchor-name: --connection-defaults-trigger; }
 body:has(.connection-defaults-dialog.anchored[open]) #connection-defaults {
  background: var(--accent-soft);
  border-color: var(--accent);

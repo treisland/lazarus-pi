@@ -1,13 +1,9 @@
-export function mountInvestigationStarter({anchor, context, addCard, importFile, connect, addContext, addNextStep}) {
+export function mountInvestigationStarter({anchor, toggle, onOpen, onNavigate, context, addCard, importFile, connect, addContext, addNextStep}) {
  const guide = document.createElement('section');
  guide.className = 'investigation-starter';
  guide.setAttribute('aria-label', 'Investigation starter');
  anchor.before(guide);
- const toggle = document.createElement('button');
- toggle.type = 'button';
- toggle.textContent = 'Investigation starter';
- anchor.parentElement.querySelector('.board-heading').append(toggle);
- let projectId, busy = false;
+ let projectId, busy = false, visible = false, previousStep;
  const pref = 'th-show-investigation-starter';
  const visibility = id => 'th-investigation-starter-' + id;
  const progress = id => visibility(id) + '-step';
@@ -19,14 +15,19 @@ export function mountInvestigationStarter({anchor, context, addCard, importFile,
  ];
  function render() {
   const {id, available, empty, automatic, question, evidence, connected} = context();
-  projectId = id;
+  if(projectId!==id){projectId=id;previousStep=undefined;visible=false;}
   const step = Number(localStorage.getItem(progress(id))) || 0;
-  const preference = localStorage.getItem(visibility(id));
+  let preference = localStorage.getItem(visibility(id));
   const current = Math.max(step, connected ? 3 : question && evidence ? 2 : question ? 1 : 0);
-  toggle.hidden = !available;
+  if(available&&current===3&&previousStep!==undefined&&previousStep<3){
+   localStorage.setItem(visibility(id),'hide');preference='hide';
+  }
+  if(available)previousStep=current;
   guide.hidden = !available || preference === 'hide' || (preference !== 'show' && (preference !== 'auto' || !automatic || current === 3 || localStorage.getItem(pref) === 'off' || !empty && current === 0 && !evidence));
   toggle.setAttribute('aria-expanded', String(!guide.hidden));
-  if(guide.hidden) return;
+  if(guide.hidden){visible=false;return;}
+  if(!visible){visible=true;onOpen();}
+
   guide.replaceChildren();
   const progressLabel=document.createElement('p');
   progressLabel.className='investigation-starter-progress';
@@ -44,7 +45,11 @@ export function mountInvestigationStarter({anchor, context, addCard, importFile,
     if(busy) return;
     busy = true;
     control.disabled = true;
-    try { await action(); } finally { busy = false; render(); }
+    try { await action(); } finally {
+     busy = false;
+     render();
+     if(guide.hidden&&document.activeElement===document.body)document.querySelector('#help-menu-button').focus();
+    }
    };
    guide.append(control);
   }
@@ -64,8 +69,11 @@ export function mountInvestigationStarter({anchor, context, addCard, importFile,
  }
  toggle.onclick = () => {
   localStorage.setItem(visibility(projectId), guide.hidden ? 'show' : 'hide');
-  render();
+  document.querySelector('#help-menu').hidePopover();
+  if(!context().available)onNavigate();
+  else render();
   if(!guide.hidden) guide.querySelector('button')?.focus();
+  else document.querySelector('#help-menu-button').focus();
  };
  return {render, enableFor(id){localStorage.setItem(visibility(id), 'auto');}};
 }

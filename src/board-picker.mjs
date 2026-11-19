@@ -5,41 +5,43 @@ export function mountBoardPicker({switchBoard}) {
  const picker = document.querySelector('#board-picker');
  const search = picker.querySelector('input');
  const results = picker.querySelector('#board-picker-results');
- const settings = document.createElement('button');
- settings.type = 'button';
- settings.className = 'collapsed-board-settings';
- settings.textContent = 'Board settings';
- settings.onclick = () => document.querySelector('#board-settings').click();
- picker.querySelector('footer').append(settings);
  const title = document.createElement('span');
  title.className = 'board-picker-title';
  trigger.innerHTML = icon('board');
  trigger.append(title);
- let groups = new Map(), activeId;
+ let groups = new Map(), activeId, projectId, recent = [], boardsById = new Map(), hasFolders = false;
+
+ function addGroup(name, boards) {
+  const section = document.createElement('section');
+  const heading = document.createElement('h3');
+  heading.textContent = name;
+  section.append(heading);
+  for (const board of boards) {
+   const row = document.createElement('button');
+   row.type = 'button';
+   row.textContent = board.title;
+   if (board.id === activeId) row.setAttribute('aria-current', 'true');
+   row.onclick = () => {
+    picker.hidePopover();
+    switchBoard(board.id);
+    trigger.focus();
+   };
+   section.append(row);
+  }
+  results.append(section);
+ }
 
  function render() {
   results.replaceChildren();
   const query = search.value.trim().toLocaleLowerCase();
+  picker.querySelector('#folder-nav').hidden = !!query;
+  if(hasFolders&&!query){
+   if(recent.length>1)addGroup('Recent boards',recent.map(id=>boardsById.get(id)).filter(Boolean));
+   return;
+  }
   for (const {folder, boards} of groups.values()) {
    const matches = boards.filter(board => (board.title + ' ' + folder).toLocaleLowerCase().includes(query));
-   if (!matches.length) continue;
-   const section = document.createElement('section');
-   const heading = document.createElement('h3');
-   heading.textContent = folder || 'Top level';
-   section.append(heading);
-   for (const board of matches) {
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.textContent = board.title;
-    if (board.id === activeId) row.setAttribute('aria-current', 'true');
-    row.onclick = () => {
-     picker.hidePopover();
-     switchBoard(board.id);
-     trigger.focus();
-    };
-    section.append(row);
-   }
-   results.append(section);
+   if(matches.length)addGroup(folder||'Top level',matches);
   }
   if (!results.childElementCount) results.textContent = 'No matching boards.';
  }
@@ -48,7 +50,7 @@ export function mountBoardPicker({switchBoard}) {
  search.addEventListener('keydown', event => {
   if (event.key !== 'ArrowDown') return;
   event.preventDefault();
-  results.querySelector('button')?.focus();
+  picker.querySelector('.board-picker-content button')?.focus();
  });
  picker.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
@@ -61,7 +63,7 @@ export function mountBoardPicker({switchBoard}) {
   if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Delete'].includes(event.key)) event.stopPropagation();
   if (event.target === search) return;
   if (!['ArrowUp','ArrowDown'].includes(event.key)) return;
-  const rows = [...results.querySelectorAll('button')];
+  const rows = [...picker.querySelectorAll('.board-picker-content button')].filter(button=>button.getClientRects().length);
   const index = rows.indexOf(event.target);
   if (index < 0) return;
   event.preventDefault();
@@ -80,7 +82,11 @@ export function mountBoardPicker({switchBoard}) {
  trigger.setAttribute('aria-expanded', 'false');
  trigger.setAttribute('aria-controls', picker.id);
 
- return {update(boards, current, folderPath) {
+ return {update(boards, current, folderPath, project) {
+  if(project.id!==projectId){projectId=project.id;recent=[];}
+  if(current!==recent[0])recent=[current,...recent.filter(id=>id!==current)].slice(0,4);
+  hasFolders=project.folders.length>0;
+  boardsById=new Map(boards.map(board=>[board.id,board]));
   activeId = current;
   groups = new Map();
   for (const board of boards) {

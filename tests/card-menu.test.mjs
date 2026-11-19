@@ -42,7 +42,7 @@ try{
   });
   await check('pointer dismissal, trigger toggle, and keyboard activation',async()=>{
     await trigger.click();await trigger.click();assert.equal(await menu.isVisible(),false);
-    await trigger.click();await page.locator('#panel-title').click();assert.equal(await menu.isVisible(),false);
+    await trigger.click();await page.locator('#viewport').click({position:{x:8,y:8}});assert.equal(await menu.isVisible(),false);
     await trigger.focus();await page.keyboard.press('Enter');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.querySelector('[data-field=type]')?.value==='quote');
     assert.equal(await page.locator('.evidence-card').count(),6);assert.equal(await menu.isVisible(),false);

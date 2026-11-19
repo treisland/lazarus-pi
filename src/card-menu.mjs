@@ -1,6 +1,6 @@
 import {CARD_GROUPS,icon} from './icons.mjs';
 
-export function setupCardMenu({triggers,onChoose}) {
+export function setupCardMenu({triggers,onChoose,reuse}) {
   const popover=document.createElement('div');
   popover.id='add-card-popover';
   popover.className='card-popover';
@@ -12,6 +12,11 @@ export function setupCardMenu({triggers,onChoose}) {
         '<span class="card-menu-icon">'+icon(item.type)+'</span><span class="card-menu-copy"><strong id="card-label-'+item.type+'">'+item.label+'</strong><small id="card-description-'+item.type+'">'+item.description+'</small></span><span class="card-menu-enter" aria-hidden="true">↵</span></button>'
       ).join('')+'</div>'
     ).join('')+'</div><footer aria-hidden="true"><span>↑ ↓ Navigate</span><span><kbd>Enter</kbd> Add</span><span><kbd>Esc</kbd> Close</span></footer>';
+  if(reuse){
+    popover.querySelector('header').append(reuse);
+    reuse.addEventListener('click',()=>close());
+    reuse.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close(true);}});
+  }
   document.body.append(popover);
   const menu=popover.querySelector('[role="menu"]');
   const items=[...menu.querySelectorAll('[role="menuitem"]')];
@@ -69,7 +74,7 @@ export function setupCardMenu({triggers,onChoose}) {
     event.stopPropagation();
     const index=items.indexOf(document.activeElement);
     if(event.key==='Escape'){event.preventDefault();close(true);return;}
-    if(event.key==='Tab'){close(true);return;}
+    if(event.key==='Tab'){if(reuse&&event.shiftKey){event.preventDefault();reuse.focus();}else close(true);return;}
     if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){
       event.preventDefault();
       focusItem(event.key==='Home'?0:event.key==='End'?items.length-1:(index+(event.key==='ArrowDown'?1:-1)+items.length)%items.length);

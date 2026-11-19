@@ -24,10 +24,22 @@ export async function boardControl(page, selector, surface) {
   layout: '#board-layout-panel',
  }[surface];
  if (surface === 'navigation') await page.locator('#input-dialog[open]').waitFor({state: 'hidden'});
- if(surface==='navigation'&&['#new-board','#new-folder'].includes(selector)&&await page.locator('#board-picker-trigger').isVisible()){
-  if(!await page.locator('#board-picker').isVisible())await page.locator('#board-picker-trigger').click();
+ if(selector==='#reuse-evidence'){
+  await page.locator('#board-add:visible,#rail-add-evidence:visible,#add-evidence:visible').last().click();
   return page.locator(selector);
  }
+ if(['#board-settings','#new-board','#new-folder'].includes(selector)||selector.startsWith('[data-folder')||selector.startsWith('[aria-label="Edit folder ')){
+  if(!await page.locator('#board-picker-trigger').isVisible()){
+   const board=page.locator('[data-panel=board]');
+   if(!await board.isVisible())await page.locator('#toggle-navigation').click();
+   await board.click();
+  }
+  if(selector==='#board-settings'){
+   if(!await page.locator(selector).isVisible())await page.locator('#board-options summary').click();
+  }else if(!await page.locator('#board-picker').isVisible())await page.locator('#board-picker-trigger').click();
+  return page.locator(selector);
+ }
+
  if (surface === 'navigation' || surface === 'filters' && selector === '#search' && !await button.isVisible()) {
   const navigation = page.locator('#toggle-navigation');
   if (await navigation.getAttribute('aria-expanded') === 'false' && !await page.locator(selector).first().isVisible()) await navigation.click();
@@ -38,7 +50,6 @@ export async function boardControl(page, selector, surface) {
    await disclosure.locator('summary').click();
   }
  }
- if(surface==='navigation'&&['#new-board','#new-folder'].includes(selector)&&!await page.locator('#board-picker').isVisible())await page.locator('#board-picker-trigger').click();
  return page.locator(selector);
 }
 

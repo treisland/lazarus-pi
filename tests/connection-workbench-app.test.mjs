@@ -15,7 +15,7 @@ await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(p));const env={.
 const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||require('electron'),args:process.env.TH_PACKAGED_EXE?[]:['.'],env,cwd:process.cwd()}),page=await app.firstWindow(),errors=[];page.on('pageerror',e=>errors.push(e.message));
 const save=async()=>{await page.evaluate(()=>window.flushProject());return JSON.parse(await fs.readFile(path.join(dir,'project.json'),'utf8'));};
 const dialog=page.locator('#connection-defaults-dialog'),prop=(key,v,scope=dialog)=>scope.locator('[data-connection-prop="'+key+'"][data-connection-value="'+v+'"]');
-const open=async()=>{await page.locator('#connection-defaults').click();await dialog.waitFor({state:'visible'});};
+const open=async()=>{await page.locator('#board-options summary').click();await page.locator('#connection-defaults').click();await dialog.waitFor({state:'visible'});};
 const expand=async name=>{const section=dialog.locator('[data-section="'+name+'"]');if(!await section.getAttribute('open').then(v=>v!==null))await section.locator('summary').click();};
 try{
  await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=open]').click();await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='Connection workbench');await page.locator('#fit').click();
