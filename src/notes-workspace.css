@@ -24,3 +24,8 @@
 .note-dock .note-clips:empty { display: none; }
 .note-dock .notebook-toolbar button { padding: 4px 7px; }
 .note-dock .note-editor #notebook { height: clamp(190px, 39vh, 440px); }
+.notebook-modes { display: flex; align-self: flex-start; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+.notebook-modes button { border: 0; border-radius: 0; padding: 5px 12px; }
+.notebook-modes button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+.notebook-toolbar[hidden] { display: none; }
+.note-timestamps[hidden] { display: none; }
