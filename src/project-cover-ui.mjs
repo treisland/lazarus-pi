@@ -1,3 +1,5 @@
+import {chooseLibraryIcon} from './icon-library.mjs';
+import {icon} from './icons.mjs';
 import {coverColors, coverLayouts, defaultCover, coverImage} from './project-cover.mjs';
 
 const element = (tag, text) => {
@@ -73,6 +75,12 @@ export async function renderCover(cover) {
   ctx.drawImage(image,-image.width*scale/2,-image.height*scale/2,image.width*scale,image.height*scale);
   ctx.restore();
  });
+ if(cover.icon){
+  const svg=icon(cover.icon).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" ').replace('currentColor','#332e25');
+  const art=await loadImage('data:image/svg+xml,'+encodeURIComponent(svg));
+  const size=layers.length?24:92;
+  ctx.drawImage(art,layers.length?39:(480-size)/2,layers.length?19:82,size,size);
+ }
  if(cover.note){
   ctx.fillStyle='#fff1c2';ctx.fillRect(28,212,424,40);
   ctx.fillStyle='#302c24';ctx.font='italic 21px Georgia';ctx.fillText(cover.note,41,238,398);
@@ -106,7 +114,14 @@ export async function editProjectCover({current, incoming=[], sources, readSourc
  control('Project images',source);
  const file=element('input');file.type='file';file.accept='image/*';
  control('Local image',file);
- let revision=0;
+ let revision=0,dragged=-1;
+ const iconControl=button('Choose cover icon…',async()=>{
+  const choice=await chooseLibraryIcon({recommended:draft.icon||'folder',label:'Clear cover icon'});
+  if(choice===undefined)return;
+  if(choice)draft.icon=choice;else delete draft.icon;
+  updatePreview();
+ });
+ labels.append(iconControl);
  async function updatePreview(){
   const next=++revision;
   const data=await renderCover(draft);
@@ -116,13 +131,23 @@ export async function editProjectCover({current, incoming=[], sources, readSourc
   rows.replaceChildren();
   draft.layers.forEach((layer,index)=>{
    const row=element('li'),title=element('span',layer.title);
+   const grip=element('span','⠿');grip.className='cover-layer-grip';grip.draggable=true;
+   grip.setAttribute('aria-hidden','true');
+   grip.ondragstart=event=>{dragged=index;event.dataTransfer.setData('text/plain',String(index));event.dataTransfer.effectAllowed='move';};
+   grip.ondragend=()=>{dragged=-1;};
+   row.ondragover=event=>{if(dragged>=0){event.preventDefault();event.dataTransfer.dropEffect='move';}};
+   row.ondrop=event=>{
+    if(dragged<0||dragged===index)return;
+    event.preventDefault();const [moved]=draft.layers.splice(dragged,1);
+    draft.layers.splice(index,0,moved);dragged=-1;render();
+   };
    const zoom=element('input');zoom.type='range';zoom.min=1;zoom.max=2;zoom.step=.05;zoom.value=layer.crop;
    zoom.setAttribute('aria-label','Crop '+layer.title);
    zoom.oninput=()=>{layer.crop=Number(zoom.value);updatePreview();};
    const move=delta=>{const target=index+delta;[draft.layers[index],draft.layers[target]]=[draft.layers[target],draft.layers[index]];render();};
    const up=button('Move back',()=>move(-1)),down=button('Move forward',()=>move(1));
    up.disabled=index===0;down.disabled=index===draft.layers.length-1;
-   row.append(title,zoom,up,down,button('Remove',()=>{draft.layers.splice(index,1);render();}));rows.append(row);
+   row.append(grip,title,zoom,up,down,button('Remove',()=>{draft.layers.splice(index,1);render();}));rows.append(row);
   });
   updatePreview();
  }

@@ -1,3 +1,5 @@
+import {evidenceCategories,categoryFor} from './evidence-organization.mjs';
+import {icon} from './icons.mjs';
 import {connectionClaimIds} from './relationship-claims.mjs';
 import {isBranched, sideIds} from './branching-connections.mjs';
 import {setEvidenceArchived} from './evidence-lifecycle.mjs';
@@ -7,18 +9,18 @@ import {assignTags,createTag,tagKey} from './tags.mjs';
 import {isEntity,entityCategory,newClaim,addClaim,updateClaim,placeClaim,promoteConnector,claimNeighborhood,reportingLevels} from './relationship-claims.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const reviewStates=['Unreviewed','Reported','Documented','Interpretation','Open question'];
-export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,openBulkClaim}){
+export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,openBulkClaim,assignCategory,manageCategories}){
  let archiveFilter='active',lastFocus='',center='',mode='direct',depth=1,relationshipQuery='',certainty='';
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=e=>{e.stopPropagation();Promise.resolve().then(fn).catch(e=>toast(e.message,true));};return b;};
  const entities=()=>getProject().evidence.filter(isEntity),name=id=>getProject().evidence.find(e=>e.id===id)?.title||'Unknown record';
- let layout='list',quick='all',sort='project',evidenceProject,lastRecord='',lastVisible=[],outsideIndex=-1,previewObserver;
+ let categoryFilter='',layout='list',quick='all',sort='project',evidenceProject,lastRecord='',lastVisible=[],outsideIndex=-1,previewObserver;
  const checked=new Set();
  function syncEvidenceProject(projectId){
   if(evidenceProject===projectId)return;
   evidenceProject=projectId;
   checked.clear();
   lastRecord='';lastVisible=[];outsideIndex=-1;
-  quick='all';archiveFilter='active';sort='project';
+  quick='all';categoryFilter='';archiveFilter='active';sort='project';
  }
  function options(label,choices,value,change){
   const input=el('select');
@@ -45,7 +47,9 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   const unique=new Map();
   for(const record of rows)if(!unique.has(record.evidenceId))unique.set(record.evidenceId,record);
   const scoped=[...unique.values()].filter(record=>archiveFilter==='all'||!!record.attributes?.archived===(archiveFilter==='archived'));
-  const visible=scoped.filter(views.find(([key])=>key===quick)[2]);
+  if(categoryFilter&&categoryFilter!=='uncategorized'&&!evidenceCategories(p).some(item=>item.id===categoryFilter))categoryFilter='';
+  const visible=scoped.filter(views.find(([key])=>key===quick)[2]).filter(record=>
+   !categoryFilter||(record.attributes?.categoryId||'uncategorized')===categoryFilter);
   if(sort==='title')visible.sort((a,b)=>a.title.localeCompare(b.title));
   if(sort==='status')visible.sort((a,b)=>a.status.localeCompare(b.status)||a.title.localeCompare(b.title));
   const visibleIds=new Set(visible.map(record=>record.evidenceId));
@@ -81,6 +85,9 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   filters.append(query,
    keyed(options('Evidence scope',[['project','Entire project'],['board','Current board']],getScope(),setScope),'scope'),
    keyed(archive,'archive'),
+   keyed(options('Evidence category',[['','All categories'],['uncategorized','Uncategorized'],
+    ...evidenceCategories(p).map(item=>[item.id,item.title])],categoryFilter,value=>{categoryFilter=value;rebuild();}),'category'),
+   keyed(button('Manage categories…',manageCategories),'manage-categories'),
    keyed(options('Sort evidence',[['project','Project order'],['title','Title A–Z'],['status','Status']],sort,value=>{sort=value;rebuild();}),'sort')
   );
   for(const value of ['list','grid']){
@@ -117,6 +124,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
     toast(message+' for '+target.length+' records. Undo is available.');
    };
    bulk.append(
+    keyed(button('Assign category…',()=>assignCategory(current())),'bulk-category'),
     keyed(button('Change status',async()=>{
      const result=await form('Change evidence status',[{name:'status',label:'Review status',type:'select',options:reviewStates}],'Apply status');
      if(result)change(target=>{for(const record of p.evidence)if(target.includes(record.id))record.status=result.status;},'Changed status');
@@ -128,7 +136,14 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
      const existing=p.tags.find(tag=>tagKey(tag.name)===tagKey(name));
      if(existing?.archived){toast('Restore this tag before adding it.',true);return;}
      change(target=>assignTags(p,target,(existing||createTag(p,name)).id),'Added tag');
-    }),'bulk-tag')
+    }),'bulk-tag'),
+    keyed(button('Remove tag…',async()=>{
+     const existing=p.tags.filter(tag=>p.evidence.some(item=>ids.includes(item.id)&&item.tagIds?.includes(tag.id)));
+     if(!existing.length){toast('The selected evidence has no tags.');return;}
+     const result=await form('Remove tag from selected evidence',[{name:'tag',label:'Tag',type:'select',
+      options:existing.map(tag=>({value:tag.id,label:tag.name}))}],'Remove tag');
+     if(result)change(target=>assignTags(p,target,result.tag,false),'Removed tag');
+    }),'bulk-remove-tag')
    );
    for(const archived of [true,false]){
     if(!visible.some(record=>checked.has(record.evidenceId)&&!!record.attributes?.archived!==archived))continue;
@@ -182,7 +197,9 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
     if(photo.classList.contains('entity-image-preview'))choose.append(photo);
    }
    const title=el('span',undefined,'evidence-record-name');
-   title.append(el('strong',record.title),el('small',[record.attributes?.entityKind||record.type,record.private?'Private':'',!record.appearanceCount?'No board appearance':''].filter(Boolean).join(' · ')));
+   const category=categoryFor(p,record),displayIcon=record.attributes?.icon||category?.icon;
+   if(displayIcon)title.insertAdjacentHTML('beforeend',icon(displayIcon));
+   title.append(el('strong',record.title),el('small',[record.attributes?.entityKind||record.type,category?.title,record.private?'Private':'',!record.appearanceCount?'No board appearance':''].filter(Boolean).join(' · ')));
    choose.append(title);
    row.append(checkbox,choose,el('span',record.status,'evidence-status'));
    const citation=record.citations[0],source=sources.get(citation?.sourceId);

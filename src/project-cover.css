@@ -7,3 +7,4 @@
 .project-cover-editor footer { display: flex; gap: .5rem; justify-content: flex-end; }
 .case-desk-cover-default { display: grid; align-content: center; justify-items: center; color: #604522; background: #eddfc6; }
 .case-desk-cover-default span { font-size: 1.75rem; }
+.project-cover-editor li .cover-layer-grip { flex: 0 0 auto; cursor: grab; }

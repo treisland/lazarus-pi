@@ -1,5 +1,7 @@
 // Original SVG paths on a shared 24px grid. Decorative icons always accompany text.
 const paths = {
+  folder: '<path d="M3 7h7l2 2h9v11H3zM3 7V5h7l2 2h7v2"/>',
+  pin: '<path d="M20 9c0 5-8 12-8 12S4 14 4 9a8 8 0 1 1 16 0Z"/><circle cx="12" cy="9" r="2.5"/>',
   note: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 12h8M8 16h6"/>',
   quote: '<path d="M10 6H5v7h5v-7ZM5 13c0 3-1 4-2 5M21 6h-5v7h5v-7ZM16 13c0 3-1 4-2 5"/>',
   question: '<path d="M21 11a8 8 0 0 1-8 8H8l-5 3 1.5-6A8 8 0 1 1 21 11Z"/><path d="M9 8a3 3 0 0 1 6 0c0 2-3 2-3 4M12 15h.01"/>',
