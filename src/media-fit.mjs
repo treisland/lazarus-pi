@@ -3,6 +3,16 @@ import {youtubeId} from './media-viewer.mjs';
 export const MEDIA_FITS=['fit','fill','actual'];
 export function mediaSettings(card){return {mode:card.mediaFit?.mode||'fit',x:card.mediaFit?.x??.5,y:card.mediaFit?.y??.5};}
 export function validateMediaFit(value){if(value===undefined)return;if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['mode','x','y'].includes(k))||!MEDIA_FITS.includes(value.mode)||!['x','y'].every(k=>Number.isFinite(value[k])&&value[k]>=0&&value[k]<=1))throw Error('Invalid media fit settings.');}
+// Initial sizing reserves space for the card title, status and citation footer.
+export function fitNewImagePlacement(placement,size){
+ const {width,height}=size||{};
+ if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)return placement;
+ const scale=Math.min((Math.min(360,Math.max(280,placement.width))-24)/width,320/height);
+ placement.width=Math.round(Math.max(160,width*scale+24));
+ placement.height=Math.round(Math.max(150,height*scale+92));
+ placement.mediaFit={mode:'fit',x:.5,y:.5};
+ return placement;
+}
 // Coordinates refer to the original media, even when a crop hides part of it.
 export function mediaRect(width,height,naturalWidth,naturalHeight,settings={mode:'fit',x:.5,y:.5}){
  const scale=settings.mode==='actual'?1:Math[settings.mode==='fill'?'max':'min'](width/naturalWidth,height/naturalHeight),w=naturalWidth*scale,h=naturalHeight*scale;

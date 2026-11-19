@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('desktop',Object.freeze({
  previewMediaCleanup:()=>ipcRenderer.invoke('media:cleanup-preview'),
  purgeMediaCleanup:(token,assets)=>ipcRenderer.invoke('media:cleanup-purge',{token,assets}),
  readAsset:id=>ipcRenderer.invoke('source:read',id),
+ imageSize:id=>ipcRenderer.invoke('source:image-size',id),
  sourceInfo:id=>ipcRenderer.invoke('source:info',id),
  copyText:value=>ipcRenderer.invoke('clipboard:write',value),
  beginRecording:options=>ipcRenderer.invoke('audio:begin-recording',options),

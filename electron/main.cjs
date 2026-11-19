@@ -13,10 +13,26 @@ const {runWatch}=require('./research-fetch.cjs');
 const {youtubeTitles}=require('./youtube-titles.cjs');
 handle('source:youtube-title',youtubeTitles());
 const {importEvidenceFiles}=require('./evidence-import.cjs');
+async function imageSize(file){
+ try{
+  if((await fs.stat(file)).size>50*1024*1024)return null;
+  const image=nativeImage.createFromPath(file);
+  if(!image.isEmpty())return image.getSize();
+  const thumbnail=await nativeImage.createThumbnailFromPath(file,{width:360,height:360});
+  return thumbnail.isEmpty()?null:thumbnail.getSize();
+ }catch{return null;}
+}
+
 let evidenceImportBusy=false;
 handle('evidence:import',async({project,items})=>{
  if(evidenceImportBusy)throw Error('An evidence import is already running.');evidenceImportBusy=true;
- try{(await core()).validateProject(project);await drafts.ensure(project);current=project;const results=await importEvidenceFiles(store,project,items);return {results,projectPath:store.dir,isDraft:drafts.isManaged()};}finally{evidenceImportBusy=false;}
+ try{(await core()).validateProject(project);await drafts.ensure(project);current=project;const results=await importEvidenceFiles(store,project,items);const measured=new Map();
+ for(const result of results)if(result.source?.kind==='image'){
+  const id=result.source.id;
+  if(!measured.has(id))measured.set(id,await store.assetPath(result.source).then(imageSize).catch(()=>null));
+  result.imageSize=measured.get(id);
+ }
+ return {results,projectPath:store.dir,isDraft:drafts.isManaged()};}finally{evidenceImportBusy=false;}
 });
 const {linkPreview}=require('./link-preview.cjs');
 handle('evidence:link-preview',url=>linkPreview(url));
@@ -102,7 +118,8 @@ handle('source:import',async(options={})=>{
  if(!file){const r=await dialog.showOpenDialog(editor,{title:'Copy a source into this project',properties:['openFile'],filters:[{name:options.kind==='image'?'Images':options.kind==='audio'?'Audio recordings':'Supported sources',extensions:allowedExtensions(options.kind)}]});if(r.canceled)return null;file=r.filePaths[0];}
  checkFileKind(file,options.kind);const largeReplacement=options.forReplacement===true&&['.mp4','.webm','.mov'].includes(path.extname(file).toLowerCase())&&(await fs.stat(file)).size>50*1024*1024;if(!largeReplacement&&(await fs.stat(file)).size>50*1024*1024)throw Error('Alpha import limit: 50 MB per file.');await drafts.ensure(options.project);current=options.project;
  if(largeReplacement){const result=(await importEvidenceFiles(store,current,[{name:path.basename(file),path:file}]))[0];if(result.error)throw Error(result.error);return {id:crypto.randomUUID(),name:path.basename(file),asset:result.source.asset,kind:result.source.kind,projectPath:store.dir,isDraft:drafts.isManaged()};}
- return {...await store.importFile(file),projectPath:store.dir,isDraft:drafts.isManaged()};
+ const imported=await store.importFile(file);
+ return {...imported,projectPath:store.dir,isDraft:drafts.isManaged(),...(imported.kind==='image'?{imageSize:await store.assetPath(imported).then(imageSize).catch(()=>null)}:{})};
 });
 async function linkFile(sourceId,options={}){
  let file=process.env.TH_TEST_ASSET;
@@ -116,6 +133,7 @@ async function linkFile(sourceId,options={}){
 handle('source:link',options=>linkFile(null,options));
 handle('source:relink',async id=>{const s=current?.sources.find(s=>s.id===id&&s.linked);if(!s)throw Error('Linked source not found.');return linkFile(id);});
 handle('clipboard:write',value=>{if(typeof value!=='string'||value.length>10000)throw Error('Invalid clipboard text.');require('electron').clipboard.writeText(value);return true;});
+handle('source:image-size',async id=>{const source=current?.sources.find(item=>item.id===id&&item.kind==='image');return source?imageSize(await sourcePath(source)):null;});
 handle('source:info',async id=>{const source=current?.sources.find(s=>s.id===id);if(!source)throw Error('Source unavailable.');if(!source.asset&&!source.linked)return {available:true};try{const file=await sourcePath(source),stat=await fs.stat(file);return {available:stat.isFile(),bytes:stat.size,modifiedAt:stat.mtime.toISOString()};}catch(e){return {available:false,error:e.message};}});
 handle('source:read',async id=>{
  const s=current?.sources.find(s=>s.id===id);if(!s||(!s.asset&&!s.linked))return null;

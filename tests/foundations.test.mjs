@@ -143,6 +143,10 @@ try{
  let after=await save();
  assert.equal(after.evidence.length,before.evidence.length);
  assert.equal(after.cards.at(-1).evidenceId,image.id);
+ assert.deepEqual(after.cards.at(-1).mediaFit,{mode:'fit',x:.5,y:.5});
+ assert.equal(after.cards.at(-1).height-92,after.cards.at(-1).width-24);
+ const originalImage=before.cards.find(card=>card.evidenceId===image.id);
+ assert.deepEqual(after.cards.find(card=>card.id===originalImage.id),originalImage);
  assert(await page.locator('#viewport .board-drop-hint').isHidden());
  assert.equal(await camera(),initial);
  await search.fill('');

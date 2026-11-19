@@ -1,3 +1,4 @@
+import {fitNewImagePlacement} from './media-fit.mjs';
 import {evidenceDragType} from './evidence-tray.mjs';
 import {card,addEvidence} from './core.mjs';
 import {linkSourceTitle} from './youtube-titles.mjs';
@@ -25,13 +26,15 @@ export function transferText({text='',uri='',html='',drop=false}={}){
  return [];
 }
 export function addIntakeBatch(project,boardId,point,items,{compactWebLinks=false}={}){
+ const rowHeight=items.some(item=>item.imageSize)?440:370;
  const ids=[];for(const [i,item] of items.entries()){
   let source=item.source;if(item.url)source=project.sources.find(s=>safeLink(s.url)===item.url)||{id:crypto.randomUUID(),title:linkSourceTitle(item.url),kind:'url',url:item.url,description:'',date:'',author:''};
   if(source&&!project.sources.some(s=>s.id===source.id))project.sources.push(source);
-  const type=item.kind==='quote'?'quote':item.kind==='note'?'note':['image','audio'].includes(source?.kind)?source.kind:'source',c=card(type,Math.max(-100000,Math.min(99000,point.x+(i%3)*390)),Math.max(-100000,Math.min(99000,point.y+Math.floor(i/3)*370)));
+  const type=item.kind==='quote'?'quote':item.kind==='note'?'note':['image','audio'].includes(source?.kind)?source.kind:'source',c=card(type,Math.max(-100000,Math.min(99000,point.x+(i%3)*390)),Math.max(-100000,Math.min(99000,point.y+Math.floor(i/3)*rowHeight)));
   c.width=350;c.height=compactWebLinks&&item.kind==='url'&&!youtubeId(item.url)?164:320;
   c.title=(source?.title||item.text.split('\n')[0]||'Pasted evidence').slice(0,200);c.text=item.text||'';
   if(source){c.sourceId=source.id;c.citations=[{sourceId:source.id,locator:type==='quote'?'Selected passage':'Original source'}];if(source.kind==='video')c.attributes.mediaKind='video';}
+  if(type==='image')fitNewImagePlacement(c,item.imageSize);
   addEvidence(project,c,boardId);ids.push(c.id);
  }return ids;
 }
