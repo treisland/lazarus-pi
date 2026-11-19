@@ -18,13 +18,13 @@ export function mountInvestigationStarter({anchor, context, addCard, importFile,
   [['Connect evidence', connect]]
  ];
  function render() {
-  const {id, available, empty, question, evidence, connected} = context();
+  const {id, available, empty, automatic, question, evidence, connected} = context();
   projectId = id;
   const step = Number(localStorage.getItem(progress(id))) || 0;
   const preference = localStorage.getItem(visibility(id));
   const current = Math.max(step, connected ? 3 : question && evidence ? 2 : question ? 1 : 0);
   toggle.hidden = !available;
-  guide.hidden = !available || preference === 'hide' || (preference !== 'show' && (current === 3 || localStorage.getItem(pref) === 'off' || !empty && current === 0 && !evidence));
+  guide.hidden = !available || preference === 'hide' || (preference !== 'show' && (preference !== 'auto' || !automatic || current === 3 || localStorage.getItem(pref) === 'off' || !empty && current === 0 && !evidence));
   toggle.setAttribute('aria-expanded', String(!guide.hidden));
   if(guide.hidden) return;
   guide.replaceChildren();
@@ -63,5 +63,5 @@ export function mountInvestigationStarter({anchor, context, addCard, importFile,
   render();
   if(!guide.hidden) guide.querySelector('button')?.focus();
  };
- return {render};
+ return {render, enableFor(id){localStorage.setItem(visibility(id), 'auto');}};
 }

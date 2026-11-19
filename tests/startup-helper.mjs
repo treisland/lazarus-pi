@@ -24,6 +24,10 @@ export async function boardControl(page, selector, surface) {
   layout: '#board-layout-panel',
  }[surface];
  if (surface === 'navigation') await page.locator('#input-dialog[open]').waitFor({state: 'hidden'});
+ if(surface==='navigation'&&['#new-board','#new-folder'].includes(selector)&&await page.locator('#board-picker-trigger').isVisible()){
+  if(!await page.locator('#board-picker').isVisible())await page.locator('#board-picker-trigger').click();
+  return page.locator(selector);
+ }
  if (surface === 'navigation' || surface === 'filters' && selector === '#search' && !await button.isVisible()) {
   const navigation = page.locator('#toggle-navigation');
   if (await navigation.getAttribute('aria-expanded') === 'false' && !await page.locator(selector).first().isVisible()) await navigation.click();

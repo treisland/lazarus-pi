@@ -52,7 +52,7 @@ try{
   await fs.mkdir('test-results',{recursive:true});
   await check('light/dark menu and short-window scrolling remain usable',async()=>{
     await trigger.click();await page.waitForTimeout(180);await page.screenshot({path:'test-results/add-card-menu-light.png'});
-    await page.keyboard.press('Escape');await page.locator('#theme').click();await trigger.click();await page.waitForTimeout(180);await page.screenshot({path:'test-results/add-card-menu-dark.png'});
+    await page.keyboard.press('Escape');await page.locator('#workspace-view-menu summary').click();await page.locator('#theme').click();await trigger.click();await page.waitForTimeout(180);await page.screenshot({path:'test-results/add-card-menu-dark.png'});
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setBounds({width:1100,height:700}));
     await page.waitForTimeout(150);await page.keyboard.press('End');
     const bounds=await menu.boundingBox(),audio=await page.getByRole('menuitem',{name:'Audio',exact:true}).boundingBox();
