@@ -162,7 +162,8 @@ async function preparedView(project,viewId,{signal}={}){
  (await core()).validateProject(project);const projection=(await core()).audienceProjection(project,viewId);
  for(const target of projection.cards.filter(c=>c.imageApproved)){
  const placement=project.cards.find(c=>c.id===target.id),evidence=project.evidence.find(e=>e.id===placement.evidenceId);
- const source=project.sources.find(s=>s.id===evidence.sourceId);
+ const {entityImageSourceId}=await import('../src/entity-images.mjs');
+ const source=project.sources.find(s=>s.id===entityImageSourceId(evidence));
  try{
  if(!source||source.kind!=='image')throw Error('No image source attached.');
  const file=await sourcePath(source),stat=await fs.stat(file);

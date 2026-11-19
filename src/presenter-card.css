@@ -21,6 +21,8 @@
 .presenter-run-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
 .presenter-run-controls button{font-size:11px}
 #presenter-cue-status{flex-basis:100%;margin:0;font-size:12px;color:var(--muted)}
+#presenter-image-approval{flex-basis:100%;margin:0}
+#presenter-image-approval[hidden]{display:none}
 .presenter-output #audience-stage, #stage:has(.presenter-frame){container-type:size}
 #audience-stage .presenter-frame,#stage .presenter-frame{width:min(100cqw,177.7778cqh)}
 .presenter-keyed #audience-stage .presenter-camera{background:#00ff00}

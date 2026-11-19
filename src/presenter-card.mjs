@@ -61,7 +61,7 @@ export function buildPresenterStage(container,data,{preview=false}={}){
   }else if(preview&&format==='image'&&card){
    const status=document.createElement('p');
    status.className='presenter-citation';
-   status.textContent='Approve this image in Research to show it here.';
+   status.textContent=card.imageError||(!card.imageAvailable?'This card has no image available for presentation.':card.type==='person'?'Allow the portrait below to show it here.':'Allow the image below to show it here.');
    content.append(status);
   }
   if(card?.citations.length){

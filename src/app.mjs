@@ -804,7 +804,7 @@ function renderInspector(){
  '<label class="check-field"><input type="checkbox" data-field="private" '+(s.attributes?.noteId||project.sources.find(source=>source.id===s.sourceId)?.privateNoteId?'disabled ':'')+(s.private||s.attributes?.noteId||project.sources.find(source=>source.id===s.sourceId)?.privateNoteId?'checked':'')+'> Private research only</label>'+citationEditor(s);
  body+=label('Original source',options('sourceId',s.sourceId||'',[{value:'',label:'No original file'},...project.sources.filter(source=>!source.privateNoteId||source.id===s.sourceId).map(source=>({value:source.id,label:source.title}))]));
  if((s.type==='audio'||s.attributes?.mediaKind==='video')&&!project.sources.find(source=>source.id===s.sourceId)?.privateNoteId&&!s.attributes?.noteId)body+='<label class="check-field"><input type="checkbox" data-field="audienceMedia" '+(s.audienceMedia?'checked':'')+'> Approve rendered audio/video for audience delivery</label><p class="inspector-help">Review the entire selected clip. Audience delivery strips file metadata and includes up to five minutes; private sources are blocked.</p>';
- if(s.type==='image')body+='<label class="check-field"><input type="checkbox" data-field="audienceImage" '+(s.audienceImage?'checked':'')+'> Allow the whole rendered image in audience views</label><p class="inspector-help">Only enable this after checking the image for private details. Source metadata and original bytes stay out of the audience window.</p>';
+ if(s.type==='image'||entityImageSourceId(s))body+='<label class="check-field"><input type="checkbox" data-field="audienceImage" '+(s.audienceImage?'checked':'')+'> Allow the whole rendered '+(s.type==='image'?'image':'portrait')+' in audience views</label><p class="inspector-help">Review the image for private details before approving it.</p>';
  if(s.type==='person')body+=label('Role',input('attr-role',s.attributes.role||''))+label('Aliases',input('attr-aliases',s.attributes.aliases||''))+personInspector(project,s);
  if(s.type==='event')body+='<div class="inspector-block event-inspector"><h3>Event date and time</h3>'+eventDateButton(s)+(s.attributes.location?'<p>'+esc(s.attributes.location)+'</p>':'')+
  (panel==='timeline'?'<button type="button" data-jump-card="'+s.id+'">Show on board</button>':'<button type="button" data-show-timeline="'+s.id+'">Show in Timeline</button>')+
@@ -1118,6 +1118,13 @@ function updatePresenterControls(){
   storyClock=null;
  }
  const view=project.views[viewIndex];
+ const approval=$('#presenter-image-approval');
+ const item=view?.presenter?.format==='image'&&evidenceFor(project,view.cardIds[0]);
+ const eligible=item&&audienceProjection(project,view.id).cards[0]?.imageAvailable;
+ approval.hidden=!eligible;
+ const checkbox=approval.querySelector('input');
+ checkbox.checked=!!(eligible&&item.audienceImage);
+ approval.querySelector('span').textContent=item?.type==='person'?'Allow this portrait in audience views':'Allow this image in audience views';
  $('#edit-presenter-step').disabled=!view?.presenter;
  $('#restart-presenter-step').disabled=!view;
  $('#rehearse-story').textContent=storyClock?.kind==='rehearse'?'Finish rehearsal':'Record rehearsal';
@@ -1125,6 +1132,25 @@ function updatePresenterControls(){
  const next=project.views[viewIndex+1];
  const state=storyClock?.kind==='rehearse'?'Recording cue timing':storyClock?.kind==='play'?(storyClock.paused?'Timing paused':storyClock.timer?'Timed playback':'Waiting for your cue'):'Manual cues';
  $('#presenter-cue-status').textContent=state+(next?' · Next: '+next.title:' · Last step');
+}
+
+async function updateAudienceImage(id,checked,control){
+ const original=project,item=evidenceFor(original,id),sourceId=entityImageSourceId(item);
+ if(!item)return;
+ if(!checked){mutate(()=>{item.audienceImage=false;delete item.audienceImageHash;});return;}
+ if(!sourceId){toast('Attach an image before approving it.',true);control.checked=false;return;}
+ control.disabled=true;
+ try{
+  if(!await persist())return;
+  const approval=await window.desktop.approveImage(sourceId);
+  if(project===original&&evidenceFor(project,id)===item&&entityImageSourceId(item)===sourceId){
+   mutate(()=>{item.audienceImage=true;item.audienceImageHash=approval.hash;});
+  }
+ }finally{
+  control.disabled=false;
+  updatePresenterControls();
+  renderInspector();
+ }
 }
 function scheduleStoryCue(remaining){
  const clock=storyClock,view=project.views[viewIndex];
@@ -1530,7 +1556,7 @@ $('#inspector').addEventListener('change',e=>{
  if(field==='view-transition'&&v){mutate(()=>v.transition=value);return;}
  if(field==='view-highlight'&&v){mutate(()=>v.highlightId=value||null);return;}
  if(field==='audienceMedia'){const id=safeSelectedCardId();if(!id)return;const item=evidenceFor(project,id);if(!value){mutate(()=>{item.audienceMedia=false;delete item.audienceMediaHash;});return;}if(!item.sourceId){toast('Attach a source first.',true);renderInspector();return;}const identity=project.id,sourceId=item.sourceId;run(async()=>{try{if(!await persist())return;const approval=await window.desktop.approveMedia(sourceId);const current=evidenceFor(project,id);if(project.id===identity&&current?.sourceId===sourceId)mutate(()=>{current.audienceMedia=true;current.audienceMediaHash=approval.hash;});}finally{renderInspector();}});return;}
- if(field==='audienceImage'){const id=safeSelectedCardId();if(!id)return;const item=evidenceFor(project,id);if(!value){mutate(()=>{item.audienceImage=false;delete item.audienceImageHash;});return;}if(!item.sourceId){toast('Attach an image source before approving it.',true);renderInspector();return;}const sourceId=item.sourceId;e.target.disabled=true;run(async()=>{try{if(!await persist())return;const approval=await window.desktop.approveImage(sourceId);const current=evidenceFor(project,id);if(current?.sourceId===sourceId)mutate(()=>{current.audienceImage=true;current.audienceImageHash=approval.hash;});}finally{renderInspector();}});return;}
+ if(field==='audienceImage'){const id=safeSelectedCardId();if(id)run(()=>updateAudienceImage(id,value,e.target));return;}
  if(field.startsWith('view-')&&v){mutate(()=>{v[field==='view-title'?'title':field==='view-chapter'?'chapterId':'reveal']=value;v.needsReview=false;});return;}
  if(!s)return;
  if(s.type==='statement'&&['type','private'].includes(field)){renderInspector();return;}
@@ -1684,6 +1710,10 @@ document.addEventListener('click',e=>run(async()=>{
 }));
 document.addEventListener('load',e=>{if(e.target.matches?.('.source-image')&&panel==='board')renderBoard();},true);
 document.addEventListener('play',event=>{if(event.target instanceof HTMLMediaElement)document.querySelectorAll('audio,video').forEach(audio=>{if(audio!==event.target)audio.pause();});},true);
+$('#presenter-image-approval input').onchange=event=>{
+ const view=project.views[viewIndex];
+ if(view?.presenter?.format==='image'&&view.cardIds[0])run(()=>updateAudienceImage(view.cardIds[0],event.target.checked,event.target));
+};
 $('#board-select').onchange=e=>switchBoard(e.target.value);
 $('#search').oninput=e=>{const focusedEntity=panel==='list'?personEvidence.focused():null;search=e.target.value.toLowerCase();updateBoardToolbar();renderBoard();renderSources();renderList();tagUI.filters(filteredCards(),mode==='research'&&['board','list'].includes(panel)&&!focusedEntity);};
 $('#viewport').addEventListener('pointerover',e=>{const node=e.target.closest('[data-card],[data-anchor-card]'),id=node?.dataset.card||node?.dataset.anchorCard||'';if(id===anchorHoverId)return;anchorHoverId=id;for(const group of document.querySelectorAll('.board-anchor-group'))group.classList.toggle('hovered',group.dataset.anchorCard===id);});

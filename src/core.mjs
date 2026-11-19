@@ -208,9 +208,13 @@ export function audienceProjection(p,viewId){
  const ids=new Set(visible.map(c=>c.id));
  const output=presenterProjection(v,visible[0]);
  return {title:p.title,viewId:v.id,viewTitle:v.presenter?(output.presenter.headline||(v.presenter.layout==='presenter'?'Presenter':'Evidence unavailable')):v.title,highlightId:ids.has(v.highlightId)?v.highlightId:null,reveal:!v.presenter&&v.reveal,transition:v.transition||'fade',frame:v.frame?clone(v.frame):null,
- ...presentationSettings(p,v,restricted),...output,cards:visible.map(c=>{const position=v.layout?.find(x=>x.id===c.id)||c;return {id:c.id,type:c.type,title:c.title,text:v.presenter?'':c.text,cardAppearance:effectiveCardAppearance(p,c),stackOrder:position.stackOrder??v.cardIds.indexOf(c.id),x:position.x,y:position.y,width:position.width,height:position.height,color:c.color,status:c.status,
+ ...presentationSettings(p,v,restricted),...output,cards:visible.map(c=>{const position=v.layout?.find(x=>x.id===c.id)||c;
+ const sourceId=entityImageSourceId(c),source=sourceId&&p.sources.find(s=>s.id===sourceId);
+ const imageAvailable=source?.kind==='image'&&!source.privateNoteId&&!restricted.has(sourceId);
+ return {id:c.id,type:c.type,title:c.title,text:v.presenter?'':c.text,cardAppearance:effectiveCardAppearance(p,c),stackOrder:position.stackOrder??v.cardIds.indexOf(c.id),x:position.x,y:position.y,width:position.width,height:position.height,color:c.color,status:c.status,
  mediaKind:v.presenter?null:c.type==='audio'?'audio':c.attributes?.mediaKind==='video'?'video':null,mediaApproved:!v.presenter&&!!c.audienceMedia,mediaStart:Number(c.attributes?.audioStart)||0,mediaEnd:Number(c.attributes?.audioEnd)||300,
- imageApproved:(!v.presenter||v.presenter.format==='image')&&c.type==='image'&&p.evidence.find(e=>e.id===c.evidenceId)?.audienceImage===true,
+ ...(v.presenter?{imageAvailable}:{}),
+ imageApproved:(v.presenter?v.presenter.format==='image'&&imageAvailable:c.type==='image')&&c.audienceImage===true,
  citations:c.citations.filter(ci=>!restricted.has(ci.sourceId)&&!p.sources.find(s=>s.id===ci.sourceId)?.privateNoteId).map(ci=>({title:p.sources.find(s=>s.id===ci.sourceId)?.title||'Source',locator:ci.locator}))};}),
  ...(v.presenter?{connections:[],junctions:[]}:projectConnections(compositionConnections(p,v),ids))};
 }
