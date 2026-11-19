@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-alpha.8 — 2026-11-19
+
+- Start a new case with an optional guide in Details. Add a question, bring in evidence, and connect it to the question.
+- Navigate with a compact workspace header, a searchable board and folder picker, and investigation-wide search. Back restores the previous board view or research context.
+- Review batch imports in Sources, reuse assets across boards and Story, and organize evidence with categories, tags, and a shared icon library.
+- Drag a branch from an existing connection to a card, selected cards, or eligible section members.
+- Group cases on Case Desk and customize folder covers using photos, cards, or saved board snapshots.
+
 ## 1.0.0-alpha.7 — 2026-11-19
 
 - Build single-card presentations with Presenter + Card, Full-screen Card, and Presenter Only layouts. Reuse an evidence card with a different headline or caption.
