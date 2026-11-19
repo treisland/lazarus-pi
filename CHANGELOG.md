@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-alpha.7 — 2026-11-19
+
+- Build single-card presentations with Presenter + Card, Full-screen Card, and Presenter Only layouts. Reuse an evidence card with a different headline or caption.
+- Edit steps beside the audience preview. Rehearse with private talking points and next-cue previews, then play recorded timings or hold for a manual cue.
+- Style Story typography, colors, and image shapes. Show approved portraits, zoom into an image detail on cue, and switch on the OBS camera cutout.
+- Try the full walkthrough in the Harbor sample. Audience captions fit without scrollbar controls.
+
 ## 1.0.0-alpha.6 — 2026-11-18
 
 - Capture private witness statements and cited excerpts, then link them to claims with review notes and follow-ups.
