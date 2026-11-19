@@ -88,6 +88,7 @@ function upgradeCollections(p){
 }
 export function validateProject(p,{legacy=false}={}) {
  if(p?.cover!==undefined)assert(validCover(p.cover),'Invalid investigation cover.');
+ if(Array.isArray(p?.sources))assert(p.sources.every(source=>source?.needsIntake===undefined||typeof source.needsIntake==='boolean'),'Invalid intake status.');
  validateResearch(p);
  assert(p&&typeof p==='object'&&p.schemaVersion===VERSION,'Unsupported project format.');
  assert(str(p.id,160)&&/^[a-zA-Z0-9_-]+$/.test(p.id)&&str(p.title,200)&&str(p.notebook,500000),'Invalid project details.');

@@ -1623,6 +1623,18 @@ async function preview(id,{remember=true,page=1,range=null,viewer=false,locator=
 }
 
 function jumpConnection(id){bulkBranchIds=[];bulkClaimId='';const c=project.connections.find(c=>c.id===id);if(!c)return;rememberLocation();activeBoardId=c.boardId;mode='research';panel='board';selection=[id];selectedKind='connection';renderAll();fitBoard();finishLocation();}
+async function chooseExistingAsset(){
+ const owner=project,boardId=activeBoardId;
+ const assets=owner.sources.filter(source=>!source.privateNoteId&&(source.asset||source.linked));
+ if(!assets.length){toast('Import a file in Sources to reuse it here.');return;}
+ const picked=await form('Choose existing asset',[{name:'id',label:'Project file',type:'select',
+  options:assets.map(item=>({value:item.id,label:item.title+' · '+item.kind}))}],'Add to board');
+ if(!picked||project!==owner||activeBoardId!==boardId)return;
+ const existing=owner.evidence.find(item=>!item.attributes?.archived&&item.sourceId===picked.id&&
+  ['image','audio','source'].includes(item.type)&&item.citations.some(cite=>cite.locator==='Original source'&&cite.sourceId===picked.id));
+ if(existing)await navigateEvidence(existing.id,{preferredBoardId:boardId,forcePlace:true});
+ else addSourceCard(picked.id,boardId);
+}
 function addSourceCard(id,boardId=activeBoardId, importedSource=null){
  const s=importedSource||project.sources.find(s=>s.id===id);if(!s)return;const c=card(['image','audio'].includes(s.kind)?s.kind:'source',200,180);if(viewerKind(s)==='youtube'){c.width=360;c.height=330;}if(s.kind==='video'){c.attributes.mediaKind='video';c.width=360;c.height=330;}c.title=s.title;c.text=s.description||'';c.sourceId=id;if(c.type==='image'){c.width=300;c.height=320;}if(c.type==='audio'){c.width=340;c.height=230;}c.citations=[{sourceId:id,locator:'Original source'}];mutate(()=>{if(importedSource)project.sources.push(importedSource);addEvidence(project,c,boardId);});jumpCard(c.id);run(()=>fillYouTubeTitle(id));
 }
@@ -1865,6 +1877,7 @@ document.addEventListener('click',e=>run(async()=>{
  case'board-settings':await editBoard();break;
  case'new-folder':await newFolder();break;
  case'reuse-evidence':await reuseItem();break;
+ case'reuse-asset':await chooseExistingAsset();break;
  case'note-to-card':selectedNotebookCard();break;
  case'history-back':case'back-from-source':case'navigation-back':restoreLocation(-1);break;
  case'history-forward':case'navigation-forward':restoreLocation(1);break;
@@ -2220,8 +2233,39 @@ const investigations=mountInvestigationClaims({
  },
  openClaim:id=>{rememberLocation();mode='research';panel='claims';selection=[id];selectedKind='investigation-claim';renderAll();finishLocation();}
 });
-const sourceLibrary=mountSourceLibrary({host:$('#sources-panel'),getProject:()=>project,getSelected:()=>selectedKind==='source'?selection[0]:null,getGlobalSearch:()=>search,onSelect:id=>select(id,'source'),onPreview:source=>run(()=>preview(source.id,{viewer:!!viewerKind(source)})),onAdd:source=>addSourceCard(source.id),onRelink:source=>run(async()=>{await window.desktop.relinkSource(source.id);sourceLibrary.refresh(source.id);assetCache.delete(source.id);renderAll();}),onOpen:source=>run(()=>window.desktop.openSource(source.id)),previews:sourcePreviews,desktop:window.desktop});
-mountBoardIntake({host:$('#sources-panel'),enabled:()=>!deskOpen&&mode==='research'&&panel==='sources'&&!intakeBusy,onError:message=>toast(message,true),onReceive:async({files,text})=>{intakeBusy=true;try{await pending;const result=await window.desktop.importEvidence(clone(project),files);projectPath=result.projectPath;isDraftProject=!!result.isDraft;const additions=[];for(const item of [...result.results.filter(r=>r.source),...text]){let source=item.source;if(item.url)source=project.sources.find(s=>s.url===item.url)||additions.find(s=>s.url===item.url)||{id:uid(),title:linkSourceTitle(item.url),kind:'url',url:item.url,description:'',date:'',author:''};if(!source&&item.text)source={id:uid(),title:item.text.split('\n')[0].slice(0,200),kind:'reference',description:item.text,url:'',date:'',author:''};if(source&&!project.sources.some(s=>s.id===source.id)&&!additions.some(s=>s.id===source.id))additions.push(source);}if(additions.length){mutate(()=>project.sources.push(...additions),{render:false});await persist();selectedKind='source';selection=[additions[0].id];}renderAll();for(const source of additions)run(()=>fillYouTubeTitle(source.id));const errors=result.results.filter(r=>r.error);toast('Added '+additions.length+' sources.'+(errors.length?' Could not import: '+errors.map(r=>r.name+': '+r.error).join('; '):''),!!errors.length);}finally{intakeBusy=false;}}});
+const sourceLibrary=mountSourceLibrary({host:$('#sources-panel'),getProject:()=>project,getSelected:()=>selectedKind==='source'?selection[0]:null,getGlobalSearch:()=>search,onSelect:id=>select(id,'source'),onPreview:source=>run(()=>preview(source.id,{viewer:!!viewerKind(source)})),onAdd:source=>addSourceCard(source.id),
+ onBatch:files=>run(()=>importSourcesIntoIntake({files})),onReview:source=>mutate(()=>delete source.needsIntake),
+ onRelink:source=>run(async()=>{await window.desktop.relinkSource(source.id);sourceLibrary.refresh(source.id);assetCache.delete(source.id);renderAll();}),onOpen:source=>run(()=>window.desktop.openSource(source.id)),previews:sourcePreviews,desktop:window.desktop});
+async function importSourcesIntoIntake({files,text=[]}){
+ if(intakeBusy)return;
+ intakeBusy=true;
+ try{
+  await pending;
+  const result=await window.desktop.importEvidence(clone(project),files);
+  projectPath=result.projectPath;isDraftProject=!!result.isDraft;
+  const additions=[];
+  for(const item of [...result.results.filter(r=>r.source),...text]){
+   let source=item.source;
+   if(item.url)source=project.sources.find(s=>s.url===item.url)||additions.find(s=>s.url===item.url)||
+    {id:uid(),title:linkSourceTitle(item.url),kind:'url',url:item.url,description:'',date:'',author:''};
+   if(!source&&item.text)source={id:uid(),title:item.text.split('\n')[0].slice(0,200),kind:'reference',
+    description:item.text,url:'',date:'',author:''};
+   if(source&&!project.sources.some(s=>s.id===source.id)&&!additions.some(s=>s.id===source.id))additions.push(source);
+  }
+  if(additions.length){
+   mutate(()=>project.sources.push(...additions.map(source=>({...source,needsIntake:true}))),{render:false});
+   await persist();
+   selectedKind='source';selection=[additions[0].id];
+   if(panel==='sources')sourceLibrary.showIntake();
+  }
+  renderAll();
+  for(const source of additions)run(()=>fillYouTubeTitle(source.id));
+  const errors=result.results.filter(r=>r.error);
+  toast('Added '+additions.length+' sources to intake.'+(errors.length?' Could not import: '+errors.map(r=>r.name+': '+r.error).join('; '):''),!!errors.length);
+ }finally{intakeBusy=false;}
+}
+mountBoardIntake({host:$('#sources-panel'),enabled:()=>!deskOpen&&mode==='research'&&panel==='sources'&&!intakeBusy,
+ onError:message=>toast(message,true),onReceive:importSourcesIntoIntake});
 mountBoardIntake({host:$('#viewport'),enabled:()=>!deskOpen&&hasWorkspace&&mode==='research'&&panel==='board'&&!intakeBusy,onError:message=>toast(message,true),onReceive:async({files,text,point})=>{
  if(intakeBusy)return;intakeBusy=true;$('#viewport').setAttribute('aria-busy','true');toast('Adding evidence…');const identity=project.id,boardId=activeBoardId,generation=loadGeneration,rect=$('#viewport').getBoundingClientRect(),location=point?{x:(point.x-rect.left-viewport.x)/viewport.zoom,y:(point.y-rect.top-viewport.y)/viewport.zoom}:{x:(rect.width/2-viewport.x)/viewport.zoom-175,y:(rect.height/2-viewport.y)/viewport.zoom-160};
  try{await pending;const result=await window.desktop.importEvidence(clone(project),files);if(project.id!==identity||loadGeneration!==generation)throw Error('Investigation changed before the import finished.');projectPath=result.projectPath;isDraftProject=!!result.isDraft;const failures=result.results.filter(r=>r.error),items=[...result.results.filter(r=>r.source).map(r=>({source:r.source})),...text];if(items.length){const candidate=clone(project);addIntakeBatch(candidate,boardId,location,items,{compactWebLinks:!!point});validateProject(candidate);let added;mutate(()=>{added=addIntakeBatch(project,boardId,location,items,{compactWebLinks:!!point});selection=added;selectedKind='card';activeBoardId=boardId;},{render:false});await persist();for(const item of items)if(item.source)assetCache.delete(item.source.id);renderAll();const sourceIds=new Set(added.map(id=>evidenceFor(project,id)?.sourceId).filter(Boolean));for(const sourceId of sourceIds)run(()=>fillYouTubeTitle(sourceId));if(point)queueDroppedLinkPreviews(items);}toast((items.length?'Added '+items.length+' evidence card'+(items.length===1?'':'s')+'. ':'')+(failures.length?'Could not import: '+failures.map(r=>r.name+': '+r.error).join('; '):''),!!failures.length);
