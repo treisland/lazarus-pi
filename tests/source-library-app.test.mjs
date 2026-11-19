@@ -27,4 +27,18 @@ try{
  assert.equal(await tile(sources[5].id).count(),0);
  assert.deepEqual(errors,[]);
  console.log('PASS multiple-file intake persists review state and the Assets view keeps reviewed files available');
+ const assetCount=(await save()).sources.length;
+ await page.locator('[data-mode=story]').click();
+ await page.locator('#story-reuse-asset').click();
+ await page.locator('#input-dialog select[name=id]').selectOption(sources[0].id);
+ await page.locator('#dialog-submit').click();
+ await page.locator('#input-dialog').waitFor({state:'hidden'});
+ await page.waitForFunction(()=>document.querySelector('#story-current-step').textContent==='Loading dock image');
+ const withStoryAsset=await save();
+ assert.equal(withStoryAsset.sources.length,assetCount);
+ const step=withStoryAsset.views.find(item=>item.title==='Loading dock image');
+ assert.equal(step.presenter.format,'image');
+ assert.equal(step.cardIds.length,1);
+ assert.equal(withStoryAsset.evidence.find(item=>item.id===withStoryAsset.cards.find(card=>card.id===step.cardIds[0]).evidenceId).sourceId,sources[0].id);
+ console.log('PASS a Story step reuses the existing image source without copying its file');
 }finally{await app.close();}

@@ -1172,16 +1172,25 @@ function syncStoryEditor(view){
  storyCardOptions(view);
 }
 
-function insertPresenterStep({camera=false,duplicate=false}={}){
+function insertPresenterStep({camera=false,duplicate=false,asset=null}={}){
  const previous=project.views[viewIndex];
  if(duplicate&&!previous?.presenter)return;
- const name=duplicate?previous.title.slice(0,193)+' (copy)':camera?'Camera beat':'New presenter step';
- const model={layout:camera?'presenter':'split',cameraSide:previous?.presenter?.cameraSide||'left',format:'quote',headline:'',detail:'',hold:camera,duration:null};
+ const name=duplicate?previous.title.slice(0,193)+' (copy)':camera?'Camera beat':asset?.title||'New presenter step';
+ const model={layout:camera?'presenter':'split',cameraSide:previous?.presenter?.cameraSide||'left',format:asset?.kind==='image'?'image':'quote',headline:'',detail:'',hold:camera,duration:null};
  const view=duplicate?{...clone(previous),id:uid(),title:name}:{id:uid(),title:name,boardId:previous?.boardId||activeBoardId,chapterId:previous?.chapterId||project.chapters[0].id,notes:'',cardIds:[],reveal:false,transition:'fade',presenter:model};
- if(!duplicate)captureView(project,view);
+ if(!duplicate&&!asset)captureView(project,view);
  stopStoryClock();
  storyRehearsal=false;
  mutate(()=>{
+  if(asset){
+   const existing=project.evidence.find(record=>record.sourceId===asset.id&&!record.private&&
+    !record.attributes?.archived&&record.citations.some(cite=>cite.sourceId===asset.id&&cite.locator==='Original source'));
+   let placement=existing&&project.cards.find(item=>item.evidenceId===existing.id&&item.boardId===view.boardId);
+   if(existing&&!placement)placement=reuseEvidence(project,existing.id,view.boardId,200,180);
+   if(!placement){placement=sourceCard(asset);addEvidence(project,placement,view.boardId);}
+   view.cardIds=[placement.id];
+   captureView(project,view);
+  }
   viewIndex=previous?viewIndex+1:0;
   project.views.splice(viewIndex,0,view);
   mode='story';step=1;
@@ -1625,20 +1634,36 @@ async function preview(id,{remember=true,page=1,range=null,viewer=false,locator=
 }
 
 function jumpConnection(id){bulkBranchIds=[];bulkClaimId='';const c=project.connections.find(c=>c.id===id);if(!c)return;rememberLocation();activeBoardId=c.boardId;mode='research';panel='board';selection=[id];selectedKind='connection';renderAll();fitBoard();finishLocation();}
-async function chooseExistingAsset(){
+async function chooseExistingAsset({story=false}={}){
  const owner=project,boardId=activeBoardId;
  const assets=owner.sources.filter(source=>!source.privateNoteId&&(source.asset||source.linked));
  if(!assets.length){toast('Import a file in Sources to reuse it here.');return;}
  const picked=await form('Choose existing asset',[{name:'id',label:'Project file',type:'select',
-  options:assets.map(item=>({value:item.id,label:item.title+' · '+item.kind}))}],'Add to board');
+  options:assets.map(item=>({value:item.id,label:item.title+' · '+item.kind}))}],story?'Add to story':'Add to board');
  if(!picked||project!==owner||activeBoardId!==boardId)return;
+ if(story){const asset=assets.find(item=>item.id===picked.id);if(asset)insertPresenterStep({asset});return;}
  const existing=owner.evidence.find(item=>!item.attributes?.archived&&item.sourceId===picked.id&&
   ['image','audio','source'].includes(item.type)&&item.citations.some(cite=>cite.locator==='Original source'&&cite.sourceId===picked.id));
  if(existing)await navigateEvidence(existing.id,{preferredBoardId:boardId,forcePlace:true});
  else addSourceCard(picked.id,boardId);
 }
-function addSourceCard(id,boardId=activeBoardId, importedSource=null){
- const s=importedSource||project.sources.find(s=>s.id===id);if(!s)return;const c=card(['image','audio'].includes(s.kind)?s.kind:'source',200,180);if(viewerKind(s)==='youtube'){c.width=360;c.height=330;}if(s.kind==='video'){c.attributes.mediaKind='video';c.width=360;c.height=330;}c.title=s.title;c.text=s.description||'';c.sourceId=id;if(c.type==='image'){c.width=300;c.height=320;}if(c.type==='audio'){c.width=340;c.height=230;}c.citations=[{sourceId:id,locator:'Original source'}];mutate(()=>{if(importedSource)project.sources.push(importedSource);addEvidence(project,c,boardId);});jumpCard(c.id);run(()=>fillYouTubeTitle(id));
+function sourceCard(source){
+ const c=card(['image','audio'].includes(source.kind)?source.kind:'source',200,180);
+ if(viewerKind(source)==='youtube'){c.width=360;c.height=330;}
+ if(source.kind==='video'){c.attributes.mediaKind='video';c.width=360;c.height=330;}
+ if(c.type==='image'){c.width=300;c.height=320;}
+ if(c.type==='audio'){c.width=340;c.height=230;}
+ c.title=source.title;c.text=source.description||'';c.sourceId=source.id;
+ c.citations=[{sourceId:source.id,locator:'Original source'}];
+ return c;
+}
+function addSourceCard(id,boardId=activeBoardId,importedSource=null){
+ const source=importedSource||project.sources.find(source=>source.id===id);
+ if(!source)return;
+ const c=sourceCard(source);
+ mutate(()=>{if(importedSource)project.sources.push(importedSource);addEvidence(project,c,boardId);});
+ jumpCard(c.id);
+ run(()=>fillYouTubeTitle(id));
 }
 async function saveView(){
  const r=await form('Save a story view',[{name:'title',label:'View title',value:'New view',required:true},{name:'chapterId',label:'Chapter',type:'select',options:project.chapters.map(c=>({value:c.id,label:c.title}))}],'Save view');if(!r)return;
@@ -1899,6 +1924,7 @@ document.addEventListener('click',e=>run(async()=>{
  case'motion':reduced=!reduced;document.body.classList.toggle('reduced',reduced);localStorage.setItem('th-motion',reduced?'reduced':'full');b.setAttribute('aria-pressed',reduced);toast(reduced?'Reduced motion enabled.':'Subtle motion enabled.');break;
  case'story-save-board':
  case'save-view':await saveView();break;
+ case'story-reuse-asset':await chooseExistingAsset({story:true});break;
  case'add-presenter-step':insertPresenterStep();break;
  case'duplicate-presenter-step':insertPresenterStep({duplicate:true});break;
  case'add-camera-beat':insertPresenterStep({camera:true});break;
