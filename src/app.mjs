@@ -1,3 +1,4 @@
+import {mountEvidenceTray} from './evidence-tray.mjs';
 import {chooseLibraryIcon} from './icon-library.mjs';
 import {evidenceCategories,categoryFor} from './evidence-organization.mjs';
 import {openInvestigationSearch} from './investigation-search.mjs';
@@ -197,12 +198,44 @@ async function newBoard(){
  const r=await form('Create board',[{name:'title',label:'Board name',value:'New board',required:true},{name:'kind',label:'Workspace',type:'select',options:[{value:'evidence',label:'Evidence board'},{value:'people',label:'People & relationships'}]},{name:'folderId',label:'Folder',type:'select',options:[{value:'',label:'No folder'},...project.folders.map(f=>({value:f.id,label:folderPath(f.id)}))]}],'Create board');if(!r)return;
  const board={id:uid(),title:r.title,folderId:r.folderId||null,kind:r.kind||'evidence',connectionDefaults:newBoardConnectionDefaults()};mutate(()=>project.boards.push(board));switchBoard(board.id);
 }
-async function reuseItem(){
- if(!project.evidence.length){toast('Add evidence first.');return;}
- const current=selectedKind==='card'?selected():null;
- const candidates=current?[project.evidence.find(e=>e.id===current.evidenceId),...project.evidence.filter(e=>e.id!==current.evidenceId)]:project.evidence;
- const r=await form('Reuse existing evidence',[{name:'evidenceId',label:'Evidence item',type:'select',options:candidates.map(e=>({value:e.id,label:e.title}))},{name:'boardId',label:'Place on board',type:'select',options:project.boards.map(b=>({value:b.id,label:b.title}))}],'Add linked appearance');if(!r)return;
- let placement;mutate(()=>placement=reuseEvidence(project,r.evidenceId,r.boardId,160,150));jumpCard(placement.id);
+function reuseItem(){
+ workspaceLayout.exit({restoreFocus:false});
+ if(mode!=='research'||panel!=='board')switchBoard(activeBoardId);
+ evidenceTray.open($('#board-add'));
+}
+function placeTrayEvidence(ids,boardId,event){
+ if(!project.boards.some(board=>board.id===boardId))return;
+ const targets=[...new Set(ids)].filter(id=>project.evidence.some(record=>record.id===id&&!record.attributes?.archived));
+ if(!targets.length)return;
+ const bounds=$('#viewport').getBoundingClientRect();
+ const point=event?boardPoint(event):boardId===activeBoardId?
+  {x:(bounds.width/2-viewport.x)/viewport.zoom-130,y:(bounds.height/2-viewport.y)/viewport.zoom-105}:{x:160,y:150};
+ const occupied=project.cards.filter(card=>card.boardId===boardId);
+ const clamp=value=>Math.max(-100000,Math.min(99000,value));
+ const placed=[];
+ mutate(()=>{
+  for(const [index,id] of targets.entries()){
+   let x=clamp(point.x+(index%3)*285),y=clamp(point.y+Math.floor(index/3)*235);
+   if(!event){
+    const overlaps=()=>occupied.some(item=>x<item.x+item.width+20&&x+280>item.x&&y<item.y+item.height+20&&y+230>item.y);
+    for(let step=0;step<50&&overlaps();step++){x=clamp(x+290);if(step%3===2){x=clamp(point.x);y=clamp(y+235);}}
+    if(overlaps())x=clamp(Math.max(x,...occupied.map(item=>item.x+item.width+25)));
+   }
+   const placement=reuseEvidence(project,id,boardId,x,y);
+   occupied.push(placement);placed.push(placement.id);
+  }
+ },{render:false});
+ if(boardId!==activeBoardId)jumpCard(placed[0]);
+ else {selectedKind='card';selection=placed;renderAll();}
+ toast(placed.length===1?'Linked evidence placed.':'Placed '+placed.length+' linked evidence items.');
+}
+async function chooseTrayBoard(ids){
+ const owner=project;
+ const boards=owner.boards.filter(board=>board.id!==activeBoardId);
+ if(!boards.length){toast('Create another board to place evidence there.');return;}
+ const selected=await form('Place on another board',[{name:'boardId',label:'Destination board',type:'select',
+  options:boards.map(board=>({value:board.id,label:board.title}))}],'Place linked evidence');
+ if(selected&&owner===project)placeTrayEvidence(ids,selected.boardId);
 }
 function renderTimeline(){
  timelineUI.render(project.id+':'+activeBoardId,!deskOpen&&mode==='research'&&panel==='timeline');
@@ -391,6 +424,7 @@ function renderAll(){
  notesWorkspace.render();notebookUI.render();
  renderBoard();renderSources();renderList();renderChapters();renderStory();renderInspector();hydrateBoardImages();
  investigationStarter.render();
+ evidenceTray.render();
 }
 let controlZoom=null,zoomControlsFrame=0;
 function transformWorld(){if(controlZoom!==viewport.zoom&&!zoomControlsFrame)zoomControlsFrame=requestAnimationFrame(()=>{zoomControlsFrame=0;renderBoard();});boardNavigation?.schedule();$('#viewport').scrollLeft=0;$('#viewport').scrollTop=0;$('#world').style.transform='translate('+viewport.x+'px,'+viewport.y+'px) scale('+viewport.zoom+')';$('#zoom-label').textContent=(viewport.zoom<.0001?(viewport.zoom*100).toPrecision(2):viewport.zoom<.01?(viewport.zoom*100).toFixed(2):Math.round(viewport.zoom*100))+'%';}
@@ -2280,7 +2314,7 @@ $('#board-tools').append(boardOptions);
 const addMenuReuse=document.createElement('button');
 addMenuReuse.id='reuse-evidence';
 addMenuReuse.type='button';
-addMenuReuse.textContent='Reuse existing evidence…';
+addMenuReuse.textContent='Place existing evidence…';
 
 for(const [id,name,label] of [
  ['theme','theme'],['appearance-settings','settings'],['motion','motion'],['file-menu-button','more'],
@@ -2336,6 +2370,9 @@ async function importSourcesIntoIntake({files,text=[]}){
   toast('Added '+additions.length+' sources to intake.'+(errors.length?' Could not import: '+errors.map(r=>r.name+': '+r.error).join('; '):''),!!errors.length);
  }finally{intakeBusy=false;}
 }
+const evidenceTray=mountEvidenceTray({board:$('#board-panel'),viewport:$('#viewport'),
+ getContext:()=>({project,boardId:activeBoardId,zoom:viewport.zoom,available:!deskOpen&&mode==='research'&&panel==='board'&&!workspaceLayout.isFocused}),
+ preview:evidencePreview,place:placeTrayEvidence,show:id=>run(()=>navigateEvidence(evidenceFor(project,id)?.id)),chooseBoard:ids=>run(()=>chooseTrayBoard(ids))});
 mountBoardIntake({host:$('#sources-panel'),enabled:()=>!deskOpen&&mode==='research'&&panel==='sources'&&!intakeBusy,
  onError:message=>toast(message,true),onReceive:importSourcesIntoIntake});
 mountBoardIntake({host:$('#viewport'),enabled:()=>!deskOpen&&hasWorkspace&&mode==='research'&&panel==='board'&&!intakeBusy,onError:message=>toast(message,true),onReceive:async({files,text,point})=>{

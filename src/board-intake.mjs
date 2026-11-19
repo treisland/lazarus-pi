@@ -1,3 +1,4 @@
+import {evidenceDragType} from './evidence-tray.mjs';
 import {card,addEvidence} from './core.mjs';
 import {linkSourceTitle} from './youtube-titles.mjs';
 import {youtubeId} from './media-viewer.mjs';
@@ -36,12 +37,12 @@ export function addIntakeBatch(project,boardId,point,items,{compactWebLinks=fals
 }
 export function mountBoardIntake({host,enabled,onReceive,onError}){
  const hint=document.createElement('div');hint.className='board-drop-hint';hint.textContent='Drop files, links or selected text to add evidence';hint.hidden=true;host.append(hint);let depth=0;
- const supported=t=>[...t.types].some(type=>['Files','text/plain','text/uri-list','text/html','text/x-moz-url'].includes(type));
+ const supported=t=>!t.types.includes(evidenceDragType)&&[...t.types].some(type=>['Files','text/plain','text/uri-list','text/html','text/x-moz-url'].includes(type));
  host.addEventListener('dragenter',e=>{if(!enabled()||!supported(e.dataTransfer))return;e.preventDefault();depth++;hint.hidden=false;});
  host.addEventListener('dragover',e=>{if(!enabled()||!supported(e.dataTransfer))return;e.preventDefault();e.dataTransfer.dropEffect='copy';hint.hidden=false;});
  host.addEventListener('dragleave',()=>{if(--depth<=0){depth=0;hint.hidden=true;}});
  async function receive(transfer,point){try{const files=[...transfer.files],text=files.length?[]:transferText({text:transfer.getData('text/plain'),uri:transfer.getData('text/uri-list')||transfer.getData('text/x-moz-url').split('\n')[0],html:transfer.getData('text/html'),drop:!!point});if(!files.length&&!text.length)throw Error('No supported evidence found.');await onReceive({files,text,point});}catch(e){onError(e.message);}}
- host.addEventListener('drop',e=>{hint.hidden=true;depth=0;if(!enabled())return;e.preventDefault();e.stopPropagation();receive(e.dataTransfer,{x:e.clientX,y:e.clientY});});
+ host.addEventListener('drop',e=>{hint.hidden=true;depth=0;if(!enabled()||e.dataTransfer.types.includes(evidenceDragType))return;e.preventDefault();e.stopPropagation();receive(e.dataTransfer,{x:e.clientX,y:e.clientY});});
  host.addEventListener('paste',e=>{if(!enabled()||e.target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),.card-media')||document.querySelector('dialog[open]'))return;e.preventDefault();receive(e.clipboardData,null);});
  // Prevent an unsupported file drop from navigating away from the application.
  window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>e.preventDefault());
