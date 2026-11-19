@@ -1,5 +1,7 @@
 # Milestone 41 · Hypothesis Review and Claims Dashboard
 
+Complete and user accepted November 18, 2026. Included in 1.0.0-alpha.6.
+
 Open **Claims → Summary** to see the case-wide distribution of review statuses. Filter to claims, hypotheses, or both. Use the status legend to filter the list, which links to each assertion and shows its next open follow-up.
 
 Open **Hypotheses → Add hypothesis** to start a review, or change the assertion type from an existing claim's review form. The assertion keeps its identity, evidence, citations, rationale, and follow-ups.

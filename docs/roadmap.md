@@ -40,9 +40,9 @@ GitHub tracking issues are linked where available. No dates or public release ar
 | [34. Canvas-first Evidence board](https://github.com/treisland/true-holmes/milestone/22) | Acceptance criteria in milestone | Implemented on branch, display acceptance pending |
 | [39. Evidence board UX polish](https://github.com/treisland/true-holmes/milestone/28) | [Design concepts](../design/concepts/true-holmes/) | Implemented; user testing pending |
 | [40. Witness Statements and Claims](https://github.com/treisland/true-holmes/milestone/29) | [Newsroom sample walkthrough](expanded-sample.md#try-witness-statements-and-claims) | Implemented and demo-verified; user testing pending |
+| [41. Hypothesis Review and Claims Dashboard](https://github.com/treisland/true-holmes/milestone/30) | [Scope and verification](hypothesis-review.md) | Complete and user accepted November 18, 2026 |
 
 ## 18. Drag-and-drop and paste evidence
-| [41. Hypothesis Review and Claims Dashboard](https://github.com/treisland/true-holmes/milestone/30) | [Scope and verification](hypothesis-review.md) | Implemented and locally verified; user testing pending |
 
 - Accept browser links, screenshots, images, audio, video, PDFs, text files and selected text directly on Evidence boards. Show a drop target for supported inputs. Place new cards at the pointer on drop or near the visible board center on paste when the canvas has focus.
 - Reuse source records, citation tools and media viewers. Preserve supplied source URLs on quotes and copy original local files into project assets. Save URLs without network access and fetch link previews only on request. Keep presentation media subject to explicit approval.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-alpha.6 — 2026-11-18
+
+- Capture private witness statements and cited excerpts, then link them to claims with review notes and follow-ups.
+- Review hypotheses with source-aware evidence weights, and see case-wide claim and hypothesis statuses in the Claims dashboard.
+- Drop web links to fetch a page title and preview image. Reuse saved previews offline.
+- Wrap board card titles and use **Fit to title** to reveal a long headline without changing the card's width or position.
+
 ## 1.0.0-alpha.5 — 2026-11-18
 
 - Add List and Grid views to Evidence, with portrait and media previews, review filters, and a shared dossier for editing records and opening citations.

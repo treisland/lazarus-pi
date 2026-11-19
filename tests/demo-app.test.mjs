@@ -34,8 +34,8 @@ try{
  await dialog.locator('[name=status]').selectOption('supported');
  await dialog.getByLabel('Review rationale').fill('The hospital confirmed that patient records had been taken.');
  await dialog.getByRole('button',{name:'Save claim'}).click();
- await page.keyboard.press('Control+s');
- await page.waitForFunction(()=>document.querySelector('#save-status').textContent==='Saved locally');
+ await claims.getByText('The hospital confirmed that patient records had been taken.',{exact:true}).waitFor();
+ assert(await page.evaluate(()=>window.flushProject()));
  const saved=JSON.parse(await fs.readFile(path.join(dir,'project.json'),'utf8'));
  const updated=saved.investigationClaims.find(claim=>claim.title.startsWith('Patient records'));
  assert.equal(updated.status,'supported');
