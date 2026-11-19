@@ -2394,6 +2394,7 @@ function appendEvidenceOrganization(host,record){
  category.setAttribute('aria-label','Assign evidence category');
  category.onclick=()=>run(()=>assignEvidenceCategory([id]));
  iconButton.textContent='Choose card icon…';
+ iconButton.dataset.recordIcon=record.attributes?.icon||'';
  iconButton.onclick=()=>run(async()=>{
   const owner=project;
   const choice=await chooseLibraryIcon({recommended:record.attributes?.icon||categoryFor(owner,record)?.icon||record.type});

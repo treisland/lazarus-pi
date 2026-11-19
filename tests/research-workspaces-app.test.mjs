@@ -135,6 +135,7 @@ const iconButton=page.getByRole('button',{name:'Choose card icon…',exact:true}
 await iconButton.click();
 await page.getByLabel('Search icons').fill('microphone');
 await page.locator('[data-icon-choice=audio]').click();
+await page.locator('[data-record-icon=audio]').waitFor();
 assert.equal((await save()).evidence.find(item=>item.id===evidence.id).attributes.icon,'audio');
 console.log('PASS bulk category assignment, category filtering and searchable evidence icon selection');
 
