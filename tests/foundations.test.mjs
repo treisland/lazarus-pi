@@ -132,9 +132,17 @@ try{
  const standardHeight=(await preview.boundingBox()).height;
  await tray.getByLabel('Preview size').selectOption('large');
  assert((await preview.boundingBox()).height>standardHeight);
- assert.equal(await tile.locator('img').evaluate(image=>getComputedStyle(image).objectFit),'contain');
+ const assertPreviewFillsFrame=()=>tile.locator('img').evaluate(image=>{
+  const frame=image.parentElement;
+  return getComputedStyle(image).objectFit==='contain'&&image.offsetHeight>=frame.clientHeight-8&&image.offsetWidth>=frame.clientWidth-8;
+ });
+ assert(await assertPreviewFillsFrame());
  await tray.getByLabel('Layout').selectOption('rows');
  assert.equal(await tray.getAttribute('data-layout'),'rows');
+ assert(await assertPreviewFillsFrame());
+ await tray.getByLabel('Preview size').selectOption('small');
+ assert(await assertPreviewFillsFrame());
+ await tray.getByLabel('Preview size').selectOption('large');
  await tray.getByLabel('Layout').selectOption('grid');
  const canvas=await page.locator('#viewport').boundingBox();
  await tile.dragTo(page.locator('#viewport'),{sourcePosition:{x:45,y:30},targetPosition:{x:canvas.width-95,y:95}});
