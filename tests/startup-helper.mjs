@@ -10,6 +10,7 @@ export async function enterInvestigation(page){
 }
 
 export async function boardControl(page, selector, surface) {
+ if(selector==='#save-view'&&await page.locator('#story-save-board').isVisible())return page.locator('#story-save-board');
  const trigger = {
   navigation: '#toggle-navigation',
   dossier: '#restore-inspector',
