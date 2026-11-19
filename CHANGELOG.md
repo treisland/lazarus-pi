@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-alpha.9 — 2026-11-19
+
+- Browse existing evidence in a bottom tray with image, document, audio, and text previews. Search and filter by type, tag, or whether the item is already on the board.
+- Drag evidence into place, add it with the keyboard, or place several linked cards in one undoable action. Jump to existing placements or send evidence to another board.
+- Open and close the tray directly from the board. Choose Grid or Rows and a preview size. Portraits use the available space while keeping the whole image visible.
+- New image cards and photo-layout portraits start fitted to the media, with a cap on initial card size.
+
 ## 1.0.0-alpha.8 — 2026-11-19
 
 - Start a new case with an optional guide in Details. Add a question, bring in evidence, and connect it to the question.

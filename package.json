@@ -1,7 +1,7 @@
 {
   "name": "true-holmes",
   "productName": "True Holmes",
-  "version": "1.0.0-alpha.8",
+  "version": "1.0.0-alpha.9",
   "private": true,
   "description": "Local-first visual research and storytelling",
   "type": "module",
