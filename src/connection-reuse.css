@@ -1,0 +1,13 @@
+.connection-reuse-notice { position: absolute; z-index: 14; bottom: 48px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px; max-width: calc(100% - 32px); width: max-content; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 7px; box-shadow: var(--shadow); }
+.connection-reuse-notice[hidden], .workspace-focused .connection-reuse-notice { display: none; }
+.connection-reuse-notice button { padding: 4px 7px; }
+.connection-reuse-dialog { width: min(660px, 94vw); }
+.connection-reuse-dialog h2 { margin-bottom: .3rem; }
+.connection-reuse-dialog > label { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
+.connection-reuse-list { overflow: auto; max-height: 42vh; min-height: 35px; margin-block: 8px; }
+.connection-reuse-list h3 { margin: 8px 0 4px; }
+.connection-reuse-list label { display: flex; align-items: flex-start; gap: 8px; padding: 6px 3px; border-bottom: 1px solid var(--border); }
+.connection-reuse-list small { display: block; color: var(--muted); }
+.connection-reuse-actions, .connection-reuse-dialog footer { display: flex; gap: 6px; }
+.connection-reuse-dialog footer { justify-content: flex-end; }
+@container (max-width:650px) { .connection-reuse-notice { bottom: 83px; } }

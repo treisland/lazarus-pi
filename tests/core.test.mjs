@@ -1,3 +1,4 @@
+import {duplicateBoard} from '../src/board-reuse.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {applyBoardLayout,planBoardLayout} from '../src/board-layouts.mjs';
@@ -63,3 +64,28 @@ test('audience image permission is explicit and private evidence always wins',()
 
 test('placement records cannot override private evidence content',()=>{const p=sampleProject();p.cards[0].private=false;assert.throws(()=>validateProject(p),/Placement contains/);});
 test('saved views reject duplicate layout entries and invalid ranges',()=>{const p=sampleProject();p.views[0].layout[1]=p.views[0].layout[0];assert.throws(()=>validateProject(p));const q=sampleProject();q.evidence[0].attributes={dateStart:'2026-11-18',dateEnd:'2026-11-17'};assert.throws(()=>validateProject(q));});
+
+test('board copies remap branch endpoints, junctions and saved layout while retaining free-end geometry',()=>{
+ const p=sampleProject(),source=p.boards[0],[a,b,c]=p.cards;
+ const junction={id:crypto.randomUUID(),boardId:source.id,title:'Shared point',x:200,y:240};
+ p.junctions.push(junction);
+ p.connections.push(
+  newConnection(source.id,a.id,b.id,{branches:{from:[],to:[c.id]},branchPoint:{x:250,y:250}}),
+  newConnection(source.id,junction.id,null,{toPoint:{x:400,y:340},bend:{x:300,y:325}})
+ );
+ source.arrangement={mode:'radial',freeform:[a,junction].map(({id,x,y})=>({id,x,y}))};
+ const result=duplicateBoard(p,source.id,'Board copy');
+ validateProject(p);
+ const copiedCards=p.cards.filter(item=>item.boardId===result.id);
+ const copiedJunction=p.junctions.find(item=>item.boardId===result.id);
+ const edges=p.connections.filter(edge=>edge.boardId===result.id);
+ assert.deepEqual(edges.find(edge=>edge.branches).branches.to,[copiedCards[2].id]);
+ assert.deepEqual(edges.find(edge=>edge.from===copiedJunction.id).toPoint,{x:400,y:340});
+ assert.deepEqual(result.arrangement.freeform.map(point=>point.id),[copiedCards[0].id,copiedJunction.id]);
+ assert.equal(copiedCards[0].evidenceId,a.evidenceId);
+ assert.notEqual(copiedCards[0].sectionId,a.sectionId);
+ const bare=duplicateBoard(p,source.id,'Layout only',false);
+ validateProject(p);
+ assert.equal(p.junctions.filter(item=>item.boardId===bare.id).length,0);
+ assert.equal(bare.arrangement.freeform.length,1);
+});

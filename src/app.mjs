@@ -1,3 +1,5 @@
+import {duplicateBoard} from './board-reuse.mjs';
+import {mountConnectionReuse} from './connection-reuse-ui.mjs';
 import {mountEvidenceTray} from './evidence-tray.mjs';
 import {chooseLibraryIcon} from './icon-library.mjs';
 import {evidenceCategories,categoryFor} from './evidence-organization.mjs';
@@ -142,7 +144,7 @@ async function caseDeskAction(action,payload={}){if(caseActionBusy)return false;
 function form(title,fields,submit='Continue',validate){
  return new Promise(resolve=>{
  const d=$('#input-dialog');$('#dialog-title').textContent=title;$('#dialog-submit').textContent=submit;
- const fieldMarkup=f=>'<label>'+esc(f.label)+(f.type==='select'?'<select name="'+esc(f.name)+'">'+f.options.map(o=>'<option value="'+esc(o.value??o)+'" '+((o.value??o)===f.value?'selected':'')+'>'+esc(o.label??o)+'</option>').join('')+'</select>':f.type==='textarea'?'<textarea name="'+esc(f.name)+'" maxlength="'+(f.max||20000)+'"'+(f.readOnly?' readonly':'')+'>'+esc(f.value||'')+'</textarea>':'<input name="'+esc(f.name)+'" type="'+esc(f.type||'text')+'" maxlength="'+(f.max||200)+'" '+(f.type==='number'?'step="any" ':'')+'value="'+esc(f.value||'')+'" '+(f.required?'required':'')+'>')+'</label>';
+ const fieldMarkup=f=>'<label>'+esc(f.label)+(f.type==='select'?'<select name="'+esc(f.name)+'">'+f.options.map(o=>'<option value="'+esc(o.value??o)+'" '+((o.value??o)===f.value?'selected':'')+'>'+esc(o.label??o)+'</option>').join('')+'</select>':f.type==='textarea'?'<textarea name="'+esc(f.name)+'" maxlength="'+(f.max||20000)+'"'+(f.readOnly?' readonly':'')+'>'+esc(f.value||'')+'</textarea>':'<input name="'+esc(f.name)+'" type="'+esc(f.type||'text')+'" maxlength="'+(f.max||200)+'" '+(f.type==='number'?'step="any" ':'')+'value="'+esc(f.value||'')+'" '+(f.required?'required ':'')+(f.checked?'checked':'')+'>')+'</label>';
  const fieldGroup=fields.filter(f=>f.section==='time');
  $('#dialog-fields').innerHTML=fields.filter(f=>!f.section).map(fieldMarkup).join('')+(fieldGroup.length?'<details class="event-time-fields" '+(fieldGroup.some(f=>f.value)?'open':'')+'><summary>Add time, end time or time zone</summary>'+fieldGroup.map(fieldMarkup).join('')+'</details>':'');
  const formNode=d.querySelector('form'),error=document.createElement('p');error.className='workspace-error';error.setAttribute('role','alert');error.hidden=true;$('#dialog-fields').append(error);
@@ -175,7 +177,9 @@ function updateNavigationButtons(){
  $('#history-forward').disabled=navigationIndex>=navigation.length-1;
 }
 function restoreLocation(delta){
- const next=navigationIndex+delta;if(next<0||next>=navigation.length)return;
+ let next=navigationIndex+delta;
+ while(next>=0&&next<navigation.length&&!project.boards.some(board=>board.id===navigation[next]?.boardId))next+=delta;
+ if(next<0||next>=navigation.length)return;
  navigation[navigationIndex]=context();navigationIndex=next;const state=navigation[next];if(!state)return;
  activeBoardId=state.boardId;panel=state.panel;mode=state.mode;selection=[...state.selection];selectedKind=state.selectedKind;viewport={...state.viewport};
  viewIndex=state.viewIndex;step=state.step;search=state.search;$('#search').value=state.searchValue;
@@ -238,6 +242,7 @@ async function placeTrayEvidence(ids,boardId,event){
   }
  },{render:false});
  if(!placed.length)return;
+ connectionReuse.offer(project.id,boardId,targets);
  if(boardId!==activeBoardId)jumpCard(placed[0]);
  else {selectedKind='card';selection=placed;renderAll();}
  toast(placed.length===1?'Linked evidence placed.':'Placed '+placed.length+' linked evidence items.');
@@ -320,8 +325,24 @@ async function placeWorkspaceRecord(id){
  const size=await imagePlacementSize(record);
  if(owner!==project||!owner.evidence.includes(record)||!owner.boards.some(board=>board.id===r.boardId))return;
  mutate(()=>fitNewImagePlacement(reuseEvidence(owner,id,r.boardId,160,160),size));
+ connectionReuse.offer(owner.id,r.boardId,[id]);
 }
 
+async function duplicateActiveBoard(){
+ const owner=project,source=owner.boards.find(board=>board.id===activeBoardId);
+ if(!source)return;
+ const count=owner.connections.filter(edge=>edge.boardId===source.id).length;
+ const result=await form('Duplicate board',[
+  {name:'title',label:'New board name',value:source.title.slice(0,193)+' (copy)',required:true},
+  {name:'connections',label:'Include connections ('+count+')',type:'checkbox',value:'yes',checked:true}
+ ],'Duplicate board',fields=>{if(!fields.title.trim())throw Error('Enter a board name.');});
+ if(!result||owner!==project||!owner.boards.includes(source))return;
+ const candidate=clone(owner);
+ const board=duplicateBoard(candidate,source.id,result.title,result.connections==='yes');
+ validateProject(candidate);
+ mutate(()=>{project=candidate;},{render:false});
+ switchBoard(board.id);
+}
 async function editBoard(){
  const board=project.boards.find(b=>b.id===activeBoardId);const r=await form('Board settings',[{name:'title',label:'Board name',value:board.title,required:true},{name:'folderId',label:'Folder',type:'select',value:board.folderId||'',options:[{value:'',label:'No folder'},...project.folders.map(f=>({value:f.id,label:folderPath(f.id)}))]}]);if(r)mutate(()=>{board.title=r.title;board.folderId=r.folderId||null;});
 }
@@ -416,6 +437,9 @@ function arrangeBoard(layout, root=safeSelectedCardId()){
  fitBoard({includeCollapsed:true});
 }
 function renderAll(){
+ if(!project.boards.some(board=>board.id===activeBoardId)){
+  activeBoardId=project.boards[0].id;selection=[];
+ }
  document.body.classList.toggle('evidence-workspace-open',mode==='research'&&panel==='list'&&!personEvidence.focused());
  workspaceLayout?.update();
  if(mode!=='research'||panel!=='board')pauseBoardYouTube();
@@ -446,6 +470,7 @@ function renderAll(){
  renderBoard();renderSources();renderList();renderChapters();renderStory();renderInspector();hydrateBoardImages();
  investigationStarter.render();
  evidenceTray.render();
+ connectionReuse.render();
 }
 let controlZoom=null,zoomControlsFrame=0;
 function transformWorld(){if(controlZoom!==viewport.zoom&&!zoomControlsFrame)zoomControlsFrame=requestAnimationFrame(()=>{zoomControlsFrame=0;renderBoard();});boardNavigation?.schedule();$('#viewport').scrollLeft=0;$('#viewport').scrollTop=0;$('#world').style.transform='translate('+viewport.x+'px,'+viewport.y+'px) scale('+viewport.zoom+')';$('#zoom-label').textContent=(viewport.zoom<.0001?(viewport.zoom*100).toPrecision(2):viewport.zoom<.01?(viewport.zoom*100).toFixed(2):Math.round(viewport.zoom*100))+'%';}
@@ -1457,7 +1482,7 @@ async function navigateEvidence(evidenceId,{preferredBoardId=activeBoardId,force
  const r=await form('Place existing evidence on a board',[{name:'boardId',label:'Choose a board. Existing content, tags and sources are preserved.',type:'select',value:original.boards.some(b=>b.id===preferredBoardId)?preferredBoardId:activeBoardId,options:original.boards.map(b=>({value:b.id,label:b.title}))}],'Place evidence');if(!r||project!==original||!project.evidence.some(e=>e.id===evidenceId)||!project.boards.some(b=>b.id===r.boardId))return;
  let placement=project.cards.find(c=>c.evidenceId===evidenceId&&c.boardId===r.boardId);if(!placement){const owner=project,size=await imagePlacementSize(project.evidence.find(item=>item.id===evidenceId));
  if(owner!==project||!project.boards.some(board=>board.id===r.boardId))return;
- const occupied=project.cards.filter(c=>c.boardId===r.boardId),x=occupied.length?Math.min(99000,Math.max(...occupied.map(c=>c.x+c.width))+60):100;mutate(()=>placement=fitNewImagePlacement(reuseEvidence(project,evidenceId,r.boardId,x,150),size));}reveal(placement);
+ const occupied=project.cards.filter(c=>c.boardId===r.boardId),x=occupied.length?Math.min(99000,Math.max(...occupied.map(c=>c.x+c.width))+60):100;mutate(()=>placement=fitNewImagePlacement(reuseEvidence(project,evidenceId,r.boardId,x,150),size));connectionReuse.offer(project.id,r.boardId,[evidenceId]);}reveal(placement);
 }
 function jumpCard(id,{remember=true}={}){
  const c=resolvedCard(project,id);if(!c)return;if(c.attributes?.archived){panel='list';mode='research';tagUI.filter.scope='project';researchWorkspaces.showArchived();selection=[c.evidenceId];selectedKind='evidence';renderAll();return;}if(remember)rememberLocation();activeBoardId=c.boardId;
@@ -1979,6 +2004,7 @@ document.addEventListener('click',e=>run(async()=>{
  case'project-title':{const r=await form('Rename investigation',[{name:'title',label:'Project name',value:project.title,required:true}]);if(r)mutate(()=>project.title=r.title);break;}
  case'new-board':await newBoard();break;
  case'board-settings':await editBoard();break;
+ case'duplicate-board':case'duplicate-board-picker':await duplicateActiveBoard();break;
  case'new-folder':await newFolder();break;
  case'reuse-evidence':await reuseItem();break;
  case'reuse-asset':await chooseExistingAsset();break;
@@ -2327,7 +2353,7 @@ const timelineUI=mountTimeline({host:$('#timeline-panel'),getEvents:timelineEntr
 const boardToolbar=mountBoardToolbar(connectionDefaultsButton,layout=>run(()=>arrangeBoard(layout)));
 const boardOptions=document.createElement('details');
 boardOptions.id='board-options';
-boardOptions.innerHTML='<summary>Board options</summary><div><button id="board-settings" type="button">Board settings</button></div>';
+boardOptions.innerHTML='<summary>Board options</summary><div><button id="board-settings" type="button">Board settings</button><button id="duplicate-board" type="button">Duplicate board…</button></div>';
 boardOptions.lastElementChild.append(connectionDefaultsButton);
 boardOptions.lastElementChild.addEventListener('click',()=>{boardOptions.open=false;});
 document.addEventListener('pointerdown',event=>{
@@ -2398,6 +2424,16 @@ async function importSourcesIntoIntake({files,text=[]}){
   toast('Added '+additions.length+' sources to intake.'+(errors.length?' Could not import: '+errors.map(r=>r.name+': '+r.error).join('; '):''),!!errors.length);
  }finally{intakeBusy=false;}
 }
+const connectionReuse=mountConnectionReuse({host:$('#viewport'),
+ context:()=>({project,boardId:activeBoardId,available:!deskOpen&&mode==='research'&&panel==='board'}),
+ apply:edges=>{
+  const candidate=clone(project);
+  candidate.connections.push(...edges);
+  try{validateProject(candidate);}catch(error){toast(error.message,true);return false;}
+  mutate(()=>{project=candidate;});
+  toast('Added '+edges.length+(edges.length===1?' connection.':' connections.'));
+  return true;
+ }});
 const evidenceTray=mountEvidenceTray({board:$('#board-panel'),viewport:$('#viewport'),
  getContext:()=>({project,boardId:activeBoardId,zoom:viewport.zoom,available:!deskOpen&&mode==='research'&&panel==='board'&&!workspaceLayout.isFocused}),
  preview:evidencePreview,place:(ids,boardId,event)=>run(()=>placeTrayEvidence(ids,boardId,event)),show:id=>run(()=>navigateEvidence(evidenceFor(project,id)?.id)),chooseBoard:ids=>run(()=>chooseTrayBoard(ids))});
