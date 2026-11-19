@@ -23,10 +23,10 @@ Start on **Harbor investigation**, then open **Notebook → Start here · featur
 
 ### Try a recording take
 
-1. Select **Open on camera**, then choose **Record rehearsal**. Advance as you speak and choose **Finish rehearsal** to save the timings. Return to the opening step and choose **Play rehearsal timing**. Use **Pause timing** or **Restart step** for a retake.
+1. Select **Open on camera**, then choose **Record rehearsal**. Advance as you speak and choose **Finish rehearsal** to save the timings and return to where you started. Choose **Play rehearsal timing** to play the chapter from its first timed step. Use **Pause timing** or **Restart step** for a retake.
 2. Select a step and use **Step details** beside the preview to change its layout or headline. In the sample, **The official account** and **Bring back the register** reuse the same card with different headlines. Try **Duplicate step**, or select **Already used in this story** in the card picker to build your own callback.
 3. To composite your camera in OBS, put the True Holmes audience window capture above your camera source on a 16:9 canvas. Turn on **Camera cutout** in Story or press **K** in the audience window to make the reserved camera area green. Apply a green color-key filter to the window capture in OBS and position the camera underneath. **Full-screen Card** covers the camera, **Presenter Only** exposes the full frame, and **Presenter + Card** exposes the side selected in Story.
-4. For an approved image, enable **Zoom in on the next cue** and set the point of interest. The first cue shows the whole image and the next zooms in. Timed playback waits at the zoomed view for your cue to move on.
+4. Under **Story appearance**, set the font, text color, background, accent, and default image shape. An image step can override the shape and add a caption. Enable **Zoom in on the next cue** to reveal a detail, and record or enter a separate duration for that zoomed view.
 - Research: a paused watch with a clearly labeled locally generated finding; no network retrieval is required.
 
 ## Try Witness Statements and Claims

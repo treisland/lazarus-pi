@@ -56,7 +56,7 @@ import {setupResearchUI} from './research-watch-ui.mjs';
 import {blankProject,sampleProject,card,clone,History,validateProject,duplicateCards,removeCard,anchor,connectionPath,audienceProjection,COLORS} from './core.mjs';
 import {mediaMarkup,mountCardMedia,pauseBoardYouTube} from './card-media.mjs';
 import {buildStage} from './stage.mjs';
-import {presenterLayouts} from './presenter-card.mjs';
+import {defaultStoryAppearance,presenterLayouts} from './presenter-card.mjs';
 import {allCards,resolvedCard,evidenceFor,addEvidence,reuseEvidence,deleteEvidence,addEvidenceRecord,CONTENT_FIELDS,captureView,timeline} from './core.mjs';
 import {mountSourcePreview} from './source-preview.mjs';
 import {icon,CARD_GROUPS} from './icons.mjs';
@@ -1055,6 +1055,7 @@ function renderList(){
 function renderChapters(){
  $('#chapter-nav').innerHTML=project.chapters.map(ch=>'<div class="chapter"><button class="chapter-title" data-rename-chapter="'+ch.id+'">'+esc(ch.title)+' <span>✎</span></button>'+project.views.map((v,i)=>v.chapterId===ch.id?'<button class="view-nav '+(i===viewIndex?'active':'')+'" data-view="'+i+'"><span>▣</span>'+esc(v.title)+(v.needsReview?'<i title="Research changed. Review this view.">•</i>':'')+'</button>':'').join('')+'</div>').join('');
 }
+let storyCueReady=Promise.resolve(true);
 function renderStory({syncEditor=true}={}){
  if(deskOpen)return;
  const token=++storyToken,v=project.views[viewIndex];
@@ -1070,15 +1071,29 @@ function renderStory({syncEditor=true}={}){
   return '<button class="view-thumb '+(i===viewIndex?'active':'')+'" data-view="'+i+'" '+(i===viewIndex?'aria-current="step"':'')+'><span class="thumb-art">'+(layout?esc(layout)+'<small>'+esc(timing)+'</small>':'<i></i><i></i><i></i>')+'</span><strong>'+(i+1)+'. '+esc(v.title)+'</strong></button>';
  }).join('');
  $('#reveal-next').textContent=hasImageDetailCue(data)&&step===1?'Show image detail →':v.reveal&&step<revealGroups(data).length?'Reveal next →':'Next view →';
- if(mode==='story'&&(!data.presenter||data.cards[0]?.imageApproved)){
-   window.desktop.prepareView({project:clone(project),viewId:v.id}).then(prepared=>{if(token===storyToken&&prepared)stageResize=buildStage($('#story-stage'),prepared,step);}).catch(e=>{if(token===storyToken&&!e.message.includes('cancelled'))toast(e.message,true);});
- }
- if(presenting)run(()=>window.desktop.present({project:clone(project),viewId:v.id,step,reduced,cutout:storyCutout}));
+ const preview=mode==='story'&&(!data.presenter||data.cards[0]?.imageApproved)
+  ?window.desktop.prepareView({project:clone(project),viewId:v.id}).then(prepared=>{
+   if(token===storyToken&&prepared)stageResize=buildStage($('#story-stage'),prepared,step);
+   return !!prepared;
+  }).catch(error=>{if(token===storyToken&&!error.message.includes('cancelled'))toast(error.message,true);return false;})
+  :Promise.resolve(true);
+ const cue=step;
+ storyCueReady=presenting
+  ?run(()=>window.desktop.present({project:clone(project),viewId:v.id,step:cue,reduced,cutout:storyCutout}))
+  :preview;
 }
 
 const storyEditor=$('#presenter-step-editor');
 let storyEditorView=null,storyEditorProject=null,storyRehearsal=false,storyCutout=false;
 const storyFields=storyEditor.elements;
+const storyAppearanceControl=$('#story-appearance');
+storyAppearanceControl.addEventListener('change',event=>{
+ const field=event.target;
+ if(!Object.hasOwn(defaultStoryAppearance,field.name))return;
+ const appearance=project.storyAppearance||defaultStoryAppearance;
+ if(appearance[field.name]===field.value)return;
+ mutate(()=>project.storyAppearance={...appearance,[field.name]:field.value});
+});
 
 function storyCardOptions(view){
  const used=storyFields.picker.value==='used';
@@ -1103,6 +1118,9 @@ function syncStoryEditor(view){
   storyRehearsal=false;
   storyEditorView=null;
  }
+ storyAppearanceControl.hidden=!view?.presenter;
+ const appearance=project.storyAppearance||defaultStoryAppearance;
+ for(const name of Object.keys(defaultStoryAppearance))storyAppearanceControl.querySelector('[name="'+name+'"]').value=appearance[name];
  storyEditor.hidden=!view?.presenter;
  if(!view?.presenter){storyEditorView=null;return;}
  if(storyEditorView!==view){
@@ -1113,11 +1131,14 @@ function syncStoryEditor(view){
  const model=view.presenter;
  storyFields.chapterId.replaceChildren(...project.chapters.map(chapter=>new Option(chapter.title,chapter.id)));
  storyFields.chapterId.value=view.chapterId;
- const values={title:view.title,layout:model.layout,cameraSide:model.cameraSide,format:model.format,headline:model.headline,detail:model.detail,hold:model.hold?'hold':'auto',duration:model.duration==null?'':model.duration/1000,imageZoom:model.imageDetail?.zoom??2,imageX:model.imageDetail?.x??50,imageY:model.imageDetail?.y??50};
+ const values={title:view.title,layout:model.layout,cameraSide:model.cameraSide,format:model.format,headline:model.headline,detail:model.detail,hold:model.hold?'hold':'auto',duration:model.duration==null?'':model.duration/1000,detailDuration:model.detailDuration==null?'':model.detailDuration/1000,imageShape:model.imageShape||'',imageZoom:model.imageDetail?.zoom??2,imageX:model.imageDetail?.x??50,imageY:model.imageDetail?.y??50};
  for(const [key,value] of Object.entries(values))if(storyFields[key]!==document.activeElement)storyFields[key].value=value;
  storyEditor.querySelector('.story-card-fields').hidden=model.layout==='presenter';
  storyFields.cameraSide.closest('label').hidden=model.layout!=='split';
- storyFields.detail.closest('label').hidden=model.format!=='quote';
+ storyFields.detail.closest('label').hidden=model.format==='headline';
+ $('#story-image-shape').hidden=model.format!=='image';
+ $('#story-detail-duration').hidden=model.format!=='image'||!model.imageDetail;
+ storyFields.detailDuration.disabled=model.hold;
  storyFields.duration.disabled=model.hold;
  $('#story-image-detail').hidden=model.format!=='image';
  storyFields.detailCue.checked=!!model.imageDetail;
@@ -1181,7 +1202,8 @@ storyEditor.addEventListener('change',event=>{
    const coordinate={imageZoom:'zoom',imageX:'x',imageY:'y'}[key];
    if(model.imageDetail)model.imageDetail[coordinate]=Number(field.value);
   }
-  else if(key==='duration')model.duration=field.value===''?null:Math.round(Number(field.value)*1000);
+  else if(key==='duration'||key==='detailDuration')model[key]=field.value===''?null:Math.round(Number(field.value)*1000);
+  else if(key==='imageShape')model.imageShape=field.value||null;
   else model[key]=field.value;
  });
 });
@@ -1220,12 +1242,14 @@ function updatePresenterControls(){
  checkbox.checked=!!(eligible&&item.audienceImage);
  approval.querySelector('span').textContent=item?.type==='person'?'Allow this portrait in audience views':'Allow this image in audience views';
  $('#restart-presenter-step').disabled=!view;
+ $('#rehearse-story').disabled=!view?.presenter&&storyClock?.kind!=='rehearse';
+ $('#play-story-timing').disabled=!view&&storyClock?.kind!=='play';
  $('#rehearse-story').textContent=storyClock?.kind==='rehearse'?'Finish rehearsal':'Record rehearsal';
  $('#play-story-timing').textContent=storyClock?.kind==='play'?(storyClock.paused?'Resume timing':'Pause timing'):'Play rehearsal timing';
  const next=project.views[viewIndex+1];
  const imageDetail=view?.presenter?.imageDetail&&step===1&&hasImageDetailCue(audienceProjection(project,view.id));
  $('#story-next-clue').textContent=imageDetail?'Image detail':next?(next.presenter&&audienceProjection(project,next.id).presenter.headline||next.title):'End of rundown';
- const state=storyClock?.kind==='rehearse'?'Recording cue timing':storyClock?.kind==='play'?(storyClock.paused?'Timing paused':storyClock.timer?'Timed playback':'Waiting for your cue'):'Manual cues';
+ const state=storyClock?.kind==='rehearse'?'Recording cue timing':storyClock?.kind==='play'?(storyClock.paused?'Timing paused':storyClock.timer?'Timed playback':storyClock.preparing?'Preparing the cue':'Waiting for your cue'):'Manual cues';
  $('#presenter-cue-status').textContent=state+(next?' · Next: '+next.title:' · Last step');
 }
 
@@ -1252,33 +1276,46 @@ function scheduleStoryCue(remaining){
  if(!clock||clock.kind!=='play'||clock.paused)return;
  clearTimeout(clock.timer);
  clock.timer=null;
- const duration=remaining??view?.presenter?.duration;
- if(duration&&!view.presenter.hold&&step===1){
-  clock.deadline=performance.now()+duration;
-  clock.timer=setTimeout(()=>{
-   if(storyClock!==clock||clock.project!==project||mode!=='story'||project.views[viewIndex]!==view){if(storyClock===clock)stopStoryClock();return;}
-   next();
-  },duration);
- }
+ const generation=clock.generation=(clock.generation||0)+1;
+ const cue=step;
+ const duration=remaining??(step>1?view?.presenter?.detailDuration:view?.presenter?.duration);
+ clock.preparing=!!duration&&!view.presenter.hold;
+ if(clock.preparing)storyCueReady.then(ready=>{
+  const isCurrent=()=>storyClock===clock&&clock.project===project&&clock.generation===generation&&mode==='story'&&project.views[viewIndex]===view&&step===cue;
+  if(!isCurrent()||clock.paused)return;
+  clock.preparing=false;
+  if(ready){
+   clock.deadline=performance.now()+duration;
+   clock.timer=setTimeout(()=>{if(isCurrent()&&!clock.paused)next();},duration);
+  }
+  updatePresenterControls();
+ });
  updatePresenterControls();
 }
 function recordCurrentCue(){
  const clock=storyClock,view=project.views[viewIndex];
  if(clock?.kind==='rehearse'&&clock.project===project&&view?.presenter){
-  clock.durations.set(view.id,Math.min(3600000,Math.max(300,Math.round(performance.now()-clock.started))));
+  const durations=clock.durations.get(view.id)||{};
+  durations[step>1?'detailDuration':'duration']=Math.min(3600000,Math.max(300,Math.round(performance.now()-clock.started)));
+  clock.durations.set(view.id,durations);
+  clock.started=performance.now();
  }
 }
 function toggleRehearsal(){
  if(storyClock?.kind==='rehearse'){
   recordCurrentCue();
-  const {durations}=storyClock;
+  const {durations,startId}=storyClock;
   stopStoryClock();
-  if(durations.size)mutate(()=>{for(const view of project.views)if(view.presenter&&durations.has(view.id))view.presenter.duration=durations.get(view.id);});
+  if(durations.size)mutate(()=>{
+   for(const view of project.views)if(view.presenter&&durations.has(view.id))Object.assign(view.presenter,durations.get(view.id));
+  });
+  const start=project.views.findIndex(view=>view.id===startId);
+  if(start>=0)chooseView(start);
   return;
  }
  stopStoryClock();
  storyRehearsal=true;
- storyClock={kind:'rehearse',project,durations:new Map(),started:performance.now()};
+ storyClock={kind:'rehearse',project,durations:new Map(),startId:project.views[viewIndex]?.id,started:performance.now()};
  updatePresenterControls();
 }
 function toggleTimedStory(){
@@ -1287,14 +1324,17 @@ function toggleTimedStory(){
   if(clock.paused){clock.paused=false;scheduleStoryCue(clock.remaining);}
   else{
    clock.remaining=clock.timer?Math.max(1,clock.deadline-performance.now()):undefined;
-   clearTimeout(clock.timer);clock.timer=null;clock.paused=true;updatePresenterControls();
+   clearTimeout(clock.timer);clock.timer=null;clock.preparing=false;clock.paused=true;updatePresenterControls();
   }
   return;
  }
+ const chapterId=project.views[viewIndex]?.chapterId;
+ const firstTimed=project.views.findIndex(view=>view.chapterId===chapterId&&view.presenter?.duration);
+ if(firstTimed<0){toast('Record a rehearsal or enter a step duration to play timed cues.');return;}
  stopStoryClock();
  storyRehearsal=true;
  storyClock={kind:'play',project,paused:false};
- scheduleStoryCue();
+ chooseView(firstTimed);
 }
 
 function fitBoard({includeCollapsed=false}={}){
@@ -1574,21 +1614,32 @@ function chooseView(index){
  if(storyClock?.kind==='play')storyClock.remaining=undefined;
  renderChapters();renderStory();renderInspector();scheduleStoryCue();
 }
-function previousStep(){if(step>1){step--;renderStory();}else chooseView(viewIndex-1);}
+function previousStep(){
+ if(step>1){
+  step--;
+  if(storyClock?.kind==='rehearse')storyClock.started=performance.now();
+  if(storyClock?.kind==='play')storyClock.remaining=undefined;
+  renderStory();scheduleStoryCue();
+ }else chooseView(viewIndex-1);
+}
 function hasImageDetailCue(data){return !!data.presenter?.imageDetail&&!!data.cards[0]?.imageApproved;}
+function advanceStoryView(){
+ if(viewIndex<project.views.length-1){recordCurrentCue();chooseView(viewIndex+1);return;}
+ if(storyClock?.kind==='rehearse')toggleRehearsal();else stopStoryClock();
+ toast('End of story.');
+}
 function next(){
  const v=project.views[viewIndex];if(!v)return;
  const d=audienceProjection(project,v.id);
  if(hasImageDetailCue(d)&&step===1){
+  recordCurrentCue();
   step++;
-  if(storyClock?.kind==='play'){clearTimeout(storyClock.timer);storyClock.timer=null;storyClock.remaining=undefined;}
-  renderStory();
+  if(storyClock?.kind==='play')storyClock.remaining=undefined;
+  renderStory();scheduleStoryCue();
   return;
  }
  if(v.reveal&&step<revealGroups(d).length){step++;renderStory();return;}
- if(viewIndex<project.views.length-1){recordCurrentCue();chooseView(viewIndex+1);return;}
- if(storyClock?.kind==='rehearse')toggleRehearsal();else stopStoryClock();
- toast('End of story.');
+ advanceStoryView();
 }
 function chooseBoardDeletion(title){
  return form(title,[{name:'scope',label:'What should be removed?',type:'select',options:[
@@ -1725,7 +1776,12 @@ document.addEventListener('click',e=>run(async()=>{
  if(action==='import')load(await window.desktop.importProject());
  if(action==='new'||action==='sample'){if((await filesUI.options()).legacyAutomation){const p=action==='sample'?sampleProject():blankProject();load(await window.desktop.newProject(p));}else await caseDeskAction(action);}
  return;}
- if(b.dataset.view!==undefined){chooseView(Number(b.dataset.view));return;}
+ if(b.dataset.view!==undefined){
+  const index=Number(b.dataset.view);
+  if(index>viewIndex)recordCurrentCue();
+  chooseView(index);
+  return;
+ }
  if(b.dataset.toggleSection){toggleSection(b.dataset.toggleSection);return;}
  if(b.dataset.selectSection){select(b.dataset.selectSection,'section');return;}
  if(b.dataset.inspectSource){select(b.dataset.inspectSource,'source');return;}
@@ -1805,6 +1861,7 @@ document.addEventListener('click',e=>run(async()=>{
  case'duplicate-presenter-step':insertPresenterStep({duplicate:true});break;
  case'add-camera-beat':insertPresenterStep({camera:true});break;
  case'toggle-story-rehearsal':storyRehearsal=!storyRehearsal;updatePresenterControls();break;
+ case'story-reset-appearance':if(project.storyAppearance)mutate(()=>delete project.storyAppearance);break;
  case'story-camera-cutout':storyCutout=!storyCutout;renderStory();break;
  case'restart-presenter-step':chooseView(viewIndex);break;
  case'rehearse-story':toggleRehearsal();break;
@@ -1813,7 +1870,7 @@ document.addEventListener('click',e=>run(async()=>{
  case'add-chapter':{const r=await form('New chapter',[{name:'title',label:'Chapter name',required:true}]);if(r)mutate(()=>project.chapters.push({id:uid(),title:r.title}));break;}
  case'present':narrationUI.stop();document.querySelectorAll('audio,video').forEach(audio=>audio.pause());if(!project.views.length){mode='story';renderAll();toast('Save a story view before presenting.');break;}mode='story';presenting=true;renderAll();break;
  case'previous-view':previousStep();break;
- case'next-view':chooseView(viewIndex+1);break;
+ case'next-view':advanceStoryView();break;
  case'reveal-next':next();break;
  }
 }));

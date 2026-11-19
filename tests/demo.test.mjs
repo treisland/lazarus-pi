@@ -3,7 +3,25 @@ import {createDemo,illustration,demoPDF} from '../scripts/create-demo.mjs';impor
 import {hierarchyPlan} from '../src/people.mjs';
 import {deleteEvidence, reuseEvidence, captureView} from '../src/core.mjs';
 import {evidenceUsage, sourceUsage} from '../src/evidence-lifecycle.mjs';
+import {defaultStoryAppearance,presenterProjection} from '../src/presenter-card.mjs';
 const require=createRequire(import.meta.url),{Store}=require('../electron/storage.cjs');
+
+test('image presentation uses evidence details and inherits or overrides Story appearance',()=>{
+ const presenter={layout:'split',cameraSide:'left',format:'image',headline:'',detail:'',hold:false};
+ const card={title:'IMG_1406.JPG',text:'The east gate was open.'};
+ const appearance={...defaultStoryAppearance,imageShape:'circle'};
+ const output=presenterProjection({presenter},card,appearance).presenter;
+ assert.equal(output.headline,'');
+ assert.equal(output.detail,card.text);
+ assert.equal(output.appearance.imageShape,'circle');
+ presenter.headline='The gate at dusk';
+ presenter.detail='Looking east';
+ presenter.imageShape='landscape';
+ const override=presenterProjection({presenter},card,appearance).presenter;
+ assert.equal(override.headline,presenter.headline);
+ assert.equal(override.detail,presenter.detail);
+ assert.equal(override.appearance.imageShape,'landscape');
+});
 
 test('presenter overrides stay linked to one card and disappear when the evidence becomes private',async t=>{
  const parent=await fs.mkdtemp(path.join(os.tmpdir(),'th-demo-presenter-'));

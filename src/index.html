@@ -20,6 +20,13 @@
     <h3>Up next</h3><p id="story-next-clue"></p>
    </section>
    <div id="story-step-fields">
+    <details id="story-appearance">
+     <summary>Story appearance</summary>
+     <label>Font style<select name="font"><option value="editorial">Editorial</option><option value="sans">Modern sans</option><option value="classic">Classic serif</option><option value="mono">Monospace</option></select></label>
+     <div class="story-colors"><label>Text<input type="color" name="textColor"></label><label>Background<input type="color" name="background"></label><label>Accent<input type="color" name="accent"></label></div>
+     <label>Default image shape<select name="imageShape"><option value="original">Original</option><option value="rounded">Rounded</option><option value="square">Square</option><option value="circle">Circle</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
+     <button type="button" id="story-reset-appearance">Reset appearance</button>
+    </details>
     <form id="presenter-step-editor" hidden autocomplete="off">
      <h2>Step details</h2>
      <label>Chapter<select name="chapterId"></select></label>
@@ -31,7 +38,8 @@
       <label>Evidence card<select name="cardId"></select></label>
       <label>Card format<select name="format"><option value="headline">Headline only</option><option value="quote">Headline and quote or detail</option><option value="image">Headline and approved image</option></select></label>
       <label>Headline override<input name="headline" maxlength="160"></label>
-      <label>Quote or detail override<textarea name="detail" maxlength="480" rows="3"></textarea></label>
+      <label>Detail or caption override<textarea name="detail" maxlength="480" rows="3"></textarea></label>
+      <label id="story-image-shape" hidden>Image shape<select name="imageShape"><option value="">Use story default</option><option value="original">Original</option><option value="rounded">Rounded</option><option value="square">Square</option><option value="circle">Circle</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
       <fieldset id="story-image-detail" hidden>
        <legend>Image detail cue</legend>
        <label class="check-field"><input name="detailCue" type="checkbox"> Zoom in on the next cue</label>
@@ -46,6 +54,7 @@
      <label>Camera side<select name="cameraSide"><option value="left">Left</option><option value="right">Right</option></select></label>
      <label>When to advance<select name="hold"><option value="auto">Use rehearsal timing</option><option value="hold">Hold for me</option></select></label>
      <label>Rehearsal duration (seconds)<input name="duration" type="number" min="0.3" max="3600" step="0.001" placeholder="Manual cue"></label>
+     <label id="story-detail-duration" hidden>Image detail duration (seconds)<input name="detailDuration" type="number" min="0.3" max="3600" step="0.001" placeholder="Manual cue"></label>
      <div id="story-step-actions"><button type="button" data-action="inline-view-up">Move earlier</button><button type="button" data-action="inline-view-down">Move later</button><button type="button" data-action="inline-delete-view">Delete</button><button type="button" data-action="inline-export-audience">Export story</button><button type="button" data-action="inline-cancel-audience-export" hidden>Cancel export</button></div>
     </form>
     <div class="presenter-notes"><label for="presenter-notes">Private talking point</label><textarea id="presenter-notes" maxlength="20000" placeholder="Your narration and reminders…"></textarea></div>

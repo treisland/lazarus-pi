@@ -15,7 +15,7 @@ import {captureConnections,compositionConnections,validateConnectionLayout} from
 import {validateAudioResearch} from './audio-model.mjs';
 import {validatePeople} from './people.mjs';
 import {presentationSettings,validatePresentation} from './presentation-model.mjs';
-import {presenterProjection,validatePresenterStep} from './presenter-card.mjs';
+import {presenterProjection,validatePresenterStep,validateStoryAppearance} from './presenter-card.mjs';
 import {validateBookmarks} from './bookmarks.mjs';
 import {initializeTags,validateTags} from './tags.mjs';
 import {duplicateConnectorNetwork,projectConnections} from './connectors.mjs';
@@ -161,7 +161,7 @@ export function validateProject(p,{legacy=false}={}) {
  if(v.highlightId)assert(v.cardIds.includes(v.highlightId),'Invalid highlight target.');
  if(v.transition!==undefined)assert(['cut','fade','slide','zoom'].includes(v.transition),'Invalid transition.');
  }
- validateInvestigativeRecords(p,all,cites);validateBookmarks(p);validatePeople(p);validatePresentation(p);p.views.forEach(validatePresenterStep);return p;
+ validateInvestigativeRecords(p,all,cites);validateBookmarks(p);validatePeople(p);validatePresentation(p);validateStoryAppearance(p.storyAppearance);p.views.forEach(validatePresenterStep);return p;
 }
 export function removeCard(p,cardId){
  for(const b of p.bookmarks||[])if(b.cardId===cardId)b.cardId=null;
@@ -206,8 +206,8 @@ export function audienceProjection(p,viewId){
  const restricted=statementSourceIds(p);
  const visible=allCards(p).filter(c=>order.has(c.id)&&!c.private&&!c.attributes?.noteId&&!restricted.has(c.sourceId)&&!p.sources.find(s=>s.id===c.sourceId)?.privateNoteId).sort((a,b)=>order.get(a.id)-order.get(b.id));
  const ids=new Set(visible.map(c=>c.id));
- const output=presenterProjection(v,visible[0]);
- return {title:p.title,viewId:v.id,viewTitle:v.presenter?(output.presenter.headline||(v.presenter.layout==='presenter'?'Presenter':'Evidence unavailable')):v.title,highlightId:ids.has(v.highlightId)?v.highlightId:null,reveal:!v.presenter&&v.reveal,transition:v.transition||'fade',frame:v.frame?clone(v.frame):null,
+ const output=presenterProjection(v,visible[0],p.storyAppearance);
+ return {title:p.title,viewId:v.id,viewTitle:v.presenter?(output.presenter.headline||(v.presenter.layout==='presenter'?'Presenter':visible.length?'Evidence image':'Evidence unavailable')):v.title,highlightId:ids.has(v.highlightId)?v.highlightId:null,reveal:!v.presenter&&v.reveal,transition:v.transition||'fade',frame:v.frame?clone(v.frame):null,
  ...presentationSettings(p,v,restricted),...output,cards:visible.map(c=>{const position=v.layout?.find(x=>x.id===c.id)||c;
  const sourceId=entityImageSourceId(c),source=sourceId&&p.sources.find(s=>s.id===sourceId);
  const imageAvailable=source?.kind==='image'&&!source.privateNoteId&&!restricted.has(sourceId);
