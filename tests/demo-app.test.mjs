@@ -167,7 +167,7 @@ try{
  assert(!text.includes('Point out the difference'));
  await page.locator('#add-presenter-step').click();
  const editor=page.locator('#presenter-step-editor');
- await editor.locator('input[name=title]').fill('A new explanation');
+ await editor.locator('input[name=stepTitle]').fill('A new explanation');
  await editor.locator('select[name=picker]').selectOption('used');
  await editor.getByRole('searchbox',{name:'Find a card'}).fill('register says');
  await editor.locator('select[name=cardId]').selectOption({label:'The register says 9:32'});
@@ -241,7 +241,7 @@ try{
  await approval.uncheck();
  await portrait.waitFor({state:'detached'});
  await page.locator('#duplicate-presenter-step').click();
- assert.equal(await editor.locator('input[name=title]').inputValue(),'A new explanation (copy)');
+ assert.equal(await editor.locator('input[name=stepTitle]').inputValue(),'A new explanation (copy)');
  await page.locator('#add-camera-beat').click();
  await waitLayout('presenter');
  assert.equal(await editor.locator('select[name=hold]').inputValue(),'hold');

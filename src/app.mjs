@@ -1131,7 +1131,7 @@ function syncStoryEditor(view){
  const model=view.presenter;
  storyFields.chapterId.replaceChildren(...project.chapters.map(chapter=>new Option(chapter.title,chapter.id)));
  storyFields.chapterId.value=view.chapterId;
- const values={title:view.title,layout:model.layout,cameraSide:model.cameraSide,format:model.format,headline:model.headline,detail:model.detail,hold:model.hold?'hold':'auto',duration:model.duration==null?'':model.duration/1000,detailDuration:model.detailDuration==null?'':model.detailDuration/1000,imageShape:model.imageShape||'',imageZoom:model.imageDetail?.zoom??2,imageX:model.imageDetail?.x??50,imageY:model.imageDetail?.y??50};
+ const values={stepTitle:view.title,layout:model.layout,cameraSide:model.cameraSide,format:model.format,headline:model.headline,detail:model.detail,hold:model.hold?'hold':'auto',duration:model.duration==null?'':model.duration/1000,detailDuration:model.detailDuration==null?'':model.detailDuration/1000,imageShape:model.imageShape||'',imageZoom:model.imageDetail?.zoom??2,imageX:model.imageDetail?.x??50,imageY:model.imageDetail?.y??50};
  for(const [key,value] of Object.entries(values))if(storyFields[key]!==document.activeElement)storyFields[key].value=value;
  storyEditor.querySelector('.story-card-fields').hidden=model.layout==='presenter';
  storyFields.cameraSide.closest('label').hidden=model.layout!=='split';
@@ -1160,8 +1160,8 @@ function insertPresenterStep({camera=false,duplicate=false}={}){
   project.views.splice(viewIndex,0,view);
   mode='story';step=1;
  });
- storyFields.title.focus();
- storyFields.title.select();
+ storyFields.stepTitle.focus();
+ storyFields.stepTitle.select();
 }
 
 storyEditor.addEventListener('submit',event=>event.preventDefault());
@@ -1169,17 +1169,17 @@ let storyTextEdit=null;
 storyEditor.addEventListener('focusout',()=>{storyTextEdit=null;});
 storyEditor.addEventListener('input',event=>{
  const view=project.views[viewIndex],field=event.target;
- if(!view?.presenter||!['title','headline','detail'].includes(field.name))return;
+ if(!view?.presenter||!['stepTitle','headline','detail'].includes(field.name))return;
  if(storyTextEdit!==field){history.record(project);storyTextEdit=field;}
- if(field.name==='title')view.title=field.value.trim()||'Untitled step';
+ if(field.name==='stepTitle')view.title=field.value.trim()||'Untitled step';
  else view.presenter[field.name]=field.value;
  changed();
  renderStory({syncEditor:false});
- if(field.name==='title')renderChapters();
+ if(field.name==='stepTitle')renderChapters();
 });
 storyEditor.addEventListener('change',event=>{
  const view=project.views[viewIndex],field=event.target,key=field.name;
- if(!view?.presenter||!key||['title','headline','detail'].includes(key))return;
+ if(!view?.presenter||!key||['stepTitle','headline','detail'].includes(key))return;
  if(key==='picker'){storyCardOptions(view);return;}
  if(key==='query')return;
  if(!field.checkValidity()){field.reportValidity();return;}
