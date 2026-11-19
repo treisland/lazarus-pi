@@ -11,3 +11,4 @@
 .branch-endpoint span{flex:1;min-width:0;overflow-wrap:anywhere}
 #connection-controls-layer .branch-add-handle { pointer-events: all; cursor: crosshair; }
 #connection-controls-layer .branch-add-handle:focus-visible circle { stroke: currentColor; }
+.branch-drop-caption { position: absolute; z-index: 30; pointer-events: none; padding: .25rem .45rem; background: var(--surface); border: 1px solid var(--accent); border-radius: .3rem; color: var(--text); white-space: nowrap; }

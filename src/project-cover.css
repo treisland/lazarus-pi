@@ -5,6 +5,8 @@
 .project-cover-editor li span { flex: 1 1 8rem; overflow-wrap: anywhere; }
 .project-cover-editor input[type=range] { width: 5rem; }
 .project-cover-editor footer { display: flex; gap: .5rem; justify-content: flex-end; }
-.case-desk-cover-default { display: grid; align-content: center; justify-items: center; color: #604522; background: #eddfc6; }
-.case-desk-cover-default span { font-size: 1.75rem; }
+.case-desk .case-desk-cover-default { display: grid; align-content: center; justify-items: center; gap: .25rem; color: #604522; background: #eddfc6; }
+.case-desk-cover-default > svg { width: clamp(26px, 7vw, 68px); height: auto; }
+.case-desk-list .case-desk-cover-default > svg { width: 24px; }
+.case-desk-list .case-desk-cover-default small { display: none; }
 .project-cover-editor li .cover-layer-grip { flex: 0 0 auto; cursor: grab; }
