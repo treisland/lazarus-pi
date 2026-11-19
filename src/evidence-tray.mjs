@@ -5,15 +5,35 @@ export function mountEvidenceTray({board, viewport, getContext, preview, place, 
  tray.id = 'evidence-tray';
  tray.hidden = true;
  tray.setAttribute('aria-label', 'Evidence tray');
+ const dock=document.createElement('footer');
+ dock.className='tray-dock';
+ dock.hidden=true;
+ const toggle=document.createElement('button');
+ toggle.type='button';toggle.textContent='Evidence tray';
+ toggle.setAttribute('aria-controls',tray.id);
+ toggle.setAttribute('aria-expanded','false');
+ dock.append(toggle);
  board.after(tray);
+ viewport.append(dock);
  tray.innerHTML = '<header><h2>Evidence tray</h2><button type="button" data-tray-close>Collapse</button></header>'+
-  '<div class="tray-controls"><input type="search" aria-label="Search evidence tray" placeholder="Search evidence…">'+
+  '<div class="tray-controls"><label>Layout <select data-tray-layout><option value="grid">Grid</option><option value="rows">Rows</option></select></label>'+
+  '<label>Preview size <select data-tray-size><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label><input type="search" aria-label="Search evidence tray" placeholder="Search evidence…">'+
   '<select aria-label="Evidence type"></select><select aria-label="Evidence tag"></select>'+
   '<label><input type="checkbox"> Not on this board</label></div>'+
   '<p class="tray-hint">Placements share evidence content and citations. <button type="button" data-tray-batch hidden></button></p>'+
   '<div class="tray-items"></div>';
- const search=tray.querySelector('input[type=search]'), [type,tag]=tray.querySelectorAll('select');
+ const search=tray.querySelector('input[type=search]'), layout=tray.querySelector('[data-tray-layout]'),size=tray.querySelector('[data-tray-size]');
+ const [type,tag]=tray.querySelectorAll('.tray-controls > select');
  const absent=tray.querySelector('input[type=checkbox]'), items=tray.querySelector('.tray-items');
+ function preference(control,key,fallback){
+  control.value=localStorage.getItem(key)||fallback;
+  if(!control.value)control.value=fallback;
+  const apply=()=>{tray.dataset[control===layout?'layout':'size']=control.value;};
+  apply();
+  control.onchange=()=>{apply();localStorage.setItem(key,control.value);};
+ }
+ preference(layout,'th-tray-layout','grid');
+ preference(size,'th-tray-size','medium');
  const batch=tray.querySelector('[data-tray-batch]'), chosen=new Set();
  let projectId, open=false, opener, dragIds=[], observer;
  const ghost=document.createElement('div');
@@ -35,7 +55,10 @@ export function mountEvidenceTray({board, viewport, getContext, preview, place, 
   if(projectId!==project.id){
    projectId=project.id;open=false;chosen.clear();search.value='';type.value=tag.value='';absent.checked=false;clearDrag();
   }
+  dock.hidden=!available;
   tray.hidden=!open||!available;
+  toggle.setAttribute('aria-expanded',String(!tray.hidden));
+  toggle.title=tray.hidden?'Show Evidence tray':'Hide Evidence tray';
   if(tray.hidden){observer?.disconnect();return;}
   const focus=document.activeElement?.dataset.trayFocus;
   const scroll=items.scrollLeft, top=items.scrollTop;
@@ -114,6 +137,7 @@ export function mountEvidenceTray({board, viewport, getContext, preview, place, 
   if(menu){menu.open=false;menu.querySelector('summary').focus();}
   else collapse.click();
  });
+ toggle.onclick=()=>{if(open){opener=toggle;collapse.click();}else openTray(toggle);};
  collapse.onclick=()=>{
   open=false;chosen.clear();clearDrag();render();if(opener?.getClientRects().length)opener.focus();else viewport.focus();
  };
@@ -135,5 +159,6 @@ export function mountEvidenceTray({board, viewport, getContext, preview, place, 
   const ids=[...dragIds];clearDrag();chosen.clear();
   if(event.dataTransfer.getData(evidenceDragType)===projectId)place(ids,getContext().boardId,event);
  },true);
- return {render,open(trigger){render();opener=trigger;open=true;render();search.focus();}};
+ function openTray(trigger){render();opener=trigger;open=true;render();search.focus();}
+ return {render,open:openTray};
 }
