@@ -57,7 +57,6 @@ app.setPath('userData',profile);
 const drafts=new Drafts(store,profile),caseDesk=new CaseDeskCatalog(profile,{thumbnail:safeCaseThumbnail});
 function safeCaseThumbnail(value){const checked=cleanThumbnail(value);if(!checked)return null;try{let image=nativeImage.createFromDataURL(checked);if(image.isEmpty())return null;const size=image.getSize();if(size.width>800||size.height>450)return null;let result='data:image/png;base64,'+image.toPNG().toString('base64');if(result.length>500000){image=image.resize({width:360,height:190,quality:'good'});result='data:image/png;base64,'+image.toPNG().toString('base64');}return cleanThumbnail(result);}catch{return null;}}
 const core=()=>import(pathToFileURL(path.join(__dirname,'../src/core.mjs')).href);
-if(process.env.TH_TEST_USERDATA)app.setPath('userData',process.env.TH_TEST_USERDATA);
 function secureWindow(file,preload,options={}){
  const w=new BrowserWindow({width:1500,height:960,minWidth:1050,minHeight:700,backgroundColor:'#f5f4ef',show:false,...options,webPreferences:{preload:path.join(__dirname,preload),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true}});
  w.webContents.setWindowOpenHandler(()=>({action:'deny'}));
