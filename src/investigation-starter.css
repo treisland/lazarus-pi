@@ -1,0 +1,13 @@
+.investigation-starter {
+ display: flex;
+ align-items: center;
+ flex-wrap: wrap;
+ gap: .5rem;
+ padding: .5rem .75rem;
+ border: 1px solid currentColor;
+ border-radius: .5rem;
+ margin-block: 0 .5rem;
+}
+.investigation-starter[hidden] { display: none; }
+.investigation-starter h2 { width: 100%; margin: 0; font-size: 1rem; }
+.investigation-starter label { display: inline-flex; align-items: center; gap: .25rem; }

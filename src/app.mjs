@@ -1,3 +1,4 @@
+import {mountInvestigationStarter} from './investigation-starter.mjs';
 import {mountBoardPicker} from './board-picker.mjs';
 import {mountInvestigationClaims} from './investigation-claims-ui.mjs';
 import {investigationUsesSource} from './investigation-claims.mjs';
@@ -366,6 +367,7 @@ function renderAll(){
  $('#section-nav').innerHTML=project.sections.filter(s=>s.boardId===activeBoardId).map(s=>'<button class="section-link" data-jump="'+s.id+'"><span>▱</span>'+esc(s.title)+'<small>'+project.cards.filter(c=>c.sectionId===s.id).length+'</small></button>').join('')||'<p class="nav-empty">Group related evidence into sections.</p>';
  notesWorkspace.render();notebookUI.render();
  renderBoard();renderSources();renderList();renderChapters();renderStory();renderInspector();hydrateBoardImages();
+ investigationStarter.render();
 }
 let controlZoom=null,zoomControlsFrame=0;
 function transformWorld(){if(controlZoom!==viewport.zoom&&!zoomControlsFrame)zoomControlsFrame=requestAnimationFrame(()=>{zoomControlsFrame=0;renderBoard();});boardNavigation?.schedule();$('#viewport').scrollLeft=0;$('#viewport').scrollTop=0;$('#world').style.transform='translate('+viewport.x+'px,'+viewport.y+'px) scale('+viewport.zoom+')';$('#zoom-label').textContent=(viewport.zoom<.0001?(viewport.zoom*100).toPrecision(2):viewport.zoom<.01?(viewport.zoom*100).toFixed(2):Math.round(viewport.zoom*100))+'%';}
@@ -1598,8 +1600,8 @@ async function preview(id,{remember=true,page=1,range=null,viewer=false,locator=
 }
 
 function jumpConnection(id){bulkBranchIds=[];bulkClaimId='';const c=project.connections.find(c=>c.id===id);if(!c)return;rememberLocation();activeBoardId=c.boardId;mode='research';panel='board';selection=[id];selectedKind='connection';renderAll();fitBoard();finishLocation();}
-function addSourceCard(id,boardId=activeBoardId){
- const s=project.sources.find(s=>s.id===id);if(!s)return;const c=card(['image','audio'].includes(s.kind)?s.kind:'source',200,180);if(viewerKind(s)==='youtube'){c.width=360;c.height=330;}if(s.kind==='video'){c.attributes.mediaKind='video';c.width=360;c.height=330;}c.title=s.title;c.text=s.description||'';c.sourceId=id;if(c.type==='image'){c.width=300;c.height=320;}if(c.type==='audio'){c.width=340;c.height=230;}c.citations=[{sourceId:id,locator:'Original source'}];mutate(()=>addEvidence(project,c,boardId));jumpCard(c.id);run(()=>fillYouTubeTitle(id));
+function addSourceCard(id,boardId=activeBoardId, importedSource=null){
+ const s=importedSource||project.sources.find(s=>s.id===id);if(!s)return;const c=card(['image','audio'].includes(s.kind)?s.kind:'source',200,180);if(viewerKind(s)==='youtube'){c.width=360;c.height=330;}if(s.kind==='video'){c.attributes.mediaKind='video';c.width=360;c.height=330;}c.title=s.title;c.text=s.description||'';c.sourceId=id;if(c.type==='image'){c.width=300;c.height=320;}if(c.type==='audio'){c.width=340;c.height=230;}c.citations=[{sourceId:id,locator:'Original source'}];mutate(()=>{if(importedSource)project.sources.push(importedSource);addEvidence(project,c,boardId);});jumpCard(c.id);run(()=>fillYouTubeTitle(id));
 }
 async function saveView(){
  const r=await form('Save a story view',[{name:'title',label:'View title',value:'New view',required:true},{name:'chapterId',label:'Chapter',type:'select',options:project.chapters.map(c=>({value:c.id,label:c.title}))}],'Save view');if(!r)return;
@@ -2174,6 +2176,52 @@ researchWorkspaces=mountResearchWorkspaces({
  deleteRecord:confirmDeleteEvidence,deleteClaim:id=>run(()=>deleteSharedClaim(id)),
  reviewUnused:()=>lifecycle.reviewEvidence(),reviewMedia:()=>lifecycle.reviewMedia(),
  tagMarkup:()=>tagUI.inspector(),citationMarkup:citationEditor,cite,preview
+});
+const investigationStarter=mountInvestigationStarter({
+ anchor:$('#board-panel'),
+ context:()=>{
+  const cards=allCards(project).filter(c=>c.boardId===activeBoardId);
+  const question=cards.find(c=>c.type==='question');
+  return {id:project.id,available:hasWorkspace&&!deskOpen&&mode==='research'&&panel==='board',
+   empty:!cards.length,question,evidence:cards.some(c=>c.type!=='question'),
+   connected:question&&project.connections.some(c=>c.from===question.id||c.to===question.id)};
+ },
+ addCard:type=>run(async()=>{
+  const source=type==='source',question=type==='question';
+  const result=await form(question?'Add a question':source?'Paste a link':'Write a note',
+   [{name:'title',label:question?'Investigation question':source?'Source title':'Note title',required:true},
+    ...(source?[{name:'url',label:'Source URL',type:'url',required:true}]:question?[]:[{name:'text',label:'Note',type:'textarea'}])],
+   'Add to board');
+  if(!result)return;
+  const c=card(type,question?100:420,120);
+  c.title=result.title;c.text=result.text||'';
+  mutate(()=>{
+   if(source){
+    const id=uid();
+    project.sources.push({id,title:c.title,url:result.url,kind:'url',description:'',author:'',date:''});
+    c.sourceId=id;c.citations=[{sourceId:id,locator:'Original source'}];
+   }
+   addEvidence(project,c,activeBoardId);
+  });
+  fitBoard();
+ }),
+ importFile:()=>run(async()=>{
+  const source=await pickSource();
+  if(!source)return;
+  addSourceCard(source.id,activeBoardId,source);
+  await persist();
+ }),
+ connect:()=>run(async()=>{
+  const cards=allCards(project).filter(c=>c.boardId===activeBoardId);
+  const question=cards.find(c=>c.type==='question');
+  const evidence=cards.filter(c=>c.type!=='question');
+  if(!question||!evidence.length){toast('Add a question and a piece of evidence first.');return;}
+  const result=await form('Connect evidence',[{name:'card',label:'Evidence',type:'select',options:evidence.map(c=>({value:c.id,label:c.title}))},
+   {name:'label',label:'How does it relate?',type:'select',options:['Gives context','Supports','Challenges']}],'Connect');
+  if(!result)return;
+  const connection=inheritConnection(project,newConnection(activeBoardId,result.card,question.id,{label:result.label}));
+  mutate(()=>project.connections.push(connection));
+ })
 });
 caseDeskUI=mountCaseDesk({host:$('#case-desk'),desktop:window.desktop,onAction:caseDeskAction,getCurrent:()=>hasWorkspace?{title:project.title,path:projectPath}:null,sampleThumbnail:boardThumbnail(project,project.boards[0].id)});
 renderAll();
