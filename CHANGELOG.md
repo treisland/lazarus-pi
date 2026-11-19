@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.10 — 2026-11-19
+
+- Review existing connections after placing linked evidence. Search and select individual connections or all visible matches. Reuse shared claims and their citations, or copy board-only connections for independent editing.
+- Duplicate a board from Board options or the board picker. Keep linked evidence, section layout, and card positions, with an option to include connections.
+- Edit saved Case Desk covers with per-image Fit, Fill, zoom, and pan. Drag or use the arrow keys to adjust framing. New images default to Fit.
+
 ## 1.0.0-alpha.9 — 2026-11-19
 
 - Browse existing evidence in a bottom tray with image, document, audio, and text previews. Search and filter by type, tag, or whether the item is already on the board.
