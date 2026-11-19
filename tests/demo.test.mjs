@@ -5,6 +5,25 @@ import {deleteEvidence, reuseEvidence, captureView} from '../src/core.mjs';
 import {evidenceUsage, sourceUsage} from '../src/evidence-lifecycle.mjs';
 const require=createRequire(import.meta.url),{Store}=require('../electron/storage.cjs');
 
+test('presenter overrides stay linked to one card and disappear when the evidence becomes private',async t=>{
+ const parent=await fs.mkdtemp(path.join(os.tmpdir(),'th-demo-presenter-'));
+ t.after(()=>fs.rm(parent,{recursive:true,force:true}));
+ const {project}=await createDemo({output:path.join(parent,'Harbor')});
+ const [opening,first,hold,callback]=project.views;
+ assert.equal(opening.presenter.layout,'presenter');
+ assert.deepEqual(first.cardIds,callback.cardIds);
+ assert.equal(hold.presenter.hold,true);
+ const data=audienceProjection(project,callback.id);
+ assert.equal(data.presenter.headline,'9:32 is what the register records.');
+ assert.equal(data.presenter.duration,undefined);
+ const item=evidenceFor(project,first.cardIds[0]);
+ item.private=true;
+ const revoked=audienceProjection(project,callback.id);
+ assert.equal(revoked.cards.length,0);
+ assert.equal(revoked.presenter.headline,'');
+ assert.equal(revoked.presenter.detail,'');
+});
+
 test('newsroom claims retain their private evidence and sources without exposing them to the audience', async () => {
  const parent=await fs.mkdtemp(path.join(os.tmpdir(),'th-demo-claims-'));
  const {project}=await createDemo({output:path.join(parent,'Harbor')});
@@ -19,7 +38,7 @@ test('newsroom claims retain their private evidence and sources without exposing
  assert.equal(open.followUps[0].resolved,false);
  assert.equal(evidenceUsage(project,statement.id).unused,false);
  assert(sourceUsage(project,statement.sourceId).length);
- const view=project.views[0];
+ const view=project.views.find(view=>!view.presenter);
  const placement=reuseEvidence(project,statement.id,view.boardId);
  const publicRecord=project.evidence.find(item=>item.title==='A reported open gate');
  publicRecord.citations.push({sourceId:statement.sourceId,locator:'PRIVATE TRANSCRIPT LOCATOR'});

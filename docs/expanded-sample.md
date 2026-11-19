@@ -19,7 +19,13 @@ Start on **Harbor investigation**, then open **Notebook → Start here · featur
 - Media: original geometric illustrations, an actual two-page selectable PDF, selectable text, and an eight-second synthetic tone with markers and caption cues. The reused image demonstrates Fit versus Fill.
 - Cards/connections: styles, metal pins, a junction, a detail pin, optional information and typography. Every sample connector attaches to a real card or junction.
 - Notebook: a pinned tour, a linked PDF follow-up and an archived hypothesis.
-- Story: three saved scenes with presenter notes, reveal and transitions; synthetic narration remains unapproved.
+- Story: start at **Presenter demo · The east gate → Open on camera**. Choose **Present** for the audience window. Use **→** to advance manually or **Play rehearsal timing** in the editor. The witness quote holds for your cue. The sample also includes the board story and unapproved synthetic narration.
+
+### Try a recording take
+
+1. Select **Open on camera**, then choose **Record rehearsal**. Advance as you speak and choose **Finish rehearsal** to save the timings. Return to the opening step and choose **Play rehearsal timing**. Use **Pause timing** or **Restart step** for a retake.
+2. Choose **Edit presenter step** to switch layouts or override a headline. In the sample, **The official account** and **Bring back the register** reuse the same evidence card with different headlines.
+3. To composite your camera in OBS, put the True Holmes audience window capture above your camera source on a 16:9 canvas. In the audience window, press **K** to make the reserved camera area green. Apply a green color-key filter to the window capture in OBS and position the camera underneath. **Full-screen Card** covers the camera, **Presenter Only** exposes the full frame, and **Presenter + Card** exposes the side selected in Story.
 - Research: a paused watch with a clearly labeled locally generated finding; no network retrieval is required.
 
 ## Try Witness Statements and Claims

@@ -4,13 +4,21 @@ import {revealedCards,audienceBounds} from './presentation-model.mjs';
 import {imageBounds} from './connectors.mjs';
 import {branchAnchor, branchGeometry, branchLabelPoint, branchLayoutData, connectionIds, isBranched} from './branching-connections.mjs';
 import {anchor,connectionPath} from './core.mjs';
+import {buildPresenterStage} from './presenter-card.mjs';
 const ns='http://www.w3.org/2000/svg';
 const previous=new WeakMap(),mediaStates=new WeakMap();
 export function buildStage(container,d,step=5000){
  const old=previous.get(container)||new Set();const visible=d?revealedCards(d,step):[];
  const keys=new Set(visible.map(c=>d.viewId+'/'+c.id));previous.set(container,keys);
  const last=mediaStates.get(container),sameView=last?.viewId===d?.viewId,oldMedia=new Map([...container.querySelectorAll('[data-stage-card]')].map(el=>[el.dataset.stageCard,el.querySelector('audio,video')]));if(!sameView)last?.cleanup?.();for(const [id,media]of oldMedia){const card=visible.find(c=>c.id===id);if(media&&(!sameView||!card?.mediaApproved||!card.media||media.src!==card.media))media.pause();}
- for(const child of [...container.children])if(!sameView||!child.classList.contains('stage-narration'))child.remove();container.onpointerdown=container.onpointermove=container.onpointerup=container.onpointercancel=container.onwheel=null;
+ for(const child of [...container.children])if(!child.classList.contains('presenter-frame')||!d?.presenter){if(!sameView||!child.classList.contains('stage-narration'))child.remove();}
+ container.onpointerdown=container.onpointermove=container.onpointerup=container.onpointercancel=container.onwheel=null;
+ if(d?.presenter){
+  last?.cleanup?.();
+  mediaStates.delete(container);
+  buildPresenterStage(container,d,{preview:container.id!=='audience-stage'});
+  return ()=>{};
+ }
  if(!d?.cards?.length){last?.cleanup?.();container.replaceChildren();mediaStates.delete(container);const n=document.createElement('div');n.className='stage-empty';n.textContent='No audience-visible evidence in this view.';container.append(n);return;}
  const frame=d.frame||audienceBounds(d);
  const scene=document.createElement('div');scene.className='stage-scene transition-'+(d.transition||'fade');scene.style.setProperty('--story-duration',(d.transitionDuration??350)+'ms');scene.style.width=frame.width+'px';scene.style.height=frame.height+'px';scene.style.overflow=d.frame?'hidden':'visible';

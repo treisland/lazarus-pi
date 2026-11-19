@@ -18,7 +18,7 @@ node node_modules/electron/install.js
 npm start
 ```
 
-At **Case Desk**, choose **Explore sample case** to open a writable copy of the fictional Harbor investigation. It includes cited evidence, images, PDF and audio sources, and a three-scene story. Open **Notebook → Start here · feature tour** for the walkthrough. Choose **New investigation** or **Open project** when you’re ready to work with your own files. [Sample guide](docs/expanded-sample.md)
+At **Case Desk**, choose **Explore sample case** to open a writable copy of the fictional Harbor investigation. It includes cited evidence, images, PDF and audio sources, and a presenter-led case reveal with a manual or rehearsed rundown. Open **Notebook → Start here · feature tour** for the walkthrough. Choose **New investigation** or **Open project** when you’re ready to work with your own files. [Sample guide](docs/expanded-sample.md)
 
 ![Case Desk start screen with New investigation, Open project, and Explore sample case choices](docs/screenshots/case-desk.png)
 

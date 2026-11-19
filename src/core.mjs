@@ -15,6 +15,7 @@ import {captureConnections,compositionConnections,validateConnectionLayout} from
 import {validateAudioResearch} from './audio-model.mjs';
 import {validatePeople} from './people.mjs';
 import {presentationSettings,validatePresentation} from './presentation-model.mjs';
+import {presenterProjection,validatePresenterStep} from './presenter-card.mjs';
 import {validateBookmarks} from './bookmarks.mjs';
 import {initializeTags,validateTags} from './tags.mjs';
 import {duplicateConnectorNetwork,projectConnections} from './connectors.mjs';
@@ -160,7 +161,7 @@ export function validateProject(p,{legacy=false}={}) {
  if(v.highlightId)assert(v.cardIds.includes(v.highlightId),'Invalid highlight target.');
  if(v.transition!==undefined)assert(['cut','fade','slide','zoom'].includes(v.transition),'Invalid transition.');
  }
- validateInvestigativeRecords(p,all,cites);validateBookmarks(p);validatePeople(p);validatePresentation(p);return p;
+ validateInvestigativeRecords(p,all,cites);validateBookmarks(p);validatePeople(p);validatePresentation(p);p.views.forEach(validatePresenterStep);return p;
 }
 export function removeCard(p,cardId){
  for(const b of p.bookmarks||[])if(b.cardId===cardId)b.cardId=null;
@@ -205,12 +206,13 @@ export function audienceProjection(p,viewId){
  const restricted=statementSourceIds(p);
  const visible=allCards(p).filter(c=>order.has(c.id)&&!c.private&&!c.attributes?.noteId&&!restricted.has(c.sourceId)&&!p.sources.find(s=>s.id===c.sourceId)?.privateNoteId).sort((a,b)=>order.get(a.id)-order.get(b.id));
  const ids=new Set(visible.map(c=>c.id));
- return {title:p.title,viewId:v.id,viewTitle:v.title,highlightId:ids.has(v.highlightId)?v.highlightId:null,reveal:v.reveal,transition:v.transition||'fade',frame:v.frame?clone(v.frame):null,
- ...presentationSettings(p,v,restricted),cards:visible.map(c=>{const position=v.layout?.find(x=>x.id===c.id)||c;return {id:c.id,type:c.type,title:c.title,text:c.text,cardAppearance:effectiveCardAppearance(p,c),stackOrder:position.stackOrder??v.cardIds.indexOf(c.id),x:position.x,y:position.y,width:position.width,height:position.height,color:c.color,status:c.status,
- mediaKind:c.type==='audio'?'audio':c.attributes?.mediaKind==='video'?'video':null,mediaApproved:!!c.audienceMedia,mediaStart:Number(c.attributes?.audioStart)||0,mediaEnd:Number(c.attributes?.audioEnd)||300,
- imageApproved:c.type==='image'&&p.evidence.find(e=>e.id===c.evidenceId)?.audienceImage===true,
+ const output=presenterProjection(v,visible[0]);
+ return {title:p.title,viewId:v.id,viewTitle:v.presenter?(output.presenter.headline||(v.presenter.layout==='presenter'?'Presenter':'Evidence unavailable')):v.title,highlightId:ids.has(v.highlightId)?v.highlightId:null,reveal:!v.presenter&&v.reveal,transition:v.transition||'fade',frame:v.frame?clone(v.frame):null,
+ ...presentationSettings(p,v,restricted),...output,cards:visible.map(c=>{const position=v.layout?.find(x=>x.id===c.id)||c;return {id:c.id,type:c.type,title:c.title,text:v.presenter?'':c.text,cardAppearance:effectiveCardAppearance(p,c),stackOrder:position.stackOrder??v.cardIds.indexOf(c.id),x:position.x,y:position.y,width:position.width,height:position.height,color:c.color,status:c.status,
+ mediaKind:v.presenter?null:c.type==='audio'?'audio':c.attributes?.mediaKind==='video'?'video':null,mediaApproved:!v.presenter&&!!c.audienceMedia,mediaStart:Number(c.attributes?.audioStart)||0,mediaEnd:Number(c.attributes?.audioEnd)||300,
+ imageApproved:(!v.presenter||v.presenter.format==='image')&&c.type==='image'&&p.evidence.find(e=>e.id===c.evidenceId)?.audienceImage===true,
  citations:c.citations.filter(ci=>!restricted.has(ci.sourceId)&&!p.sources.find(s=>s.id===ci.sourceId)?.privateNoteId).map(ci=>({title:p.sources.find(s=>s.id===ci.sourceId)?.title||'Source',locator:ci.locator}))};}),
- ...projectConnections(compositionConnections(p,v),ids)};
+ ...(v.presenter?{connections:[],junctions:[]}:projectConnections(compositionConnections(p,v),ids))};
 }
 export function timeline(p,boardId){return allCards(p).filter(c=>(!boardId||c.boardId===boardId)&&!c.attributes?.archived&&c.type==='event').sort(compareEvents);}
 export class History {
