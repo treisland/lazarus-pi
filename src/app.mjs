@@ -37,7 +37,7 @@ import {connectionControls,newBoardConnectionDefaults} from './connection-ui.mjs
 import {mountSourceLibrary} from './source-library.mjs';
 import {createSourcePreviews} from './source-previews.mjs';
 import {createDossier} from './dossier.mjs';
-import {ensureNotes,noteExcerpt,deleteNote} from './notes-model.mjs';
+import {ensureNotes,noteExcerpt,deleteNote,createNote} from './notes-model.mjs';
 import {mountNoteWorkspace} from './notes-workspace.mjs';
 import {mountBoardIntake,addIntakeBatch,safeLink} from './board-intake.mjs';
 import {mountMediaViewer,viewerKind,youtubeId} from './media-viewer.mjs';
@@ -2337,6 +2337,38 @@ const investigationStarter=mountInvestigationStarter({
   if(!source)return;
   addSourceCard(source.id,activeBoardId,source);
   await persist();
+ }),
+ addContext:()=>run(async()=>{
+  const owner=project,boardId=activeBoardId;
+  const answer=await form('Who, when, and where?',[
+   {name:'who',label:'Who is involved? (optional)'},
+   {name:'what',label:'What happened? (optional)'},
+   {name:'when',label:'When did it happen? (optional)',type:'date'},
+   {name:'where',label:'Where did it happen? (optional)'}
+  ],'Add people and events to board');
+  if(!answer||owner!==project||boardId!==activeBoardId)return;
+  const next=[];
+  if(answer.who.trim()){
+   const person=card('person',420,375);person.title=answer.who.trim();next.push(person);
+  }
+  if(answer.what.trim()||answer.when||answer.where.trim()){
+   const event=card('event',735,375);
+   event.title=answer.what.trim()||answer.where.trim()||'Event on '+answer.when;
+   event.attributes={...event.attributes,location:answer.where.trim(),
+    ...(answer.when?{dateStart:answer.when,dateEnd:answer.when,datePrecision:'exact'}:{})};
+   next.push(event);
+  }
+  if(next.length){mutate(()=>next.forEach(item=>addEvidence(project,item,boardId)));fitBoard();}
+ }),
+ addNextStep:()=>run(async()=>{
+  const owner=project;
+  const result=await form('What would help you answer your question?',[
+   {name:'next',label:'Next step',type:'textarea',required:true,max:2000}
+  ],'Save to private Notebook');
+  if(!result?.next.trim()||owner!==project)return;
+  let note;
+  mutate(()=>{note=createNote(project,{title:'Investigation next step'});note.text=result.next.trim();});
+  notesWorkspace.open(note.id);
  }),
  connect:()=>run(async()=>{
   const cards=allCards(project).filter(c=>c.boardId===activeBoardId);

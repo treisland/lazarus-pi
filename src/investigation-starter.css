@@ -11,3 +11,4 @@
 .investigation-starter[hidden] { display: none; }
 .investigation-starter h2 { width: 100%; margin: 0; font-size: 1rem; }
 .investigation-starter label { display: inline-flex; align-items: center; gap: .25rem; }
+.investigation-starter-progress { width: 100%; margin: 0; color: var(--muted); font-size: .8rem; }

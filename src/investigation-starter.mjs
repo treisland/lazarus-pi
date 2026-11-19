@@ -1,4 +1,4 @@
-export function mountInvestigationStarter({anchor, context, addCard, importFile, connect}) {
+export function mountInvestigationStarter({anchor, context, addCard, importFile, connect, addContext, addNextStep}) {
  const guide = document.createElement('section');
  guide.className = 'investigation-starter';
  guide.setAttribute('aria-label', 'Investigation starter');
@@ -14,7 +14,7 @@ export function mountInvestigationStarter({anchor, context, addCard, importFile,
  const headings = ['What are you trying to find out?', 'What do you have to go on?', 'How does it relate to your question?'];
  const actions = [
   [['Add a question', () => addCard('question')]],
-  [['Import a file', importFile], ['Paste a link', () => addCard('source')], ['Write a note', () => addCard('note')]],
+  [['Import a file', importFile], ['Paste a link', () => addCard('source')], ['Write a note', () => addCard('note')], ['Who, when, and where?', addContext]],
   [['Connect evidence', connect]]
  ];
  function render() {
@@ -28,6 +28,10 @@ export function mountInvestigationStarter({anchor, context, addCard, importFile,
   toggle.setAttribute('aria-expanded', String(!guide.hidden));
   if(guide.hidden) return;
   guide.replaceChildren();
+  const progressLabel=document.createElement('p');
+  progressLabel.className='investigation-starter-progress';
+  progressLabel.textContent=current<3?'Step '+(current+1)+' of 3 · Investigation starter':'Investigation starter complete';
+  guide.append(progressLabel);
   const heading = document.createElement('h2');
   heading.textContent = headings[current] || 'What would help you answer your question?';
   guide.append(heading);
@@ -44,7 +48,7 @@ export function mountInvestigationStarter({anchor, context, addCard, importFile,
    };
    guide.append(control);
   }
-  for(const [label, action] of actions[current] || []) button(label, action);
+  for(const [label, action] of actions[current] || [['Add a next step to Notebook', addNextStep]]) button(label, action);
   if(current < 3) button('Skip this prompt', () => {localStorage.setItem(progress(id), String(current + 1));});
   button('Hide guide', () => localStorage.setItem(visibility(id), 'hide'));
   const setting = document.createElement('label');
