@@ -1,3 +1,4 @@
+import { gumshoeContext, gumshoeRequestLinks } from './gumshoe-context.mjs';
 import { gumshoePlacements } from './gumshoe-board.mjs';
 
 const stages = { collect: 'Collect sources', draft: 'Draft findings', check: 'Check citations', prepare: 'Prepare board preview' };
@@ -28,23 +29,24 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
   };
   function setStatus(message) { status.textContent = message; }
   function error(message) { setStatus(message.replace(/^Error invoking remote method '[^']+': Error: /, '')); }
-  function contextSources() {
-    const { project, boardId, selection, selectedKind } = getContext();
-    const type = find('[name=gumshoe-scope]').value;
-    let ids = selection;
-    if (type === 'board') ids = project.cards.filter(card => card.boardId === boardId).map(card => card.evidenceId);
-    else if (type === 'case') ids = project.evidence.map(item => item.id);
-    else if (selectedKind !== 'evidence') ids = project.cards.filter(card => selection.includes(card.id)).map(card => card.evidenceId);
-    return [...new Set(ids)].map(id => project.evidence.find(item => item.id === id))
-      .filter(item => (item?.text?.trim() || item?.type === 'event') && (type === 'selected' || !item.private))
-      .slice(0, 9).map(item => ({ title: item.title, text: (item.text?.trim() || ('Case timeline record: ' + item.title)).slice(0, 10000), evidenceId: item.id, private: item.private, eventDate: item.type === 'event' ? item.attributes?.dateStart || '' : undefined }));
-  }
+  const contextSources = () => gumshoeContext(getContext(), find('[name=gumshoe-scope]').value);
+  const requestLinks = context => gumshoeRequestLinks(find('[name=gumshoe-urls]').value, context.urls);
   function refreshContext() {
     if (panel.hidden) return;
-    const sources = contextSources();
+    const context = contextSources();
+    const { sources } = context;
     find('[data-context]').textContent = sources.length ? sources.map(source => source.title).join(' · ') + (sources.length === 9 ? ' · Up to 9 text records included' : '') : 'No case evidence with readable text included';
-    find('[data-preset="Compare sources"]').hidden = sources.length < 2;
-    find('[data-preset="Summarize source"]').hidden = sources.length < 1;
+    let links = [];
+    const linkList = find('[data-context-links]');
+    try {
+      const { urls, omitted } = requestLinks(context);
+      links = urls.filter(url => context.urls.includes(url));
+      linkList.textContent = links.length
+        ? 'Board links included · ' + links.join(' · ') + (omitted ? ' · ' + omitted + ' over the five-link limit' : '')
+        : omitted ? 'Board links exceed the five-link limit.' : '';
+    } catch { linkList.textContent = 'Check the pasted URLs.'; }
+    find('[data-preset="Compare sources"]').hidden = sources.length + links.length < 2;
+    find('[data-preset="Summarize source"]').hidden = sources.length + links.length < 1;
     const option = provider.selectedOptions[0];
     const capture = find('[name=gumshoe-firecrawl]').checked ? 'Firecrawl Cloud receives the listed URLs.' : 'Links are fetched directly.';
     const model = provider.value === 'ollama' ? 'Ollama receives the included context. Local inference depends on your Ollama configuration.' : option ? option.textContent + ' receives the included context.' : 'Choose a model connection first.';
@@ -203,11 +205,13 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     if (!form.reportValidity()) return;
     if (!provider.value) { error('Save a connection in Gumshoe settings first.'); return; }
     const context = getContext();
-    const sources = contextSources();
+    const selected = contextSources();
+    const { sources } = selected;
     const text = find('[name=gumshoe-notes]').value.trim();
     if (text) sources.push({ title: 'Pasted notes', text, private: true });
-    const urls = find('[name=gumshoe-urls]').value.trim().split(/\s+/).filter(Boolean);
-    if (urls.length > 5 || urls.some(url => !/^https?:\/\//i.test(url))) { error('Enter up to five public HTTP(S) links.'); return; }
+    let urls;
+    try { ({ urls } = requestLinks(selected)); }
+    catch (failure) { error(failure.message); return; }
     if (!sources.length && !urls.length) { error('Select evidence, paste text, or add a link.'); return; }
     const brief = question.value.trim();
     const previous = history.at(-1);
@@ -230,7 +234,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     const started = performance.now();
     progress({ stage: 'collect', count: sources.length });
     try {
-      const response = await desktop.runGumshoe({ mode, provider: provider.value, question: prompt, urls, sources, includePrevious, firecrawl: find('[name=gumshoe-firecrawl]').checked });
+      const response = await desktop.runGumshoe({ mode, provider: provider.value, question: prompt, urls, sources, includePrevious, privateContext: selected.privateContext, firecrawl: find('[name=gumshoe-firecrawl]').checked });
       if (active !== operation || getContext().project.id !== context.project.id) return;
       recordRun(mode, response.provider, 'Ready', started, response.sources.length, response.drafts.length);
       history.push({ question: brief, result: { summary: response.summary, citations: response.citations, sources: response.sources.map(({ id, title, url, evidenceId, capturedAt }) => ({ id, title, url, evidenceId, capturedAt })) } });
@@ -313,6 +317,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     question.focus();
   };
   find('[name=gumshoe-scope]').onchange = provider.onchange = find('[name=gumshoe-firecrawl]').onchange = refreshContext;
+  find('[name=gumshoe-urls]').oninput = refreshContext;
   settingsProvider.onchange = refreshSettings;
   find('[data-save]').onclick = () => saveSettings(false).catch(failure => error(failure.message));
   find('[data-remove-key]').onclick = () => saveSettings(true).catch(failure => error(failure.message));

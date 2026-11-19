@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { boundedJson, runModel } from './gumshoe-model.mjs';
 import research from './research-fetch.cjs';
@@ -22,6 +23,7 @@ const requestSchema = z.object({
   sources: z.array(z.object({ title: z.string().max(200), text: z.string().max(10000), evidenceId: z.string().max(100).optional(), eventDate: z.string().max(10).optional(), private: z.boolean().optional() })).max(10),
   firecrawl: z.boolean(),
   includePrevious: z.boolean().optional(),
+  privateContext: z.boolean().optional(),
 });
 const normalized = text => text.replace(/\s+/g, ' ').trim();
 
@@ -29,7 +31,14 @@ async function capture(value, connector, signal) {
   const url = new URL(value);
   url.hash = '';
   if (!connector) {
-    const page = await research.fetchPublic(url.href, { signal });
+    let page;
+    try {
+      page = await research.fetchPublic(url.href, { signal });
+    } catch (error) {
+      if (!error.message.startsWith('Source throttled;')) throw error;
+      await delay(1100, undefined, { signal });
+      page = await research.fetchPublic(url.href, { signal });
+    }
     return { url: page.url, title: new URL(page.url).hostname, text: research.plain(page.body, 10000) };
   }
   await research.resolvePublic(url.href);
@@ -104,6 +113,6 @@ export async function investigate(raw, connections, signal, progress) {
   return {
     summary: result.summary, citations: result.citations.filter(matches),
     drafts: drafts.map((item, index) => ({ ...item, supported: item.matched && reviews.get(index)?.supported === true, reason: reviews.get(index)?.reason || 'Review the supporting passage.' })),
-    failures, sources: captured, privateContext: request.includePrevious || captured.some(source => source.private), provider: settings.provider, model: settings.model,
+    failures, sources: captured, privateContext: request.privateContext || request.includePrevious || captured.some(source => source.private), provider: settings.provider, model: settings.model,
   };
 }
