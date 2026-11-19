@@ -17,6 +17,32 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
  const hero=node('div',undefined,'case-desk-hero'),recentSection=node('section',undefined,'case-desk-recents');recentSection.setAttribute('aria-labelledby','case-desk-recents-title');
  const recentHeading=node('div',undefined,'case-desk-recents-heading'),recentTitle=node('h2','Investigations');recentTitle.id='case-desk-recents-title';
  const searchLabel=node('label',undefined,'case-desk-search');searchLabel.append(glyph('search'));const search=node('input');search.type='search';search.placeholder='Search investigations…';search.setAttribute('aria-label','Search recent investigations');searchLabel.append(search);const views=node('div');for(const [value,label]of [['grid','Grid'],['list','List']]){const b=node('button',label,'case-desk-button compact');b.type='button';b.dataset.caseView=value;b.onclick=()=>{localStorage.setItem('th-case-view',value);renderRecents();};views.append(b);}recentHeading.append(recentTitle,searchLabel,views);
+ const collectionFilter=node('select',undefined,'case-desk-collection-filter');
+ collectionFilter.setAttribute('aria-label','Investigation collection');
+ collectionFilter.onchange=()=>renderRecents();
+ recentHeading.append(collectionFilter);
+ const collectionNames=()=>[...new Set((state.recents||[]).map(entry=>entry.collection).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+ function changeCollection(entry){
+  const dialog=node('dialog',undefined,'case-desk-collection-dialog');
+  dialog.setAttribute('aria-label','Move to collection');
+  const form=node('form'), label=node('label','Collection name'), input=node('input'), choices=node('datalist'), error=node('p');
+  input.value=entry.collection||'';input.maxLength=60;input.placeholder='Choose or enter a collection';
+  choices.id='case-desk-collection-names';input.setAttribute('list',choices.id);
+  for(const name of collectionNames()){const option=node('option');option.value=name;choices.append(option);}
+  label.append(input);
+  const save=node('button','Save collection','case-desk-button primary'),cancel=node('button','Cancel','case-desk-button');
+  save.type='submit';cancel.type='button';cancel.onclick=()=>dialog.close();
+  error.setAttribute('role','alert');
+  form.append(label,choices,node('p','Clear the name to remove this investigation from its collection.'),error,cancel,save);
+  form.onsubmit=async event=>{
+   event.preventDefault();save.disabled=true;
+   try{await desktop.moveToCollection(entry.id,input.value);dialog.close();await refresh();}
+   catch(err){error.textContent=err.message;save.disabled=false;}
+  };
+  dialog.append(node('h2','Move to collection'),form);
+  dialog.onclose=()=>dialog.remove();
+  document.body.append(dialog);dialog.showModal();input.select();
+ }
  const recentGrid=node('div',undefined,'case-desk-recent-grid');recentSection.append(recentHeading,recentGrid);
  const dropzone=node('section',undefined,'case-desk-dropzone');dropzone.setAttribute('aria-label','Open a dropped project or research bundle');const dropCopy=node('div');dropCopy.append(node('strong','Bring your research to the desk'),node('p','Drop a project folder, project.json file or .thbundle research bundle here, or choose a file.'));
  const fileInput=node('input');fileInput.type='file';fileInput.accept='.json,.thbundle';fileInput.hidden=true;fileInput.setAttribute('aria-label','Choose a True Holmes project file or bundle');dropzone.append(glyph('folder'),dropCopy);
@@ -50,15 +76,25 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
  }
  function renderRecents(){
   recentGrid.replaceChildren();const view=localStorage.getItem('th-case-view')||'grid';recentGrid.classList.toggle('case-desk-list',view==='list');for(const b of views.children)b.setAttribute('aria-pressed',String(b.dataset.caseView===view));
-  const recents=(state.recents||[]).filter(r=>!query||(String(r.title||'')+' '+String(r.path||'')).toLocaleLowerCase().includes(query.toLocaleLowerCase())).slice().sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||String(b.lastOpenedAt||'').localeCompare(String(a.lastOpenedAt||'')));
+  const selectedCollection=collectionFilter.value,names=collectionNames();
+  collectionFilter.replaceChildren(new Option('All investigations',''),...names.map(name=>new Option(name,name)));
+  if(names.includes(selectedCollection))collectionFilter.value=selectedCollection;
+  collectionFilter.disabled=busy||!names.length;
+  const recents=(state.recents||[]).filter(r=>query?
+    [r.title,r.path,r.collection].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase()):
+    !collectionFilter.value||r.collection===collectionFilter.value).slice().sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||String(b.lastOpenedAt||'').localeCompare(String(a.lastOpenedAt||'')));
   let group=null;for(const entry of recents){const next=entry.pinned?'Pinned investigations':'Recent investigations';if(group!==next){group=next;recentGrid.append(node('h3',next,'case-desk-pinned-heading'));}
    const card=node('article',undefined,'case-desk-recent'+(entry.available===false?' unavailable':''));card.dataset.caseRecent=entry.id;
    const open=button('',entry.available===false?'locate':'resume',{id:entry.id},'case-desk-recent-open');open.setAttribute('aria-label',(entry.available===false?'Locate ':'Resume ')+(entry.title||'Untitled investigation'));open.append(thumbnail(entry.thumbnail,entry.title||'Untitled investigation','case-desk-thumbnail',entry.customCover),node('h3',entry.title||'Untitled investigation'));
    const location=node('p',entry.path||'Local investigation','case-desk-path');location.title=entry.path||'';
-   const meta=node('p',(entry.available===false?'Folder unavailable · ':'')+(entry.isDraft?'Local draft · ':'')+'Opened '+dateLabel(entry.lastOpenedAt),'case-desk-date');
+   const meta=node('p',(entry.available===false?'Folder unavailable · ':'')+(entry.isDraft?'Local draft · ':'')+(entry.collection?entry.collection+' · ':'')+'Opened '+dateLabel(entry.lastOpenedAt),'case-desk-date');
    const tools=node('div',undefined,'case-desk-recent-tools');
    const pin=button(entry.pinned?'Pinned':'Pin','pin',{id:entry.id,pinned:!entry.pinned},'case-desk-icon-button','pin');pin.setAttribute('aria-label',(entry.pinned?'Unpin ':'Pin ')+(entry.title||'investigation'));pin.setAttribute('aria-pressed',String(!!entry.pinned));
-   const remove=button('Remove','remove',{id:entry.id},'case-desk-icon-button','close');remove.setAttribute('aria-label','Remove '+(entry.title||'investigation')+' from recents');remove.title='Remove from this list; project files stay intact.';tools.append(pin,remove);card.append(open,location,meta,tools);
+   const remove=button('Remove','remove',{id:entry.id},'case-desk-icon-button','close');remove.setAttribute('aria-label','Remove '+(entry.title||'investigation')+' from recents');remove.title='Remove from this list; project files stay intact.';const move=node('button','Collection…','case-desk-icon-button');
+   move.type='button';move.disabled=busy;
+   move.setAttribute('aria-label','Move '+(entry.title||'investigation')+' to collection');
+   move.onclick=()=>changeCollection(entry);
+   tools.append(pin,move,remove);card.append(open,location,meta,tools);
    if(entry.available===false)card.append(button('Locate folder…','locate',{id:entry.id},'case-desk-locate','folder'));recentGrid.append(card);
   }
   if(!recents.length&&query)recentGrid.append(node('p','No investigations match “'+query+'”.','case-desk-no-results'));

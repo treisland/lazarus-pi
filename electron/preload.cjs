@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('desktop',Object.freeze({
  caseDeskState:()=>ipcRenderer.invoke('case:state'),
  rememberCaseDesk:options=>ipcRenderer.invoke('case:remember',options),
  caseDeskPreference:value=>ipcRenderer.invoke('case:preference',value),
+ moveToCollection:(id,name)=>ipcRenderer.invoke('case:collection',id,name),
  pinRecent:(id,value)=>ipcRenderer.invoke('case:pin',id,value),
  removeRecent:id=>ipcRenderer.invoke('case:remove',id),
  openRecent:(id,options)=>ipcRenderer.invoke('case:open',id,options),

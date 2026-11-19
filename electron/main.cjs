@@ -209,6 +209,7 @@ handle('case:window-mode',desk=>{if(typeof desk!=='boolean')throw Error('Invalid
 handle('case:state',()=>caseDesk.state(readDeskProject));
 handle('case:remember',async options=>{if(!current||!store.dir)return null;return caseDesk.remember(current,store.dir,{workspace:options?.workspace,thumbnail:options?.thumbnail,isDraft:drafts.isManaged()});});
 handle('case:preference',value=>caseDesk.preference(value));
+handle('case:collection',(id,name)=>caseDesk.moveToCollection(id,name));
 handle('case:pin',(id,value)=>caseDesk.pin(id,value));
 handle('case:remove',id=>caseDesk.remove(id));
 handle('case:open',async(id,options={})=>caseOperation(async()=>{const entry=await caseDesk.entry(id);return openProjectDirectory(entry.path,{expectedProjectId:entry.projectId,automatic:options.automatic===true,bounded:true});}));
