@@ -584,7 +584,7 @@ function renderBoard(){
  const source=sourcesById.get(c.sourceId);
  const webLink=c.type==='source'&&source?.kind==='url'&&!youtubeId(source.url)?safeLink(source.url):null;
  const thumbnail=webLink&&!c.attributes?.hideLinkThumbnail&&source.linkPreview?.url===source.url&&source.linkPreview.thumbnail;
- const title='<h3>'+esc(c.title)+'</h3>';
+ const title='<h3 title="'+esc(c.title)+'">'+esc(c.title)+'</h3>';
  const heading=webLink?'<div class="board-link-heading">'+(thumbnail?'<img data-link-thumbnail alt="" draggable="false">':'')+
   '<div>'+title+'<small class="board-link-host">'+esc(new URL(webLink).hostname)+'</small></div></div>':title;
  return '<article class="evidence-card '+c.type+(!previousCardIds.has(c.id)?' entering':'')+(selection.includes(c.id)?' selected':'')+(c.private?' private-card':'')+'" tabindex="0" role="button" aria-label="'+esc(c.title)+', '+esc(c.type)+(c.private?', private':'')+'" data-card="'+c.id+'" style="left:'+c.x+'px;top:'+c.y+'px;width:'+c.width+'px;height:'+c.height+'px;background:'+c.color+';z-index:'+ranks.get(c.id)+'"><button type="button" class="card-actions-trigger" data-card-menu="'+c.id+'" aria-label="Actions for '+esc(c.title)+'">⋯</button><div class="card-meta"><span class="card-kind">'+cardIcon(c.type)+' '+esc(c.type==='person'?entityKind(c):c.type)+'</span><span class="status-chip">'+esc(c.status)+'</span></div>'+
@@ -614,7 +614,12 @@ function renderBoard(){
    node.setAttribute('aria-pressed',String(selection.includes(id)||bulkSources.has(id)||bulkTargets.has(id)));
  }
  voiceNotes.decorate(layer,cards);personEvidence.decorateCards(layer,cards);
- mountCardMedia(layer,cards,assetCache,project.sources,sourcePreviews);for(const c of cards){const node=layer.querySelector('[data-card="'+c.id+'"]');applyCardAppearance(node,effectiveCardAppearance(project,c));applyWorkspaceCardTreatment(node,c,workspaceAppearance.settings);}
+ mountCardMedia(layer,cards,assetCache,project.sources,sourcePreviews);for(const c of cards){
+  const node=layer.querySelector('[data-card="'+c.id+'"]'),appearance=effectiveCardAppearance(project,c);
+  node.dataset.titleWrap=appearance.titleWrap;
+  node.classList.toggle('narrow-link',c.width<240&&!!node.querySelector('[data-link-thumbnail]'));
+  applyCardAppearance(node,appearance);applyWorkspaceCardTreatment(node,c,workspaceAppearance.settings);
+ }
  for(const node of layer.querySelectorAll('.image-detail-pin'))node.remove();
  for(const connection of project.connections.filter(c=>c.boardId===activeBoardId))for(const end of ['from','to'])if(!isBranched(connection)&&connection[end+'Detail']){const item=resolvedCard(project,connection[end]),node=layer.querySelector('[data-card="'+connection[end]+'"]');if(!item||!node)continue;const point=endpointPosition(project,connection,end,connectionGeometry),pin=document.createElement('button');pin.className='image-detail-pin';pin.type='button';pin.dataset.endpoint=end;pin.dataset.endpointConnection=connection.id;pin.setAttribute('aria-label','Move image detail pin for '+connection.label);pin.style.cssText='left:'+(point.x-item.x)+'px;top:'+(point.y-item.y)+'px;background:'+connection.color;node.append(pin);}
 
@@ -1186,6 +1191,38 @@ function fetchBoardLinkPreview(source,{refresh=false}={}){
  pendingLinkPreviews.set(source,{url,task});
  return task;
 }
+
+function fitCardTitle(id){
+ const card=project.cards.find(item=>item.id===id),node=$('#cards-layer [data-card="'+id+'"]');
+ const title=node?.querySelector('h3');
+ if(!card||!title)return;
+ const heading=title.closest('.board-link-heading')||title;
+ const previousWrap=node.dataset.titleWrap;
+ const before=heading.getBoundingClientRect().height;
+ let needed,extra;
+ try{
+  node.dataset.titleWrap='full';
+  const bounds=heading.getBoundingClientRect();
+  extra=(bounds.height-before)/viewport.zoom;
+  needed=(bounds.bottom-node.getBoundingClientRect().top)/viewport.zoom+(node.querySelector('footer')?.offsetHeight||0)+8;
+ }finally{node.dataset.titleWrap=previousWrap;}
+ const preserveSpace=node.querySelector(':scope > .card-media, :scope > p:not([hidden])');
+ const height=Math.min(1200,Math.ceil(Math.max(card.height,needed,preserveSpace?card.height+extra:0)));
+ if(extra<0.5&&height<=card.height)return;
+ mutate(()=>{
+  card.cardAppearance={...card.cardAppearance,titleWrap:'full'};
+  card.height=height;
+ });
+ $('#cards-layer [data-card="'+id+'"]')?.focus({preventScroll:true});
+}
+
+$('#cards-layer').addEventListener('focusin',event=>{
+ const card=event.target.closest('[data-card]');
+ if(card!==event.target)return;
+ const title=card.querySelector('h3');
+ if(title&&title.scrollHeight>title.clientHeight+1)card.dataset.clippedTitle=title.textContent;
+ else delete card.dataset.clippedTitle;
+});
 
 function queueDroppedLinkPreviews(items){
  if(!autoLinkPreviews)return;
@@ -1783,7 +1820,7 @@ boardNavigation=mountBoardNavigation({host:$('#viewport'),getItems:()=>[
  ...junctions(project).filter(j=>j.boardId===activeBoardId).map(j=>({...j,width:20,height:20}))
 ],getSelection:()=>selection,getCamera:()=>({...viewport}),setCamera:value=>{viewport={...value};transformWorld();},getContext:()=>project.id+':'+activeBoardId});
 entityImageUI=mountEntityImageActions({getProject:()=>project,mutate,form,refresh:renderAll,toast,thumbnail:entityThumbnail,choosePortrait:attachPortrait});
-boardActions=mountBoardActions({showInTimeline,fetchLinkPreview:source=>fetchBoardLinkPreview(source,{refresh:true}),openOriginalLink:url=>window.desktop.openResearchURL(url),fetchYouTubeTitle:id=>fillYouTubeTitle(id,{retry:true}),centerRadial:id=>arrangeBoard('radial',id),convertImage:(id,kind)=>entityImageUI.convert(project.cards.find(c=>c.id===id)?.evidenceId,kind),usePortrait:id=>entityImageUI.portrait(project.cards.find(c=>c.id===id)?.evidenceId),focusEntity:id=>personEvidence.focus(id),attachAudio:id=>personEvidence.audio(id),openSharedClaim:id=>researchWorkspaces.openClaim(id),editBranchLabel:connection=>run(()=>renameBranchClaims(connection)),branchActions:connection=>{
+boardActions=mountBoardActions({showInTimeline,fitCardTitle,fetchLinkPreview:source=>fetchBoardLinkPreview(source,{refresh:true}),openOriginalLink:url=>window.desktop.openResearchURL(url),fetchYouTubeTitle:id=>fillYouTubeTitle(id,{retry:true}),centerRadial:id=>arrangeBoard('radial',id),convertImage:(id,kind)=>entityImageUI.convert(project.cards.find(c=>c.id===id)?.evidenceId,kind),usePortrait:id=>entityImageUI.portrait(project.cards.find(c=>c.id===id)?.evidenceId),focusEntity:id=>personEvidence.focus(id),attachAudio:id=>personEvidence.audio(id),openSharedClaim:id=>researchWorkspaces.openClaim(id),editBranchLabel:connection=>run(()=>renameBranchClaims(connection)),branchActions:connection=>{
  const candidates=branchCandidates(connection);
  return candidates.length?connectionSides.filter(end=>sideIds(connection,end).length<branchLimit).map(end=>({
    label:'Add '+end+' branch…',action:()=>run(()=>chooseBranchCard(connection,end,candidates))

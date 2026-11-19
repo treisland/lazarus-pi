@@ -20,6 +20,14 @@ body[data-workspace-theme] #viewport .evidence-card .pin[data-pin]:before{displa
 .board-context-menu details > summary[data-side=left]:after{content:'‹'}
 .board-link-heading{display:flex;align-items:flex-start;gap:9px}
 .board-link-heading>div{min-width:0;overflow-wrap:anywhere}
-.board-link-heading h3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#cards-layer .evidence-card h3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere}
+#cards-layer .evidence-card[data-title-wrap=full] h3{display:block;-webkit-line-clamp:unset}
+.narrow-link .board-link-heading{flex-direction:column;gap:4px}
+.narrow-link .board-link-heading img{order:1;width:48px;max-height:32px}
+#cards-layer .evidence-card:not(.bulk-target):focus-visible[data-clipped-title]::after{
+ content:attr(data-clipped-title);position:absolute;bottom:calc(100% + 6px);left:0;width:max-content;max-width:min(420px,190%);
+ padding:8px 10px;white-space:normal;overflow-wrap:anywhere;background:var(--panel);color:var(--text);
+ border:1px solid var(--border);border-radius:6px;pointer-events:none
+}
 .board-link-heading img{width:25%;max-width:90px;aspect-ratio:4/3;object-fit:cover;border-radius:5px;flex:none}
 .board-link-host{display:block;font-size:11px;overflow-wrap:anywhere}

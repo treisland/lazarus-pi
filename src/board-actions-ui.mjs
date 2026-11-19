@@ -8,7 +8,7 @@ import {youtubeId} from './media-viewer.mjs';
 import {safeLink} from './board-intake.mjs';
 import {CONNECTION_FIELDS,overrideConnection,resetConnectionProperty} from './connection-settings.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-export function mountBoardActions({host,getProject,getBoard,getSelection,select,mutate,openMedia,replaceMedia,attachMedia,locateOriginal,inspect,duplicate,remove,fitSelection,focusSelection,addBendHere,toast,openSharedClaim,convertImage,usePortrait,focusEntity,attachAudio,branchActions,editBranchLabel,centerRadial,showInTimeline,fetchYouTubeTitle,fetchLinkPreview,openOriginalLink,bulkAction}){
+export function mountBoardActions({host,getProject,getBoard,getSelection,select,mutate,openMedia,replaceMedia,attachMedia,locateOriginal,inspect,duplicate,remove,fitSelection,fitCardTitle,focusSelection,addBendHere,toast,openSharedClaim,convertImage,usePortrait,focusEntity,attachAudio,branchActions,editBranchLabel,centerRadial,showInTimeline,fetchYouTubeTitle,fetchLinkPreview,openOriginalLink,bulkAction}){
  let menu=null,editor=null,origin=null,lastLinkPointer=null,lastCardPointer=null,submenuHoverTimer=null;
  const resolve=id=>{const p=getProject(),c=p.cards.find(c=>c.id===id);return c?{...p.evidence.find(e=>e.id===c.evidenceId),...c}:null;};
  function focusOrigin(){const n=origin?.kind==='card'?host.querySelector('[data-card="'+origin.id+'"]'):host.querySelector('[data-connection="'+origin?.id+'"]');n?.focus({preventScroll:true});}
@@ -35,6 +35,7 @@ export function mountBoardActions({host,getProject,getBoard,getSelection,select,
    }
    if(single&&cards[0]?.type==='event')add(menu,'Show in Timeline',()=>showInTimeline(id));
    add(menu,'Edit title',()=>edit(id,kind,'title',point),{disabled:!single});add(menu,'Edit content',()=>edit(id,kind,'text',point),{disabled:!single});
+   if(single)add(menu,'Fit to title',()=>fitCardTitle(id));
    if(single&&cards[0]?.type==='image'&&p.sources.some(s=>s.id===cards[0].sourceId&&s.kind==='image')){const create=sub('Create entity from image');for(const [kind,title]of [['person','Person'],['organization','Organization'],['location','Place']])add(create,title,()=>convertImage(id,kind));add(menu,'Use as portrait for…',()=>usePortrait(id));}
    if(single){if(cards[0]?.type==='person')add(menu,'View associated evidence',()=>focusEntity(cards[0].evidenceId));add(menu,'Attach audio…',()=>attachAudio(cards[0].evidenceId));}
    const media=single&&(entityImageSourceId(cards[0])||cards[0]?.sourceId),source=p.sources.find(s=>s.id===media);if(media){add(menu,'Open media / source',()=>openMedia(id));add(menu,'Replace media…',()=>replaceMedia(id),{disabled:!single});if(source?.linked)add(menu,'Locate original…',()=>locateOriginal(source.id));}else if(single&&(['image','audio'].includes(cards[0]?.type)||cards[0]?.attributes?.mediaKind==='video'))add(menu,'Attach media…',()=>attachMedia(id));

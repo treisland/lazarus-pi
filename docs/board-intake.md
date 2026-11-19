@@ -18,6 +18,8 @@ Dropping onto an existing card to attach a citation remains the roadmap's follow
 
 ## Resize cards
 
+Board titles wrap up to three lines by default. A narrow link card places its image below the title. For a longer title, use **Card actions → Fit to title** to show the full title and grow the card vertically if needed. This can be undone.
+
 Every card has a visible bottom-right resize grip. Drag it to resize; movement accounts for board zoom and creates one Undo step. Focus the grip and use arrow keys for 10-unit adjustments, or Shift+arrows for 20. The inspector exposes precise Width and Height fields. Width is bounded to 160–1200 and height to 120–1200 board units. Dimensions affect the placement, leaving canonical evidence content and other placements unchanged. Saved story layouts retain their existing independent geometry.
 
 ## Verification
