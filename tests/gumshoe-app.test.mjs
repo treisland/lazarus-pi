@@ -13,6 +13,7 @@ const expect = locator => ({
   toBeDisabled: async () => assert.equal(await locator.isDisabled(), true),
   not: { toContainText: value => locator.filter({ hasText: value }).waitFor({ state: 'detached' }) },
 });
+let failConnection = false;
 const quote = 'The update first became available on November 10, 2026.';
 const server = createServer(async (request, response) => {
   response.setHeader('Content-Type', 'application/json');
@@ -22,7 +23,8 @@ const server = createServer(async (request, response) => {
   for await (const chunk of request) chunks.push(chunk);
   const payload = JSON.parse(Buffer.concat(chunks));
   const fields = payload.format.properties;
-  const value = fields.ready ? { ready: true } : fields.reviews
+  if (fields.ready) await new Promise(resolve => setTimeout(resolve, 500));
+  const value = fields.ready ? { ready: !failConnection } : fields.reviews
     ? { reviews: [{ index: 0, supported: true, reason: 'Date confirmed.' }, { index: 1, supported: true, reason: 'No match expected.' }] }
     : { summary: 'The advisory gives an availability date.', citations: [{ sourceId: 'S1', quote }], drafts: [
       { kind: 'event', title: 'Acme update available', text: 'First available on November 10.', date: '2026-11-10', targetSourceId: null, citations: [{ sourceId: 'S1', quote }] },
@@ -45,24 +47,38 @@ try {
   await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();
   const panel = page.locator('#gumshoe-panel');
   await panel.getByText('AI and research connections', { exact: true }).click();
+  await panel.getByLabel('Model Provider').selectOption('openai');
+  assert.equal(await panel.getByLabel('Chat model').inputValue(), 'gpt-5-mini');
+  assert.equal(await panel.getByLabel('Chat model').locator('option[value="claude-sonnet-4-6"]').count(), 0);
+  await panel.getByLabel('Model Provider').selectOption('anthropic');
+  assert.equal(await panel.getByLabel('Chat model').inputValue(), 'claude-sonnet-4-6');
+  await panel.getByLabel('Chat model').selectOption('__custom');
+  await panel.getByLabel('Model ID').fill('custom-model');
+  await panel.getByLabel('Model Provider').selectOption('ollama');
   await panel.getByLabel('Ollama port').fill(String(server.address().port));
-  await panel.getByRole('button', { name: 'List installed models' }).click();
-  await expect(panel.getByRole('status')).toContainText('1 installed models');
-  await panel.getByLabel('Model ID').fill('gumshoe-test');
+  await panel.getByRole('button', { name: 'Refresh installed models' }).click();
+  await expect(panel.locator('[data-model-status]')).toContainText('1 installed models');
+  assert.equal(await panel.getByLabel('Chat model').inputValue(), 'gumshoe-test');
   await panel.getByRole('button', { name: 'Save connection' }).click();
-  await expect(panel.getByRole('status')).toHaveText('Connection saved.');
+  await expect(panel.locator('[data-connection-status]')).toHaveText('Connection saved.');
   await panel.getByRole('button', { name: 'Test connection' }).click();
-  await expect(panel.getByRole('status')).toHaveText('Connection ready.', { timeout: 15000 });
+  await expect(panel.locator('[data-connection-status]')).toHaveText('Testing gumshoe-test');
+  await expect(panel.getByRole('button', { name: 'Test connection' })).toBeDisabled();
+  await expect(panel.locator('[data-connection-status]')).toHaveText('Connection ready.', { timeout: 15000 });
+  failConnection = true;
+  await panel.getByRole('button', { name: 'Test connection' }).click();
+  await expect(panel.locator('[data-connection-status][data-state=failed]')).toContainText('Connection test failed.');
+  failConnection = false;
   await panel.getByText('Add text or links', { exact: true }).click();
   await panel.getByLabel('Pasted notes').fill(quote);
   await panel.getByLabel('Research question').fill('When was the update available?');
   await panel.getByRole('button', { name: 'Start investigation' }).click();
-  await expect(panel.getByRole('status')).toHaveText('Draft ready to review', { timeout: 15000 });
+  await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Draft ready to review', { timeout: 15000 });
   await panel.getByRole('button', { name: 'Review results' }).click();
   await expect(panel.getByRole('checkbox', { name: 'Unmatched claim' })).toBeDisabled();
   await panel.getByRole('checkbox', { name: 'Acme update available' }).check();
   await panel.getByRole('button', { name: 'Apply selected changes' }).click();
-  await expect(panel.getByRole('status')).toHaveText('Selected drafts added to the board.');
+  await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Selected drafts added to the board.');
   await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();
   await expect(page.locator('#cards-layer')).toContainText('Acme update available');
   await page.keyboard.press('Control+z');

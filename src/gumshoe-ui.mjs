@@ -2,6 +2,10 @@ import { gumshoeContext, gumshoeRequestLinks } from './gumshoe-context.mjs';
 import { gumshoePlacements } from './gumshoe-board.mjs';
 
 const stages = { collect: 'Collect sources', draft: 'Draft findings', check: 'Check citations', prepare: 'Prepare board preview' };
+const chatModels = {
+  openai: ['gpt-5-mini', 'gpt-5', 'gpt-4.1-mini', 'gpt-4.1'],
+  anthropic: ['claude-sonnet-4-6', 'claude-opus-4-6', 'claude-haiku-4-5-20251001'],
+};
 const presets = {
   'Summarize source': 'Summarize the selected source and explain what it supports.',
   'Compare sources': 'Compare the selected sources. Identify corrections, disagreements, and common sourcing.',
@@ -12,11 +16,17 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
   const panel = document.querySelector('#gumshoe-panel');
   const toggle = document.querySelector('#gumshoe-toggle');
   const find = selector => panel.querySelector(selector);
-  const status = find('[role=status]');
+  const status = find('.gumshoe-run-status [role=status]');
   const form = find('form');
   const question = find('[name=gumshoe-question]');
   const provider = find('[name=gumshoe-provider]');
   const settingsProvider = find('[name=gumshoe-settings-provider]');
+  const modelChoice = find('[name=gumshoe-model-choice]');
+  const customModel = find('[name=gumshoe-model]');
+  const testButton = find('[data-test]');
+  const connectionStatus = find('[data-connection-status]');
+  const modelStatus = find('[data-model-status]');
+  let modelLookup = 0, connectionTest = 0;
   const runButtons = [...panel.querySelectorAll('[data-gumshoe-mode]')];
   let connections = {}, active = null, result = null, resultContext = null;
   let history = [], historyCase = null;
@@ -65,31 +75,72 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     refreshSettings();
     refreshContext();
   }
+  function setConnectionStatus(state, message) {
+    connectionStatus.dataset.state = state;
+    connectionStatus.textContent = message;
+    connectionStatus.hidden = !message;
+  }
+  function selectedModel() {
+    return modelChoice.value === '__custom' ? customModel.value.trim() : modelChoice.value;
+  }
+  function syncModelField() {
+    find('[data-custom-model]').hidden = settingsProvider.value === 'firecrawl' || modelChoice.value !== '__custom';
+  }
+  function setModelOptions(models, choice, custom = false) {
+    modelChoice.replaceChildren(...models.map(model => new Option(model, model)), new Option('Custom model…', '__custom'));
+    modelChoice.value = custom || (choice && !models.includes(choice)) ? '__custom' : choice || models[0] || '__custom';
+    customModel.value = modelChoice.value === '__custom' ? choice || '' : '';
+    syncModelField();
+  }
+  async function loadLocalModels(report = false) {
+    const lookup = ++modelLookup;
+    const port = Number(find('[name=gumshoe-port]').value);
+    modelStatus.hidden = false;
+    modelStatus.textContent = 'Checking for installed models…';
+    try {
+      const models = await desktop.gumshoeModels(port);
+      if (lookup !== modelLookup || settingsProvider.value !== 'ollama' || port !== Number(find('[name=gumshoe-port]').value)) return;
+      const current = selectedModel();
+      setModelOptions(models, current);
+      modelStatus.textContent = models.length ? (report ? models.length + ' installed models found.' : '') : 'No installed models found. Enter a custom model ID.';
+    } catch {
+      if (lookup !== modelLookup || settingsProvider.value !== 'ollama' || port !== Number(find('[name=gumshoe-port]').value)) return;
+      modelStatus.textContent = 'Ollama is unavailable. Start it and refresh installed models, or enter a custom model ID.';
+    }
+    modelStatus.hidden = !modelStatus.textContent;
+  }
   function refreshSettings() {
-    const current = connections[settingsProvider.value];
-    const local = settingsProvider.value === 'ollama';
-    const firecrawl = settingsProvider.value === 'firecrawl';
-    find('[name=gumshoe-model]').value = current?.model || '';
+    modelLookup++;
+    connectionTest++;
+    testButton.disabled = false;
+    setConnectionStatus('', '');
+    modelStatus.hidden = true;
+    const name = settingsProvider.value;
+    const current = connections[name];
+    const local = name === 'ollama';
+    const firecrawl = name === 'firecrawl';
     find('[name=gumshoe-port]').value = current?.port || 11434;
     find('[name=gumshoe-key]').value = '';
     find('[data-model-field]').hidden = firecrawl;
     find('[data-port-field]').hidden = !local;
     find('[data-key-field]').hidden = local;
     find('[data-remove-key]').hidden = local || !current?.hasKey;
-    find('[data-test]').hidden = firecrawl;
+    testButton.hidden = firecrawl;
     find('[data-list-models]').hidden = !local;
     find('[data-key-status]').textContent = current?.hasKey ? 'Key saved' : '';
+    setModelOptions(chatModels[name] || [], current?.model);
+    if (local) void loadLocalModels();
   }
   async function saveSettings(removeKey) {
     const key = find('[name=gumshoe-key]').value.trim();
     await desktop.saveGumshoeConnection({
-      provider: settingsProvider.value, model: find('[name=gumshoe-model]').value, port: find('[name=gumshoe-port]').value,
+      provider: settingsProvider.value, model: selectedModel(), port: find('[name=gumshoe-port]').value,
       key: key || undefined, removeKey,
     });
     await refreshConnections();
     if (settingsProvider.value !== 'firecrawl') provider.value = settingsProvider.value;
     refreshContext();
-    setStatus(removeKey ? 'Key removed.' : 'Connection saved.');
+    setConnectionStatus('ready', removeKey ? 'Key removed.' : 'Connection saved.');
   }
   function renderPassages(container, citations, sources) {
     for (const citation of citations) {
@@ -321,18 +372,39 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
   settingsProvider.onchange = refreshSettings;
   find('[data-save]').onclick = () => saveSettings(false).catch(failure => error(failure.message));
   find('[data-remove-key]').onclick = () => saveSettings(true).catch(failure => error(failure.message));
-  find('[data-test]').onclick = async () => {
-    setStatus('Testing saved connection…');
-    try { await desktop.testGumshoe(settingsProvider.value); setStatus('Connection ready.'); }
-    catch (failure) { error(failure.message); }
+  function clearConnectionTest() {
+    connectionTest++;
+    testButton.disabled = false;
+    setConnectionStatus('', '');
+  }
+  modelChoice.onchange = () => { syncModelField(); clearConnectionTest(); if (modelChoice.value === '__custom') customModel.focus(); };
+  customModel.oninput = find('[name=gumshoe-key]').oninput = clearConnectionTest;
+  find('[name=gumshoe-port]').oninput = () => {
+    modelLookup++;
+    modelStatus.hidden = true;
+    setModelOptions([], selectedModel());
+    clearConnectionTest();
   };
-  find('[data-list-models]').onclick = async () => {
+  testButton.onclick = async () => {
+    const name = settingsProvider.value;
+    const saved = connections[name];
+    if (!saved || saved.model !== selectedModel() || (name === 'ollama' && saved.port !== Number(find('[name=gumshoe-port]').value)) || find('[name=gumshoe-key]').value.trim()) {
+      setConnectionStatus('attention', 'Save these connection settings before testing.');
+      return;
+    }
+    const attempt = ++connectionTest;
+    testButton.disabled = true;
+    setConnectionStatus('testing', 'Testing ' + saved.model + '…');
     try {
-      const models = await desktop.gumshoeModels(Number(find('[name=gumshoe-port]').value));
-      find('#gumshoe-models').replaceChildren(...models.map(model => new Option(model, model)));
-      setStatus(models.length ? models.length + ' installed models. Choose one in Model ID.' : 'No local models found.');
-    } catch (failure) { error(failure.message); }
+      await desktop.testGumshoe(name);
+      if (attempt === connectionTest) setConnectionStatus('ready', 'Connection ready.');
+    } catch (failure) {
+      if (attempt === connectionTest) setConnectionStatus('failed', failure.message.replace(/^Error invoking remote method '[^']+': Error: /, ''));
+    } finally {
+      if (attempt === connectionTest) testButton.disabled = false;
+    }
   };
+  find('[data-list-models]').onclick = () => void loadLocalModels(true);
   find('[data-cancel]').onclick = () => desktop.cancelGumshoe().catch(failure => error(failure.message));
   find('[data-ready]').onclick = () => {
     renderReview();

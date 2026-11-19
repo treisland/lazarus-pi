@@ -69,12 +69,12 @@
   <header><h2>Gumshoe</h2><button type="button" data-clear>Clear conversation</button></header>
   <details class="gumshoe-settings">
     <summary>AI and research connections</summary>
-    <label>Connection <select name="gumshoe-settings-provider"><option value="ollama">Ollama</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="firecrawl">Firecrawl</option></select></label>
-    <label data-model-field>Model ID <input name="gumshoe-model" list="gumshoe-models" maxlength="160"><datalist id="gumshoe-models"></datalist></label>
+    <label>Model Provider <select name="gumshoe-settings-provider"><option value="ollama">Ollama</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="firecrawl">Firecrawl</option></select></label>
+    <label data-model-field>Chat model <select name="gumshoe-model-choice"></select></label><label data-custom-model hidden>Model ID <input name="gumshoe-model" maxlength="160" placeholder="Enter the provider model ID"></label>
     <label data-port-field>Ollama port <input name="gumshoe-port" type="number" min="1" max="65535" value="11434"></label>
     <label data-key-field>API key <input name="gumshoe-key" type="password" autocomplete="off" maxlength="4096"> <span data-key-status></span></label>
     <button type="button" data-diagnostics>Run diagnostics</button><pre data-log hidden></pre>
-    <div class="gumshoe-actions"><button type="button" data-save>Save connection</button><button type="button" data-remove-key hidden>Remove key</button><button type="button" data-test>Test connection</button><button type="button" data-list-models>List installed models</button></div>
+    <div class="gumshoe-actions"><button type="button" data-save>Save connection</button><button type="button" data-remove-key hidden>Remove key</button><button type="button" data-test>Test connection</button><button type="button" data-list-models>Refresh installed models</button></div><p data-model-status aria-live="polite" hidden></p><p data-connection-status role="status" hidden></p>
   </details>
   <div data-conversation aria-label="Case conversation"></div>
   <section data-progress hidden aria-label="Investigation progress">

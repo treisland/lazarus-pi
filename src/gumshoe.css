@@ -36,3 +36,23 @@
 @keyframes gumshoe-check { from { transform: translateX(8px); } to { transform: translateX(16px); } }
 #gumshoe-panel [data-log] { max-height: 14em; overflow: auto; font-size: .8em; }
 #gumshoe-panel textarea { min-height: 3.5em; }
+#gumshoe-panel [data-connection-status] {
+  border-inline-start: 3px solid var(--accent);
+  background: var(--accent-soft);
+  padding: 7px 10px;
+  border-radius: 4px;
+}
+#gumshoe-panel [data-connection-status][data-state=attention] { border-inline-start-color: #be812a; }
+#gumshoe-panel [data-connection-status][data-state=failed] { border-inline-start-color: #b75b45; }
+#gumshoe-panel [data-connection-status][data-state=testing]::before {
+  content: '';
+  display: inline-block;
+  width: .75em;
+  height: .75em;
+  margin-inline-end: .6em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: gumshoe-connection-spin .8s linear infinite;
+}
+@keyframes gumshoe-connection-spin { to { transform: rotate(360deg); } }
