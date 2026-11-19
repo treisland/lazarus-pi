@@ -61,14 +61,45 @@ export function mountInterfaceZoom({apply,onError}){
   }
   return {row,sync};
  }
- // The two controls share the same application preference.
- const menu=controls(),settings=controls();
- events.addEventListener('change',()=>{
-  menu.sync();
-  settings.sync();
+ const settings=controls();
+ const menu=document.createElement('details');
+ menu.id='interface-zoom-menu';
+ const trigger=document.createElement('summary');
+ const presets=document.createElement('div');
+ presets.className='interface-zoom-presets';
+ const label=document.createElement('span');
+ label.className='interface-zoom-compact-label';
+ label.textContent='Interface zoom';
+ const percentage=document.createElement('span');
+ trigger.append(label,percentage);
+ menu.append(trigger,presets);
+ function choose(value){
+  set(value);
+  menu.open=false;
+  trigger.focus();
+ }
+ const choices=levels.map(value=>{
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=value+'%';
+  button.onclick=()=>choose(value);
+  presets.append(button);
+  return button;
  });
- menu.sync();
- settings.sync();
+ const reset=document.createElement('button');
+ reset.type='button';
+ reset.textContent='Reset to 100%';
+ reset.onclick=()=>choose(100);
+ presets.append(reset);
+ function sync(){
+  settings.sync();
+  percentage.textContent=percent+'%';
+  trigger.setAttribute('aria-label','Interface zoom, '+percent+'%');
+  choices.forEach((button,index)=>button.setAttribute('aria-pressed',String(levels[index]===percent)));
+  reset.disabled=percent===100;
+ }
+ events.addEventListener('change',sync);
+ sync();
  if(percent!==100)pending=apply(percent).catch(onError);
- return {menu:menu.row,settings:settings.row};
+ return {menu,settings:settings.row};
 }

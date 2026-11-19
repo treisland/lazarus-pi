@@ -13,7 +13,5 @@ body[data-workspace-theme] .source-thumbnail,body[data-workspace-theme] .youtube
 .interface-zoom { display:flex; align-items:end; gap:5px; padding:6px 0; border-bottom:1px solid var(--border); }
 .interface-zoom label { display:grid; flex:1; gap:4px; font-size:12px; }
 .interface-zoom :is(button,select) { min-height:32px; padding:4px 8px; }
-#workspace-view-menu > div { min-width:15rem; max-height:calc(100vh - 100px); overflow:auto; }
-#workspace-view-menu .interface-zoom button { width:auto; text-align:center; }
 
 body[data-workspace-theme] .danger-text{color:var(--danger)}.evidence-card[data-neutral-treatment=dark] .entity-kind,.evidence-card[data-neutral-treatment=dark] .linked-evidence-count,.evidence-card[data-neutral-treatment=dark] .entity-profile small,.evidence-card[data-neutral-treatment=dark] .media-placeholder,.evidence-card[data-neutral-treatment=dark] .media-range{color:#b8b2a6}

@@ -2357,6 +2357,12 @@ const boardOptions=document.createElement('details');
 boardOptions.id='board-options';
 boardOptions.innerHTML='<summary>Board options</summary><div><button id="board-take-note" type="button">Take note</button><button id="board-settings" type="button">Board settings</button><button id="duplicate-board" type="button">Duplicate board…</button></div>';
 boardOptions.lastElementChild.append(connectionDefaultsButton);
+const coverButton=document.createElement('button');
+coverButton.id='board-cover';
+coverButton.type='button';
+coverButton.textContent='Use current view for cover…';
+coverButton.onclick=()=>run(()=>openCoverEditor([],true));
+boardOptions.lastElementChild.append(coverButton);
 boardOptions.lastElementChild.addEventListener('click',()=>{boardOptions.open=false;});
 document.addEventListener('pointerdown',event=>{
  if(boardOptions.open&&!boardOptions.contains(event.target))boardOptions.open=false;
@@ -2373,7 +2379,7 @@ addMenuReuse.type='button';
 addMenuReuse.textContent='Place existing evidence…';
 
 for(const [id,name,label] of [
- ['theme','theme'],['appearance-settings','settings'],['motion','motion'],['file-menu-button','more'],
+ ['theme','theme','Dark mode'],['appearance-settings','settings','Appearance…'],['motion','motion','Reduce motion'],['file-menu-button','more'],
  ['history-back','back'],['history-forward','forward'],['undo','undo'],['redo','redo'],
  ['zoom-in','plus'],['zoom-out','minus'],['rail-add-evidence','plus'],['add-section','plus'],['add-chapter','plus'],
  ['board-add','plus','Add evidence'],['empty-add','plus','Add evidence'],['connect','link','Connect'],
@@ -2692,6 +2698,14 @@ async function openCoverEditor(ids=[],fromBoard=false){
   }});
 }
 const viewMenu=$('#workspace-view-menu');
+$('#motion').setAttribute('aria-pressed',String(reduced));
+for(const id of ['theme','motion']){
+ const state=document.createElement('span');
+ state.className='view-toggle-state';
+ state.setAttribute('aria-hidden','true');
+ state.innerHTML='<span>On</span><span>Off</span>';
+ $('#'+id).append(state);
+}
 const interfaceZoom=mountInterfaceZoom({
  async apply(percent){
   const board=$('#viewport'),before=board.getBoundingClientRect(),boardId=activeBoardId;
@@ -2707,13 +2721,25 @@ const interfaceZoom=mountInterfaceZoom({
  },
  onError:error=>toast(error.message,true)
 });
-viewMenu.querySelector('div').prepend(interfaceZoom.menu);
-$('#board-cover').onclick=()=>run(()=>openCoverEditor([],true));
+const compactZoom=matchMedia('(max-width: 800px)');
+const zoomMenu=interfaceZoom.menu;
+function placeZoomMenu(){
+ const hadFocus=zoomMenu.contains(document.activeElement);
+ zoomMenu.open=false;
+ if(compactZoom.matches)viewMenu.lastElementChild.prepend(zoomMenu);
+ else viewMenu.before(zoomMenu);
+ if(hadFocus)(compactZoom.matches?viewMenu:zoomMenu).firstElementChild.focus();
+}
+compactZoom.addEventListener('change',placeZoomMenu);
+placeZoomMenu();
 document.addEventListener('click',event=>{
- if(viewMenu.open&&(!viewMenu.contains(event.target)||(event.target.closest('button')&&!interfaceZoom.menu.contains(event.target))))viewMenu.open=false;
+ if(zoomMenu.open&&!zoomMenu.contains(event.target))zoomMenu.open=false;
+ if(viewMenu.open&&(!viewMenu.contains(event.target)||(event.target.closest('button')&&!zoomMenu.contains(event.target))))viewMenu.open=false;
 });
-viewMenu.addEventListener('keydown',event=>{
- if(event.key==='Escape'&&viewMenu.open){viewMenu.open=false;viewMenu.querySelector('summary').focus();event.stopPropagation();}
+for(const menu of [zoomMenu,viewMenu])menu.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&menu.open){
+  event.preventDefault();event.stopPropagation();menu.open=false;menu.firstElementChild.focus();
+ }
 });
 caseDeskUI=mountCaseDesk({host:$('#case-desk'),desktop:window.desktop,onAction:caseDeskAction,getCurrent:()=>hasWorkspace?{title:project.title,path:projectPath}:null,sampleThumbnail:boardThumbnail(project,project.boards[0].id)});
 renderAll();
