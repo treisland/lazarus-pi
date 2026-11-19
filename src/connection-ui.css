@@ -9,3 +9,5 @@
 
 .branch-endpoint{display:flex;align-items:center;gap:.35rem;margin:.3rem 0}
 .branch-endpoint span{flex:1;min-width:0;overflow-wrap:anywhere}
+#connection-controls-layer .branch-add-handle { pointer-events: all; cursor: crosshair; }
+#connection-controls-layer .branch-add-handle:focus-visible circle { stroke: currentColor; }

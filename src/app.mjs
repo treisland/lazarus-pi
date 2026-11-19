@@ -318,7 +318,8 @@ function evidencePreview(host,record,sources){
 async function finishEntityConnection(c){const p=project,from=resolvedCard(p,c.from),to=resolvedCard(p,c.to);if(from?.type!=='person'||to?.type!=='person'){mutate(()=>p.connections.push(c));select(c.id,'connection');return;}const r=await form('Connect entities',[{name:'type',label:'Relationship type (optional for board connection)',value:c.label||'Related to'},{name:'scope',label:'Save as',type:'select',options:[{value:'claim',label:'Shared relationship claim — available on every board'},{value:'board',label:'Board connection only'}]},{name:'certainty',label:'Certainty',type:'select',options:['unverified','confirmed','disputed']}],'Save connection');if(!r||project!==p)return;if(r.scope==='board'){c.label=r.type;mutate(()=>p.connections.push(c));select(c.id,'connection');return;}const claim=newClaim(from.evidenceId,to.evidenceId,{type:r.type,directed:true,certainty:r.certainty});const candidate=clone(p);addClaim(candidate,claim);const edge={...c,claimId:claim.id,label:'',notes:'',citations:[],arrow:false,hierarchy:/^reports[ -]to$/i.test(claim.type)};candidate.connections.push(edge);validateProject(candidate);mutate(()=>{addClaim(p,claim);p.connections.push(edge);});select(edge.id,'connection');}
 function selected(){return selectedKind==='evidence'?project.evidence.find(e=>e.id===selection[0]):selectedKind==='claim'?project.relationshipClaims?.find(c=>c.id===selection[0]):selectedKind==='card'?resolvedCard(project,selection[0]):selectedKind==='connection'?project.connections.find(c=>c.id===selection[0]):selectedKind==='section'?project.sections.find(c=>c.id===selection[0]):selectedKind==='junction'?junctions(project).find(c=>c.id===selection[0]):project.sources.find(c=>c.id===selection[0]);}
 function syncMediaViewer(){if(selectedKind==='card'&&selection.length===1&&mediaViewer.isOpen){const c=resolvedCard(project,selection[0]),source=project.sources.find(s=>s.id===(entityImageSourceId(c)||c?.sourceId));if(viewerKind(source)&&mediaViewer.currentSourceId!==source.id){pauseBoardYouTube();run(()=>mediaViewer.show(source,{focus:false}));}}}
-function select(id,kind='card',multi=false){bulkBranchIds=[];bulkClaimId='';if(multi&&['card','connection'].includes(kind)&&selectedKind===kind){selection=selection.includes(id)?selection.filter(x=>x!==id):[...selection,id];}else selection=id?[id]:[];selectedKind=kind;if(kind==='source')mediaViewer.hide();renderBoard();renderInspector();renderList();timelineUI.updateSelection();if(kind==='source')sourceLibrary.selectionChanged();syncMediaViewer();}
+let recentBranchSelection={};
+function select(id,kind='card',multi=false){if(kind==='connection'&&selectedKind!=='connection')recentBranchSelection={board:activeBoardId,project:project.id,ids:['card','board-items'].includes(selectedKind)&&selection.length>1?[...selection]:[]};bulkBranchIds=[];bulkClaimId='';if(multi&&['card','connection'].includes(kind)&&selectedKind===kind){selection=selection.includes(id)?selection.filter(x=>x!==id):[...selection,id];}else selection=id?[id]:[];selectedKind=kind;if(kind==='source')mediaViewer.hide();renderBoard();renderInspector();renderList();timelineUI.updateSelection();if(kind==='source')sourceLibrary.selectionChanged();syncMediaViewer();}
 function filteredCards({scope=panel==='list'&&tagUI.filter.scope==='project'?'project':'board'}={}){
  tagUI.sync();
  const sources=panel==='list'&&search?new Map(project.sources.map(source=>[source.id,source.title])):null;
@@ -659,6 +660,19 @@ function renderBoard(){
  svg.append(g);
  const labelPoint=branch?branchLabelPoint(c,middle):middle;
  renderConnectionLabels(g,c,labelPoint,guide,branch,{statusFallback:peopleUI.active()});
+ if(selection.includes(c.id)&&branchCandidates(raw).length){
+   for(const [index,end] of connectionSides.entries()){
+     if(sideIds(raw,end).length>=branchLimit)continue;
+     const x=middle.x+(index===0?-15:15)/viewport.zoom,y=middle.y-22/viewport.zoom;
+     const handle=make('g',{class:'branch-add-handle','data-add-branch':raw.id,'data-branch-end':end,
+       'data-branch-x':middle.x,'data-branch-y':middle.y,role:'button',tabindex:0,'aria-label':'Add '+end+' branch'});
+     const title=make('title',{});title.textContent='Drag to add a '+end+' branch';
+     const size=5/viewport.zoom;
+     handle.append(title,make('circle',{cx:x,cy:y,r:10/viewport.zoom,fill:'var(--accent)',stroke:'var(--panel)','stroke-width':2/viewport.zoom}),
+       make('path',{d:'M '+(x-size)+' '+y+' h '+(size*2)+' M '+x+' '+(y-size)+' v '+(size*2),stroke:'var(--panel)','stroke-width':2/viewport.zoom}));
+     controls.append(handle);
+   }
+ }
  if(branch){
    const selected=selection.includes(c.id),{x,y}=branch.center;
    for(const end of connectionSides)for(const point of branch.sides[end]){
@@ -1968,6 +1982,14 @@ $('#viewport').addEventListener('pointerdown',e=>{
   drag={kind:'marquee',pointerId:e.pointerId,start:{x:e.clientX,y:e.clientY},boardStart:boardPoint(e),moved:false};
   $('#viewport').setPointerCapture(e.pointerId);e.preventDefault();return;
  }
+ const branchHandle=e.target.closest('[data-add-branch]');
+ if(branchHandle){
+  const {addBranch,branchEnd,branchX,branchY}=branchHandle.dataset;
+  const targetSelection=recentBranchSelection.board===activeBoardId&&recentBranchSelection.project===project.id?recentBranchSelection.ids:[];
+  drag={kind:'add-branch',id:addBranch,end:branchEnd,targetSelection,start:{x:Number(branchX),y:Number(branchY)},moved:false};
+  $('#viewport').setPointerCapture(e.pointerId);
+  e.preventDefault();return;
+ }
  const branchJunction=e.target.closest('[data-branch-junction]');
  if(branchJunction){
    const bounds=branchJunction.getBBox();
@@ -1996,7 +2018,7 @@ $('#viewport').addEventListener('pointerdown',e=>{
 $('#viewport').addEventListener('pointermove',e=>{
  if(!drag)return;
  if(drag.kind==='marquee'&&drag.pointerId!==e.pointerId)return;
- if(drag.kind==='endpoint'||drag.kind==='connection'){updateConnectionGesture(e);return;}
+ if(['endpoint','connection','add-branch'].includes(drag.kind)){updateConnectionGesture(e);return;}
  if(drag.kind==='bend'){const c=project.connections.find(c=>c.id===drag.id),points=c.bends?.length?c.bends.map(p=>({...p})):c.bend?[{...c.bend}]:[];const point=boardPoint(e);points[drag.index]={x:Math.max(-100000,Math.min(100000,point.x)),y:Math.max(-100000,Math.min(100000,point.y))};c.bends=points;c.bend={...points[0]};overrideConnection(project,c,'routing','manual');drag.moved=true;renderBoard();return;}
  const dx=e.clientX-drag.start.x,dy=e.clientY-drag.start.y;if(Math.abs(dx)+Math.abs(dy)<3&&!drag.moved)return;lastTitlePointer=null;drag.moved=true;
  if(drag.kind==='marquee'){
@@ -2018,7 +2040,24 @@ $('#viewport').addEventListener('pointermove',e=>{
 });
 function boardPoint(e){const r=$('#viewport').getBoundingClientRect();return {x:(e.clientX-r.left-viewport.x)/viewport.zoom,y:(e.clientY-r.top-viewport.y)/viewport.zoom};}
 function connectionCandidates(event,excluded=[]){const candidates=[];for(const node of $('#cards-layer').children){const id=node.dataset.card;if(excluded.includes(id))continue;const r=node.getBoundingClientRect();for(const side of ['top','right','bottom','left']){const p=side==='top'?{x:r.x+r.width/2,y:r.y}:side==='right'?{x:r.right,y:r.y+r.height/2}:side==='bottom'?{x:r.x+r.width/2,y:r.bottom}:{x:r.x,y:r.y+r.height/2};const hits=document.elementsFromPoint(p.x,p.y),covering=hits.map(n=>n.closest?.('[data-card]')).find(Boolean),topAnchor=hits.some(n=>{const a=n.closest?.('[data-board-anchor]');return a?.dataset.anchorCard===id&&a?.dataset.boardAnchor===side;});if(topAnchor||!covering||covering.dataset.card===id)candidates.push({id,side,...p});}}for(const node of document.querySelectorAll('[data-junction]')){const item=project.junctions.find(j=>j.id===node.dataset.junction);if(!item||item.boardId!==activeBoardId)continue;const r=node.getBoundingClientRect();candidates.push({id:item.id,side:'left',x:r.x+r.width/2,y:r.y+r.height/2});}return candidates;}
+function branchDropTarget(event){
+ const edge=project.connections.find(c=>c.id===drag.id);
+ if(!edge)return null;
+ const elements=document.elementsFromPoint(event.clientX,event.clientY);
+ const cardNode=elements.map(node=>node.closest?.('[data-card]')).find(Boolean);
+ const sectionNode=elements.map(node=>node.closest?.('[data-section]')).find(Boolean);
+ const cardId=cardNode?.dataset.card,sectionId=sectionNode?.dataset.section;
+ if(!cardId&&!sectionId)return null;
+ const candidates=branchCandidates(edge);
+ const ids=candidates.filter(card=>cardId?
+   (drag.targetSelection.includes(cardId)?drag.targetSelection.includes(card.id):card.id===cardId):
+   card.sectionId===sectionId).map(card=>card.id);
+ if(!ids.length||ids.length+sideIds(edge,drag.end).length>branchLimit)return null;
+ return {id:cardId||sectionId,ids,point:boardPoint(event)};
+}
 function dropTarget(event){
+ if(drag?.kind==='add-branch')return branchDropTarget(event);
+
  const connection=drag?.kind==='endpoint'?project.connections.find(c=>c.id===drag.id):null;
  const excluded=[drag?.from,connection?.[drag.end==='from'?'to':'from']].filter(Boolean);
  const claim=connection?.claimId&&project.relationshipClaims.find(claim=>claim.id===connection.claimId);
@@ -2041,6 +2080,23 @@ function endDrag(event){
   if(drag.pointerId!==event.pointerId)return;
   marquee.hidden=true;if(drag.moved)finishMarquee(event);drag=null;return;
  }
+ if(drag?.kind==='add-branch'){
+  const gesture=drag,target=event&&dropTarget(event);
+  drag=null;clearConnectionGesture();
+  if(!gesture.moved||!target||target.id!==gesture.target?.id)return;
+  const edge=project.connections.find(c=>c.id===gesture.id);
+  if(!edge)return;
+  run(async()=>{
+   if(target.ids.length>1){
+    const names=target.ids.map(id=>resolvedCard(project,id).title).join('\n');
+    const accepted=await form('Add '+target.ids.length+' branch endpoints',
+     [{name:'targets',label:'Cards to connect',type:'textarea',value:names,readOnly:true}],'Add branches');
+    if(!accepted||!project.connections.includes(edge))return;
+   }
+   await editBranchSide(edge,gesture.end,[...sideIds(edge,gesture.end),...target.ids]);
+  });
+  return;
+ }
  if(drag?.kind==='connection'||drag?.kind==='endpoint'){const gesture=drag,target=event?dropTarget(event):null;drag=null;clearConnectionGesture();if(!event||!gesture.moved||!target||gesture.target&&(target.id!==gesture.target.id||target.side!==gesture.target.side))return;if(gesture.kind==='connection'){if(target.id===gesture.from)return;const c=inheritConnection(project,newConnection(activeBoardId,gesture.from,target.id,{fromAnchor:gesture.side,toAnchor:target.side,...(target.detail?{toDetail:target.detail}:{})}));if(peopleUI.active()){overrideConnection(project,c,'arrow',true);c.certainty='unverified';}run(()=>finishEntityConnection(c));}else{const c=project.connections.find(c=>c.id===gesture.id),other=c[gesture.end==='from'?'to':'from'];if(target.id===other)return;mutate(()=>{c[gesture.end]=target.id;c[gesture.end+'Anchor']=target.side;delete c[gesture.end+'Point'];delete c[gesture.end+'Detail'];if(target.detail)c[gesture.end+'Detail']=target.detail;delete c.needsReconnect;});}return;}
  if(drag?.moved&&drag.kind!=='pan'){history.record(drag.before);changed();renderAll();}drag=null;
 }
@@ -2052,6 +2108,13 @@ document.addEventListener('keydown',e=>{
  if(document.querySelector('.project-files-dialog[open],#workspace-appearance-dialog[open],#connection-defaults-dialog[open],.association-dialog[open]')&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();return;}
  if(e.key==='Escape'&&drag){e.preventDefault();cancelGesture();return;}
  if(e.target.closest('#media-viewer,.card-media'))return;
+ const branchHandle=e.target.closest('[data-add-branch]');
+ if(branchHandle&&['Enter',' '].includes(e.key)){
+  e.preventDefault();
+  const edge=project.connections.find(c=>c.id===branchHandle.dataset.addBranch);
+  if(edge)run(()=>chooseBranchCard(edge,branchHandle.dataset.branchEnd,branchCandidates(edge)));
+  return;
+ }
  const bendHandle=e.target.closest('[data-bend-connection]');if(bendHandle&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Delete'].includes(e.key)){e.preventDefault();const id=bendHandle.dataset.bendConnection,index=Number(bendHandle.dataset.bendIndex);mutate(()=>{const c=project.connections.find(c=>c.id===id),points=(c.bends?.length?c.bends:c.bend?[c.bend]:[]).map(p=>({...p}));if(e.key==='Delete')points.splice(index,1);else{const axis=['ArrowLeft','ArrowRight'].includes(e.key)?'x':'y',delta=(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)*(e.shiftKey?20:10);points[index][axis]=Math.max(-100000,Math.min(100000,points[index][axis]+delta));}c.bends=points;if(points.length)c.bend={...points[0]};else delete c.bend;overrideConnection(project,c,'routing','manual');});document.querySelector('[data-bend-connection="'+id+'"][data-bend-index="'+index+'"]')?.focus();return;}
  const grip=e.target.closest('[data-resize]');if(grip&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();const id=grip.dataset.resize,dimension=['ArrowLeft','ArrowRight'].includes(e.key)?'width':'height',delta=(e.key==='ArrowLeft'||e.key==='ArrowUp'?-1:1)*(e.shiftKey?20:10);mutate(()=>{const c=project.cards.find(c=>c.id===id);c[dimension]=Math.min(1200,Math.max(dimension==='width'?160:120,c[dimension]+delta));});$('[data-resize="'+id+'"]')?.focus();return;}
  if(deskOpen){if((e.ctrlKey||e.metaKey)&&['s','d','z'].includes(e.key.toLowerCase()))e.preventDefault();return;}
