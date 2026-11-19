@@ -210,7 +210,12 @@ try{
  assert.equal(await frame.getAttribute('data-font'),'mono');
  assert.equal(await frame.evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(17, 34, 51)');
  assert.equal(await audience.locator('.presenter-image-window').getAttribute('data-shape'),'circle');
- assert.equal(await audience.locator('.presenter-image-detail').innerText(),'The witness described the open gate.');
+ const caption=audience.locator('.presenter-image-detail');
+ assert.equal(await caption.innerText(),'The witness described the open gate.');
+ assert.deepEqual(await caption.evaluate(element=>({
+  scrollControls:getComputedStyle(element).overflowY,
+  wholeCaptionFits:element.scrollHeight<=element.clientHeight+1
+ })),{scrollControls:'hidden',wholeCaptionFits:true});
  await editor.locator('select[name=imageShape]').selectOption('rounded');
  await audience.locator('.presenter-image-window[data-shape=rounded]').waitFor();
  assert(await portrait.evaluate(image=>image.decode().then(()=>image.naturalWidth>0)));

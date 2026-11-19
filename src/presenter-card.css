@@ -16,8 +16,12 @@
 .presenter-frame[data-font=classic]{--story-heading-font:'Times New Roman',serif;font-family:'Times New Roman',serif}
 .presenter-frame[data-font=mono]{--story-heading-font:Consolas,monospace;font-family:Consolas,monospace}
 .presenter-clue h2.presenter-long-headline{font-size:3.8cqw}
-.presenter-clue blockquote,.presenter-image-detail{margin:0;padding-left:1.4cqw;border-left:.25cqw solid var(--story-accent,#d89545);font-size:2.5cqw;line-height:1.24;overflow-wrap:anywhere;white-space:pre-line;overflow:auto;max-width:100%}
-.presenter-image-detail{font-size:2.15cqw}
+.presenter-clue blockquote,.presenter-image-detail{
+ margin:0;padding-left:1.4cqw;border-left:.25cqw solid var(--story-accent,#d89545);
+ font-size:2.5cqw;line-height:1.24;overflow-wrap:anywhere;white-space:pre-line;max-width:100%;
+ flex-shrink:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:7;
+}
+.presenter-image-detail{font-size:2.15cqw;-webkit-line-clamp:4}
 .presenter-clue img{display:block;max-width:100%;min-height:0;max-height:27cqw;object-fit:contain}
 .presenter-image-window{min-height:0;max-width:100%;overflow:hidden}
 .presenter-image-window img{transition:scale .28s ease-out}
