@@ -20,6 +20,24 @@ try{
  await page.locator('#board-cover').click();
  const coverEditor=page.getByRole('dialog',{name:'Customize cover'});
  await coverEditor.getByLabel('Cover note').fill('Follow the closure notice');
+ const fit=coverEditor.getByLabel('Fit mode for Current board view');
+ assert.equal(await fit.inputValue(),'fit');
+ await fit.selectOption('fill');
+ const zoom=coverEditor.getByLabel('Crop Current board view');
+ await zoom.press('End');
+ const pan=coverEditor.getByLabel('Pan Current board view. Drag or use arrow keys.');
+ await pan.press('ArrowRight');
+ await coverEditor.getByRole('button',{name:'Reset crop'}).click();
+ assert.equal(await zoom.inputValue(),'1');
+ await zoom.press('End');
+ await pan.press('ArrowRight');
+ await pan.press('ArrowDown');
+ const frame=await pan.boundingBox();
+ await page.mouse.move(frame.x+frame.width/2,frame.y+frame.height/2);
+ await page.mouse.down();
+ await page.mouse.move(frame.x+frame.width/2+22,frame.y+frame.height/2+10,{steps:4});
+ await page.mouse.up();
+
  await coverEditor.getByRole('button',{name:'Choose cover icon…'}).click();
  await page.getByLabel('Search icons').fill('calendar');
  await page.locator('[data-icon-choice=event]').click();
@@ -29,6 +47,9 @@ try{
  assert.equal(customCover.note,'Follow the closure notice');
  assert.equal(customCover.icon,'event');
  assert.equal(customCover.layers[0].title,'Current board view');
+ assert.equal(customCover.layers[0].fit,'fill');
+ assert.equal(customCover.layers[0].crop,2);
+ assert(customCover.layers[0].panX<.4&&customCover.layers[0].panY<.4);
  await page.locator('#file-menu-button').click();
  await page.locator('[data-file=cover]').click();
  await coverEditor.getByLabel('Cover note').fill('Discarded change');

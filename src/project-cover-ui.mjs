@@ -1,6 +1,6 @@
 import {chooseLibraryIcon} from './icon-library.mjs';
 import {icon} from './icons.mjs';
-import {coverColors, coverLayouts, defaultCover, coverImage} from './project-cover.mjs';
+import {coverColors, coverLayouts, defaultCover, coverImage, coverFrames, coverImageRect} from './project-cover.mjs';
 
 const element = (tag, text) => {
  const node = document.createElement(tag);
@@ -25,7 +25,7 @@ export async function coverLayer(data, title) {
  context.drawImage(image, 0, 0, canvas.width, canvas.height);
  const compressed = canvas.toDataURL('image/jpeg', .72);
  if(!coverImage(compressed)) throw Error('This image could not fit on the cover.');
- return {image:compressed, title:title.slice(0,200), crop:1};
+ return {image:compressed, title:title.slice(0,200), crop:1, fit:'fit'};
 }
 export function coverClipping(card) {
  const canvas = element('canvas');
@@ -62,17 +62,15 @@ export async function renderCover(cover) {
  ctx.fill();
  const layers=cover.layout==='Single image'?cover.layers.slice(0,1):cover.layers;
  const images=await Promise.all(layers.map(layer=>loadImage(layer.image).catch(()=>null)));
- const placements=layers.length===1?[[240,137,372,194,0]]:
-  cover.layout==='Clippings'?[[145,122,222,155,-.04],[340,121,200,147,.05],[250,182,205,120,-.03]]:
-  [[146,126,224,155,-.09],[312,116,210,148,.10],[326,178,192,120,-.04]];
+ const placements=coverFrames(cover.layout,layers.length);
  images.forEach((image,index)=>{
   if(!image)return;
-  const [x,y,width,height,angle]=placements[index],crop=layers[index].crop;
-  const scale=Math.max(width/image.width,height/image.height)*crop;
+  const [x,y,width,height,angle]=placements[index];
+  const rect=coverImageRect(layers[index],image.width,image.height,width,height);
   ctx.save();ctx.translate(x,y);ctx.rotate(angle);
   ctx.fillStyle='#fbf4e6';ctx.fillRect(-width/2-5,-height/2-5,width+10,height+10);
   ctx.beginPath();ctx.rect(-width/2,-height/2,width,height);ctx.clip();
-  ctx.drawImage(image,-image.width*scale/2,-image.height*scale/2,image.width*scale,image.height*scale);
+  ctx.drawImage(image,rect.x-width/2,rect.y-height/2,rect.width,rect.height);
   ctx.restore();
  });
  if(cover.icon){
@@ -114,7 +112,7 @@ export async function editProjectCover({current, incoming=[], sources, readSourc
  control('Project images',source);
  const file=element('input');file.type='file';file.accept='image/*';
  control('Local image',file);
- let revision=0,dragged=-1;
+ let revision=0,dragged=-1,rendering=false;
  const iconControl=button('Choose cover icon…',async()=>{
   const choice=await chooseLibraryIcon({recommended:draft.icon||'folder',label:'Clear cover icon'});
   if(choice===undefined)return;
@@ -122,10 +120,20 @@ export async function editProjectCover({current, incoming=[], sources, readSourc
   updatePreview();
  });
  labels.append(iconControl);
- async function updatePreview(){
-  const next=++revision;
-  const data=await renderCover(draft);
-  if(revision===next)preview.src=data;
+ function updatePreview(){
+  revision++;
+  if(rendering)return;
+  rendering=true;
+  requestAnimationFrame(paintPreview);
+ }
+ async function paintPreview(){
+  const next=revision;
+  try{
+   const data=await renderCover(structuredClone(draft));
+   if(revision===next&&dialog.open)preview.src=data;
+  }catch(err){if(dialog.open)error.textContent=err.message;}
+  if(dialog.open&&revision!==next)requestAnimationFrame(paintPreview);
+  else rendering=false;
  }
  function render(){
   rows.replaceChildren();
@@ -141,13 +149,61 @@ export async function editProjectCover({current, incoming=[], sources, readSourc
     event.preventDefault();const [moved]=draft.layers.splice(dragged,1);
     draft.layers.splice(index,0,moved);dragged=-1;render();
    };
+   const fit=select([['fit','Fit'],['fill','Fill']],layer.fit||'fill');
+   fit.setAttribute('aria-label','Fit mode for '+layer.title);
    const zoom=element('input');zoom.type='range';zoom.min=1;zoom.max=2;zoom.step=.05;zoom.value=layer.crop;
    zoom.setAttribute('aria-label','Crop '+layer.title);
-   zoom.oninput=()=>{layer.crop=Number(zoom.value);updatePreview();};
+   const frame=element('canvas');
+   frame.className='cover-pan-frame';
+   frame.tabIndex=0;
+   frame.setAttribute('aria-label','Pan '+layer.title+'. Drag or use arrow keys.');
+   const [, ,width,height]=coverFrames(draft.layout,draft.layers.length)[index]||coverFrames('Single image',1)[0];
+   frame.width=width;frame.height=height;
+   let image,drag;
+   function paintFrame(){
+    if(!image)return;
+    const ctx=frame.getContext('2d'),rect=coverImageRect(layer,image.width,image.height,width,height);
+    ctx.fillStyle='#fbf4e6';ctx.fillRect(0,0,width,height);
+    ctx.drawImage(image,rect.x,rect.y,rect.width,rect.height);
+    frame.classList.toggle('can-pan',rect.width>width||rect.height>height);
+   }
+   loadImage(layer.image).then(decoded=>{image=decoded;paintFrame();}).catch(()=>{frame.hidden=true;});
+   function pan(dx,dy,origin){
+    if(!image)return;
+    const rect=coverImageRect(layer,image.width,image.height,width,height);
+    for(const [key,delta,travel] of [['panX',dx,rect.width-width],['panY',dy,rect.height-height]]){
+     if(travel>0&&delta)layer[key]=Math.min(1,Math.max(0,(origin[key]??.5)-delta/travel));
+    }
+    paintFrame();updatePreview();
+   }
+   frame.onpointerdown=event=>{
+    if(event.button!==0||!frame.classList.contains('can-pan'))return;
+    drag={x:event.clientX,y:event.clientY,panX:layer.panX,panY:layer.panY};
+    frame.setPointerCapture(event.pointerId);
+   };
+   frame.onpointermove=event=>{
+    if(!drag)return;
+    const bounds=frame.getBoundingClientRect();
+    pan((event.clientX-drag.x)*width/bounds.width,(event.clientY-drag.y)*height/bounds.height,drag);
+   };
+   frame.onlostpointercapture=()=>{drag=null;};
+   frame.onkeydown=event=>{
+    const direction={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+    if(!direction)return;
+    event.preventDefault();event.stopPropagation();
+    const distance=event.shiftKey?16:4;
+    pan(direction[0]*distance,direction[1]*distance,layer);
+   };
+   fit.onchange=()=>{layer.fit=fit.value;paintFrame();updatePreview();};
+   zoom.oninput=()=>{layer.crop=Number(zoom.value);paintFrame();updatePreview();};
+   const reset=button('Reset crop',()=>{
+    layer.crop=1;delete layer.panX;delete layer.panY;zoom.value=1;
+    paintFrame();updatePreview();
+   });
    const move=delta=>{const target=index+delta;[draft.layers[index],draft.layers[target]]=[draft.layers[target],draft.layers[index]];render();};
    const up=button('Move back',()=>move(-1)),down=button('Move forward',()=>move(1));
    up.disabled=index===0;down.disabled=index===draft.layers.length-1;
-   row.append(grip,title,zoom,up,down,button('Remove',()=>{draft.layers.splice(index,1);render();}));rows.append(row);
+   row.append(grip,title,frame,fit,zoom,reset,up,down,button('Remove',()=>{draft.layers.splice(index,1);render();}));rows.append(row);
   });
   updatePreview();
  }
@@ -175,18 +231,18 @@ export async function editProjectCover({current, incoming=[], sources, readSourc
    reader.readAsDataURL(item);
   }),item.name);
  };
- layout.onchange=()=>{draft.layout=layout.value;updatePreview();};
+ layout.onchange=()=>{draft.layout=layout.value;render();};
  color.onchange=()=>{draft.color=color.value;updatePreview();};
  note.oninput=()=>{draft.note=note.value;updatePreview();};
  if(incoming.length){
-  draft.layers=incoming.slice(0,3);
+  draft.layers=structuredClone(incoming.slice(0,3));
   if(draft.layers.length>1&&draft.layout==='Single image')draft.layout=layout.value='Photo stack';
   if(current?.layers.length){
    const add=button('Add to existing cover',()=>{
     if(current.layers.length+incoming.length>3){error.textContent='The existing and new layers exceed the three-layer limit.';return;}
-    draft.layers=[...structuredClone(current.layers),...incoming];error.textContent='';render();
+    draft.layers=[...structuredClone(current.layers),...structuredClone(incoming)];error.textContent='';render();
    });
-   const replace=button('Replace cover images',()=>{draft.layers=incoming.slice(0,3);error.textContent='';render();});
+   const replace=button('Replace cover images',()=>{draft.layers=structuredClone(incoming.slice(0,3));error.textContent='';render();});
    dialog.append(heading,preview,add,replace);
   }
  }

@@ -1,3 +1,4 @@
+import {coverImageRect} from '../src/project-cover.mjs';
 import {duplicateBoard} from '../src/board-reuse.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -88,4 +89,11 @@ test('board copies remap branch endpoints, junctions and saved layout while reta
  validateProject(p);
  assert.equal(p.junctions.filter(item=>item.boardId===bare.id).length,0);
  assert.equal(bare.arrangement.freeform.length,1);
+});
+
+test('cover fit and pan share geometry and legacy layers retain their centered fill',()=>{
+ const frame=[100,100],portrait=[100,200];
+ assert.deepEqual(coverImageRect({crop:1},...portrait,...frame),{x:0,y:-50,width:100,height:200});
+ assert.deepEqual(coverImageRect({crop:1,fit:'fit'},...portrait,...frame),{x:25,y:0,width:50,height:100});
+ assert.deepEqual(coverImageRect({crop:1,fit:'fill',panY:.2},...portrait,...frame),{x:0,y:-20,width:100,height:200});
 });

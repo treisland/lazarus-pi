@@ -1,5 +1,5 @@
 .project-cover-editor { width: min(640px, 94vw); max-height: 90vh; overflow: auto; }
-.project-cover-editor > img { display: block; width: min(360px, 100%); margin: .5rem auto; }
+.project-cover-editor > img { display: block; width: min(257px, 100%); margin: .5rem auto; }
 .project-cover-editor label { display: grid; grid-template-columns: 9rem 1fr; gap: .5rem; align-items: center; margin: .4rem 0; }
 .project-cover-editor li { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; padding: .3rem 0; }
 .project-cover-editor li span { flex: 1 1 8rem; overflow-wrap: anywhere; }
@@ -10,3 +10,7 @@
 .case-desk-list .case-desk-cover-default > svg { width: 24px; }
 .case-desk-list .case-desk-cover-default small { display: none; }
 .project-cover-editor li .cover-layer-grip { flex: 0 0 auto; cursor: grab; }
+.project-cover-editor .cover-pan-frame { display: block; flex: 0 0 auto; width: min(150px, 100%); height: auto; border: 1px solid var(--border); touch-action: none; }
+.project-cover-editor .cover-pan-frame.can-pan { cursor: grab; }
+.project-cover-editor .cover-pan-frame.can-pan:active { cursor: grabbing; }
+.project-cover-editor li > select { width: auto; }

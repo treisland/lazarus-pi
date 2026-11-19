@@ -11,7 +11,27 @@ export function validCover(value) {
   Array.isArray(value.layers) && value.layers.length <= 3 &&
   value.layers.every(layer => layer && coverImage(layer.image) &&
    typeof layer.title === 'string' && layer.title.length <= 200 &&
-   Number.isFinite(layer.crop) && layer.crop >= 1 && layer.crop <= 2) &&
+   Number.isFinite(layer.crop) && layer.crop >= 1 && layer.crop <= 2 &&
+   (layer.fit===undefined||['fit','fill'].includes(layer.fit)) &&
+   ['panX','panY'].every(key=>layer[key]===undefined||
+    Number.isFinite(layer[key])&&layer[key]>=0&&layer[key]<=1)) &&
   typeof value.preview === 'string' && value.preview.length <= 300000 &&
   /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value.preview);
+}
+
+export function coverFrames(layout,count){
+ if(count===1||layout==='Single image')return [[240,137,372,194,0]];
+ return layout==='Clippings'?
+  [[145,122,222,155,-.04],[340,121,200,147,.05],[250,182,205,120,-.03]]:
+  [[146,126,224,155,-.09],[312,116,210,148,.10],[326,178,192,120,-.04]];
+}
+
+export function coverImageRect(layer,imageWidth,imageHeight,width,height){
+ const scale=Math[layer.fit==='fit'?'min':'max'](width/imageWidth,height/imageHeight)*layer.crop;
+ const w=imageWidth*scale,h=imageHeight*scale;
+ return {
+  x:(width-w)*(w>width?(layer.panX??.5):.5),
+  y:(height-h)*(h>height?(layer.panY??.5):.5),
+  width:w,height:h
+ };
 }
