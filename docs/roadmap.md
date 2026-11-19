@@ -4,23 +4,23 @@ GitHub tracking issues are linked where available. No dates or public release ar
 
 | Milestone | Tracking issue | Branch status |
 |---|---|---|
-| [1. Reliability and alpha regression](https://github.com/treisland/true-holmes/milestone/1) | [#1](https://github.com/treisland/true-holmes/issues/1) | Locally and packaged verified; manual acceptance pending |
-| [2. Evidence identity and multi-board reuse](https://github.com/treisland/true-holmes/milestone/2) | [#2](https://github.com/treisland/true-holmes/issues/2) | Locally and packaged verified; manual acceptance pending |
-| [3. Presentation framing and approved media](https://github.com/treisland/true-holmes/milestone/3) | [#3](https://github.com/treisland/true-holmes/issues/3) | Locally and packaged verified; manual acceptance pending |
-| [4. Source previews, excerpts and navigation](https://github.com/treisland/true-holmes/milestone/4) | [#4](https://github.com/treisland/true-holmes/issues/4) | Locally and packaged verified; manual acceptance pending |
-| [5. Advanced connectors and pins](https://github.com/treisland/true-holmes/milestone/5) | [#5](https://github.com/treisland/true-holmes/issues/5) | Locally and packaged verified; manual acceptance pending |
-| [6. Audio research and narration](https://github.com/treisland/true-holmes/milestone/6) | [#6](https://github.com/treisland/true-holmes/issues/6) | Locally and packaged verified; manual acceptance pending |
-| [7. Organization, folders and timelines](https://github.com/treisland/true-holmes/milestone/7) | [#7](https://github.com/treisland/true-holmes/issues/7) | Locally and packaged verified; manual acceptance pending |
-| [8. Linked notes and writing](https://github.com/treisland/true-holmes/milestone/8) | [#8](https://github.com/treisland/true-holmes/issues/8) | Locally and packaged verified; manual acceptance pending |
-| [9. Desktop distribution and recovery](https://github.com/treisland/true-holmes/milestone/9) | [#9](https://github.com/treisland/true-holmes/issues/9) | Windows portable verified; signing/update/platform prerequisites documented |
-| [10. Engineering workflow and full SDLC](https://github.com/treisland/true-holmes/milestone/10) | [#10](https://github.com/treisland/true-holmes/issues/10) | Local delivery workflow verified; CI deferred |
-| [11. Future connected research](https://github.com/treisland/true-holmes/milestone/11) | [#11](https://github.com/treisland/true-holmes/issues/11) | Planning deliverable delivered; connected implementation remains future scope |
-| [12. Person-of-interest and hierarchy boards](https://github.com/treisland/true-holmes/milestone/12) | [#12](https://github.com/treisland/true-holmes/issues/12) | Locally and packaged verified; manual acceptance pending |
-| [13. Polished tagging and tag management](https://github.com/treisland/true-holmes/milestone/13) | [#13](https://github.com/treisland/true-holmes/issues/13) | Locally and packaged verified; manual acceptance pending |
-| [14. Automated research and alerts](https://github.com/treisland/true-holmes/milestone/14) | [#14](https://github.com/treisland/true-holmes/issues/14) | Locally and packaged verified; manual acceptance pending |
-| [15. Case Desk start screen](https://github.com/treisland/true-holmes/milestone/15) | [#17](https://github.com/treisland/true-holmes/issues/17) | Locally and packaged verified; manual acceptance pending; [scope and POC](case-desk-start-screen.md) |
-| [16. Tidy board and connection cleanup](https://github.com/treisland/true-holmes/milestone/16) | [#18](https://github.com/treisland/true-holmes/issues/18) | Planned. Undoable layout and connector cleanup for Evidence boards. |
-| [17. Side-panel and full-screen media viewer](https://github.com/treisland/true-holmes/milestone/17) | [#19](https://github.com/treisland/true-holmes/issues/19) | Implemented locally; user testing pending. [Viewer guide](media-viewer.md). [Proof of concept](../design/concepts/true-holmes/media-viewer-poc.png) |
+| [1. Reliability and alpha regression](https://github.com/treisland/lazarus-pi/milestone/1) | [#1](https://github.com/treisland/lazarus-pi/issues/1) | Locally and packaged verified; manual acceptance pending |
+| [2. Evidence identity and multi-board reuse](https://github.com/treisland/lazarus-pi/milestone/2) | [#2](https://github.com/treisland/lazarus-pi/issues/2) | Locally and packaged verified; manual acceptance pending |
+| [3. Presentation framing and approved media](https://github.com/treisland/lazarus-pi/milestone/3) | [#3](https://github.com/treisland/lazarus-pi/issues/3) | Locally and packaged verified; manual acceptance pending |
+| [4. Source previews, excerpts and navigation](https://github.com/treisland/lazarus-pi/milestone/4) | [#4](https://github.com/treisland/lazarus-pi/issues/4) | Locally and packaged verified; manual acceptance pending |
+| [5. Advanced connectors and pins](https://github.com/treisland/lazarus-pi/milestone/5) | [#5](https://github.com/treisland/lazarus-pi/issues/5) | Locally and packaged verified; manual acceptance pending |
+| [6. Audio research and narration](https://github.com/treisland/lazarus-pi/milestone/6) | [#6](https://github.com/treisland/lazarus-pi/issues/6) | Locally and packaged verified; manual acceptance pending |
+| [7. Organization, folders and timelines](https://github.com/treisland/lazarus-pi/milestone/7) | [#7](https://github.com/treisland/lazarus-pi/issues/7) | Locally and packaged verified; manual acceptance pending |
+| [8. Linked notes and writing](https://github.com/treisland/lazarus-pi/milestone/8) | [#8](https://github.com/treisland/lazarus-pi/issues/8) | Locally and packaged verified; manual acceptance pending |
+| [9. Desktop distribution and recovery](https://github.com/treisland/lazarus-pi/milestone/9) | [#9](https://github.com/treisland/lazarus-pi/issues/9) | Windows portable verified; signing/update/platform prerequisites documented |
+| [10. Engineering workflow and full SDLC](https://github.com/treisland/lazarus-pi/milestone/10) | [#10](https://github.com/treisland/lazarus-pi/issues/10) | Local delivery workflow verified; CI deferred |
+| [11. Future connected research](https://github.com/treisland/lazarus-pi/milestone/11) | [#11](https://github.com/treisland/lazarus-pi/issues/11) | Planning deliverable delivered; connected implementation remains future scope |
+| [12. Person-of-interest and hierarchy boards](https://github.com/treisland/lazarus-pi/milestone/12) | [#12](https://github.com/treisland/lazarus-pi/issues/12) | Locally and packaged verified; manual acceptance pending |
+| [13. Polished tagging and tag management](https://github.com/treisland/lazarus-pi/milestone/13) | [#13](https://github.com/treisland/lazarus-pi/issues/13) | Locally and packaged verified; manual acceptance pending |
+| [14. Automated research and alerts](https://github.com/treisland/lazarus-pi/milestone/14) | [#14](https://github.com/treisland/lazarus-pi/issues/14) | Locally and packaged verified; manual acceptance pending |
+| [15. Case Desk start screen](https://github.com/treisland/lazarus-pi/milestone/15) | [#17](https://github.com/treisland/lazarus-pi/issues/17) | Locally and packaged verified; manual acceptance pending; [scope and POC](case-desk-start-screen.md) |
+| [16. Tidy board and connection cleanup](https://github.com/treisland/lazarus-pi/milestone/16) | [#18](https://github.com/treisland/lazarus-pi/issues/18) | Planned. Undoable layout and connector cleanup for Evidence boards. |
+| [17. Side-panel and full-screen media viewer](https://github.com/treisland/lazarus-pi/milestone/17) | [#19](https://github.com/treisland/lazarus-pi/issues/19) | Implemented locally; user testing pending. [Viewer guide](media-viewer.md). [Proof of concept](../design/concepts/true-holmes/media-viewer-poc.png) |
 | [18. Drag-and-drop and paste evidence](#18-drag-and-drop-and-paste-evidence) | Local scope | User accepted November 17, 2026; [guide](board-intake.md) |
 | [19. Video citation cards and shared playback](#19-video-citation-cards-and-shared-playback) | Pending | Planned |
 | [20. Notebook and on-board voice notes](notebook-and-voice-notes.md) | Local scope | User accepted November 17, 2026 |
@@ -31,16 +31,16 @@ GitHub tracking issues are linked where available. No dates or public release ar
 | [25. Card typography and optional information](card-typography.md) | Local scope | Implemented and locally verified; user testing pending |
 | [26. Case Desk clarity and file workflows](case-desk-clarity.md) | Local scope | User accepted November 17, 2026 |
 | [27. Workspace themes and Gilded Noir](workspace-appearance.md) | Local scope | User accepted November 17, 2026 |
-| [28. Connection toolbar, clearer pins and staged defaults](https://github.com/treisland/true-holmes/milestone/18) | [Scope and testing](connection-workbench.md) | User accepted November 17, 2026 |
-| [29. Direct board editing, stacking and focus navigation](https://github.com/treisland/true-holmes/milestone/19) | [Scope and testing](direct-board-actions.md) | User accepted November 17, 2026 |
+| [28. Connection toolbar, clearer pins and staged defaults](https://github.com/treisland/lazarus-pi/milestone/18) | [Scope and testing](connection-workbench.md) | User accepted November 17, 2026 |
+| [29. Direct board editing, stacking and focus navigation](https://github.com/treisland/lazarus-pi/milestone/19) | [Scope and testing](direct-board-actions.md) | User accepted November 17, 2026 |
 | [30. Add events directly from Timeline](#30-add-events-directly-from-timeline) | [Scope and testing](timeline-and-relationship-workspaces.md) | Implemented and locally verified; user testing pending |
 | [31. Evidence and Relationships workspaces](#31-evidence-and-relationships-workspaces) | [Scope and testing](timeline-and-relationship-workspaces.md) | Implemented and locally verified; user testing pending |
-| [32. Voice-note discovery, Notebook timestamps and evidence lifecycle](https://github.com/treisland/true-holmes/milestone/20) | [Scope and testing](notes-voice-and-evidence-lifecycle.md) | Implemented and locally verified; user testing pending |
-| [33. Audio attachments and person-focused evidence](https://github.com/treisland/true-holmes/milestone/21) | [Scope and testing](audio-and-person-evidence.md) | Implemented and locally verified; user testing pending |
-| [34. Canvas-first Evidence board](https://github.com/treisland/true-holmes/milestone/22) | Acceptance criteria in milestone | Implemented on branch, display acceptance pending |
-| [39. Evidence board UX polish](https://github.com/treisland/true-holmes/milestone/28) | [Design concepts](../design/concepts/true-holmes/) | Implemented; user testing pending |
-| [40. Witness Statements and Claims](https://github.com/treisland/true-holmes/milestone/29) | [Newsroom sample walkthrough](expanded-sample.md#try-witness-statements-and-claims) | Implemented and demo-verified; user testing pending |
-| [41. Hypothesis Review and Claims Dashboard](https://github.com/treisland/true-holmes/milestone/30) | [Scope and verification](hypothesis-review.md) | Complete and user accepted November 18, 2026 |
+| [32. Voice-note discovery, Notebook timestamps and evidence lifecycle](https://github.com/treisland/lazarus-pi/milestone/20) | [Scope and testing](notes-voice-and-evidence-lifecycle.md) | Implemented and locally verified; user testing pending |
+| [33. Audio attachments and person-focused evidence](https://github.com/treisland/lazarus-pi/milestone/21) | [Scope and testing](audio-and-person-evidence.md) | Implemented and locally verified; user testing pending |
+| [34. Canvas-first Evidence board](https://github.com/treisland/lazarus-pi/milestone/22) | Acceptance criteria in milestone | Implemented on branch, display acceptance pending |
+| [39. Evidence board UX polish](https://github.com/treisland/lazarus-pi/milestone/28) | [Design concepts](../design/concepts/true-holmes/) | Implemented; user testing pending |
+| [40. Witness Statements and Claims](https://github.com/treisland/lazarus-pi/milestone/29) | [Newsroom sample walkthrough](expanded-sample.md#try-witness-statements-and-claims) | Implemented and demo-verified; user testing pending |
+| [41. Hypothesis Review and Claims Dashboard](https://github.com/treisland/lazarus-pi/milestone/30) | [Scope and verification](hypothesis-review.md) | Complete and user accepted November 18, 2026 |
 
 ## 18. Drag-and-drop and paste evidence
 
@@ -94,7 +94,7 @@ GitHub tracking issues are linked where available. No dates or public release ar
 - Support bulk status changes, tagging, archiving, and restoring with Undo. Put cleanup under **Manage evidence** and label the scope of removal and deletion actions.
 - Verify that switching views preserves filters and selection, that editing a record keeps the review queue usable when the record drops out of the active filter, and that Undo restores the affected records after a bulk change.
 
-[GitHub milestone](https://github.com/treisland/true-holmes/milestone/25) · [Review and editing](../design/concepts/true-holmes/evidence-redesign-review-poc.png) · [Bulk management](../design/concepts/true-holmes/evidence-redesign-management-poc.png) · [Grid with portraits and media](../design/concepts/true-holmes/evidence-redesign-grid-poc.png)
+[GitHub milestone](https://github.com/treisland/lazarus-pi/milestone/25) · [Review and editing](../design/concepts/true-holmes/evidence-redesign-review-poc.png) · [Bulk management](../design/concepts/true-holmes/evidence-redesign-management-poc.png) · [Grid with portraits and media](../design/concepts/true-holmes/evidence-redesign-grid-poc.png)
 
 Branch: codex/roadmap-local-implementation. Build: 1.0.0-alpha.2. [Manual test guide](manual-test-roadmap.md).
 

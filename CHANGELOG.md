@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.11
+
+- True Holmes is now Lazarus PI, with a magnifying-glass logo and Windows icon. Existing investigation folders and local drafts still work.
+- Research bundle exports and imports use the new `.lpbundle` format.
+
 ## 1.0.0-alpha.10 — 2026-11-19
 
 - Review existing connections after placing linked evidence. Search and select individual connections or all visible matches. Reuse shared claims and their citations, or copy board-only connections for independent editing.

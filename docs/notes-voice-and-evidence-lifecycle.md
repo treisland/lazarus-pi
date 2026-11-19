@@ -1,6 +1,6 @@
 # 32. Voice-note discovery, Notebook timestamps and evidence lifecycle
 
-[GitHub milestone](https://github.com/treisland/true-holmes/milestone/20) · Branch `codex/notes-voice-and-evidence-lifecycle` · Baseline commit `6051ecf`.
+[GitHub milestone](https://github.com/treisland/lazarus-pi/milestone/20) · Branch `codex/notes-voice-and-evidence-lifecycle` · Baseline commit `6051ecf`.
 
 ## Included behavior
 

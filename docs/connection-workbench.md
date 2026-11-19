@@ -1,6 +1,6 @@
 # Milestone 28: Connection toolbar, clearer pins and staged board defaults
 
-[GitHub milestone](https://github.com/treisland/true-holmes/milestone/18). Local roadmap number 28; GitHub assigned tracking number 18.
+[GitHub milestone](https://github.com/treisland/lazarus-pi/milestone/18). Local roadmap number 28; GitHub assigned tracking number 18.
 
 Status: implemented locally; full automatic development gate passed November 17, 2026. User accepted manual testing November 17, 2026. Packaged verification pending. Branch: `codex/roadmap-local-implementation`.
 

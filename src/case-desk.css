@@ -41,8 +41,7 @@ body.case-desk-open > .workspace { display: none !important; }
   background: #171817;
 }
 .case-desk-brand { display: flex; align-items: center; gap: 16px; font: 600 21px Georgia, serif; }
-.case-desk-brand-mark { position: relative; width: 20px; height: 22px; border: 1.5px solid #d46f59; }
-.case-desk-brand-mark::after { content: ""; position: absolute; inset: -6px 4px 4px -6px; border: 1.5px solid #d46f59; }
+.case-desk-brand-mark { width: 28px; height: 28px; flex-shrink: 0; background: url("lazarus-pi.svg") center/contain no-repeat; }
 .case-desk-local { color: var(--desk-muted); font-size: 10px; letter-spacing: .16em; }
 .case-desk-main { max-width: 1530px; margin: 0 auto; padding: 38px 38px 0; }
 .case-desk-heading { display: flex; justify-content: space-between; align-items: center; gap: 26px; margin-bottom: 32px; }

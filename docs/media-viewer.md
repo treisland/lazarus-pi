@@ -1,6 +1,6 @@
 # Side-panel and full-screen media viewer
 
-[Milestone 17](https://github.com/treisland/true-holmes/milestone/17) · [Issue #19](https://github.com/treisland/true-holmes/issues/19)
+[Milestone 17](https://github.com/treisland/lazarus-pi/milestone/17) · [Issue #19](https://github.com/treisland/lazarus-pi/issues/19)
 
 Implemented locally; user testing pending. This is subsequent work beyond the previously packaged milestones 1–15 candidate. Run the workspace with `npm start`; the existing portable release does not contain these changes.
 

@@ -1,6 +1,6 @@
 # Case Desk start screen
 
-[Milestone 15](https://github.com/treisland/true-holmes/milestone/15) · [Tracking issue #17](https://github.com/treisland/true-holmes/issues/17)
+[Milestone 15](https://github.com/treisland/lazarus-pi/milestone/15) · [Tracking issue #17](https://github.com/treisland/lazarus-pi/issues/17)
 
 Status: integrated and locally verified in the alpha.2 candidate. Targeted verification passes 9 catalog/domain checks and 9 Electron journeys. The full 223-check local gate and all 15 packaged suites pass, including the nine Case Desk journeys. Maintainer manual acceptance remains pending.
 
@@ -40,7 +40,7 @@ Templates for Research, Timeline, People & Relationships and Story are a later f
 
 First launch presents useful New, Open and Sample actions without empty recent-project clutter. The sample is an independent writable copy; new/sample investigations persist as recoverable managed drafts until the user chooses a project folder. Resume restores validated board/panel/selection/framing or story workspace context. Recent investigations use bounded previews of actual board geometry, with local search, persistent pins and removal that leaves project files intact.
 
-Missing or moved folders offer Locate/Remove actions. Project-folder, project.json and .thbundle drops use native file capabilities and the existing validated open/import flows. Recovery rows include precise timestamps and identifying draft locations. Reopen last investigation is a persisted opt-in; unavailable or slow folders return to Case Desk with actionable status. Case Desk supports a compact launch window; entering an investigation restores the editor's normal bounds.
+Missing or moved folders offer Locate/Remove actions. Project-folder, project.json and .lpbundle drops use native file capabilities and the existing validated open/import flows. Recovery rows include precise timestamps and identifying draft locations. Reopen last investigation is a persisted opt-in; unavailable or slow folders return to Case Desk with actionable status. Case Desk supports a compact launch window; entering an investigation restores the editor's normal bounds.
 
 The checked acceptance items above reflect local automated verification, not maintainer approval. Run `npm run test:case-desk` for the 9 catalog/domain checks and 9 Electron journeys. These cover local catalog persistence, workspace restoration, independent samples, startup preference/fallback, missing folders, recovery, native-backed drops, cancellation, locks and late-attachment cleanup. The complete combined gate and packaged verification also pass; see [the test report](local-test-report.md). Keyboard usability, contrast, smaller-window comfort and reduced motion remain pending manual acceptance.
 

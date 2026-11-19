@@ -13,7 +13,7 @@ const root=process.cwd(),temp=await fs.mkdtemp(path.join(os.tmpdir(),'true-holme
 const projectDir=path.join(temp,'project');await fs.mkdir(projectDir);
 await fs.mkdir('test-results',{recursive:true});
 const fixture=path.join(temp,'fixture.png');await fs.writeFile(fixture,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=','base64'));
-const env={...process.env,TH_TEST_DIR:projectDir,TH_TEST_ASSET:fixture,TH_TEST_USERDATA:path.join(temp,'profile'),TH_TEST_EXPORT:path.join(temp,'export.thbundle')};delete env.ELECTRON_RUN_AS_NODE;
+const env={...process.env,TH_TEST_DIR:projectDir,TH_TEST_ASSET:fixture,TH_TEST_USERDATA:path.join(temp,'profile'),TH_TEST_EXPORT:path.join(temp,'export.lpbundle')};delete env.ELECTRON_RUN_AS_NODE;
 const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||require('electron'),args:process.env.TH_PACKAGED_EXE?[]:['.'],cwd:root,env,timeout:30000});
 const page=await app.firstWindow();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
 const checks=[];async function check(name,fn){await fn();checks.push(name);console.log('PASS '+name);}

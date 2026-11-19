@@ -1,18 +1,20 @@
-# True Holmes
+# Lazarus PI
 
-True Holmes is a local-first Windows app for visual investigations and storytelling. Build evidence boards, trace claims back to sources, and turn your research into a story you can present or export offline.
+![Lazarus PI magnifying glass and wordmark](docs/lazarus-pi-logo.png)
 
-**1.0.0-alpha.10 · Windows x64**
+Lazarus PI is a local-first Windows app for visual investigations and storytelling. Build evidence boards, trace claims back to sources, and turn your research into a story you can present or export offline.
 
-![True Holmes Family board showing one branching connection from Mom and Dad to Son and Daughter, labeled Parent of and Child of](docs/screenshots/branching-family.png)
+**1.0.0-alpha.11 · Windows x64**
+
+![Lazarus PI Family board showing one branching connection from Mom and Dad to Son and Daughter, labeled Parent of and Child of](docs/screenshots/branching-family.png)
 
 ## Get started
 
 **From source.** Install Node.js 22.13 or newer, then run these commands in PowerShell. Cloning the private repository and installing dependencies require internet access. The sample and ordinary research workflows run offline.
 
 ```powershell
-git clone https://github.com/treisland/true-holmes.git
-cd true-holmes
+git clone https://github.com/treisland/lazarus-pi.git
+cd lazarus-pi
 npm ci
 node node_modules/electron/install.js
 npm start
@@ -39,7 +41,7 @@ npm run package
 npm run check:packaged
 ```
 
-Launch `release/True Holmes-win32-x64/True Holmes.exe` with the entire folder intact. The Windows x64 build is unsigned and includes the media renderer. [Third-party notices](THIRD_PARTY_NOTICES.md) · [FFmpeg build provenance](licenses/ffmpeg-provenance.json)
+Launch `release/Lazarus PI-win32-x64/Lazarus PI.exe` with the entire folder intact. The Windows x64 build is unsigned and includes the media renderer. [Third-party notices](THIRD_PARTY_NOTICES.md) · [FFmpeg build provenance](licenses/ffmpeg-provenance.json)
 
 ## Project files and alpha scope
 

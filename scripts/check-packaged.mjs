@@ -4,8 +4,8 @@ import {createHash} from 'node:crypto';
 import {spawn,execFileSync} from 'node:child_process';
 
 const root=process.cwd(),pkg=JSON.parse(await fs.readFile('package.json','utf8'));
-const output=path.join(root,'release','True Holmes-'+process.platform+'-'+process.arch);
-const executable=process.env.TH_PACKAGED_EXE||path.join(output,process.platform==='win32'?'True Holmes.exe':process.platform==='darwin'?'True Holmes.app/Contents/MacOS/True Holmes':'True Holmes');
+const output=path.join(root,'release',pkg.productName+'-'+process.platform+'-'+process.arch);
+const executable=process.env.TH_PACKAGED_EXE||path.join(output,process.platform==='win32'?pkg.productName+'.exe':process.platform==='darwin'?pkg.productName+'.app/Contents/MacOS/'+pkg.productName:pkg.productName);
 await fs.access(executable).catch(()=>{throw Error('Build the portable application first with npm run package. Missing: '+executable);});
 const resources=path.join(path.dirname(executable),'resources');
 const manifest=JSON.parse(await fs.readFile(path.join(resources,'build-manifest.json'),'utf8'));

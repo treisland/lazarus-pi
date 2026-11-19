@@ -18,10 +18,10 @@ The editor retains its saved-state indicator and provides Choose permanent locat
 
 ## Opening, importing and sharing
 
-- **Open investigation…** explains three choices before the native picker: open an investigation folder, select its project.json, or import a .thbundle. Ordinary images, PDFs and video belong under Add evidence.
+- **Open investigation…** explains three choices before the native picker: open an investigation folder, select its project.json, or import a .lpbundle. Ordinary images, PDFs and video belong under Add evidence.
 - **Import bundle…** previews the investigation name, board/source counts and the inclusion of private research. The user chooses a parent folder and confirms a readable destination such as `Harbor case (imported)`. A collision gets a new numbered folder; the source bundle and existing investigation are unchanged.
-- **Backup & share…** distinguishes an editable research bundle (.thbundle, including private research and original sources) from an audience story (.html, approved audience content with private research excluded). If no story view exists, the audience option explains the prerequisite and leads to Story.
-- Folder drops explain that they open the existing investigation in place. Bundle drops use the same separate-copy import review. The existing drop area identifies the supported folder/project.json/.thbundle inputs.
+- **Backup & share…** distinguishes an editable research bundle (.lpbundle, including private research and original sources) from an audience story (.html, approved audience content with private research excluded). If no story view exists, the audience option explains the prerequisite and leads to Story.
+- Folder drops explain that they open the existing investigation in place. Bundle drops use the same separate-copy import review. The existing drop area identifies the supported folder/project.json/.lpbundle inputs.
 
 ## Manual testing
 

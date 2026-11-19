@@ -1,6 +1,6 @@
 # Milestone 29: Direct board editing, stacking and focus navigation
 
-[GitHub tracking milestone](https://github.com/treisland/true-holmes/milestone/19). Local roadmap number 29; GitHub assigned tracking number 19.
+[GitHub tracking milestone](https://github.com/treisland/lazarus-pi/milestone/19). Local roadmap number 29; GitHub assigned tracking number 19.
 
 Status: implemented locally; full development gate passed November 17, 2026. User accepted this milestone and the context-menu flyout fix November 17, 2026. Packaged verification pending. Branch: `codex/roadmap-local-implementation`.
 

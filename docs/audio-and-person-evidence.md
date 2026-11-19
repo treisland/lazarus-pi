@@ -1,6 +1,6 @@
 # 33. Audio attachments and person-focused evidence
 
-[GitHub milestone](https://github.com/treisland/true-holmes/milestone/21) · Branch `codex/audio-and-person-evidence` · Baseline `507e6ab`.
+[GitHub milestone](https://github.com/treisland/lazarus-pi/milestone/21) · Branch `codex/audio-and-person-evidence` · Baseline `507e6ab`.
 
 ## Audio attachment
 
