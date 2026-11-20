@@ -23,3 +23,13 @@ The source inbox retains captured versions and per-resource outcomes. Use **Atta
 Run `npm run test:gumshoe-jobs` for offline fixture coverage of RSS, Firecrawl, Brave discovery, model proposals, scheduling, source versions, and the desktop review journey.
 
 **Web crawl** jobs can run without a seed URL. Supply a search query, an approved domain, and a result limit. Choose Brave Search, Firecrawl Search, or a compatible OpenAI model. Watson runs the search each time, captures the approved pages, and compares them with previous runs. Direct capture rejects redirects outside the approved search domain. Search providers receive the configured search query and domain, while the job’s analysis model receives the captured material. Capture-only output skips the analysis call.
+
+## Live search and monitoring
+
+[GitHub milestone 43](https://github.com/treisland/lazarus-pi/milestone/43)
+
+Open **Jobs → Search the web** to preview results with a saved Brave or Firecrawl key. A preview requires no model and accepts an optional domain. Brave supports Web and News with 24-hour or seven-day filters. Firecrawl supports Web with an additional one-hour filter. Open a result or add it to the job's sources for capture on a run.
+
+Enter an approved domain, then choose **Use this search in a monitor** and **Save job**. Watson starts with capture-only output. Adjust the interval or select a model and analysis outputs as needed. Scheduled searches run while the case is open. If time has elapsed beyond the selected window, Watson widens the next search to leave an overlap and catch up. Results are limited to what the provider has indexed and returned.
+
+Open **Run history** to see matches, new captures, updated or unchanged pages, capture failures, and whether the result limit was reached. Watson retries failed captures on later runs even if those URLs fall out of the search results. Review shows the reported date when supplied, along with first-seen and most recent capture times. For a known page or feed, configure it directly as a resource. Job captures using Firecrawl Scrape request a fresh copy.

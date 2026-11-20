@@ -53,7 +53,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const resources = job.resources.map(item => item.kind === 'evidence'
       ? { ...item, text: project.evidence.find(evidence => evidence.id === item.value)?.text?.slice(0, 10000), private: project.evidence.find(evidence => evidence.id === item.value)?.private } : item);
     const previous = job.captures.map(item => ({
-      key: item.key, hash: item.analyzed || '',
+      key: item.key, hash: item.analyzed || '', capturedHash: item.versions.at(-1).hash,
       text: (item.versions.find(version => version.hash === item.reviewed)?.text || '').slice(0, 2500),
     }));
     const selectedRecords = project.evidence.filter(item => job.resources.some(resource => resource.kind === 'evidence' && resource.value === item.id));
@@ -63,7 +63,9 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       ...(job.output.includes('claims') ? (project.investigationClaims || []).filter(item => item.status === 'open').map(item => ({
         id: item.id, type: 'claim', title: item.title.slice(0, 200), aliases: '', text: item.rationale.slice(0, 500), date: '',
       })) : [])].slice(0, 100);
-    const input = { resources, previous, targets, provider: job.provider, model: job.model, goal: job.goal, task: job.task, instructions: job.instructions, output: job.output, discovery: job.discovery, reanalyze };
+    const previousSearchAt = job.schedule.kind !== 'manual'
+      ? job.runs.find(entry => entry.search && !entry.search.searchFailed)?.at : undefined;
+    const input = { previousSearchAt, resources, previous, targets, provider: job.provider, model: job.model, goal: job.goal, task: job.task, instructions: job.instructions, output: job.output, discovery: job.discovery, retrySearchURLs: job.runs.find(entry => entry.search)?.search.retryURLs, reanalyze };
     const stillCurrent = () => active === owner && generation === owner.generation && getProject().id === owner.caseId;
     try {
       updateJob(job.id, current => {
@@ -201,14 +203,26 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       finally { importer.value = ''; }
     };
     const discovery = make('details');
-    const query = field('text', job?.discovery?.query || ''); query.maxLength = 300;
-    const domain = field('text', job?.discovery?.domain || ''); domain.maxLength = 200;
-    const limit = select([1, 2, 3, 4, 5].map(value => [String(value), String(value)]), String(job?.discovery?.limit || 3));
+    const query = field('text', job?.discovery?.query || preset.discovery?.query || ''); query.maxLength = 300;
+    const domain = field('text', job?.discovery?.domain || preset.discovery?.domain || ''); domain.maxLength = 200;
+    const limit = select([1, 2, 3, 4, 5, 10, 15, 20].map(value => [String(value), String(value)]), String(job?.discovery?.limit || 10));
     const backends = [['brave', 'Brave Search'], ['firecrawl', 'Firecrawl Search'], ['model', 'OpenAI model web search']];
     const available = name => name === 'model'
       ? provider.value === 'openai' && Boolean(connections.openai?.hasKey)
       : Boolean(connections[name]?.hasKey);
     const backend = select([['', 'Set up a search provider'], ...backends], job?.discovery?.backend || (job?.discovery ? 'brave' : backends.find(([name]) => available(name))?.[0]));
+    const mode = select([['web', 'Web'], ['news', 'News']], job?.discovery?.mode || 'web');
+    const freshness = select([['any', 'Any time'], ['hour', 'Past hour'], ['day', 'Past 24 hours'], ['week', 'Past week']], job?.discovery?.freshness || 'any');
+    const searchSettings = () => ({ backend: backend.value, query: query.value.trim(), domain: domain.value.trim().toLowerCase(), limit: Number(limit.value), mode: mode.value, freshness: freshness.value });
+    function refreshSearchOptions() {
+      mode.options[1].disabled = backend.value !== 'brave';
+      if (mode.selectedOptions[0].disabled) mode.value = 'web';
+      for (const option of freshness.options) {
+        option.disabled = option.value === 'hour' ? backend.value !== 'firecrawl' : option.value !== 'any' && backend.value === 'model';
+      }
+      if (freshness.selectedOptions[0].disabled) freshness.value = 'any';
+    }
+    backend.onchange = refreshSearchOptions;
     function refreshSearchProviders() {
       for (const option of backend.options) {
         if (!option.value) { option.disabled = true; continue; }
@@ -218,17 +232,56 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       }
       if (!job?.discovery && !available(backend.value)) backend.value = backends.find(([name]) => available(name))?.[0] || '';
     }
-    provider.addEventListener('change', refreshSearchProviders);
+    provider.addEventListener('change', () => { refreshSearchProviders(); refreshSearchOptions(); });
     refreshSearchProviders();
-    discovery.open = Boolean(job?.discovery);
+    refreshSearchOptions();
+    discovery.open = Boolean(job?.discovery || preset.task === 'web');
+    const preview = make('section');
+    preview.setAttribute('aria-live', 'polite');
+    const search = button('Search now', async () => {
+      const config = searchSettings();
+      if (!config.query) { query.focus(); preview.textContent = 'Enter a search query.'; return; }
+      if (!['brave', 'firecrawl'].includes(config.backend)) { preview.textContent = 'Choose Brave Search or Firecrawl to preview results.'; return; }
+      search.disabled = true;
+      preview.textContent = 'Searching...';
+      try {
+        const result = await desktop.searchWatson(config);
+        if (!preview.isConnected || JSON.stringify(config) !== JSON.stringify(searchSettings())) return;
+        preview.replaceChildren(make('p', result.results.length ? result.results.length + ' results' + (result.limitReached ? ' (result limit reached)' : '') : 'No matching results.'));
+        for (const hit of result.results) {
+          const row = make('article');
+          row.append(button(hit.title, () => desktop.openResearchURL(hit.url)),
+            make('small', [new URL(hit.url).hostname, hit.reportedDate].filter(Boolean).join(' / ')),
+            make('p', hit.description),
+            button('Add to job sources', () => {
+              if (resources.some(item => item.kind === 'url' && canonicalURL(item.value) === canonicalURL(hit.url))) return;
+              if (resources.length >= 20) throw new Error('This job already has 20 sources.');
+              resources.push({ kind: 'url', title: hit.title, value: hit.url, capture: 'direct' });
+              renderResources();
+            }));
+          preview.append(row);
+        }
+        if (!job) preview.append(button('Use this search in a monitor', () => {
+          if (!domain.value.trim()) { domain.focus(); preview.prepend(make('p', 'Enter an approved domain for scheduled discovery.')); return; }
+          if (schedule.value === 'manual') { schedule.value = 'interval'; showSchedule(); }
+          if (!title.value) title.value = config.query.slice(0, 180);
+          if (!goal.value) { goal.value = config.query; renderPrompt(); }
+          save.focus();
+        }));
+      } catch (error) { preview.textContent = error.message; }
+      finally { search.disabled = false; }
+    });
+    for (const control of [query, domain, limit, mode, freshness, backend, provider]) control.addEventListener('input', () => preview.replaceChildren());
     discovery.append(make('summary', 'Web search'), label('Search provider', backend), label('Discovery query', query), label('Approved domain', domain),
-      label('Maximum results', limit), make('p', 'Set up Brave Search or Firecrawl in Watson settings, or select a compatible OpenAI model. Web crawl jobs need a search query and approved domain.'));
+      label('Search type', mode), label('Time window', freshness), label('Maximum results', limit),
+      make('p', 'A domain is optional for previews and required to save discovery as a job. Search previews do not use a model.'), search, preview);
     sourcePanel.append(make('h3', 'Resources'), resourceList, addResource, label('Import text excerpt', importer), discovery,
       make('p', 'Selected resources and case comparison context are sent to the job model during analysis. Firecrawl receives the URLs you assign to it.'));
     renderResources();
     const footer = make('footer'), save = make('button', 'Save job'); save.className = 'primary'; save.type = 'submit';
     footer.append(button('Cancel', showList), save);
-    setup.append(settings, sourcePanel, footer); body.append(setup);
+    setup.append(...(preset.task === 'web' ? [sourcePanel, settings] : [settings, sourcePanel]), footer); body.append(setup);
+    if (preset.task === 'web') query.focus();
     setup.onsubmit = event => {
       event.preventDefault();
       try {
@@ -240,11 +293,14 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
         if (task.value !== 'capture' && enabled.some(id => id !== 'capture') && !provider.value) throw new Error('Choose a saved model connection.');
         const candidate = newJob({ title: title.value, task: task.value, goal: goal.value, instructions: instructions.value,
           output: enabled, provider: provider.value, model: (provider.value === job?.provider ? job?.model : connections[provider.value]?.model) || connections[provider.value]?.model, destination: destination.value, resources,
-          schedule: schedule.value === 'interval' ? { kind: 'interval', every: Number(every.value), unit: unit.value } : { kind: schedule.value, time: time.value }, discovery: query.value.trim() ? { backend: backend.value, query: query.value.trim(), domain: domain.value.trim().toLowerCase(), limit: Number(limit.value) } : null });
+          schedule: schedule.value === 'interval' ? { kind: 'interval', every: Number(every.value), unit: unit.value } : { kind: schedule.value, time: time.value }, discovery: query.value.trim() ? searchSettings() : null });
         if (caseId !== getProject().id) throw new Error('The case changed.');
         if (job) updateJob(job.id, saved => {
           if (saved.startedAt) throw new Error('Wait for the current run before editing this job.');
           const { id, captures, runs, findings, paused } = saved;
+          if (JSON.stringify(saved.discovery) !== JSON.stringify(candidate.discovery)) {
+            for (const run of runs) if (run.search) run.search.retryURLs = [];
+          }
           Object.assign(saved, candidate, { id, captures, runs, findings, paused });
         }, true);
         else edit(project => jobsState(project).jobs.push(candidate));
@@ -266,6 +322,9 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       if (capture.reviewed === latest.hash && !pending.length) continue;
       const panel = make('article'); panel.className = 'gumshoe-job-capture';
       panel.append(make('h3', capture.title), make('p', capture.versions.length + ' observed versions · ' + dateLabel(latest.at)));
+      if (capture.reportedDate) panel.append(make('p', 'Reported date: ' + capture.reportedDate));
+      if (capture.firstSeenAt) panel.append(make('p', 'First seen: ' + dateLabel(capture.firstSeenAt)));
+      if (capture.lastCapturedAt) panel.append(make('p', 'Last captured: ' + dateLabel(capture.lastCapturedAt)));
       if (capture.url) {
         panel.append(button('Open original', () => desktop.openResearchURL(capture.url)));
         if (!job.resources.some(item => ['url', 'rss'].includes(item.kind) && canonicalURL(item.capture === 'transcript' ? youtubeWatchURL(item.value) : item.value) === capture.key)) {
@@ -331,7 +390,9 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
   function render() {
     heading.textContent = 'Watson Jobs';
     status.textContent = progress;
-    body.replaceChildren(button('New job', () => editor(), true));
+    body.replaceChildren(button('New job', () => editor(), true), button('Search the web', () => editor(null, {
+      task: 'web', output: ['capture'],
+    })));
     const jobs = current();
     if (!selected()) selectedId = jobs[0]?.id || null;
     if (!jobs.length) body.append(make('p', 'Create a job to capture sources or monitor changes while this case is open.'));
@@ -375,6 +436,14 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       const run = make('details');
       run.open = index === 0 && !job.startedAt;
       run.append(make('summary', past[entry.status] + ' · ' + dateLabel(entry.at)), make('p', entry.summary));
+      if (entry.search) {
+        const { search } = entry;
+        const state = search.searchFailed ? 'Search failed' : !search.matches ? 'No search matches'
+          : search.unchanged && !search.newLinks && !search.updated && !search.failed ? 'All captured results previously seen' : search.matches + ' matches';
+        run.append(make('p', [state, search.newLinks + ' new sources captured', search.updated + ' updated',
+          search.unchanged + ' unchanged', search.captured + ' total captured', search.failed + ' capture failures',
+          search.limitReached ? 'Result limit reached' : '', search.retryURLs.length ? search.retryURLs.length + ' queued to retry' : ''].filter(Boolean).join(' / ')));
+      }
       if (entry.log?.length) {
         const log = make('ol'); log.className = 'gumshoe-job-log';
         log.append(...entry.log.map(logLine)); run.append(log);

@@ -65,7 +65,7 @@ const modeInstructions = {
 
 const normalized = text => text.replace(/\s+/g, ' ').trim();
 
-export async function capture(value, connector, signal, { fullMarkdown = false } = {}) {
+export async function capture(value, connector, signal, { fullMarkdown = false, maxAge } = {}) {
   const url = new URL(value);
   url.hash = '';
   if (!connector) {
@@ -83,7 +83,7 @@ export async function capture(value, connector, signal, { fullMarkdown = false }
   const response = await fetch('https://api.firecrawl.dev/v2/scrape', {
     method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(fullMarkdown ? 60000 : 25000)]),
     headers: { Authorization: `Bearer ${connector}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url: url.href, formats: ['markdown'], onlyMainContent: true }),
+    body: JSON.stringify({ url: url.href, formats: ['markdown'], onlyMainContent: true, maxAge }),
   });
   if (!response.ok) throw new Error('Capture failed.');
   const { data } = await boundedJson(response, 2 * 1024 * 1024);

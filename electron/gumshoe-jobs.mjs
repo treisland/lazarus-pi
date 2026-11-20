@@ -6,7 +6,9 @@ import research from './research-fetch.cjs';
 import { canonicalURL, validPublicURL } from '../src/research-watches.mjs';
 import { jobAnalysisRules } from '../src/gumshoe-jobs-model.mjs';
 import { capture } from './gumshoe-run.mjs';
-import { boundedJson, connectionOptions, runModel, searchWithModel } from './gumshoe-model.mjs';
+import { connectionOptions, runModel, searchWithModel } from './gumshoe-model.mjs';
+
+import { approvedHost, discoverySchema, monitoringFreshness, searchWatson, supportsSearchOptions } from './gumshoe-search.mjs';
 
 const resource = z.object({
   id: z.string().max(200), kind: z.enum(['rss', 'url', 'text', 'evidence']), title: z.string().max(200),
@@ -20,8 +22,10 @@ const inputSchema = z.object({
   reanalyze: z.boolean().optional(),
   task: z.enum(['capture', 'changes', 'evidence', 'claims', 'web']),
   output: z.array(z.enum(['capture', 'evidence', 'timeline', 'claims'])).max(4),
-  discovery: z.object({ backend: z.enum(['brave', 'firecrawl', 'model']).optional(), query: z.string().trim().min(1).max(300), domain: z.string().regex(/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i).max(200), limit: z.number().int().min(1).max(5) }).nullish(),
-  previous: z.array(z.object({ key: z.string().max(4000), hash: z.string().max(128), text: z.string().max(2500) })).max(80),
+  discovery: discoverySchema.nullish(),
+  previousSearchAt: z.iso.datetime().optional(),
+  retrySearchURLs: z.array(z.string().max(4000).refine(validPublicURL)).max(20).optional(),
+  previous: z.array(z.object({ key: z.string().max(4000), hash: z.string().max(128), capturedHash: z.string().max(128).optional(), text: z.string().max(2500) })).max(80),
   targets: z.array(z.object({ id: z.string().max(200), type: z.string().max(25), title: z.string().max(200), aliases: z.string().max(500), text: z.string().max(500), date: z.string().max(10) })).max(100),
 });
 const analysis = z.object({ findings: z.array(z.object({
@@ -41,7 +45,7 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
   if ((!input.resources.length || input.task === 'web') && !input.discovery) throw new Error('Add a resource or configure web search.');
   const at = new Date().toISOString();
   const captures = [], errors = [], waitingForCaptions = [];
-  let checked = 0, networkRequests = 0;
+  let checked = 0, networkRequests = 0, search;
   const collectionSignal = AbortSignal.any([signal, AbortSignal.timeout(90000)]);
   async function fetchPage(value, allowedHost) {
     if (networkRequests++) await delay(1100, undefined, { signal: collectionSignal });
@@ -54,7 +58,7 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
     if (item.url && !validPublicURL(item.url)) return;
     if (item.url) key = canonicalURL(item.url);
     if (captures.some(entry => entry.key === key && entry.hash === hash)) return;
-    captures.push({ key, url: item.url || '', title: (item.title || item.url || 'Case resource').slice(0, 200), text: body, hash, at, private: Boolean(item.private), ...(item.transcript ? { transcript: true } : {}) });
+    captures.push({ key, url: item.url || '', title: (item.title || item.url || 'Case resource').slice(0, 200), text: body, hash, at, ...(item.reportedDate ? { reportedDate: item.reportedDate } : {}), private: Boolean(item.private), ...(item.transcript ? { transcript: true } : {}) });
   }
   for (const [index, item] of input.resources.entries()) {
     signal.throwIfAborted();
@@ -74,7 +78,7 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
         if (!video) throw new Error('Enter a YouTube video link.');
         const { key } = await connections.get('firecrawl');
         if (!key) throw new Error('Firecrawl needs a saved key.');
-        const page = await (io.capture || capture)(video, key, collectionSignal, { fullMarkdown: true });
+        const page = await (io.capture || capture)(video, key, collectionSignal, { fullMarkdown: true, maxAge: 0 });
         if (youtubeWatchURL(page.url) !== video) throw new Error('Firecrawl returned a different video.');
         const text = firecrawlTranscript(page.text);
         if (text) add(video, { url: video, title: page.title, text, transcript: true });
@@ -82,7 +86,7 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
       } else if (item.capture === 'firecrawl') {
         const { key } = await connections.get('firecrawl');
         if (!key) throw new Error('Firecrawl needs a saved key.');
-        const page = await (io.capture || capture)(item.value, key, collectionSignal);
+        const page = await (io.capture || capture)(item.value, key, collectionSignal, { maxAge: 0 });
         if (!page.text.trim()) throw new Error('Page has no readable text.');
         add(page.url, page);
       } else {
@@ -98,55 +102,71 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
     }
   }
   if (input.discovery) {
-    const { query, domain, limit, backend = 'brave' } = input.discovery;
+    const { query, domain, limit, backend, mode, freshness } = input.discovery;
+    search = { matches: 0, newLinks: 0, updated: 0, unchanged: 0, captured: 0, failed: 0, limitReached: false, searchFailed: false, retryURLs: [] };
     advance('Searching the approved discovery domain');
+    let hits = [];
     try {
-      let hits;
+      if (!supportsSearchOptions(backend, mode, freshness)) throw new Error('Unsupported search options.');
       if (backend === 'model') {
         const { settings, key } = await connections.get('openai');
         if (input.provider !== 'openai') throw new Error('Choose an OpenAI model.');
         const model = input.model ? connectionOptions({ ...settings, model: input.model }) : settings;
         hits = await (io.searchWithModel || searchWithModel)(model, key, { query, domain, limit, signal: collectionSignal });
-      } else if (backend === 'firecrawl') {
-        const { key } = await connections.get('firecrawl');
-        if (!key) throw new Error('Firecrawl needs a saved key.');
-        const response = await (io.fetch || fetch)(new URL('https://api.firecrawl.dev/v2/search'), {
-          method: 'POST', redirect: 'error', signal: collectionSignal,
-          headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query, limit, sources: ['web'], includeDomains: [domain] }),
-        });
-        if (!response.ok) throw new Error('Search failed.');
-        const result = await boundedJson(response);
-        hits = result.data?.web || [];
+        search.matches = hits.length;
+        search.limitReached = hits.length >= limit;
       } else {
-        const { key } = await connections.get('brave');
-        if (!key) throw new Error('Brave Search needs a saved key.');
-        const url = new URL('https://api.search.brave.com/res/v1/web/search');
-        url.searchParams.set('q', query + ' site:' + domain);
-        url.searchParams.set('count', String(limit));
-        const response = await (io.fetch || fetch)(url, { redirect: 'error', headers: { 'X-Subscription-Token': key, Accept: 'application/json' }, signal: collectionSignal });
-        if (!response.ok) throw new Error('Search failed.');
-        const result = await boundedJson(response);
-        hits = result.web?.results || [];
-      }
-      const seen = new Set();
-      for (const hit of hits.slice(0, limit)) {
-        try {
-          const discovered = new URL(hit.url);
-          if (discovered.hostname !== domain && !discovered.hostname.endsWith('.' + domain)) continue;
-          const key = canonicalURL(discovered.href);
-          if (seen.has(key)) continue;
-          seen.add(key);
-          const page = await fetchPage(discovered.href, domain);
-          const finalHost = new URL(page.url).hostname;
-          if (finalHost !== domain && !finalHost.endsWith('.' + domain)) continue;
-          add(page.url, { url: page.url, title: typeof hit.title === 'string' ? hit.title : '', text: research.plain(page.body, 10000) });
-        } catch { signal.throwIfAborted(); errors.push({ resource: 'Discovered page', message: 'Could not capture a search result.' }); }
+        const effectiveFreshness = monitoringFreshness(freshness, input.previousSearchAt);
+        search.freshness = effectiveFreshness;
+        const result = await searchWatson({ ...input.discovery, freshness: effectiveFreshness }, connections, collectionSignal, io.fetch);
+        hits = result.results;
+        search.matches = result.matches;
+        search.limitReached = result.limitReached;
       }
       checked++;
     } catch {
       signal.throwIfAborted();
-      errors.push({ resource: { brave: 'Brave Search', firecrawl: 'Firecrawl Search', model: 'Model web search' }[backend], message: 'Search failed. Check the saved key and model capabilities, or choose another search provider.' });
+      search.searchFailed = true;
+      errors.push({ resource: { brave: 'Brave Search', firecrawl: 'Firecrawl Search', model: 'Model web search' }[backend], message: 'Search failed. Check the saved key and search settings.' });
+    }
+    const retryHits = (input.retrySearchURLs || []).map(url => ({ url }));
+    const retryKeys = new Set(retryHits.map(hit => canonicalURL(hit.url)));
+    const seen = new Set();
+    const attempted = new Set();
+    const uniqueRetries = retryHits.filter(retry => !hits.some(hit => hit?.url && validPublicURL(hit.url) && canonicalURL(hit.url) === canonicalURL(retry.url)));
+    const firstRetries = uniqueRetries.slice(0, 5);
+    for (const hit of [...firstRetries, ...hits.slice(0, limit), ...uniqueRetries.slice(firstRetries.length)]) {
+      if (!hit?.url || !validPublicURL(hit.url)) continue;
+      const discovered = new URL(hit.url);
+      if (!approvedHost(discovered.hostname, domain)) continue;
+      const key = canonicalURL(discovered.href);
+      if (attempted.has(key)) continue;
+      if (attempted.size >= 20) {
+        search.limitReached = true;
+        if (retryKeys.has(key) && search.retryURLs.length < 20) search.retryURLs.push(discovered.href);
+        continue;
+      }
+      attempted.add(key);
+      try {
+        const page = await fetchPage(discovered.href, domain);
+        if (!approvedHost(new URL(page.url).hostname, domain)) throw new Error('Result left the approved domain.');
+        const finalKey = canonicalURL(page.url);
+        if (seen.has(finalKey)) continue;
+        const body = research.plain(page.body, 10000).trim();
+        if (!body || captures.length >= 60) throw new Error('Result could not be captured.');
+        seen.add(finalKey);
+        const known = input.previous.find(item => item.key === finalKey);
+        if (!known) search.newLinks++;
+        else if ((known.capturedHash || known.hash) === createHash('sha256').update(body).digest('hex')) search.unchanged++;
+        else search.updated++;
+        search.captured++;
+        add(page.url, { url: page.url, title: typeof hit.title === 'string' ? hit.title : '', text: body, reportedDate: hit.reportedDate });
+      } catch {
+        signal.throwIfAborted();
+        search.failed++;
+        if (search.retryURLs.length < 20) search.retryURLs.push(discovered.href);
+        errors.push({ resource: discovered.hostname.slice(0, 200), message: 'Could not capture a search result.' });
+      }
     }
   }
   const findings = [], analyzed = [];
@@ -201,5 +221,5 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
       errors.push({ resource: 'Model analysis', message: 'Sources were captured. Check the saved model connection and try analysis again.' });
     }
   }
-  return { checked, captures, errors, findings, analyzed, analysisSkipped, waitingForCaptions };
+  return { checked, captures, errors, findings, analyzed, analysisSkipped, waitingForCaptions, search };
 }

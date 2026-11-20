@@ -48,18 +48,27 @@ try {
   await jobs.locator('.gumshoe-job-list').getByRole('button', { name: 'Run now' }).click();
   await jobs.locator('.gumshoe-job-list').getByText(/repeated captures skipped/).waitFor();
   await page.evaluate(() => window.desktop.saveGumshoeConnection({ provider: 'firecrawl', key: 'fixture-key' }));
-  await jobs.getByRole('button', { name: 'New job' }).click();
-  await jobs.getByLabel('Job name').fill('Crawl public announcements');
-  await jobs.getByLabel('Task type').selectOption('web');
-  await jobs.getByLabel('Goal').fill('Capture new announcements.');
+  await app.evaluate(() => {
+    const original = global.fetch;
+    global.fetch = (url, options) => {
+      if (String(url) !== 'https://api.firecrawl.dev/v2/search') return original(url, options);
+      const query = JSON.parse(options.body);
+      if (query.tbs !== 'qdr:h' || query.query !== 'announcements') return Promise.resolve(new Response('', { status: 400 }));
+      return Promise.resolve(Response.json({ data: { web: [{ url: 'https://example.com/notice', title: 'County notice', description: 'New filing' }] } }));
+    };
+  });
+  await jobs.getByRole('button', { name: 'Search the web' }).click();
   await jobs.getByLabel(/^Search provider/).selectOption('firecrawl');
   await jobs.getByLabel('Discovery query').fill('announcements');
+  await jobs.getByLabel('Time window').selectOption('hour');
+  await jobs.getByRole('button', { name: 'Search now' }).click();
+  await jobs.getByRole('button', { name: 'County notice', exact: true }).waitFor();
   await jobs.getByLabel('Approved domain').fill('example.com');
-  await jobs.getByRole('checkbox', { name: 'Capture sources' }).check();
-  await jobs.getByLabel('Evidence and card updates').uncheck();
-  await jobs.getByLabel('Timeline updates').uncheck();
+  await jobs.getByRole('button', { name: 'Search now' }).click();
+  await jobs.getByRole('button', { name: 'Use this search in a monitor' }).click();
+  assert.equal(await jobs.getByLabel(/^Schedule/).inputValue(), 'interval');
   await jobs.getByRole('button', { name: 'Save job' }).click();
-  await jobs.getByRole('button', { name: 'Crawl public announcements', exact: true }).waitFor();
+  await jobs.getByRole('button', { name: 'announcements', exact: true }).waitFor();
   await app.evaluate(() => {
     const original = global.fetch;
     const dns = process.getBuiltinModule('node:dns').promises;
@@ -101,6 +110,9 @@ try {
   await page.evaluate(() => window.flushProject());
   const { path: projectPath } = JSON.parse(await readFile(path.join(profile, 'last-draft.json'), 'utf8'));
   const saved = JSON.parse(await readFile(path.join(projectPath, 'project.json'), 'utf8'));
+  const monitor = saved.gumshoeJobs.jobs.find(job => job.title === 'announcements');
+  assert.deepEqual(monitor.discovery, { backend: 'firecrawl', query: 'announcements', domain: 'example.com', limit: 10, mode: 'web', freshness: 'hour' });
+  assert.deepEqual(monitor.output, ['capture']);
   const transcript = saved.sources.find(item => item.youtubeTranscript?.includes('The first release is Tuesday'));
   const evidence = saved.evidence.find(item => item.title === 'Vendor video');
   assert(evidence.citations.some(item => item.sourceId === transcript.id));

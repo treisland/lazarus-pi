@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('desktop',Object.freeze({
  saveGumshoeConnection:input=>ipcRenderer.invoke('gumshoe:save',input),
  gumshoeModels:port=>ipcRenderer.invoke('gumshoe:models',port),
  testGumshoe:provider=>ipcRenderer.invoke('gumshoe:test',provider),
+ searchWatson:input=>ipcRenderer.invoke('gumshoe:search-preview',input),
  runGumshoeJob:input=>ipcRenderer.invoke('gumshoe:jobs-run',input),
  onGumshoeJobProgress:callback=>ipcRenderer.on('gumshoe:jobs-progress',(_event,status)=>callback(status)),
  runGumshoe:input=>ipcRenderer.invoke('gumshoe:run',input),
