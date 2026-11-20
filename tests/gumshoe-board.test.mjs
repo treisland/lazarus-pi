@@ -118,7 +118,7 @@ test('an approved claim revision changes existing evidence roles in place', () =
   assert.throws(() => acceptGumshoeClaim(revised.project, proposal, sources, existing), /claim changed/i);
 });
 
-test('GPT-5 mini drafts reserve room for structured output and identify a provider token cutoff', async t => {
+for (const model of ['gpt-5', 'gpt-5-mini']) test(model + ' drafts reserve room for structured output and identify a provider token cutoff', async t => {
   const { z } = await import('zod');
   const { runModel } = await import('../electron/gumshoe-model.mjs');
   const requests = [], usage = [];
@@ -126,7 +126,7 @@ test('GPT-5 mini drafts reserve room for structured output and identify a provid
   t.mock.method(globalThis, 'fetch', async (_url, options) => {
     requests.push(JSON.parse(options.body));
     return Response.json({
-      id: 'resp_fixture', object: 'response', created_at: 1760000000, model: 'gpt-5-mini',
+      id: 'resp_fixture', object: 'response', created_at: 1760000000, model,
       status: incomplete ? 'incomplete' : 'completed',
       incomplete_details: incomplete ? { reason: 'max_output_tokens' } : null,
       error: null,
@@ -135,7 +135,7 @@ test('GPT-5 mini drafts reserve room for structured output and identify a provid
       usage: { input_tokens: 12, output_tokens: incomplete ? 12288 : 30, output_tokens_details: { reasoning_tokens: incomplete ? 12288 : 20 } },
     });
   });
-  const run = () => runModel({ provider: 'openai', model: 'gpt-5-mini' }, 'fixture', {
+  const run = () => runModel({ provider: 'openai', model }, 'fixture', {
     system: 'Draft findings', prompt: 'Fixture', schema: z.object({ summary: z.string() }), onUsage: details => usage.push(details),
   });
   await assert.rejects(run(), /output limit before finishing the structured reply/);

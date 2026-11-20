@@ -132,12 +132,12 @@ async function requestModel(settings, key, { system, prompt, schema, signal: abo
   }
   if (!key) throw new Error('Save an API key for this provider.');
   const openai = settings.provider === 'openai';
-  const gpt5Mini = openai && /^gpt-5-mini(?:-\d{4}-\d{2}-\d{2})?$/.test(settings.model);
+  const gpt5Reasoning = openai && /^gpt-5(?:-mini)?(?:-\d{4}-\d{2}-\d{2})?$/.test(settings.model);
   const provider = openai ? createOpenAI : createAnthropic;
   const options = {
     model: provider({ apiKey: key, fetch: noRedirect, baseURL: settings.provider === 'openai' ? 'https://api.openai.com/v1' : 'https://api.anthropic.com/v1' })(settings.model),
-    providerOptions: openai ? { openai: { store: false, ...(gpt5Mini ? { reasoningEffort: 'low' } : {}) } } : undefined,
-    system, prompt, output: Output.object({ schema }), abortSignal, maxRetries: 0, maxOutputTokens: gpt5Mini ? (onSummary ? 8192 : 12288) : 4096,
+    providerOptions: openai ? { openai: { store: false, ...(gpt5Reasoning ? { reasoningEffort: 'low' } : {}) } } : undefined,
+    system, prompt, output: Output.object({ schema }), abortSignal, maxRetries: 0, maxOutputTokens: gpt5Reasoning ? (onSummary ? 8192 : 12288) : 4096,
   };
   onUsage?.({ outputLimit: options.maxOutputTokens });
   if (onSummary) {
