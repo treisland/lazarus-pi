@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { _electron as electron } from 'playwright';
-import { enterInvestigation } from './startup-helper.mjs';
+import { boardControl, enterInvestigation } from './startup-helper.mjs';
 
 const expect = locator => ({
   toHaveText: value => locator.filter({ hasText: value }).waitFor(),
@@ -25,13 +25,23 @@ const server = createServer(async (request, response) => {
   for await (const chunk of request) chunks.push(chunk);
   const payload = JSON.parse(Buffer.concat(chunks));
   const fields = payload.format.properties;
+  if (fields.links) {
+    const { candidates } = JSON.parse(payload.messages.at(-1).content);
+    const candidate = candidates.find(item => item.existingLabel === 'Related evidence') || candidates.find(item => item.text.length >= 8);
+    const label = candidate.existingLabel ? 'Reviewed relationship' : 'Related evidence';
+    return response.end(JSON.stringify({ message: { content: JSON.stringify({ links: [
+      { ref: candidate.ref, label, relationshipType: 'related', reason: 'The case evidence gives context.', quote: candidate.text.slice(0, 100) },
+      { ref: 'C999', label, relationshipType: 'related', reason: 'This target is missing.', quote: candidate.text.slice(0, 100) },
+    ] }) } }));
+  }
+  const article = fields.drafts && !payload.stream && JSON.parse(payload.messages.at(-1).content).sources.find(source => source.title === 'gumshoe-preview.example');
   if (fields.ready) await new Promise(resolve => setTimeout(resolve, 500));
   const value = fields.ready ? { ready: !failConnection } : fields.reviews
     ? { reviews: [{ index: 0, supported: true, reason: 'Date confirmed.' }, { index: 1, supported: true, reason: 'No match expected.' }, { index: 2, supported: true, reason: 'The source leaves the question open.' }] }
     : { summary: 'The advisory gives an availability date.', citations: [{ sourceId: 'S1', quote }], drafts: [
       { kind: 'event', title: 'Acme update available', text: ('First available on November 10. This excerpt records the timeline for review. ').repeat(13), date: '2026-11-10', targetSourceId: null, citations: [{ sourceId: 'S1', quote }] },
       { kind: 'evidence', title: 'Unmatched claim', text: 'This should be blocked.', date: null, targetSourceId: null, citations: [{ sourceId: 'S1', quote: 'This passage does not exist.' }] },
-      { kind: 'evidence', title: 'When were customers notified?', text: 'The availability date is known. Notification timing remains open.', date: null, targetSourceId: null, citations: [{ sourceId: 'S1', quote }] },
+      { kind: 'evidence', title: 'When were customers notified?', text: 'The availability date is known. Notification timing remains open.', date: null, targetSourceId: null, citations: [{ sourceId: article?.id || 'S1', quote }] },
     ] };
   if (fields.drafts?.items?.properties?.aliases) {
     const source = JSON.parse(payload.messages.at(-1).content).sources[0];
@@ -104,6 +114,31 @@ try {
     };
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: fixture.exportPath });
   }, { bytes: [...synthesized], exportPath });
+  await app.evaluate((_, quote) => {
+    const https = process.getBuiltinModule('node:https');
+    const dns = process.getBuiltinModule('node:dns').promises;
+    const { PassThrough } = process.getBuiltinModule('node:stream');
+    const { EventEmitter } = process.getBuiltinModule('node:events');
+    const lookup = dns.lookup, get = https.get;
+    dns.lookup = (host, options) => host === 'gumshoe-preview.example'
+      ? Promise.resolve([{ address: '93.184.216.34', family: 4 }]) : lookup(host, options);
+    https.get = (url, options, respond) => {
+      if (url.hostname !== 'gumshoe-preview.example') return get(url, options, respond);
+      const request = new EventEmitter();
+      request.setTimeout = () => request;
+      request.destroy = error => { if (error) request.emit('error', error); };
+      setImmediate(() => {
+        const response = new PassThrough(), image = url.pathname === '/cover.png';
+        response.statusCode = 200;
+        response.headers = { 'content-type': image ? 'image/png' : 'text/html' };
+        respond(response);
+        response.end(image
+          ? Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGMQSdmCFTEMLQkAJntLAZDpB+cAAAAASUVORK5CYII=', 'base64')
+          : '<head><title>Acme advisory</title><meta property="og:image" content="/cover.png"></head><body>' + quote + '</body>');
+      });
+      return request;
+    };
+  }, quote);
   const page = await app.firstWindow();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -141,6 +176,10 @@ try {
   await panel.getByRole('button', { name: 'Test connection' }).click();
   await expect(panel.locator('[data-connection-status][data-state=failed]')).toContainText('Connection test failed.');
   failConnection = false;
+  await panel.getByRole('button', { name: 'Appearance', exact: true }).click();
+  await panel.locator('[data-response-color]').fill('#2864a1');
+  assert.equal(await panel.locator('[data-setting-section=appearance] .gumshoe-agent-text').evaluate(node => getComputedStyle(node).color), 'rgb(40, 100, 161)');
+  await panel.getByRole('button', { name: 'Use theme color' }).click();
   await panel.getByRole('button', { name: 'Personality', exact: true }).click();
   await panel.locator('[data-voice-personality]').selectOption('skeptical');
   await panel.locator('[data-voice-tone]').selectOption('concise');
@@ -198,6 +237,10 @@ try {
   await panel.getByLabel('Research question').fill('When was the update available?');
   await panel.getByRole('button', { name: 'Start investigation' }).click();
   await panel.getByRole('heading', { name: 'Investigation brief' }).waitFor();
+  await panel.getByLabel('Public URLs').fill('https://gumshoe-preview.example/advisory');
+  await panel.getByRole('tab', { name: 'Chat', exact: true }).click();
+  await panel.getByRole('tab', { name: 'Investigation', exact: true }).click();
+  assert.equal(await panel.getByLabel('Public URLs').inputValue(), 'https://gumshoe-preview.example/advisory');
   await panel.getByRole('button', { name: 'Build investigation draft' }).click();
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Draft ready to review', { timeout: 15000 });
   await panel.getByRole('button', { name: 'Save as job' }).click();
@@ -217,6 +260,7 @@ try {
   assert.equal(await panel.getByRole('checkbox', { name: 'Acme update available', exact: true }).isChecked(), false);
   await selectAll.check();
   assert.equal(await panel.getByLabel('Card type for When were customers notified?').inputValue(), 'question');
+  await panel.getByLabel('Card type for When were customers notified?').selectOption('source');
   assert.equal(await panel.getByLabel('Connection label').count(), 1);
   await panel.getByRole('checkbox', { name: 'Acme update available → When were customers notified?' }).check();
   await panel.getByLabel('Connection label').fill('Raises notification question');
@@ -224,6 +268,10 @@ try {
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Selected drafts saved to the case.');
   await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();
   await expect(page.locator('#cards-layer')).toContainText('Acme update available');
+  const articlePreview = page.locator('#cards-layer .evidence-card.source').filter({ hasText: 'When were customers notified?' });
+  await articlePreview.locator('.board-link-host').filter({ hasText: 'gumshoe-preview.example' }).waitFor({timeout:5000});
+  await articlePreview.locator('[data-link-thumbnail]').waitFor({timeout:6000});
+  await page.waitForFunction(() => [...document.querySelectorAll('#cards-layer [data-link-thumbnail]')].some(image => image.naturalWidth > 0));
   const fitted = page.locator('#cards-layer .gumshoe-fitted-card').filter({ hasText: 'Acme update available' });
   const dimensions = await fitted.evaluate(card => {
     const body = card.querySelector(':scope > p'), footer = card.querySelector('footer');
@@ -269,6 +317,30 @@ try {
   await panel.getByRole('checkbox', { name: 'Eleanor Hayes', exact: true }).check();
   await panel.getByRole('button', { name: 'Apply selected changes' }).click();
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Selected drafts saved to the case.');
+  await panel.getByRole('button', { name: 'Close Gumshoe' }).click();
+  await (await boardControl(page, '[data-panel=board]', 'navigation')).click();
+  const anchor = page.locator('#cards-layer .evidence-card').filter({ hasText: 'Eleanor Hayes' }).first();
+  await anchor.locator('h3').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Connect evidence with Gumshoe' }).click();
+  const connectionView = panel.getByRole('tabpanel', { name: 'Connections' });
+  await connectionView.getByRole('heading', { name: 'Eleanor Hayes' }).waitFor();
+  await connectionView.getByRole('button', { name: 'Suggest connections' }).click();
+  await connectionView.getByText(/Related evidence/).waitFor();
+  assert.equal(await connectionView.getByRole('checkbox').count(), 1);
+  assert.equal(await page.locator('#gumshoe-links-preview line').count(), 1);
+  await panel.getByRole('tab', { name: 'Chat', exact: true }).click();
+  assert.equal(await page.locator('#gumshoe-links-preview line').count(), 0);
+  await panel.getByRole('tab', { name: 'Connections', exact: true }).click();
+  await connectionView.getByRole('checkbox').check();
+  await connectionView.getByRole('button', { name: 'Apply selected' }).click();
+  await connectionView.getByText('Saved 1 connection change.', { exact: true }).waitFor();
+  await connectionView.getByRole('button', { name: 'Re-evaluate existing' }).click();
+  await connectionView.getByRole('button', { name: 'Suggest connections' }).click();
+  await connectionView.getByText('Review the evidence and select changes to apply.', { exact: true }).waitFor({ timeout: 8000 });
+  assert.match(await connectionView.locator('[data-link-results]').innerText(), /Related evidence → Reviewed relationship/);
+  await connectionView.getByRole('checkbox').check();
+  await connectionView.getByRole('button', { name: 'Apply selected' }).click();
+  await connectionView.getByText('Saved 1 connection change.', { exact: true }).waitFor();
   await page.evaluate(() => window.flushProject());
   const { path: projectPath } = JSON.parse(await readFile(path.join(profile, 'last-draft.json'), 'utf8'));
   const savedProject = JSON.parse(await readFile(path.join(projectPath, 'project.json'), 'utf8'));
@@ -277,6 +349,7 @@ try {
   const recording = savedProject.sources.find(source => source.id === briefing.audioSourceIds[0]);
   assert.equal(recording.privateNoteId, briefing.id);
   assert.deepEqual(await readFile(path.join(projectPath, recording.asset)), synthesized);
+  assert.equal(savedProject.connections.filter(edge => edge.label === 'Reviewed relationship').length, 1);
   assert.deepEqual(errors, []);
   console.log('PASS Gumshoe Ollama connection, staged run, citations, draft application, and Undo');
 } finally {

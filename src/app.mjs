@@ -1,3 +1,4 @@
+import {applyGumshoeConnections} from './gumshoe-connections-board.mjs';
 import {mountGumshoeJobs} from './gumshoe-jobs-ui.mjs';
 import {acceptGumshoeClaim} from './gumshoe-claims.mjs';
 import {setupGumshoe} from './gumshoe-ui.mjs';
@@ -106,7 +107,7 @@ const pendingLinkPreviews=new WeakMap();
 const autoLinkPreviewToggle=document.createElement('button');
 autoLinkPreviewToggle.dataset.file='auto-link-previews';
 autoLinkPreviewToggle.setAttribute('aria-pressed',String(autoLinkPreviews));
-autoLinkPreviewToggle.textContent='Automatic previews for dropped links: '+(autoLinkPreviews?'On':'Off');
+autoLinkPreviewToggle.textContent='Automatic link previews: '+(autoLinkPreviews?'On':'Off');
 document.querySelector('#file-menu').append(autoLinkPreviewToggle);
 document.body.classList.toggle('reduced',reduced);
 document.querySelector('#motion').setAttribute('aria-pressed',String(reduced));
@@ -122,15 +123,36 @@ const gumshoeJobs=mountGumshoeJobs({
  form,toast,
 });
 $('#gumshoe-jobs-toggle').onclick=()=>gumshoeJobs.open();
+let gumshoePreviewPairs=[];
+function renderGumshoePreview(){
+ const svg=$('#gumshoe-links-preview');
+ if(!gumshoePreviewPairs.length){svg.replaceChildren();return;}
+ const cards=new Map(project.cards.filter(card=>card.boardId===activeBoardId).map(card=>[card.id,card]));
+ const lines=[];
+ for(const [from,to] of gumshoePreviewPairs){
+  const a=cards.get(from),b=cards.get(to);if(!a||!b)continue;
+  const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+  line.setAttribute('x1',a.x+a.width/2);line.setAttribute('y1',a.y+a.height/2);
+  line.setAttribute('x2',b.x+b.width/2);line.setAttribute('y2',b.y+b.height/2);
+  lines.push(line);
+ }
+ svg.replaceChildren(...lines);
+}
 const gumshoe=setupGumshoe({
+ previewConnections:pairs=>{gumshoePreviewPairs=pairs;renderGumshoePreview();},
+ applyConnections:({caseId,boardId,origin},proposals)=>{
+  if(project.id!==caseId||activeBoardId!==boardId)throw Error('Return to the board where the links were reviewed.');
+  const next=applyGumshoeConnections(project,boardId,origin,proposals);
+  mutate(()=>{project=next;});
+ },
  openJobs:preset=>gumshoeJobs.open(preset),
  desktop:window.desktop,
  getContext:()=>({project,boardId:activeBoardId,selection,selectedKind}),
  openEvidence:id=>navigateEvidence(id),
  openProjectSource:id=>preview(id),
- acceptClaim:({caseId},proposal,sources)=>{
+ acceptClaim:({caseId,claim},proposal,sources)=>{
   if(project.id!==caseId)throw Error('Return to the original case to accept this proposal.');
-  const accepted=acceptGumshoeClaim(project,proposal,sources);
+  const accepted=acceptGumshoeClaim(project,proposal,sources,claim);
   mutate(()=>{project=accepted.project;});
   return accepted.id;
  },
@@ -161,12 +183,15 @@ const gumshoe=setupGumshoe({
  apply:({caseId,boardId},result,indices,saveBriefing,links)=>{
   if(project.id!==caseId||activeBoardId!==boardId)throw Error('Return to the original case and board to apply this draft.');
   const next=applyGumshoe(project,boardId,result,indices,links);
+  const existingEvidence=new Set(project.evidence.map(item=>item.id));
+  const newSources=new Set(next.evidence.filter(item=>item.type==='source'&&!existingEvidence.has(item.id)).map(item=>item.sourceId));
   if(saveBriefing){
    const note=createNote(next,{title:'Investigation briefing',boardId});
    updateNote(next,note.id,{text:result.summary});
    validateProject(next);
   }
   mutate(()=>{project=next;});
+  queueLinkPreviews(next.sources.filter(source=>newSources.has(source.id)));
  },
 });
 function mutate(fn,{render=true}={}){history.record(project);fn();changed();if(render)renderAll();}
@@ -722,6 +747,7 @@ function renderBulkInspector(){
 
 let connectionPreview=null,anchorHoverId='';
 function renderBoard(){
+ renderGumshoePreview();
  if(zoomControlsFrame){cancelAnimationFrame(zoomControlsFrame);zoomControlsFrame=0;}controlZoom=viewport.zoom;
  const appearanceProject=connectionPreview||project;
  renderBulkToolbar();
@@ -1694,13 +1720,24 @@ $('#cards-layer').addEventListener('focusin',event=>{
 });
 
 function queueDroppedLinkPreviews(items){
+ const urls=new Set(items.filter(item=>item.kind==='url'&&!youtubeId(item.url)).map(item=>item.url));
+ queueLinkPreviews(project.sources.filter(item=>urls.has(safeLink(item.url))));
+}
+
+function queueLinkPreviews(sources){
  if(!autoLinkPreviews)return;
  const original=project;
- const urls=new Set(items.filter(item=>item.kind==='url'&&!youtubeId(item.url)).map(item=>item.url));
- for(const source of project.sources.filter(item=>urls.has(safeLink(item.url)))){
+ for(const source of sources.filter(item=>item.kind==='url'&&!youtubeId(item.url))){
   const url=source.url;
   droppedLinkQueue=droppedLinkQueue.then(async()=>{
-   if(autoLinkPreviews&&project===original&&project.sources.includes(source)&&source.url===url)await fetchBoardLinkPreview(source);
+   const current=()=>autoLinkPreviews&&project===original&&project.sources.includes(source)&&source.url===url;
+   if(!current())return;
+   try{await fetchBoardLinkPreview(source);}
+   catch(error){
+    if(!error.message.includes('Source throttled;'))throw error;
+    await new Promise(resolve=>setTimeout(resolve,1100));
+    if(current())await fetchBoardLinkPreview(source);
+   }
   }).catch(()=>{}); // The original card remains usable and its menu offers a retry.
  }
 }
@@ -1990,7 +2027,7 @@ document.addEventListener('click',e=>run(async()=>{
   autoLinkPreviews=!autoLinkPreviews;
   localStorage.setItem('th-auto-link-previews',autoLinkPreviews?'on':'off');
   b.setAttribute('aria-pressed',String(autoLinkPreviews));
-  b.textContent='Automatic previews for dropped links: '+(autoLinkPreviews?'On':'Off');
+  b.textContent='Automatic link previews: '+(autoLinkPreviews?'On':'Off');
   return;
  }
  if(action==='case-desk'){await showCaseDesk();return;}
@@ -2518,7 +2555,7 @@ boardNavigation=mountBoardNavigation({host:$('#viewport'),getItems:()=>[
  ...junctions(project).filter(j=>j.boardId===activeBoardId).map(j=>({...j,width:20,height:20}))
 ],getSelection:()=>selection,getCamera:()=>({...viewport}),setCamera:value=>{viewport={...value};transformWorld();},getContext:()=>project.id+':'+activeBoardId});
 entityImageUI=mountEntityImageActions({getProject:()=>project,mutate,form,refresh:renderAll,toast,thumbnail:entityThumbnail,choosePortrait:attachPortrait});
-boardActions=mountBoardActions({useForCover:ids=>openCoverEditor(ids),showInTimeline,fitCardTitle,fetchLinkPreview:source=>fetchBoardLinkPreview(source,{refresh:true}),openOriginalLink:url=>window.desktop.openResearchURL(url),fetchYouTubeTitle:id=>fillYouTubeTitle(id,{retry:true}),centerRadial:id=>arrangeBoard('radial',id),convertImage:(id,kind)=>entityImageUI.convert(project.cards.find(c=>c.id===id)?.evidenceId,kind),usePortrait:id=>entityImageUI.portrait(project.cards.find(c=>c.id===id)?.evidenceId),focusEntity:id=>personEvidence.focus(id),attachAudio:id=>personEvidence.audio(id),openSharedClaim:id=>researchWorkspaces.openClaim(id),editBranchLabel:connection=>run(()=>renameBranchClaims(connection)),branchActions:connection=>{
+boardActions=mountBoardActions({connectWithGumshoe:id=>{select(id,'card');gumshoe.openConnections();},useForCover:ids=>openCoverEditor(ids),showInTimeline,fitCardTitle,fetchLinkPreview:source=>fetchBoardLinkPreview(source,{refresh:true}),openOriginalLink:url=>window.desktop.openResearchURL(url),fetchYouTubeTitle:id=>fillYouTubeTitle(id,{retry:true}),centerRadial:id=>arrangeBoard('radial',id),convertImage:(id,kind)=>entityImageUI.convert(project.cards.find(c=>c.id===id)?.evidenceId,kind),usePortrait:id=>entityImageUI.portrait(project.cards.find(c=>c.id===id)?.evidenceId),focusEntity:id=>personEvidence.focus(id),attachAudio:id=>personEvidence.audio(id),openSharedClaim:id=>researchWorkspaces.openClaim(id),editBranchLabel:connection=>run(()=>renameBranchClaims(connection)),branchActions:connection=>{
  const candidates=branchCandidates(connection);
  return candidates.length?connectionSides.filter(end=>sideIds(connection,end).length<branchLimit).map(end=>({
    label:'Add '+end+' branch…',action:()=>run(()=>chooseBranchCard(connection,end,candidates))

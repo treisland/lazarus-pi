@@ -1,7 +1,7 @@
 import { validateProject } from './core.mjs';
 import { investigationClaim, claimEvidence, claimFollowUp } from './investigation-claims.mjs';
 
-export function acceptGumshoeClaim(project, proposal, sources) {
+export function acceptGumshoeClaim(project, proposal, sources, existing) {
   if (!proposal?.supported || !proposal.links.length) throw new Error('Review the supporting evidence first.');
   const next = structuredClone(project);
   const claim = investigationClaim(proposal.title);
@@ -32,6 +32,23 @@ export function acceptGumshoeClaim(project, proposal, sources) {
     } else {
       throw new Error('Add the cited material to the case before accepting this claim.');
     }
+  }
+  if (existing) {
+    const current = next.investigationClaims?.find(item => item.id === existing.id);
+    if (!current || JSON.stringify(current) !== JSON.stringify(existing)) throw new Error('The claim changed. Re-evaluate it before applying.');
+    const sameEvidence = (left, right) => left.evidenceId
+      ? left.evidenceId === right.evidenceId
+      : !right.evidenceId && left.citation?.sourceId === right.citation?.sourceId && left.citation?.locator === right.citation?.locator;
+    for (const entry of claim.evidence) {
+      const previous = current.evidence.find(item => sameEvidence(item, entry));
+      if (previous) Object.assign(previous, { role: entry.role, explanation: entry.explanation });
+      else current.evidence.push(entry);
+    }
+    for (const followUp of claim.followUps) {
+      if (!current.followUps.some(item => item.question === followUp.question)) current.followUps.push(followUp);
+    }
+    Object.assign(current, { title: claim.title, kind: claim.kind, rationale: claim.rationale });
+    return { project: validateProject(next), id: current.id };
   }
   (next.investigationClaims ??= []).push(claim);
   return { project: validateProject(next), id: claim.id };

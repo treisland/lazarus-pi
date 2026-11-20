@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addEvidence, blankProject, card, History, timeline } from '../src/core.mjs';
+import { newConnection } from '../src/connectors.mjs';
+import { applyGumshoeConnections, gumshoeConnectionContext } from '../src/gumshoe-connections-board.mjs';
+import { acceptGumshoeClaim } from '../src/gumshoe-claims.mjs';
 import { applyGumshoe, gumshoePeopleMatches } from '../src/gumshoe-board.mjs';
 
 test('cited corrections update an existing event atomically and preserve its position', () => {
@@ -67,4 +70,46 @@ test('new person drafts keep reviewer-edited roles and aliases', () => {
   assert.equal(after.evidence[0].attributes.role, 'Witness');
   assert.equal(after.evidence[0].attributes.aliases, 'D. Price');
   assert.equal(after.evidence[0].attributes.gumshoe.references[0].quote, 'Dana Price witnessed the delivery.');
+});
+
+test('new Gumshoe connections exclude existing links and cannot overwrite one created during review', () => {
+  const project = blankProject();
+  const boardId = project.boards[0].id;
+  const [origin, existing, available] = ['Origin', 'Existing', 'Available'].map(title => {
+    const item = card('note');
+    item.title = title;
+    item.text = title + ' evidence text';
+    return addEvidence(project, item, boardId);
+  });
+  const edge = newConnection(boardId, existing.id, origin.id, { label: 'Original link' });
+  project.connections.push(edge);
+  const context = { project, boardId, selectedKind: 'card', selection: [origin.id] };
+  assert.deepEqual(gumshoeConnectionContext(context, 'new', false).candidates.map(item => item.card.id), [available.id]);
+  assert.deepEqual(gumshoeConnectionContext(context, 'existing', false).candidates.map(item => item.edge.id), [edge.id]);
+  const proposal = { target: existing.id, label: 'New relationship', relationshipType: 'supports', reason: 'Verified text', quote: 'Cited passage' };
+  assert.deepEqual(applyGumshoeConnections(project, boardId, origin.id, [proposal]).connections, [edge]);
+  const revised = applyGumshoeConnections(project, boardId, origin.id, [{ ...proposal, existing: edge }]);
+  assert.equal(revised.connections[0].relationshipType, 'supports');
+  assert.throws(() => applyGumshoeConnections(revised, boardId, origin.id, [{ ...proposal, existing: edge }]), /changed/);
+  const removed = applyGumshoeConnections(project, boardId, origin.id, [{ ...proposal, existing: edge, action: 'remove' }]);
+  assert.equal(removed.connections.length, 0);
+});
+
+test('an approved claim revision changes existing evidence roles in place', () => {
+  const project = blankProject();
+  const record = card('note');
+  record.text = 'The documented timing changed after the update.';
+  const placement = addEvidence(project, record);
+  const sources = [{ id: 'S1', evidenceId: placement.evidenceId, text: record.text }];
+  const proposal = { supported: true, title: 'A timing hypothesis', kind: 'hypothesis', rationale: 'Read the notice.', gaps: [],
+    links: [{ sourceId: 'S1', quote: record.text, role: 'supports' }] };
+  const first = acceptGumshoeClaim(project, proposal, sources);
+  const existing = first.project.investigationClaims[0];
+  const revision = { ...proposal, links: [{ ...proposal.links[0], role: 'contradicts' }] };
+  const revised = acceptGumshoeClaim(first.project, revision, sources, existing);
+  assert.equal(revised.id, first.id);
+  assert.equal(revised.project.investigationClaims.length, 1);
+  assert.equal(revised.project.investigationClaims[0].evidence[0].id, existing.evidence[0].id);
+  assert.equal(revised.project.investigationClaims[0].evidence[0].role, 'contradicts');
+  assert.throws(() => acceptGumshoeClaim(revised.project, proposal, sources, existing), /claim changed/i);
 });

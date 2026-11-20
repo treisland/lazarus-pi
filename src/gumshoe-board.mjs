@@ -109,6 +109,7 @@ export function applyGumshoe(project, boardId, run, indices, links = []) {
         if (source.projectSourceId) {
           const stored = next.sources.find(item => item.id === source.projectSourceId && item.gumshoeVersion);
           if (!stored) throw new Error('The cited capture is unavailable.');
+          if (type === 'source' && stored.kind === 'url' && stored.url && !item.sourceId) item.sourceId = stored.id;
           if (!item.citations.some(citation => citation.sourceId === stored.id)) item.citations.push({ sourceId: stored.id, locator: citation.quote });
         } else if (source.url) {
           let record = next.sources.find(record => record.url === source.url && record.gumshoeVersion === source.version);
@@ -117,6 +118,7 @@ export function applyGumshoe(project, boardId, run, indices, links = []) {
               description: 'Captured ' + source.capturedAt, gumshoeVersion: source.version, gumshoeJobPrivate: Boolean(source.private || run.privateContext) };
             next.sources.push(record);
           }
+          if (type === 'source' && !item.sourceId) item.sourceId = record.id;
           if (!item.citations.some(item => item.sourceId === record.id && item.locator === citation.quote)) item.citations.push({ sourceId: record.id, locator: citation.quote });
         }
         if (source.evidenceId && type === 'person' && source.evidenceId !== item.id && next.evidence.some(evidence => evidence.id === source.evidenceId)) {

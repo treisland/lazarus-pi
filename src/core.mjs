@@ -70,7 +70,18 @@ function assert(v,msg){if(!v)throw Error(msg);}
 function str(v,max=20000){return typeof v==='string'&&v.length<=max;}
 const number=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
 export function migrateProject(input){
- const p=clone(input);if(p?.schemaVersion===VERSION){for(const c of p.connections||[])if(c.from&&c.from===c.to)c.needsReconnect=true;return validateProject(p);}if(![1,2].includes(p?.schemaVersion))throw Error('Unsupported project format.');
+ const p=clone(input);if(p?.schemaVersion===VERSION){
+  for(const c of p.connections||[])if(c.from&&c.from===c.to)c.needsReconnect=true;
+  validateProject(p);
+  const urls=new Set(p.sources.filter(source=>source.kind==='url'&&source.url&&source.gumshoeVersion).map(source=>source.id));
+  for(const evidence of p.evidence){
+   if(evidence.private&&evidence.type==='source'&&!evidence.sourceId&&evidence.attributes?.gumshoe){
+    const citation=evidence.citations.find(item=>urls.has(item.sourceId));
+    if(citation)evidence.sourceId=citation.sourceId;
+   }
+  }
+  return p;
+ }if(![1,2].includes(p?.schemaVersion))throw Error('Unsupported project format.');
  if(p.schemaVersion===2)return upgradeCollections(p);
  // Validate legacy data using the same rules by translating without discarding invalid values.
  const boardId='board_'+p.id;

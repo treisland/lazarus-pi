@@ -72,7 +72,7 @@
 .gumshoe-wait i:nth-child(3) { animation-delay: .3s; }
 @keyframes gumshoe-breathe { 0%, 75%, 100% { opacity: .4; transform: scale(.8); } 35% { opacity: 1; transform: scale(1.2); } }
 #gumshoe-panel .gumshoe-agent-text, #gumshoe-panel [data-stream-answer] {
-  color: var(--accent);
+  color: var(--gumshoe-response-color, var(--accent));
 }
 #gumshoe-panel [data-source-drop] { border: 1px dashed var(--border); border-radius: 6px; padding: 6px; }
 #gumshoe-panel [data-source-drop] small { display: block; margin-block: 4px; }
@@ -117,3 +117,19 @@
 #gumshoe-panel .gumshoe-voice-actions { margin-top: 8px; }
 #gumshoe-panel audio { max-width: 100%; }
 #gumshoe-panel .gumshoe-voice-actions p:empty { display: none; }
+
+#gumshoe-panel .gumshoe-tabs { display: grid; grid-template-columns: auto auto auto auto; gap: 4px; }
+#gumshoe-panel .gumshoe-tabs button { min-width: 0; padding-inline: 5px; overflow-wrap: anywhere; }
+#gumshoe-panel [role=tabpanel] { min-height: 0; overflow-y: auto; flex: 1 1 auto; }
+#gumshoe-panel [data-response-color] { width: 52px !important; min-height: 34px; }
+.gumshoe-link-modes { display: flex; gap: 6px; }
+.gumshoe-link-modes button { flex: 1; }
+.gumshoe-link-modes [aria-pressed=true] { color: var(--accent); background: var(--accent-soft); }
+.gumshoe-link-proposal blockquote { margin: 6px 0; padding-inline-start: 10px; border-inline-start: 2px solid var(--border); }
+#gumshoe-panel [data-link-footer] { position: sticky; bottom: 0; padding-block: 10px; background: var(--surface); }
+#gumshoe-panel [data-link-footer] button { width: 100%; }
+#gumshoe-links-preview { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+#gumshoe-links-preview line { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 8 6; vector-effect: non-scaling-stroke; }
+#gumshoe-panel #gumshoe-chat-view { display: flex; flex-direction: column; overflow: hidden; }
+#gumshoe-panel :is(#gumshoe-investigation-view, #gumshoe-claims-view) form { max-height: none; overflow: visible; }
+.gumshoe-link-relationship { display: inline-block; color: var(--accent); text-transform: capitalize; }
