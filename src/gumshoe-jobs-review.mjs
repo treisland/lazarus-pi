@@ -1,3 +1,4 @@
+import { generatedCardSize } from './gumshoe-card-size.mjs';
 import { addEvidence, card } from './core.mjs';
 import { eventAttributes } from './timeline-events.mjs';
 import { claimEvidence } from './investigation-claims.mjs';
@@ -46,11 +47,14 @@ export function reviewJobCapture(project, job, capture, hash, { action, targetId
       claim.evidence.push(claimEvidence({ citation, role: 'context', explanation: finding?.reason || '' }));
     }
   } else if (['evidence','person','organization'].includes(action) && !project.evidence.some(item => item.sourceId === source.id)) {
-    const [slot] = gumshoePlacements(project, boardId, 1);
-    const item = card(action === 'evidence' ? 'note' : 'person', slot.x, slot.y);
+
+    const item = card(action === 'evidence' ? 'note' : 'person');
     if (action !== 'evidence') item.attributes.entityKind = action;
     item.title = finding?.title || capture.title;
     item.text = finding?.proposedText || citation.locator;
+    const [slot] = gumshoePlacements(project, boardId, [generatedCardSize(item)]);
+    Object.assign(item, slot, { cardAppearance: { titleWrap: 'full' } });
+    item.attributes.gumshoeAutoFit = true;
     item.sourceId = source.id;
     item.citations = [citation];
     item.private = true;

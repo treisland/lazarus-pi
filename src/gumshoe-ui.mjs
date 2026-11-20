@@ -1,7 +1,7 @@
 import { canonicalURL } from './research-watches.mjs';
 import { renderGumshoeAnswer } from './gumshoe-answer.mjs';
 import { gumshoeContext, gumshoeRequestLinks } from './gumshoe-context.mjs';
-import { gumshoeDraftNeedsPlacement, gumshoePeopleMatches, gumshoePlacements } from './gumshoe-board.mjs';
+import { gumshoeDraftNeedsPlacement, gumshoeDraftSize, gumshoePeopleMatches, gumshoePlacements } from './gumshoe-board.mjs';
 
 const stages = { collect: 'Collect sources', draft: 'Draft findings', check: 'Check citations', organize: 'Organize board', prepare: 'Prepare board preview' };
 const chatModels = {
@@ -465,8 +465,9 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         return;
       }
       try {
-        const additions = selected.filter(check => gumshoeDraftNeedsPlacement(project, resultContext.boardId, result.drafts[Number(check.value)])).length;
-        const slots = gumshoePlacements(project, resultContext.boardId, additions);
+        const toPlace = selected.map(check => result.drafts[Number(check.value)]).filter(draft => gumshoeDraftNeedsPlacement(project, resultContext.boardId, draft));
+        const additions = toPlace.length;
+        const slots = gumshoePlacements(project, resultContext.boardId, toPlace.map(draft => gumshoeDraftSize(project, draft)));
         const cards = selected.map(check => result.drafts[Number(check.value)]);
         const links = proposedLinks.filter(item => item.check.checked).map(item => item.link);
         for (const ref of new Set(links.flatMap(link => [link.from, link.to]))) {

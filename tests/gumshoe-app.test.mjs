@@ -28,7 +28,7 @@ const server = createServer(async (request, response) => {
   const value = fields.ready ? { ready: !failConnection } : fields.reviews
     ? { reviews: [{ index: 0, supported: true, reason: 'Date confirmed.' }, { index: 1, supported: true, reason: 'No match expected.' }, { index: 2, supported: true, reason: 'The source leaves the question open.' }] }
     : { summary: 'The advisory gives an availability date.', citations: [{ sourceId: 'S1', quote }], drafts: [
-      { kind: 'event', title: 'Acme update available', text: 'First available on November 10.', date: '2026-11-10', targetSourceId: null, citations: [{ sourceId: 'S1', quote }] },
+      { kind: 'event', title: 'Acme update available', text: ('First available on November 10. This excerpt records the timeline for review. ').repeat(13), date: '2026-11-10', targetSourceId: null, citations: [{ sourceId: 'S1', quote }] },
       { kind: 'evidence', title: 'Unmatched claim', text: 'This should be blocked.', date: null, targetSourceId: null, citations: [{ sourceId: 'S1', quote: 'This passage does not exist.' }] },
       { kind: 'evidence', title: 'When were customers notified?', text: 'The availability date is known. Notification timing remains open.', date: null, targetSourceId: null, citations: [{ sourceId: 'S1', quote }] },
     ] };
@@ -183,6 +183,14 @@ try {
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Selected drafts saved to the case.');
   await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();
   await expect(page.locator('#cards-layer')).toContainText('Acme update available');
+  const fitted = page.locator('#cards-layer .gumshoe-fitted-card').filter({ hasText: 'Acme update available' });
+  const dimensions = await fitted.evaluate(card => {
+    const body = card.querySelector(':scope > p'), footer = card.querySelector('footer');
+    return { height: card.offsetHeight, body: body.scrollHeight, viewport: body.clientHeight, aboveFooter: body.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top + 1 };
+  });
+  assert(dimensions.height > 210);
+  assert(dimensions.body <= dimensions.viewport + 1);
+  assert.equal(dimensions.aboveFooter, true);
   await expect(page.locator('#cards-layer')).toContainText('When were customers notified?');
   await page.getByText('Raises notification question', { exact: true }).first().waitFor({ state: 'attached' });
   await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();

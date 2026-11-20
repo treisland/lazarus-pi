@@ -105,3 +105,8 @@
 .gumshoe-answer-table table { width: 100%; border-collapse: collapse; color: var(--text); }
 .gumshoe-answer-table :is(th, td) { text-align: start; vertical-align: top; border: 1px solid var(--border); padding: 5px 8px; }
 .gumshoe-answer-table th { background: var(--panel); }
+/* Keep generated text above the citation footer, including older generated cards. */
+#cards-layer .gumshoe-fitted-card { display: flex; flex-direction: column; }
+#cards-layer .gumshoe-fitted-card > :not(p):not(footer) { flex-shrink: 0; }
+#cards-layer .gumshoe-fitted-card > p { min-height: 0; max-height: none; overflow: auto; overflow-wrap: anywhere; }
+#cards-layer .gumshoe-fitted-card h3 { overflow-wrap: anywhere; }

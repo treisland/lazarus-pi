@@ -1,23 +1,38 @@
+import { generatedCardSize } from './gumshoe-card-size.mjs';
 import { newConnection } from './connectors.mjs';
 import { addEvidence, card, reuseEvidence, validateProject } from './core.mjs';
 import { eventAttributes } from './timeline-events.mjs';
 
-export function gumshoePlacements(project, boardId, count) {
-  const cards = project.cards.filter(card => card.boardId === boardId);
-  const sections = project.sections.filter(section => section.boardId === boardId);
-  const occupied = [...cards, ...sections];
-  const x = Math.min(99000, Math.max(100, ...occupied.map(item => item.x + item.width + 32)));
-  for (let row = 0; row < 410; row++) {
-    const slots = Array.from({ length: count }, (_, index) => ({
-      x: x + index % 2 * 292,
-      y: 100 + (row + Math.floor(index / 2)) * 242,
-    }));
-    if (slots.every(slot => slot.y + 210 <= 100000 && !occupied.some(item =>
-      slot.x < item.x + item.width + 32 && slot.x + 292 > item.x &&
-      slot.y < item.y + item.height + 32 && slot.y + 242 > item.y
-    ))) return slots;
+export function gumshoePlacements(project, boardId, dimensions) {
+  if (!dimensions.length) return [];
+  const occupied = [...project.cards, ...project.sections].filter(item => item.boardId === boardId);
+  const gap = 32;
+  const column = Math.max(...dimensions.map(item => item.width)) + gap;
+  const x = Math.min(100000 - 2 * column, Math.max(100, ...occupied.map(item => item.x + item.width + gap)));
+  let y = 100;
+  const slots = [];
+  for (let index = 0; index < dimensions.length; index += 2) {
+    const row = dimensions.slice(index, index + 2);
+    let blockers;
+    do {
+      blockers = occupied.filter(item => row.some((slot, offset) => {
+        const left = x + offset * column;
+        return left < item.x + item.width + gap && left + slot.width + gap > item.x
+          && y < item.y + item.height + gap && y + slot.height + gap > item.y;
+      }));
+      if (blockers.length) y = Math.max(...blockers.map(item => item.y + item.height + gap));
+    } while (blockers.length && y < 100000);
+    if (y + Math.max(...row.map(item => item.height)) > 100000) throw new Error('There is no free space for this draft on the board.');
+    slots.push(...row.map((item, offset) => ({ ...item, x: x + offset * column, y })));
+    y += Math.max(...row.map(item => item.height)) + gap;
   }
-  throw new Error('There is no free space for this draft on the board.');
+  return slots;
+}
+
+export function gumshoeDraftSize(project, draft) {
+  const existing = draft.personEvidenceId && project.evidence.find(item => item.id === draft.personEvidenceId);
+  const type = draft.kind === 'event' ? 'event' : draft.cardType || 'note';
+  return generatedCardSize(existing || { ...draft, type: type === 'organization' ? 'person' : type, attributes: { role: draft.role } });
 }
 
 export function gumshoePeopleMatches(project, draft) {
@@ -35,7 +50,7 @@ export function gumshoeDraftNeedsPlacement(project, boardId, draft) {
 export function applyGumshoe(project, boardId, run, indices, links = []) {
   if (!project.boards.some(board => board.id === boardId)) throw new Error('The destination board is unavailable.');
   const next = structuredClone(project);
-  const positions = gumshoePlacements(project, boardId, indices.filter(index => gumshoeDraftNeedsPlacement(project, boardId, run.drafts[index])).length);
+  const positions = gumshoePlacements(project, boardId, indices.map(index => run.drafts[index]).filter(draft => gumshoeDraftNeedsPlacement(project, boardId, draft)).map(draft => gumshoeDraftSize(project, draft)));
   const endpoints = new Map();
   for (const source of run.sources) {
     const existing = next.cards.find(card => card.boardId === boardId && card.evidenceId === source.evidenceId);
@@ -55,11 +70,13 @@ export function applyGumshoe(project, boardId, run, indices, links = []) {
       throw new Error('The selected Person record is no longer available.');
     }
     const existingPlacement = person && next.cards.find(card => card.evidenceId === person.id && card.boardId === boardId);
-    const placement = target || existingPlacement ? null : positions[position++];
+    const placement = gumshoeDraftNeedsPlacement(project, boardId, draft) ? positions[position++] : null;
     const type = draft.kind === 'event' ? 'event' : draft.cardType || 'note';
     const item = target || person || card(type === 'organization' ? 'person' : type, placement.x, placement.y);
     if (!target && !person && ['person', 'organization'].includes(type)) item.attributes.entityKind = type;
     if (!target && !person) {
+      Object.assign(item, placement, { cardAppearance: { titleWrap: 'full' } });
+      item.attributes.gumshoeAutoFit = true;
       item.title = draft.title;
       item.text = draft.text;
       item.private = true;
@@ -110,7 +127,7 @@ export function applyGumshoe(project, boardId, run, indices, links = []) {
       }),
     };
     const placed = target ? next.cards.find(card => card.boardId === boardId && card.evidenceId === target.id)
-      : person ? existingPlacement || reuseEvidence(next, person.id, boardId, placement.x, placement.y)
+      : person ? existingPlacement || Object.assign(reuseEvidence(next, person.id, boardId, placement.x, placement.y), placement)
       : addEvidence(next, item, boardId);
     if (placed && draft.ref) endpoints.set(draft.ref, placed.id);
   }
