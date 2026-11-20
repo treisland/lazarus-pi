@@ -1,0 +1,204 @@
+import { defaultStyle, personalities, tones } from './gumshoe-voice-model.mjs';
+
+const storageKey = 'lazarus-pi:gumshoe-voice';
+const samples = {
+  conversational: 'Both reports trace back to the same advisory. I’d look for a second source before treating that date as confirmed.',
+  concise: 'Both reports cite the same advisory. The date lacks independent confirmation.',
+  formal: 'Both reports rely on a single advisory. Independent confirmation of the date is unavailable.',
+};
+
+export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
+  const find = selector => panel.querySelector(selector);
+  const preferences = { ...defaultStyle, enabled: false, autoplay: false, voice: '' };
+  try { Object.assign(preferences, JSON.parse(localStorage.getItem(storageKey) || '{}')); } catch {}
+  let granted = false, voices = [], player = null, generation = 0, hasKey = false;
+  const cache = new WeakMap();
+  const style = () => ({ personality: preferences.personality, tone: preferences.tone });
+  const status = text => { find('[data-voice-status]').textContent = text; };
+  const persist = () => localStorage.setItem(storageKey, JSON.stringify(preferences));
+  const node = (tag, text) => {
+    const entry = document.createElement(tag);
+    entry.textContent = text || '';
+    return entry;
+  };
+  const control = (label, fn) => {
+    const button = node('button', label);
+    button.type = 'button';
+    button.onclick = fn;
+    return button;
+  };
+  const personality = find('[data-voice-personality]');
+  const tone = find('[data-voice-tone]');
+  personality.replaceChildren(...Object.entries(personalities).map(([id, value]) => new Option(value[0], id)));
+  tone.replaceChildren(...Object.entries(tones).map(([id, value]) => new Option(value[0], id)));
+  personality.value = Object.hasOwn(personalities, preferences.personality) ? preferences.personality : defaultStyle.personality;
+  tone.value = Object.hasOwn(tones, preferences.tone) ? preferences.tone : defaultStyle.tone;
+  function syncStyle() {
+    preferences.personality = personality.value;
+    preferences.tone = tone.value;
+    find('[data-personality-description]').textContent = personalities[personality.value][1];
+    find('[data-style-preview]').textContent = samples[tone.value];
+  }
+  personality.onchange = tone.onchange = () => { syncStyle(); persist(); };
+  syncStyle();
+
+  function switchSection(section) {
+    for (const tab of panel.querySelectorAll('[data-setting-tab]')) tab.setAttribute('aria-pressed', String(tab.dataset.settingTab === section));
+    for (const area of panel.querySelectorAll('[data-setting-section]')) area.hidden = area.dataset.settingSection !== section;
+  }
+  const enabled = find('[data-voice-enabled]'), auto = find('[data-voice-auto]');
+  const choice = find('[data-voice-choice]'), custom = find('[data-voice-id]');
+  function renderVoices() {
+    choice.replaceChildren(new Option('Choose a voice', ''), ...voices.map(voice => new Option(voice.name, voice.id)), new Option('Custom voice ID…', 'custom'));
+    choice.value = voices.some(voice => voice.id === preferences.voice) ? preferences.voice : preferences.voice ? 'custom' : '';
+    custom.value = preferences.voice;
+    find('[data-voice-custom]').hidden = choice.value !== 'custom';
+  }
+  function syncVoice() {
+    enabled.checked = preferences.enabled;
+    for (const actions of panel.querySelectorAll('.gumshoe-voice-actions')) actions.hidden = !preferences.enabled;
+    auto.checked = preferences.autoplay;
+    find('[data-voice-options]').hidden = !preferences.enabled;
+    find('[data-voice-remove-key]').hidden = !hasKey;
+    find('[data-voice-list]').disabled = !hasKey;
+    find('[data-voice-preview]').disabled = !hasKey;
+  }
+  async function refreshKey() {
+    hasKey = Boolean((await desktop.gumshoeConnections()).elevenlabs?.hasKey);
+    syncVoice();
+    if (hasKey && !find('[data-voice-status]').textContent) status('Key saved.');
+  }
+
+  function report(error, target = find('[data-voice-status]')) {
+    target.textContent = error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+  }
+  for (const tab of panel.querySelectorAll('[data-setting-tab]')) {
+    tab.onclick = () => {
+      switchSection(tab.dataset.settingTab);
+      if (tab.dataset.settingTab === 'voice') void refreshKey().catch(error => report(error));
+      else pausePreview();
+    };
+  }
+  function pausePreview() { find('[data-voice-preview-player] audio')?.pause(); }
+  find('[data-gumshoe-settings]').addEventListener('close', pausePreview);
+  function pausePlayer() {
+    player?.pause();
+    player = null;
+  }
+  function stop() { generation++; pausePlayer(); }
+  enabled.onchange = () => { preferences.enabled = enabled.checked; if (!enabled.checked) stop(); syncVoice(); persist(); };
+  auto.onchange = () => { preferences.autoplay = auto.checked; persist(); };
+  choice.onchange = () => {
+    find('[data-voice-custom]').hidden = choice.value !== 'custom';
+    if (choice.value === 'custom') { custom.focus(); return; }
+    preferences.voice = choice.value;
+    persist();
+  };
+  custom.oninput = () => { preferences.voice = custom.value.trim(); persist(); };
+  renderVoices();
+  syncVoice();
+  async function storeKey(removeKey) {
+    const keyField = find('[data-voice-key]');
+    const key = keyField.value.trim();
+    if (!removeKey && !key) { status('Enter an ElevenLabs API key.'); return; }
+    await desktop.saveGumshoeConnection({ provider: 'elevenlabs', key: key || undefined, removeKey });
+    keyField.value = '';
+    voices = [];
+    renderVoices();
+    await refreshKey();
+    status(removeKey ? 'Key removed.' : 'Key saved.');
+  }
+  find('[data-voice-save-key]').onclick = () => void storeKey(false).catch(error => report(error));
+  find('[data-voice-remove-key]').onclick = () => void storeKey(true).catch(error => report(error));
+  find('[data-voice-list]').onclick = async () => {
+    status('Loading voices…');
+    try {
+      voices = await desktop.gumshoeVoiceList();
+      renderVoices();
+      status(voices.length ? 'Choose a voice or enter a custom voice ID.' : 'No voices returned. You can enter a custom voice ID.');
+    } catch (error) { report(error); }
+  };
+  function mountPlayer(host, clip) {
+    pausePlayer();
+    const audio = node('audio');
+    audio.controls = true;
+    audio.src = 'data:audio/mpeg;base64,' + clip.audio;
+    host.replaceChildren(audio);
+    player = audio;
+    void audio.play().catch(() => {});
+  }
+  find('[data-voice-preview]').onclick = async () => {
+    if (!preferences.voice) { status('Choose a voice before previewing.'); return; }
+    const current = generation;
+    status('Preparing sample…');
+    try {
+      const clip = await desktop.generateGumshoeVoice({ preview: true, voice: preferences.voice, caseId: getContext().project.id });
+      if (current !== generation || !find('[data-gumshoe-settings]').open || find('[data-setting-section=voice]').hidden) return;
+      mountPlayer(find('[data-voice-preview-player]'), clip);
+      status('Previewing the sample.');
+    } catch (error) { report(error); }
+  };
+
+  function attach(answer, turn) {
+    const actions = node('div');
+    actions.className = 'gumshoe-voice-actions';
+    const message = node('p');
+    message.setAttribute('role', 'status');
+    const audioHost = node('div');
+    let busy = false;
+    const play = control('Play answer', () => void playAnswer());
+    function addClipActions(clip) {
+      const clipActions = node('div');
+      clipActions.className = 'gumshoe-actions';
+      clipActions.append(
+        control('Save audio to Notebook', async event => {
+          const save = event.currentTarget;
+          save.disabled = true;
+          try { await saveAudio(clip.token); message.textContent = 'Saved audio and spoken text to Notebook.'; }
+          catch (error) { if (error.message.includes('clip is no longer available')) cache.delete(turn); report(error, message); save.disabled = false; }
+        }),
+        control('Export MP3', async () => {
+          try { if (await desktop.exportGumshoeVoice(clip.token)) message.textContent = 'Exported MP3.'; }
+          catch (error) { if (error.message.includes('clip is no longer available')) cache.delete(turn); report(error, message); }
+        }),
+      );
+      audioHost.append(clipActions);
+    }
+    async function playAnswer() {
+      if (busy || !preferences.enabled) return;
+      if (!preferences.voice) { message.textContent = 'Choose an ElevenLabs voice in Gumshoe settings.'; return; }
+      if (!granted) {
+        granted = confirm('Send the spoken version of this answer to ElevenLabs Cloud? This can include case details.');
+        if (!granted) return;
+      }
+      const current = generation;
+      busy = true;
+      play.disabled = true;
+      message.textContent = 'Generating audio…';
+      try {
+        let clip = cache.get(turn);
+        if (!clip || clip.voice !== preferences.voice) {
+          const voice = preferences.voice;
+          clip = { ...await desktop.generateGumshoeVoice({ text: turn.result.summary, voice, caseId: getContext().project.id }), voice };
+          if (current !== generation || panel.hidden || !answer.isConnected) return;
+          cache.set(turn, clip);
+        }
+        if (current !== generation || panel.hidden || !answer.isConnected) return;
+        mountPlayer(audioHost, clip);
+        addClipActions(clip);
+        message.textContent = '';
+      } catch (error) { if (current === generation) report(error, message); }
+      finally { busy = false; play.disabled = false; }
+    }
+    actions.append(play, message, audioHost);
+    actions.hidden = !preferences.enabled;
+    answer.append(actions);
+    return () => { if (preferences.enabled && preferences.autoplay) void playAnswer(); };
+  }
+  function reset() {
+    granted = false;
+    stop();
+    switchSection('connections');
+  }
+  return { attach, style, reset, stop };
+}

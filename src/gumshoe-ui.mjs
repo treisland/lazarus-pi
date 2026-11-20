@@ -1,3 +1,4 @@
+import { mountGumshoeVoice } from './gumshoe-voice-ui.mjs';
 import { canonicalURL } from './research-watches.mjs';
 import { renderGumshoeAnswer } from './gumshoe-answer.mjs';
 import { gumshoeContext, gumshoeRequestLinks } from './gumshoe-context.mjs';
@@ -14,7 +15,7 @@ const presets = {
   'Draft timeline': 'Draft a timeline of supported events. Distinguish different meanings of dates.',
 };
 
-export function setupGumshoe({ desktop, getContext, apply, openEvidence, openProjectSource, saveNote, acceptClaim, openClaim, openJobs }) {
+export function setupGumshoe({ desktop, getContext, apply, openEvidence, openProjectSource, saveNote, saveVoiceAudio, acceptClaim, openClaim, openJobs }) {
   const panel = document.querySelector('#gumshoe-panel');
   const toggle = document.querySelector('#gumshoe-toggle');
   const find = selector => panel.querySelector(selector);
@@ -34,6 +35,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   let claimsResult = null;
   let history = [], historyCase = null, previousContext = null, visibleContext = null;
 
+  const voice = mountGumshoeVoice({ panel, desktop, getContext, saveAudio: saveVoiceAudio });
+  let autoplayLatest;
   const settingsDialog = find('[data-gumshoe-settings]');
   find('[data-open-settings]').onclick = () => settingsDialog.showModal();
   find('[data-close-settings]').onclick = () => settingsDialog.close();
@@ -312,6 +315,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     }
   }
   function renderHistory() {
+    voice.stop();
+    autoplayLatest = null;
     const list = find('[data-conversation]');
     list.replaceChildren();
     for (const turn of history) {
@@ -344,6 +349,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         answer.append(actions);
       }
       answer.append(save);
+      autoplayLatest = voice.attach(answer, turn);
       list.append(answer);
     }
   }
@@ -684,7 +690,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const started = performance.now();
     progress({ stage: 'collect', count: sources.length });
     try {
-      const response = await desktop.runGumshoe({ mode, provider: provider.value, question: prompt, urls, sources, privateContext: selected.privateContext || Boolean(includePrevious && previous.result.privateContext !== false), firecrawl: find('[name=gumshoe-firecrawl]').checked });
+      const response = await desktop.runGumshoe({ mode, style: voice.style(), provider: provider.value, question: prompt, urls, sources, privateContext: selected.privateContext || Boolean(includePrevious && previous.result.privateContext !== false), firecrawl: find('[name=gumshoe-firecrawl]').checked });
       if (active !== operation || getContext().project.id !== context.project.id) return;
       recordRun(mode, response.provider, 'Ready', started, response.sources.length, response.drafts.length);
       previousContext = signature;
@@ -724,6 +730,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       if (mode !== 'chat') investigationBrief(false);
       question.value = '';
       if (mode !== 'claims') find('[data-conversation]').lastElementChild?.scrollIntoView({ block: 'start' });
+      if (mode === 'chat' && !panel.hidden) autoplayLatest?.();
     } catch (failure) {
       if (active === operation) {
         recordRun(mode, provider.value, 'Interrupted', started);
@@ -762,6 +769,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     catch { /* Chat remains available for this session if storage is full. */ }
   }
   function reset() {
+    voice.reset();
     if (active) desktop.cancelGumshoe().catch(() => {});
     active = result = resultContext = previousContext = claimsResult = null;
     if (settingsDialog.open) settingsDialog.close();
@@ -789,7 +797,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   toggle.onclick = () => {
     panel.hidden = !panel.hidden;
     toggle.setAttribute('aria-expanded', String(!panel.hidden));
-    if (panel.hidden) return;
+    if (panel.hidden) { voice.stop(); return; }
     if (historyCase !== getContext().project.id) reset();
     refreshConnections().catch(failure => error(failure.message));
     question.focus();
@@ -850,7 +858,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   panel.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || settingsDialog.open) return;
     if (active) desktop.cancelGumshoe().catch(failure => error(failure.message));
-    else { panel.hidden = true; toggle.setAttribute('aria-expanded', 'false'); toggle.focus(); }
+    else { voice.stop(); panel.hidden = true; toggle.setAttribute('aria-expanded', 'false'); toggle.focus(); }
     event.stopPropagation();
   });
   find('[data-clear]').onclick = () => { if (active) return; history = []; previousContext = null; persistHistory(); renderHistory(); refreshContext(); };

@@ -17,7 +17,7 @@ function gumshoeConnections(profile, safeStorage) {
   }
   async function save(input) {
     const { connectionOptions } = await model();
-    const settings = ['firecrawl', 'brave'].includes(input?.provider)
+    const settings = ['firecrawl', 'brave', 'elevenlabs'].includes(input?.provider)
       ? { provider: input.provider } : connectionOptions(input);
     const key = input.key;
     if (key != null && (typeof key !== 'string' || key.length > 4096 || !/^[\x21-\x7e]+$/.test(key))) {
@@ -39,7 +39,7 @@ function gumshoeConnections(profile, safeStorage) {
     return update;
   }
   async function get(provider) {
-    if (!['ollama', 'openai', 'anthropic', 'firecrawl', 'brave'].includes(provider)) throw new Error('Select a connection.');
+    if (!['ollama', 'openai', 'anthropic', 'firecrawl', 'brave', 'elevenlabs'].includes(provider)) throw new Error('Select a connection.');
     const record = (await read())[provider];
     if (!record) throw new Error('Save this connection in Gumshoe settings first.');
     const key = record.secret

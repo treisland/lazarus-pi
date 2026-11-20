@@ -135,6 +135,22 @@ const gumshoe=setupGumshoe({
   return accepted.id;
  },
  openClaim:id=>{rememberLocation();mode='research';panel='claims';selection=[id];selectedKind='investigation-claim';renderAll();finishLocation();},
+ saveVoiceAudio:async token=>{
+  const caseId=project.id, boardId=activeBoardId;
+  const clip=await window.desktop.saveGumshoeVoice({token,project:structuredClone(project)});
+  if(project.id!==caseId)throw Error('Return to the clip’s investigation.');
+  const next=structuredClone(project);
+  const note=createNote(next,{title:'Gumshoe briefing · AI-generated audio',boardId});
+  updateNote(next,note.id,{text:clip.text});
+  const id=crypto.randomUUID();
+  note.audioSourceIds.push(id);
+  next.sources.push({id,title:'Gumshoe briefing · AI-generated',kind:'audio',asset:clip.asset,privateNoteId:note.id,
+   description:'AI-generated Gumshoe narration',date:'',url:''});
+  validateProject(next);
+  projectPath=clip.projectPath;isDraftProject=!!clip.isDraft;
+  mutate(()=>{project=next;});
+  await persist();
+ },
  saveNote:text=>{
   const next=structuredClone(project);
   const note=createNote(next,{title:'Gumshoe note',boardId:activeBoardId});

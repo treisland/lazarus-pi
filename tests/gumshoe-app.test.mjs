@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -65,6 +66,7 @@ const server = createServer(async (request, response) => {
   }
   if (payload.stream) {
     assert.match(payload.messages[0].content, /detective’s assistant/);
+    assert.match(payload.messages[0].content, /Look for contradictions, shared sources/);
     assert.match(payload.messages[0].content, /empty list when there is no useful next step/);
     chatPrompts.push(payload.messages.at(-1).content);
     response.setHeader('Content-Type', 'application/x-ndjson');
@@ -87,6 +89,21 @@ delete env.ELECTRON_RUN_AS_NODE;
 let app;
 try {
   app = await electron.launch({ executablePath: process.env.TH_PACKAGED_EXE || require('electron'), args: process.env.TH_PACKAGED_EXE ? [] : ['.'], env });
+  const synthesized = execFileSync(require('../electron/presentation-media.cjs').ffmpegPath(), [
+    '-nostdin', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=400:duration=0.3', '-f', 'mp3', 'pipe:1',
+  ]);
+  const exportPath = path.join(profile, 'briefing.mp3');
+  await app.evaluate(({ dialog }, fixture) => {
+    const original = global.fetch;
+    global.voiceFixture = { requests: [] };
+    global.fetch = async (url, options) => {
+      if (!String(url).startsWith('https://api.elevenlabs.io/')) return original(url, options);
+      if (String(url).includes('/v2/voices')) return new Response(JSON.stringify({ voices: [{ voice_id: 'test-voice', name: 'Fixture voice' }] }));
+      global.voiceFixture.requests.push(JSON.parse(options.body).text);
+      return new Response(Uint8Array.from(fixture.bytes), { headers: { 'content-type': 'audio/mpeg' } });
+    };
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: fixture.exportPath });
+  }, { bytes: [...synthesized], exportPath });
   const page = await app.firstWindow();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -124,6 +141,17 @@ try {
   await panel.getByRole('button', { name: 'Test connection' }).click();
   await expect(panel.locator('[data-connection-status][data-state=failed]')).toContainText('Connection test failed.');
   failConnection = false;
+  await panel.getByRole('button', { name: 'Personality', exact: true }).click();
+  await panel.locator('[data-voice-personality]').selectOption('skeptical');
+  await panel.locator('[data-voice-tone]').selectOption('concise');
+  await panel.getByRole('button', { name: 'Voice', exact: true }).click();
+  await panel.getByLabel('Enable voice playback').check();
+  await panel.getByLabel('ElevenLabs API key').fill('voice-test-key');
+  await panel.getByRole('button', { name: 'Save key' }).click();
+  await panel.getByRole('button', { name: 'Load voices' }).click();
+  await panel.locator('[data-voice-choice]').selectOption('test-voice');
+  await panel.getByRole('button', { name: 'Preview voice' }).click();
+  await panel.locator('[data-voice-preview-player] audio').waitFor();
   await panel.getByRole('button', { name: 'Done' }).click();
   await panel.getByText('Add text or links', { exact: true }).click();
   await panel.getByLabel('Pasted notes').fill(quote);
@@ -143,11 +171,24 @@ try {
   const sources = panel.locator('[data-conversation] .gumshoe-answer').last().locator('.gumshoe-citation');
   assert.equal(await sources.count(), 1);
   assert.equal(await sources.locator('blockquote').count(), 2);
+  const voiceAnswer = panel.locator('[data-conversation] .gumshoe-answer').last();
+  page.once('dialog', confirm => confirm.accept());
+  await voiceAnswer.getByRole('button', { name: 'Play answer' }).click();
+  await voiceAnswer.locator('audio').waitFor();
+  await voiceAnswer.getByRole('button', { name: 'Export MP3' }).click();
+  await voiceAnswer.getByText('Exported MP3.', { exact: true }).waitFor();
+  assert.deepEqual(await readFile(exportPath), synthesized);
+  await voiceAnswer.getByRole('button', { name: 'Save audio to Notebook' }).click();
+  await voiceAnswer.getByText('Saved audio and spoken text to Notebook.', { exact: true }).waitFor();
+  const spoken = await app.evaluate(() => global.voiceFixture.requests.at(-1));
+  assert.match(spoken, /Available: Nov 10/);
+  assert.doesNotMatch(spoken, /<img|\|/);
   await panel.getByText('Continuing conversation').waitFor();
   await panel.getByRole('button', { name: 'Explain the date' }).click();
   await panel.locator('[data-pending]').waitFor({ state: 'hidden' });
   assert.match(chatPrompts[1], /Previous exchange for context only/);
   await panel.getByRole('button', { name: 'Gumshoe settings' }).click();
+  await panel.getByRole('button', { name: 'Connections', exact: true }).click();
   await panel.locator('[name=gumshoe-scope]').selectOption('board');
   await panel.getByRole('button', { name: 'Done' }).click();
   await panel.locator('[data-previous-option]').waitFor();
@@ -228,6 +269,14 @@ try {
   await panel.getByRole('checkbox', { name: 'Eleanor Hayes', exact: true }).check();
   await panel.getByRole('button', { name: 'Apply selected changes' }).click();
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Selected drafts saved to the case.');
+  await page.evaluate(() => window.flushProject());
+  const { path: projectPath } = JSON.parse(await readFile(path.join(profile, 'last-draft.json'), 'utf8'));
+  const savedProject = JSON.parse(await readFile(path.join(projectPath, 'project.json'), 'utf8'));
+  const briefing = savedProject.notes.find(note => note.title === 'Gumshoe briefing · AI-generated audio');
+  assert.equal(briefing.text, spoken);
+  const recording = savedProject.sources.find(source => source.id === briefing.audioSourceIds[0]);
+  assert.equal(recording.privateNoteId, briefing.id);
+  assert.deepEqual(await readFile(path.join(projectPath, recording.asset)), synthesized);
   assert.deepEqual(errors, []);
   console.log('PASS Gumshoe Ollama connection, staged run, citations, draft application, and Undo');
 } finally {

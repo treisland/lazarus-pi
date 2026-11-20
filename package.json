@@ -14,7 +14,7 @@
     "test:board-reuse": "node tests/board-reuse-app.test.mjs",
     "test:bulk-relationships": "node tests/bulk-relationships-app.test.mjs",
     "test:gumshoe-jobs": "node --test tests/gumshoe-jobs.test.mjs && node tests/gumshoe-jobs-app.test.mjs",
-    "test:gumshoe": "node --test tests/gumshoe-board.test.mjs tests/gumshoe-context.test.mjs && node tests/gumshoe-app.test.mjs",
+    "test:gumshoe": "node --test tests/gumshoe-board.test.mjs tests/gumshoe-context.test.mjs tests/gumshoe-voice.test.mjs && node tests/gumshoe-app.test.mjs",
     "test:app": "node tests/app.test.mjs",
     "check": "npm test && npm run test:app && npm run test:menu && npm run test:foundations && npm run test:media && npm run test:tags && npm run test:connectors && npm run test:watches && npm run test:audio && npm run test:people && npm run test:demo && npm run test:performance && npm run test:presentation && npm run test:audio-regressions && npm run test:navigation && npm run test:case-desk && npm run test:viewer && npm run test:intake && npm run test:notes-workspace && npm run test:dossier && npm run test:source-library && npm run test:connection-editing && npm run test:media-fit && npm run test:card-appearance && npm run test:title-editing && npm run test:case-desk-clarity && npm run test:workspace-appearance && npm run test:board-actions && npm run test:research-workspaces && npm run test:entity-images && npm run test:evidence-lifecycle && npm run test:person-evidence && npm run test:workspace-layout && npm run test:bulk-relationships && npm run test:board-reuse && npm run test:gumshoe && npm run test:gumshoe-jobs",
     "package": "node scripts/package.mjs",

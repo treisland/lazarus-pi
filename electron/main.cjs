@@ -56,6 +56,54 @@ const profile=process.env.TH_TEST_USERDATA||path.join(app.getPath('appData'),'Tr
 app.setPath('userData',profile);
 const gumshoeConnections=require('./gumshoe-connections.cjs').gumshoeConnections(profile,require('electron').safeStorage);
 let gumshoeJob;
+const gumshoeClips=new Map();
+let gumshoeVoiceBusy=false;
+handle('gumshoe:voice-list',async()=>{
+ const {key}=await gumshoeConnections.get('elevenlabs');
+ return (await import('./gumshoe-voice.mjs')).listGumshoeVoices(key);
+});
+handle('gumshoe:voice-generate',async input=>{
+ if(gumshoeVoiceBusy)throw Error('Wait for the current voice request.');
+ const caseId=current?.id;
+ if(!caseId||input?.caseId!==caseId)throw Error('Open the investigation first.');
+ gumshoeVoiceBusy=true;
+ try{
+  const {key}=await gumshoeConnections.get('elevenlabs');
+  const {bytes,text}=await (await import('./gumshoe-voice.mjs')).generateGumshoeSpeech(key,input);
+  if(current?.id!==caseId)throw Error('The investigation changed.');
+  const token=crypto.randomUUID();
+  for(const [id,clip] of gumshoeClips)if(clip.caseId!==caseId)gumshoeClips.delete(id);
+  if(!input.preview&&gumshoeClips.size>=8)gumshoeClips.delete(gumshoeClips.keys().next().value);
+  if(!input.preview)gumshoeClips.set(token,{caseId,bytes,text});
+  return {token:input.preview?null:token,audio:bytes.toString('base64'),text};
+ }finally{gumshoeVoiceBusy=false;}
+});
+function gumshoeClip(token){
+ const clip=gumshoeClips.get(token);
+ if(!clip||!current||clip.caseId!==current.id)throw Error('This clip is no longer available. Play the answer again.');
+ return clip;
+}
+handle('gumshoe:voice-export',async token=>{
+ const clip=gumshoeClip(token);
+ const result=await dialog.showSaveDialog(editor,{title:'Export Gumshoe audio',defaultPath:'Gumshoe briefing.mp3',filters:[{name:'MP3 audio',extensions:['mp3']}]});
+ if(result.canceled||!result.filePath)return false;
+ if(gumshoeClip(token)!==clip)throw Error('The investigation changed.');
+ await atomicWrite(result.filePath,clip.bytes);
+ return true;
+});
+handle('gumshoe:voice-save',async ({token,project})=>{
+ const clip=gumshoeClip(token);
+ if(project?.id!==clip.caseId)throw Error('Return to the clip’s investigation.');
+ (await core()).validateProject(project);
+ const temporary=path.join(app.getPath('userData'),'gumshoe-'+crypto.randomUUID()+'.mp3');
+ try{
+  await fs.writeFile(temporary,clip.bytes,{flag:'wx'});
+  await drafts.ensure(project);
+  if(current?.id!==clip.caseId)throw Error('The investigation changed.');
+  const result=await store.importFile(temporary);
+  return {...result,text:clip.text,projectPath:store.dir,isDraft:drafts.isManaged()};
+ }finally{await fs.unlink(temporary).catch(()=>{});}
+});
 handle('gumshoe:connections',()=>gumshoeConnections.list());
 handle('gumshoe:save',input=>gumshoeConnections.save(input));
 handle('gumshoe:models',async port=>{

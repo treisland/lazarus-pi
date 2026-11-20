@@ -69,6 +69,8 @@
   <header><h2>Gumshoe</h2><div class="gumshoe-actions"><button type="button" data-open-settings aria-label="Gumshoe settings" title="Gumshoe settings">⚙</button><button type="button" data-clear>New chat</button></div></header>
   <dialog data-gumshoe-settings aria-labelledby="gumshoe-settings-title">
     <header><h3 id="gumshoe-settings-title">Gumshoe settings</h3><button type="button" data-close-settings>Done</button></header>
+    <nav class="gumshoe-setting-tabs" aria-label="Settings sections"><button type="button" data-setting-tab="connections" aria-pressed="true">Connections</button><button type="button" data-setting-tab="style" aria-pressed="false">Personality</button><button type="button" data-setting-tab="voice" aria-pressed="false">Voice</button></nav>
+    <section data-setting-section="connections">
     <div class="gumshoe-controls">
       <label>Context <select name="gumshoe-scope"><option value="selected">Selected evidence</option><option value="board">This board</option><option value="case">Entire case</option></select></label>
       <label><input type="checkbox" name="gumshoe-private-context"> Include private evidence in board and case context</label>
@@ -83,6 +85,27 @@
     <button type="button" data-diagnostics>Run diagnostics</button><pre data-log hidden></pre>
     <div class="gumshoe-actions"><button type="button" data-save>Save connection</button><button type="button" data-remove-key hidden>Remove key</button><button type="button" data-test>Test connection</button><button type="button" data-list-models>Refresh installed models</button></div><p data-model-status aria-live="polite" hidden></p><p data-connection-status role="status" hidden></p>
   </details>
+    </section>
+    <section data-setting-section="style" hidden>
+      <label>Personality <select data-voice-personality></select></label>
+      <p data-personality-description></p>
+      <label>Tone <select data-voice-tone></select></label>
+      <blockquote data-style-preview></blockquote>
+    </section>
+    <section data-setting-section="voice" hidden>
+      <label><input type="checkbox" data-voice-enabled> Enable voice playback</label>
+      <p>ElevenLabs Cloud receives the spoken version of the answer when you play it. Links and citation markers are removed.</p>
+      <div data-voice-options hidden>
+        <label>ElevenLabs API key <input type="password" autocomplete="off" maxlength="4096" data-voice-key></label>
+        <div class="gumshoe-actions"><button type="button" data-voice-save-key>Save key</button><button type="button" data-voice-remove-key hidden>Remove key</button><button type="button" data-voice-list>Load voices</button></div>
+        <label>Voice <select data-voice-choice></select></label>
+        <label data-voice-custom hidden>Voice ID <input type="text" maxlength="80" data-voice-id></label>
+        <label><input type="checkbox" data-voice-auto> Read new chat replies aloud</label>
+        <button type="button" data-voice-preview>Preview voice</button>
+        <div data-voice-preview-player></div>
+      </div>
+      <p data-voice-status role="status"></p>
+    </section>
   </dialog>
   <div role="tablist" aria-label="Gumshoe views" class="gumshoe-tabs">
     <button type="button" role="tab" id="gumshoe-chat-tab" aria-controls="gumshoe-chat-view" aria-selected="true">Chat</button>
