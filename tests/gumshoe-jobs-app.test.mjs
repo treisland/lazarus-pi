@@ -48,24 +48,42 @@ try {
   await jobs.locator('.gumshoe-job-list').getByRole('button', { name: 'Run now' }).click();
   await jobs.locator('.gumshoe-job-list').getByText(/repeated captures skipped/).waitFor();
   await page.evaluate(() => window.desktop.saveGumshoeConnection({ provider: 'firecrawl', key: 'fixture-key' }));
-  await app.evaluate(() => {
+  await app.evaluate(({ ipcMain, nativeImage }) => {
+    ipcMain.removeHandler('evidence:link-preview');
+    ipcMain.handle('evidence:link-preview', (_event, url) => url === 'https://example.com/notice' ? {
+      title: 'Official county permit notice',
+      image: { type: 'image/png', bytes: nativeImage.createFromBitmap(Buffer.from([160, 145, 38, 255]), { width: 1, height: 1 }).toPNG() },
+    } : {});
+    ipcMain.removeHandler('source:youtube-title');
+    ipcMain.handle('source:youtube-title', (_event, id) => id === 'zyxwvutsrqp' ? 'Council hearing video' : 'Vendor video');
     const original = global.fetch;
     global.fetch = (url, options) => {
       if (String(url) !== 'https://api.firecrawl.dev/v2/search') return original(url, options);
       const query = JSON.parse(options.body);
       if (query.tbs !== 'qdr:h' || query.query !== 'announcements') return Promise.resolve(new Response('', { status: 400 }));
-      return Promise.resolve(Response.json({ data: { web: [{ url: 'https://example.com/notice', title: 'County notice', description: 'New filing' }] } }));
+      return Promise.resolve(Response.json({ data: { web: [{ url: 'https://example.com/notice', title: 'County notice', description: '# New filing [Read more](https://example.com/details)' }, { url: 'https://www.youtube.com/watch?v=zyxwvutsrqp', title: 'Video result', description: 'Meeting recording' }] } }));
     };
   });
   await jobs.getByRole('button', { name: 'Search the web' }).click();
   await jobs.getByLabel(/^Search provider/).selectOption('firecrawl');
-  await jobs.getByLabel('Discovery query').fill('announcements');
+  await jobs.getByLabel('Search query').fill('announcements');
   await jobs.getByLabel('Time window').selectOption('hour');
   await jobs.getByRole('button', { name: 'Search now' }).click();
-  await jobs.getByRole('button', { name: 'County notice', exact: true }).waitFor();
+  await jobs.getByRole('button', { name: 'Official county permit notice', exact: true }).waitFor();
+  assert.equal(await jobs.getByLabel('Job name').isVisible(), false);
+  await jobs.getByRole('button', { name: 'Grid', exact: true }).click();
+  assert.equal(await jobs.locator('.watson-result-items').getAttribute('data-layout'), 'grid');
+  await jobs.getByRole('button', { name: 'List', exact: true }).click();
+  assert.equal(await jobs.locator('.watson-result-items').getAttribute('data-layout'), 'list');
+  assert.equal(await jobs.locator('.watson-result-copy p').first().textContent(), 'New filing Read more');
+  await jobs.getByRole('button', { name: 'Council hearing video', exact: true }).waitFor();
+  assert.match(await jobs.locator('.watson-search-result').nth(1).locator('img').getAttribute('src'), /i.ytimg.com\/vi\/zyxwvutsrqp/);
+  await jobs.locator('.watson-search-result').first().locator('img[src^="data:image/jpeg"]').waitFor();
+  assert.equal(await jobs.locator('.watson-search').evaluate(node => node.scrollWidth <= node.clientWidth), true);
+  await jobs.locator('.watson-search-result').first().getByRole('button', { name: 'Add to job sources' }).click();
   await jobs.getByLabel('Approved domain').fill('example.com');
   await jobs.getByRole('button', { name: 'Search now' }).click();
-  await jobs.getByRole('button', { name: 'Use this search in a monitor' }).click();
+  await jobs.getByRole('button', { name: 'Save as monitor' }).click();
   assert.equal(await jobs.getByLabel(/^Schedule/).inputValue(), 'interval');
   await jobs.getByRole('button', { name: 'Save job' }).click();
   await jobs.getByRole('button', { name: 'announcements', exact: true }).waitFor();
@@ -113,6 +131,7 @@ try {
   const monitor = saved.gumshoeJobs.jobs.find(job => job.title === 'announcements');
   assert.deepEqual(monitor.discovery, { backend: 'firecrawl', query: 'announcements', domain: 'example.com', limit: 10, mode: 'web', freshness: 'hour' });
   assert.deepEqual(monitor.output, ['capture']);
+  assert.equal(monitor.resources[0].title, 'Official county permit notice');
   const transcript = saved.sources.find(item => item.youtubeTranscript?.includes('The first release is Tuesday'));
   const evidence = saved.evidence.find(item => item.title === 'Vendor video');
   assert(evidence.citations.some(item => item.sourceId === transcript.id));

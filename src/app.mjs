@@ -47,7 +47,7 @@ import {initializeConnectionSettings,effectiveConnection,inheritConnection,overr
 import {connectionControls,newBoardConnectionDefaults} from './connection-ui.mjs';
 import {publicLink} from './gumshoe-context.mjs';
 import {mountSourceLibrary} from './source-library.mjs';
-import {createSourcePreviews} from './source-previews.mjs';
+import {createSourcePreviews,linkPreviewThumbnail} from './source-previews.mjs';
 import {createDossier} from './dossier.mjs';
 import {ensureNotes,noteExcerpt,deleteNote,createNote,updateNote} from './notes-model.mjs';
 import {mountNoteWorkspace} from './notes-workspace.mjs';
@@ -1863,24 +1863,6 @@ async function addSource(){
  });if(!r)return;
  const s={id:uid(),...r,title:r.title.trim()||linkSourceTitle(r.url),kind:r.url?'url':'reference',date:''};mutate(()=>project.sources.push(s));select(s.id,'source');run(()=>fillYouTubeTitle(s.id));
 }
-async function linkPreviewThumbnail(image){
- if(!image)return;
- let bitmap;
- try{
-  bitmap=await createImageBitmap(new Blob([image.bytes],{type:image.type}));
-  const scale=Math.min(1,320/Math.max(bitmap.width,bitmap.height));
-  const canvas=document.createElement('canvas');
-  canvas.width=Math.max(1,Math.round(bitmap.width*scale));
-  canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-  const context=canvas.getContext('2d');
-  context.fillStyle='#f5f4ef';
-  context.fillRect(0,0,canvas.width,canvas.height);
-  context.drawImage(bitmap,0,0,canvas.width,canvas.height);
-  const thumbnail=canvas.toDataURL('image/jpeg',0.75).split(',')[1];
-  if(thumbnail&&thumbnail.length<=131072)return thumbnail;
- }catch{}finally{bitmap?.close();}
-}
-
 function fetchBoardLinkPreview(source,{refresh=false}={}){
  const original=project,url=source?.url;
  if(!safeLink(url)||!refresh&&source.linkPreview?.url===url)return;
