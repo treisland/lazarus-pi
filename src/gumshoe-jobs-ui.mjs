@@ -1,7 +1,8 @@
+import { labelWithIcon } from './icons.mjs';
 import { youtubeId } from './media-viewer.mjs';
 import { linkPreviewThumbnail, youtubeThumbnail } from './source-previews.mjs';
 import { transcriptJumpURL, youtubeWatchURL } from './youtube-transcripts.mjs';
-import { canonicalURL } from './research-watches.mjs';
+import { canonicalURL, validPublicURL } from './research-watches.mjs';
 import { dueJobs, jobAnalysisRules, jobsState, newJob, nextJobRun, recordJobRun, recoverJobs } from './gumshoe-jobs-model.mjs';
 import { reviewJobCapture } from './gumshoe-jobs-review.mjs';
 
@@ -19,7 +20,7 @@ function resultExcerpt(value) {
     .replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, change, edit, apply, form }) {
+export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, change, edit, apply, form, viewSource }) {
   const dialog = document.querySelector('#gumshoe-jobs');
   const body = dialog.querySelector('[data-jobs-body]');
   const heading = dialog.querySelector('h2');
@@ -33,6 +34,12 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     action.onclick = () => Promise.resolve().then(fn).catch(error => { status.textContent = error.message; });
     return action;
   };
+  const iconButton = (label, symbol, action) => {
+    const control = button(label, action);
+    labelWithIcon(control, symbol);
+    return control;
+  };
+
   const previewCache = new Map();
   const metadataQueue = [];
   let metadataActive = 0;
@@ -113,7 +120,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       for (const choice of toggle.children) choice.setAttribute('aria-pressed', String(choice.textContent.toLowerCase() === value));
     };
     for (const value of ['list', 'grid']) {
-      toggle.append(button(value === 'list' ? 'List' : 'Grid', () => {
+      toggle.append(iconButton(value === 'list' ? 'List' : 'Grid', value === 'list' ? 'list' : 'board', () => {
         setLayout(value);
         setPreference(value);
       }));
@@ -281,7 +288,12 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       renderResources();
     });
     const resourceUpdates = [];
+    const resourceCount = make('span');
+    resourceCount.className = 'watson-selected-count';
+    resourceCount.setAttribute('role', 'status');
     function renderResources() {
+      resourceCount.hidden = resources.length === 0;
+      resourceCount.textContent = resources.length + (resources.length === 1 ? ' source selected for job' : ' sources selected for job');
       for (const update of resourceUpdates) update();
       resourceList.replaceChildren();
       for (const [index, resource] of resources.entries()) {
@@ -359,8 +371,8 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
         countLabel.setAttribute('role', 'status');
         const hits = make('div');
         hits.className = 'watson-result-items';
-        toolbar.append(countLabel, layoutSwitch(hits));
-        if (!job) toolbar.append(button('Save as monitor', () => {
+        toolbar.append(countLabel, resourceCount, layoutSwitch(hits));
+        if (!job) toolbar.append(iconButton('Monitor this search', 'clock', () => {
           settings.hidden = sourcePanel.hidden = footer.hidden = false;
           if (schedule.value === 'manual') { schedule.value = 'interval'; showSchedule(); }
           if (!title.value) title.value = config.query.slice(0, 180);
@@ -379,36 +391,112 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
           const content = make('div');
           content.className = 'watson-result-copy';
           const video = youtubeId(hit.url);
-          const titleButton = button(hit.title, () => desktop.openResearchURL(hit.url));
-          titleButton.className = 'watson-result-title';
+          const open = () => desktop.openResearchURL(hit.url);
+          let resultTitle = hit.title;
+          const titleButton = iconButton(resultTitle, 'external', open);
+          titleButton.classList.add('watson-result-title');
           const snippet = make('p', resultExcerpt(hit.description));
-          let addedResource;
-          const add = button('Add to job sources', () => {
+          const actions = make('div');
+          actions.className = 'watson-result-actions';
+          let resource, addedResource, metadata, newlySavedId, initialSavedTitle;
+          const savedSource = () => {
+            const key = canonicalURL(hit.url);
+            return getProject().sources.find(item => item.kind === 'url' && validPublicURL(item.url) && canonicalURL(item.url) === key);
+          };
+          const savedStatus = make('span');
+          savedStatus.className = 'watson-action-state';
+          labelWithIcon(savedStatus, 'check', 'Saved to Sources');
+          const viewSaved = button('View source', () => {
+            const source = savedSource();
+            if (source) { dialog.close(); return viewSource(source.id); }
+          });
+          const saveSource = iconButton('Save to Sources', 'bookmark', () => {
+            if (getProject().id !== caseId) throw new Error('The case changed.');
+            if (!savedSource()) {
+              const source = { id: crypto.randomUUID(), kind: 'url', url: hit.url,
+                title: resultTitle.slice(0, 200), description: snippet.textContent.slice(0, 1000), author: '', date: '',
+                ...(!video && metadata?.thumbnail ? { linkPreview: { url: hit.url, title: resultTitle.slice(0, 200),
+                  thumbnail: metadata.thumbnail, fetchedAt: new Date().toISOString() } } : {}),
+              };
+              apply(project => project.sources.push(source));
+              newlySavedId = source.id;
+              initialSavedTitle = source.title;
+            }
+            syncSaved();
+            viewSaved.focus();
+          });
+          saveSource.classList.add('watson-save-source');
+          function syncSaved() {
+            const saved = Boolean(savedSource());
+            savedStatus.hidden = viewSaved.hidden = !saved;
+            saveSource.hidden = saved;
+          }
+          const selected = make('div');
+          selected.className = 'watson-job-selection';
+          const added = make('span');
+          labelWithIcon(added, 'check', 'Added to job');
+          const remove = button('Remove', () => {
+            if (resource) { resources.splice(resources.indexOf(resource), 1); renderResources(); }
+            more.querySelector('summary').focus();
+          });
+          remove.setAttribute('aria-label', 'Remove ' + hit.title + ' from job');
+          selected.append(added, remove);
+          const more = make('details');
+          more.className = 'watson-result-more';
+          const summary = make('summary');
+          labelWithIcon(summary, 'more', '');
+          summary.setAttribute('aria-label', 'More actions for ' + hit.title);
+          const menu = make('div');
+          const add = iconButton('Add to this job', 'plus', () => {
             if (resources.length >= 20) throw new Error('This job already has 20 sources.');
             if (!resource) {
-              resource = { kind: 'url', title: titleButton.textContent, value: hit.url, capture: 'direct' };
-              addedResource = resource;
-              resources.push(resource);
+              addedResource = { kind: 'url', title: resultTitle, value: hit.url, capture: 'direct' };
+              resources.push(addedResource);
               renderResources();
             }
+            more.open = false;
+            remove.focus();
           });
-          let resource;
+          menu.append(iconButton('Open original', 'external', () => { more.open = false; summary.focus(); return open(); }), add);
+          more.append(summary, menu);
+          more.addEventListener('toggle', () => {
+            if (more.open) for (const other of hits.querySelectorAll('.watson-result-more[open]')) if (other !== more) other.open = false;
+          });
+          more.onkeydown = event => {
+            if (event.key === 'Escape' && more.open) {
+              event.preventDefault(); event.stopPropagation(); more.open = false; summary.focus();
+            }
+          };
           const sync = () => {
             resource = resources.find(item => item.kind === 'url' && canonicalURL(item.value) === canonicalURL(hit.url));
-            add.disabled = Boolean(resource);
-            add.textContent = resource ? 'Added to job sources' : 'Add to job sources';
+            add.hidden = Boolean(resource);
+            selected.hidden = !resource;
           };
           resourceUpdates.push(sync);
           sync();
+          syncSaved();
+          actions.append(saveSource, savedStatus, viewSaved, more, selected);
           const media = previewMedia(hit.url, data => {
+            metadata = data;
             if (data.title) {
-              titleButton.textContent = data.title;
+              resultTitle = data.title;
+              labelWithIcon(titleButton, 'external', resultTitle);
               if (resource && resource === addedResource) { resource.title = data.title; renderResources(); }
             }
             if (data.description) snippet.textContent = resultExcerpt(data.description);
+            const source = newlySavedId && savedSource();
+            if (getProject().id === caseId && source?.id === newlySavedId && newlySavedId
+              && source.title === initialSavedTitle && (data.title || data.thumbnail)) {
+              change(() => {
+                source.title = resultTitle.slice(0, 200);
+                if (!video && data.thumbnail) source.linkPreview = {
+                  url: hit.url, title: source.title, thumbnail: data.thumbnail, fetchedAt: new Date().toISOString(),
+                };
+              });
+            }
           });
-          content.append(titleButton, make('small', [new URL(hit.url).hostname.replace(/^www\./, ''), video ? 'YouTube video' : '', hit.reportedDate].filter(Boolean).join(' · ')), snippet, add);
-          row.append(media, content);
+          content.append(titleButton, make('small', [new URL(hit.url).hostname.replace(/^www\./, ''), video ? 'YouTube video' : '', hit.reportedDate].filter(Boolean).join(' · ')), snippet);
+          row.append(media, content, actions);
           hits.append(row);
         }
       } catch (error) { preview.textContent = error.message; }

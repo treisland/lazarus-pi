@@ -153,7 +153,7 @@ const gumshoeJobs=mountGumshoeJobs({
  change:fn=>{fn(project);changed({reviewViews:false});},
  edit:fn=>{const next=structuredClone(project);fn(next);validateProject(next);mutate(()=>{project=next;});},
  apply:fn=>{const next=structuredClone(project);fn(next);validateProject(next);mutate(()=>{project=next;});},
- form,toast,
+ viewSource:id=>preview(id), form,toast,
 });
 $('#gumshoe-jobs-toggle').onclick=()=>gumshoeJobs.open();
 let gumshoePreviewPairs=[];
