@@ -6,6 +6,7 @@ import { gumshoeContext, gumshoeRequestLinks } from './gumshoe-context.mjs';
 import { gumshoeDraftNeedsPlacement, gumshoeDraftSize, gumshoePeopleMatches, gumshoePlacements } from './gumshoe-board.mjs';
 
 const stages = { collect: 'Collect sources', draft: 'Draft findings', check: 'Check citations', organize: 'Organize board', prepare: 'Prepare board preview' };
+const providerNames = { ollama: 'Ollama', openai: 'OpenAI', anthropic: 'Anthropic' };
 const chatModels = {
   openai: ['gpt-5-mini', 'gpt-5', 'gpt-4.1-mini', 'gpt-4.1'],
   anthropic: ['claude-sonnet-4-6', 'claude-opus-4-6', 'claude-haiku-4-5-20251001'],
@@ -24,6 +25,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   const form = find('form');
   const question = find('[name=gumshoe-question]');
   const provider = find('[name=gumshoe-provider]');
+  const modelSwitch = find('[data-model-switch]');
   const settingsProvider = find('[name=gumshoe-settings-provider]');
   const modelChoice = find('[name=gumshoe-model-choice]');
   const customModel = find('[name=gumshoe-model]');
@@ -40,6 +42,11 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   let autoplayLatest;
   const settingsDialog = find('[data-gumshoe-settings]');
   find('[data-open-settings]').onclick = () => settingsDialog.showModal();
+  find('[data-connect-model]').onclick = () => {
+    find('[data-setting-tab=connections]').click();
+    settingsDialog.showModal();
+    settingsProvider.focus();
+  };
   find('[data-close-settings]').onclick = () => settingsDialog.close();
   const tabs = [...panel.querySelectorAll('[role=tab]')];
   const views = new Map(tabs.map(tab => [tab.id.split('-')[1], find('#' + tab.getAttribute('aria-controls'))]));
@@ -86,6 +93,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       views.get(name).append(form);
       investigationBrief(name === 'investigation', name === 'claims');
     }
+    if (name === 'connections') find('[data-connection-model]').append(modelSwitch);
+    else if (hasComposer(name)) question.closest('label').before(modelSwitch);
     currentTab = name;
     placeWork();
     refreshContext();
@@ -271,19 +280,59 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const model = provider.value === 'ollama' ? 'Ollama receives the included context. Local inference depends on your Ollama configuration.' : option ? option.textContent + ' receives the included context.' : 'Choose a model connection first.';
     find('[data-evidence-disclosure]').textContent = model + ' ' + capture + (omitted ? ' ' + omitted + ' additional links are listed in evidence but will not be fetched in this run.' : '');
   }
+  const activeModelKey = 'lazarus-pi:gumshoe-active-model-provider';
+  function configured(name) {
+    const connection = connections[name];
+    return Boolean(connection?.model && (name === 'ollama' || connection.hasKey));
+  }
+  function renderProviderStatus() {
+    find('[data-provider-status-list]').replaceChildren(...Object.entries(providerNames).map(([name, display]) => {
+      const row = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = display;
+      button.setAttribute('aria-pressed', String(settingsProvider.value === name));
+      button.onclick = () => { settingsProvider.value = name; refreshSettings(); settingsProvider.focus(); };
+      const state = document.createElement('span');
+      const saved = connections[name];
+      state.textContent = configured(name) ? saved.model + ' · Configured'
+        : saved?.model && name !== 'ollama' ? saved.model + ' · API key required' : 'Set up';
+      row.append(button, state);
+      return row;
+    }));
+  }
   async function refreshConnections() {
-    const previous = provider.value;
+    const previous = provider.value || localStorage.getItem(activeModelKey);
     connections = await desktop.gumshoeConnections();
-    provider.replaceChildren();
-    for (const [name, connection] of Object.entries(connections)) {
-      if (['openai', 'anthropic', 'ollama'].includes(name)) {
-        provider.append(new Option(name === 'ollama' ? 'Ollama · ' + connection.model : name + ' · ' + connection.model, name));
-      }
-    }
-    if (connections[previous] && ['openai', 'anthropic', 'ollama'].includes(previous)) provider.value = previous;
+    provider.replaceChildren(...Object.entries(providerNames).flatMap(([name, label]) => configured(name)
+      ? [new Option(label + ' · ' + connections[name].model, name)] : []));
+    if (configured(previous)) provider.value = previous;
+    find('[data-model-switch-label]').hidden = !provider.value;
+    find('[data-connect-model]').hidden = Boolean(provider.value);
     refreshSettings();
+    refreshResearchSettings();
     refreshContext();
   }
+  const researchProvider = find('[data-research-provider]');
+  const researchKey = find('[data-research-key]');
+  const researchStatus = find('[data-research-status]');
+  function refreshResearchSettings() {
+    const hasKey = connections[researchProvider.value]?.hasKey;
+    researchKey.value = '';
+    find('[data-research-remove]').hidden = !hasKey;
+    researchStatus.textContent = hasKey ? 'API key saved.' : 'No API key saved.';
+  }
+  researchProvider.onchange = refreshResearchSettings;
+  async function saveResearchSettings(removeKey) {
+    const key = researchKey.value.trim();
+    if (!removeKey && !key) { researchStatus.textContent = 'Enter an API key first.'; return; }
+    try {
+      connections = await desktop.saveGumshoeConnection({ provider: researchProvider.value, key: key || undefined, removeKey });
+      refreshResearchSettings();
+    } catch (error) { researchStatus.textContent = error.message.replace(/^Error invoking remote method '[^']+': Error: /, ''); }
+  }
+  find('[data-research-save]').onclick = () => void saveResearchSettings(false);
+  find('[data-research-remove]').onclick = () => void saveResearchSettings(true);
   function setConnectionStatus(state, message) {
     connectionStatus.dataset.state = state;
     connectionStatus.textContent = message;
@@ -293,7 +342,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     return modelChoice.value === '__custom' ? customModel.value.trim() : modelChoice.value;
   }
   function syncModelField() {
-    find('[data-custom-model]').hidden = ['firecrawl', 'brave'].includes(settingsProvider.value) || modelChoice.value !== '__custom';
+    find('[data-custom-model]').hidden = modelChoice.value !== '__custom';
   }
   function setModelOptions(models, choice, custom = false) {
     modelChoice.replaceChildren(...models.map(model => new Option(model, model)), new Option('Custom model…', '__custom'));
@@ -327,14 +376,12 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const name = settingsProvider.value;
     const current = connections[name];
     const local = name === 'ollama';
-    const firecrawl = ['firecrawl', 'brave'].includes(name);
+    renderProviderStatus();
     find('[name=gumshoe-port]').value = current?.port || 11434;
     find('[name=gumshoe-key]').value = '';
-    find('[data-model-field]').hidden = firecrawl;
     find('[data-port-field]').hidden = !local;
     find('[data-key-field]').hidden = local;
     find('[data-remove-key]').hidden = local || !current?.hasKey;
-    testButton.hidden = firecrawl;
     find('[data-list-models]').hidden = !local;
     find('[data-key-status]').textContent = current?.hasKey ? 'Key saved' : '';
     setModelOptions(chatModels[name] || [], current?.model);
@@ -347,7 +394,6 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       key: key || undefined, removeKey,
     });
     await refreshConnections();
-    if (['openai', 'anthropic', 'ollama'].includes(settingsProvider.value)) provider.value = settingsProvider.value;
     refreshContext();
     setConnectionStatus('ready', removeKey ? 'Key removed.' : 'Connection saved.');
   }
@@ -764,6 +810,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       find('[data-review]').replaceChildren();
     }
     const firecrawl = find('[name=gumshoe-firecrawl]').checked;
+    const runProvider = provider.value;
     const operation = { mode, tab: currentTab };
     active = operation;
     panel.classList.add('gumshoe-workflow-running');
@@ -775,7 +822,6 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     find('[data-stream-answer]').textContent = '';
     find('[data-chat-wait]').hidden = false;
     setStatus('');
-    find('.gumshoe-settings').open = false;
     const tiles = find('[data-tiles]');
     tiles.replaceChildren();
     find('[data-cancel]').hidden = false;
@@ -786,7 +832,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const started = performance.now();
     progress({ stage: 'collect', count: sources.length });
     try {
-      const response = await desktop.runGumshoe({ mode, style: voice.style(), provider: provider.value, question: prompt, urls, sources, privateContext: selected.privateContext || Boolean(includePrevious && previous.result.privateContext !== false), firecrawl });
+      const response = await desktop.runGumshoe({ mode, style: voice.style(), provider: runProvider, question: prompt, urls, sources, privateContext: selected.privateContext || Boolean(includePrevious && previous.result.privateContext !== false), firecrawl });
       if (active !== operation || getContext().project.id !== context.project.id) return;
       recordRun(mode, response.provider, 'Ready', started, response.sources.length, response.drafts.length);
       if (mode === 'chat') {
@@ -830,7 +876,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       if (mode === 'chat' && !panel.hidden && currentTab === 'chat') autoplayLatest?.();
     } catch (failure) {
       if (active === operation) {
-        recordRun(mode, provider.value, 'Interrupted', started);
+        recordRun(mode, runProvider, 'Interrupted', started);
         find('[data-progress]').hidden = true;
         find('[data-pending]').hidden = true;
         error(failure.message);
@@ -930,8 +976,12 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     question.value = presets[button.dataset.preset];
     question.focus();
   };
-  find('[name=gumshoe-private-context]').onchange = find('[name=gumshoe-scope]').onchange = provider.onchange = find('[name=gumshoe-firecrawl]').onchange = refreshContext;
+  find('[name=gumshoe-private-context]').onchange = find('[name=gumshoe-scope]').onchange = find('[name=gumshoe-firecrawl]').onchange = refreshContext;
   find('[name=gumshoe-urls]').oninput = find('[name=gumshoe-notes]').oninput = refreshContext;
+  provider.onchange = () => {
+    localStorage.setItem(activeModelKey, provider.value);
+    refreshContext();
+  };
   settingsProvider.onchange = refreshSettings;
   find('[data-save]').onclick = () => saveSettings(false).catch(failure => error(failure.message));
   find('[data-remove-key]').onclick = () => saveSettings(true).catch(failure => error(failure.message));

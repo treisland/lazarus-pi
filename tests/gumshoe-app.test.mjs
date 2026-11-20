@@ -106,8 +106,12 @@ try {
   const exportPath = path.join(profile, 'briefing.mp3');
   await app.evaluate(({ dialog }, fixture) => {
     const original = global.fetch;
-    global.voiceFixture = { requests: [] };
+    global.voiceFixture = { requests: [], chat: [] };
     global.fetch = async (url, options) => {
+      if (String(url).startsWith('https://api.anthropic.com/')) {
+        global.voiceFixture.chat.push(JSON.parse(options.body));
+        return new Response(JSON.stringify({error:{message:'Fixture rejected this request'}}), {status:400, headers:{'content-type':'application/json'}});
+      }
       if (!String(url).startsWith('https://api.elevenlabs.io/')) return original(url, options);
       if (String(url).includes('/v2/voices')) return new Response(JSON.stringify({ voices: [{ voice_id: 'test-voice', name: 'Fixture voice' }] }));
       global.voiceFixture.requests.push(JSON.parse(options.body).text);
@@ -146,6 +150,9 @@ try {
   await enterInvestigation(page);
   await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();
   const panel = page.locator('#gumshoe-panel');
+  await panel.getByRole('button', { name: 'Connect a model' }).click();
+  await panel.getByRole('list', { name: 'Model provider status' }).getByText('Ollama').waitFor();
+  await panel.getByRole('button', { name: 'Done' }).click();
   await panel.getByRole('tab', {name:'Evidence', exact:true}).click();
   await panel.locator('[data-source-drop]').evaluate(target => {
     const dataTransfer = new DataTransfer();
@@ -155,15 +162,24 @@ try {
   await panel.getByRole('button', { name: 'Remove https://example.com/advisory' }).click();
   assert.equal(await panel.getByRole('button', { name: 'Remove https://example.com/advisory' }).count(), 0);
   await panel.getByRole('button', { name: 'Gumshoe settings' }).click();
-  await panel.getByText('AI and research connections', { exact: true }).click();
-  await panel.getByLabel('Model Provider').selectOption('openai');
+  await panel.getByRole('list', { name: 'Model provider status' }).waitFor();
+  await panel.locator('[name=gumshoe-settings-provider]').selectOption('openai');
   assert.equal(await panel.getByLabel('Chat model').inputValue(), 'gpt-5-mini');
   assert.equal(await panel.getByLabel('Chat model').locator('option[value="claude-sonnet-4-6"]').count(), 0);
-  await panel.getByLabel('Model Provider').selectOption('anthropic');
+  await panel.locator('[name=gumshoe-settings-provider]').selectOption('anthropic');
   assert.equal(await panel.getByLabel('Chat model').inputValue(), 'claude-sonnet-4-6');
   await panel.getByLabel('Chat model').selectOption('__custom');
   await panel.getByLabel('Model ID').fill('custom-model');
-  await panel.getByLabel('Model Provider').selectOption('ollama');
+  await panel.getByRole('button', { name: 'Save connection' }).click();
+  await panel.getByText('custom-model · API key required').waitFor();
+  assert.equal(await panel.locator('[name=gumshoe-provider] option').count(), 0);
+  await panel.locator('[name=gumshoe-key]').fill('fixture-anthropic-key');
+  await panel.getByRole('button', { name: 'Save connection' }).click();
+  await panel.getByText('custom-model · Configured').waitFor();
+  await panel.getByRole('button', { name: 'Research sources' }).click();
+  await panel.locator('[data-research-provider]').selectOption('brave');
+  await panel.getByRole('button', { name: 'Connections', exact: true }).click();
+  await panel.locator('[name=gumshoe-settings-provider]').selectOption('ollama');
   await panel.getByLabel('Ollama port').fill(String(server.address().port));
   await panel.getByRole('button', { name: 'Refresh installed models' }).click();
   await expect(panel.locator('[data-model-status]')).toContainText('1 installed models');
@@ -197,6 +213,9 @@ try {
   await panel.getByRole('tab', {name:'Evidence', exact:true}).click();
   await panel.getByLabel('Pasted notes').fill(quote);
   await panel.getByRole('tab', {name:'Chat', exact:true}).click();
+  const switcher = panel.getByRole('combobox', { name: 'Gumshoe model' });
+  assert.deepEqual(await switcher.locator('option').allTextContents(), ['Ollama · gumshoe-test', 'Anthropic · custom-model']);
+  await switcher.selectOption('ollama');
   await panel.getByLabel('Research question').fill('When was the update available?');
   await panel.getByRole('button', { name: 'Ask Gumshoe' }).click();
   await panel.locator('[data-chat-wait]').waitFor();
@@ -230,6 +249,23 @@ try {
   await panel.getByRole('button', { name: 'Explain the date' }).click();
   await panel.locator('[data-pending]').waitFor({ state: 'hidden' });
   assert.match(chatPrompts[1], /Previous exchange for context only/);
+  await switcher.selectOption('anthropic');
+  assert.equal(await panel.locator('[name=gumshoe-include-previous]').isChecked(), false);
+  await panel.getByLabel('Research question').fill('Review the switch.');
+  await panel.getByRole('button', { name: 'Ask Gumshoe' }).click();
+  await panel.getByText(/could not complete the run/).waitFor();
+  const switched = await app.evaluate(() => global.voiceFixture.chat.at(-1));
+  assert.equal(switched.model, 'custom-model');
+  assert.match(JSON.stringify(switched.messages), /Review the switch/);
+  assert.doesNotMatch(JSON.stringify(switched.messages), /Previous exchange for context only/);
+  await panel.locator('[name=gumshoe-include-previous]').check();
+  await panel.getByLabel('Research question').fill('Review with prior context.');
+  await panel.getByRole('button', { name: 'Ask Gumshoe' }).click();
+  await panel.getByText(/could not complete the run/).waitFor();
+  const optedIn = await app.evaluate(() => global.voiceFixture.chat.at(-1));
+  assert.match(JSON.stringify(optedIn.messages), /Previous exchange for context only/);
+  assert.match(await panel.locator('[data-conversation]').innerText(), /The advisory gives an availability date/);
+  await switcher.selectOption('ollama');
   await panel.getByRole('tab', {name:'Evidence', exact:true}).click();
   await panel.locator('[name=gumshoe-scope]').selectOption('board');
   await panel.getByRole('tab', {name:'Chat', exact:true}).click();

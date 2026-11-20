@@ -69,20 +69,23 @@
   <header><h2>Gumshoe</h2><div class="gumshoe-actions"><button type="button" data-open-settings aria-label="Gumshoe settings" title="Gumshoe settings">⚙</button><button type="button" data-clear>New chat</button><button type="button" data-close-gumshoe aria-label="Close Gumshoe">×</button></div></header>
   <dialog data-gumshoe-settings aria-labelledby="gumshoe-settings-title">
     <header><h3 id="gumshoe-settings-title">Gumshoe settings</h3><button type="button" data-close-settings>Done</button></header>
-    <nav class="gumshoe-setting-tabs" aria-label="Settings sections"><button type="button" data-setting-tab="connections" aria-pressed="true">Connections</button><button type="button" data-setting-tab="style" aria-pressed="false">Personality</button><button type="button" data-setting-tab="voice" aria-pressed="false">Voice</button><button type="button" data-setting-tab="appearance" aria-pressed="false">Appearance</button></nav>
+    <nav class="gumshoe-setting-tabs" aria-label="Settings sections"><button type="button" data-setting-tab="connections" aria-pressed="true">Connections</button><button type="button" data-setting-tab="research" aria-pressed="false">Research sources</button><button type="button" data-setting-tab="style" aria-pressed="false">Personality</button><button type="button" data-setting-tab="voice" aria-pressed="false">Voice</button><button type="button" data-setting-tab="appearance" aria-pressed="false">Appearance</button></nav>
     <section data-setting-section="connections">
-    <div class="gumshoe-controls">
-    <label>Model <select name="gumshoe-provider" aria-label="Investigation model"></select></label>
-    </div>
-  <details class="gumshoe-settings">
-    <summary>AI and research connections</summary>
-    <label>Model Provider <select name="gumshoe-settings-provider"><option value="ollama">Ollama</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="firecrawl">Firecrawl</option><option value="brave">Brave Search</option></select></label>
+    <ul data-provider-status-list aria-label="Model provider status"></ul>
+    <div class="gumshoe-settings">
+    <label>Model Provider <select name="gumshoe-settings-provider"><option value="ollama">Ollama</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select></label>
     <label data-model-field>Chat model <select name="gumshoe-model-choice"></select></label><label data-custom-model hidden>Model ID <input name="gumshoe-model" maxlength="160" placeholder="Enter the provider model ID"></label>
     <label data-port-field>Ollama port <input name="gumshoe-port" type="number" min="1" max="65535" value="11434"></label>
     <label data-key-field>API key <input name="gumshoe-key" type="password" autocomplete="off" maxlength="4096"> <span data-key-status></span></label>
     <button type="button" data-diagnostics>Run diagnostics</button><pre data-log hidden></pre>
     <div class="gumshoe-actions"><button type="button" data-save>Save connection</button><button type="button" data-remove-key hidden>Remove key</button><button type="button" data-test>Test connection</button><button type="button" data-list-models>Refresh installed models</button></div><p data-model-status aria-live="polite" hidden></p><p data-connection-status role="status" hidden></p>
-  </details>
+    </div>
+    </section>
+    <section data-setting-section="research" hidden>
+      <label>Research provider <select data-research-provider><option value="firecrawl">Firecrawl</option><option value="brave">Brave Search</option></select></label>
+      <label>Research API key <input type="password" autocomplete="off" maxlength="4096" data-research-key></label>
+      <div class="gumshoe-actions"><button type="button" data-research-save>Save key</button><button type="button" data-research-remove hidden>Remove key</button></div>
+      <p data-research-status role="status"></p>
     </section>
     <section data-setting-section="style" hidden>
       <label>Personality <select data-voice-personality></select></label>
@@ -135,7 +138,7 @@
       <button type="button" data-link-mode="new" aria-pressed="true">Find new links</button>
       <button type="button" data-link-mode="existing" aria-pressed="false">Re-evaluate existing</button>
     </div>
-    <p data-link-scope></p>
+    <p data-link-scope></p><div data-connection-model></div>
     <button type="button" data-analyze-links class="primary">Suggest connections</button>
     <button type="button" data-cancel-links hidden>Cancel</button>
     <p data-link-status role="status"></p>
@@ -156,6 +159,7 @@
     <div data-investigation-brief hidden><h3>Investigation brief</h3></div>
     <div data-claims-brief hidden><label>Claim to review <select name="gumshoe-claim-target"><option value="">Draft new claims</option></select></label></div>
     <div class="gumshoe-actions"><span class="gumshoe-actions" data-quick-prompts><button type="button" data-preset="Summarize source">Summarize source</button><button type="button" data-preset="Compare sources">Compare sources</button><button type="button" data-preset="Draft timeline">Draft timeline</button></span><button type="button" data-find-people>Find people in evidence</button></div>
+    <div class="gumshoe-model-switch" data-model-switch><label data-model-switch-label hidden>Model <select name="gumshoe-provider" aria-label="Gumshoe model"></select></label><button type="button" data-connect-model>Connect a model</button></div>
     <label>Research question <textarea name="gumshoe-question" rows="2" required maxlength="6000" placeholder="What would you like to find out?"></textarea></label>
     <p data-continuing hidden>Continuing conversation</p><label data-previous-option hidden><input type="checkbox" name="gumshoe-include-previous"> Include previous exchange with the selected model and context</label>
     <button type="button" data-edit-evidence>Manage evidence</button>
