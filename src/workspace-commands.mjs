@@ -2,7 +2,11 @@ export function mountWorkspaceCommands({ groups, viewMenu, helpMenu, helpButton,
  const bar=document.createElement('nav');
  bar.id='workspace-commands';
  bar.setAttribute('aria-label','Workspace commands');
- document.querySelector('.topbar .modes').before(bar);
+ const header=document.querySelector('.topbar');
+ header.prepend(bar);
+ new ResizeObserver(()=>{
+  document.body.style.setProperty('--workspace-header-height',header.offsetHeight+'px');
+ }).observe(header);
 
  const palette=document.createElement('dialog');
  palette.id='command-palette';

@@ -19,6 +19,12 @@ const page=await app.firstWindow();const errors=[];page.on('pageerror',e=>errors
 const checks=[];async function check(name,fn){await fn();checks.push(name);console.log('PASS '+name);}
 try{
  await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=sample]').click();await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='The Harbor Archive');await page.waitForSelector('.evidence-card');await page.waitForTimeout(300);
+ const menuHasOwnLeftAlignedRow=()=>page.locator('#workspace-commands').evaluate(menu=>{
+  const row=menu.getBoundingClientRect();
+  const first=menu.firstElementChild.getBoundingClientRect();
+  const brand=menu.parentElement.querySelector('.brand').getBoundingClientRect();
+  return first.left<=12&&row.width>=innerWidth-20&&row.bottom<=brand.top;
+ });
  await check('editor starts with sample evidence and attached connections',async()=>{assert.equal(await page.locator('.evidence-card').count(),5);assert.equal(await page.locator('[data-connection]').count(),3);assert.equal(await page.evaluate(()=>typeof window.require),'undefined');});
  await check('interface zoom scales the editor and preserves the board camera',async()=>{
   const modifier=process.platform==='darwin'?'Meta':'Control';
@@ -53,6 +59,7 @@ try{
   await settings.getByRole('button',{name:'Cancel'}).click();
  });
  await check('workspace commands and palette share keyboard actions',async()=>{
+  assert(await menuHasOwnLeftAlignedRow());
   const bar=page.getByRole('navigation',{name:'Workspace commands'});
   for(const label of ['Case','Edit','View','Board','Research','Story'])assert(await bar.getByText(label,{exact:true}).isVisible());
   await page.keyboard.press('Control+Shift+p');
@@ -146,6 +153,7 @@ try{
   await page.locator('#interface-zoom-menu > summary').click();
   await page.locator('#interface-zoom-menu').getByRole('button',{name:'150%',exact:true}).click();
   await page.waitForFunction(()=>localStorage.getItem('th-interface-zoom')==='150');
+  assert(await menuHasOwnLeftAlignedRow());
   assert(await page.locator('#file-menu-button').evaluate(button=>button.getBoundingClientRect().right<=innerWidth));
   const view=page.locator('#workspace-view-menu');
   const compact=page.locator('#workspace-view-menu #interface-zoom-menu');

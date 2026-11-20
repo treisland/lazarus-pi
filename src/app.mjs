@@ -2907,7 +2907,7 @@ function placeZoomMenu(){
  const hadFocus=zoomMenu.contains(document.activeElement);
  zoomMenu.open=false;
  if(compactZoom.matches)viewMenu.lastElementChild.prepend(zoomMenu);
- else $('#workspace-commands').after(zoomMenu);
+ else $('.topbar .modes').before(zoomMenu);
  if(hadFocus)(compactZoom.matches?viewMenu:zoomMenu).firstElementChild.focus();
 }
 compactZoom.addEventListener('change',placeZoomMenu);
