@@ -5,8 +5,9 @@ const sample = 'Both accounts cite the same advisory. I would look for an indepe
 
 async function request(path, key, options = {}) {
   if (!key) throw new Error('Save an ElevenLabs API key first.');
+  const timeout = AbortSignal.timeout(45000);
   const response = await fetch(baseURL + path, {
-    ...options, redirect: 'error', signal: AbortSignal.timeout(45000),
+    ...options, redirect: 'error', signal: options.signal ? AbortSignal.any([options.signal,timeout]) : timeout,
     headers: { 'xi-api-key': key, ...options.headers },
   });
   if (!response.ok) throw new Error('ElevenLabs could not complete the request. Check the voice and API key.');
@@ -41,14 +42,14 @@ export async function listGumshoeVoices(key) {
     .map(voice => ({ id: voice.voice_id, name: voice.name.slice(0, 100) }));
 }
 
-export async function generateGumshoeSpeech(key, input) {
+export async function generateGumshoeSpeech(key, input, signal) {
   const { spokenGumshoeText } = await import('../src/gumshoe-voice-model.mjs');
   if (typeof input?.voice !== 'string' || !voiceId.test(input.voice)) throw new Error('Choose an ElevenLabs voice.');
   if (!input.preview && (typeof input.text !== 'string' || input.text.length > 5000)) throw new Error('This answer exceeds the voice limit.');
   const text = input.preview ? sample : spokenGumshoeText(input.text);
   if (!text.trim()) throw new Error('There is no speakable text in this answer.');
   const response = await request('/v1/text-to-speech/' + input.voice + '?output_format=mp3_44100_128', key, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
     body: JSON.stringify({ text, model_id: 'eleven_multilingual_v2' }),
   });
   if (!response.headers.get('content-type')?.startsWith('audio/')) throw new Error('ElevenLabs did not return audio.');

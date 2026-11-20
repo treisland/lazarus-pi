@@ -147,7 +147,6 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     switchTab(tabs[next].id.split('-')[1], true);
   };
   find('[data-edit-evidence]').onclick = () => switchTab('evidence', true);
-  find('[data-open-gumshoe-jobs]').onclick = () => openJobs();
   const widen = find('[data-widen]');
   widen.onclick = () => {
     const expanded = panel.classList.toggle('gumshoe-wide');
@@ -202,6 +201,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     find('[data-workflow-actions]').hidden = open || claims;
     find('[data-workflow-actions]').open = false;
     find('[data-gumshoe-mode="chat"]').hidden = open || claims;
+    find('[data-speak-replies]').hidden = open || claims;
     find('[data-gumshoe-mode="investigate"]').hidden = !open;
     find('[data-gumshoe-mode="auto-board"]').hidden = !open;
     question.required = !claims;
@@ -324,7 +324,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const composer = find('[data-composer-attachments]');
     list.replaceChildren();
     composer.replaceChildren();
-    composer.hidden = !contextual;
+    composer.hidden = true;
     const add = (label, remove, detail = '') => {
       const chip = element('button', label + ' ×', 'gumshoe-attachment');
       chip.type = 'button';
@@ -332,12 +332,23 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       chip.setAttribute('aria-label', 'Remove ' + label);
       chip.onclick = () => { remove(); refreshContext(); };
       list.append(chip);
-      if (contextual) {
-        const visible = chip.cloneNode(true);
-        visible.onclick = chip.onclick;
-        if (detail) visible.textContent = label + ' · ' + detail + ' ×';
-        composer.append(visible);
+      const row = element('div', '', 'gumshoe-attachment-row');
+      const title = element('span', label, 'gumshoe-attachment-title');
+      title.title = label;
+      const removeButton = element('button', '×', 'gumshoe-attachment-remove');
+      removeButton.type = 'button';
+      removeButton.title = 'Remove ' + label;
+      removeButton.setAttribute('aria-label',removeButton.title);
+      removeButton.onclick = chip.onclick;
+      row.append(title);
+      if (detail) {
+        const badge = element('small', detail,'gumshoe-attachment-badge');
+        badge.title = detail;
+        row.append(badge);
       }
+      row.append(removeButton);
+      composer.append(row);
+      composer.hidden = false;
     };
     const { project } = getContext();
     for (const id of attachedIds) {
@@ -388,7 +399,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const destination=find('[data-context-destination]');
     destination.hidden=!contextual;
     destination.textContent=(context.privateContext?'Private context · ':'')+(provider.selectedOptions[0]?.textContent
-      ? 'Sent to '+provider.selectedOptions[0].textContent+' when you ask.' : 'Choose a model before sending.');
+      ? 'Sent when you ask' : 'Choose a model before sending');
+    destination.title = provider.selectedOptions[0]?.textContent || '';
     const { sources } = context;
     find('[data-context]').textContent = sources.length + ' evidence and source records in context' + (find('[name=gumshoe-scope]').value === 'case' ? ' · Long records may be excerpted.' : '');
     let links = [], omitted = 0, linkError = '';
@@ -635,8 +647,10 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         }
         answer.append(actions);
       }
-      answer.append(save);
-      autoplayLatest = voice.attach(answer, turn);
+      const footer = element('footer','','gumshoe-answer-footer');
+      footer.append(save);
+      answer.append(footer);
+      autoplayLatest = voice.attach(answer, turn, footer);
       list.append(answer);
     }
   }

@@ -2,6 +2,7 @@ const {contextBridge,ipcRenderer,webUtils}=require('electron');
 contextBridge.exposeInMainWorld('desktop',Object.freeze({
  gumshoeVoiceList:()=>ipcRenderer.invoke('gumshoe:voice-list'),
  generateGumshoeVoice:input=>ipcRenderer.invoke('gumshoe:voice-generate',input),
+ cancelGumshoeVoice:id=>ipcRenderer.invoke('gumshoe:voice-cancel',id),
  saveGumshoeVoice:input=>ipcRenderer.invoke('gumshoe:voice-save',input),
  exportGumshoeVoice:token=>ipcRenderer.invoke('gumshoe:voice-export',token),
  gumshoeConnections:()=>ipcRenderer.invoke('gumshoe:connections'),

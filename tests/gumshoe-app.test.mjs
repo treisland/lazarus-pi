@@ -519,7 +519,19 @@ try {
   await advisory.locator('.source-tile-menu summary').click();
   await advisory.getByRole('button',{name:'Ask Watson',exact:true}).click();
   const attachments=panel.getByLabel('Chat attachments');
-  await attachments.getByText('Saved advisory link · Will fetch on send').waitFor();
+  await attachments.getByText('Saved advisory link', {exact:true}).waitFor();
+  await attachments.getByText('Will fetch on send', {exact:true}).waitFor();
+  assert.equal(await attachments.evaluate(node=>{
+    const panel=node.closest('aside'),form=node.closest('form'),title=node.querySelector('.gumshoe-attachment-title');
+    const previous=title.textContent;
+    panel.style.width='340px';
+    title.textContent='An exceptionally long source title '.repeat(25);
+    const remove=node.querySelector('.gumshoe-attachment-remove');
+    const fits=form.scrollWidth<=form.clientWidth+1 && remove.getBoundingClientRect().right<=form.getBoundingClientRect().right;
+    title.textContent=previous;
+    panel.style.removeProperty('width');
+    return fits;
+  }),true);
   assert.equal(await attachments.getByRole('button').count(),1);
   assert.equal(await panel.getByLabel('Research question').evaluate(node=>document.activeElement===node),true);
   await panel.getByRole('button',{name:'Close Watson'}).click();
@@ -530,9 +542,13 @@ try {
   await notebook.evaluate(node=>{node.setSelectionRange(0,24);node.dispatchEvent(new Event('select'));});
   await page.getByRole('button',{name:'Ask Watson about selection',exact:true}).click();
   await attachments.getByText(/Private · Selected passage/).waitFor();
-  await panel.getByText(/Private context · Sent to/).waitFor();
+  await panel.getByText('Private context · Sent when you ask', {exact:true}).waitFor();
   assert.equal(await attachments.getByRole('button').count(),1);
   assert.equal(chatPrompts.length,promptsBeforeContext);
+  const speak=panel.getByRole('switch',{name:'Speak replies'});
+  assert.equal(await speak.getAttribute('aria-checked'),'false');
+  await speak.click();
+  await panel.locator('[data-speak-replies][aria-checked=true]').waitFor();
   await panel.getByLabel('Research question').fill('What does this selected passage say?');
   await panel.getByRole('button',{name:'Ask Watson',exact:true}).click();
   await panel.getByRole('heading',{name:'What does this selected passage say?',exact:true}).last().waitFor();
@@ -540,6 +556,11 @@ try {
   assert.equal(chatPrompts.length,promptsBeforeContext+1);
   const scoped=JSON.parse(chatPrompts.at(-1));
   assert.deepEqual(scoped.sources.map(item=>item.text),['Only share this passage.']);
+  const spokenReply=panel.locator('[data-conversation] .gumshoe-answer').last().locator('audio');
+  await spokenReply.waitFor();
+  await speak.click();
+  assert.equal(await speak.getAttribute('aria-checked'),'false');
+  assert(await spokenReply.evaluate(audio=>audio.paused));
   assert.deepEqual(errors, []);
   console.log('PASS Watson Ollama connection, staged run, citations, draft application, and Undo');
 } finally {

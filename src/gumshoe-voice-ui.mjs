@@ -11,7 +11,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
   const find = selector => panel.querySelector(selector);
   const preferences = { ...defaultStyle, enabled: false, autoplay: false, voice: '' };
   try { Object.assign(preferences, JSON.parse(localStorage.getItem(storageKey) || '{}')); } catch {}
-  let granted = false, voices = [], player = null, generation = 0, hasKey = false;
+  let granted = false, voices = [], player = null, generation = 0, hasKey = false, requestId, toggling = false;
   const cache = new WeakMap();
   const style = () => ({ personality: preferences.personality, tone: preferences.tone });
   const status = text => { find('[data-voice-status]').textContent = text; };
@@ -47,6 +47,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
     for (const area of panel.querySelectorAll('[data-setting-section]')) area.hidden = area.dataset.settingSection !== section;
   }
   const enabled = find('[data-voice-enabled]'), auto = find('[data-voice-auto]');
+  const speak = find('[data-speak-replies]');
   const choice = find('[data-voice-choice]'), custom = find('[data-voice-id]');
   function renderVoices() {
     choice.replaceChildren(new Option('Choose a voice', ''), ...voices.map(voice => new Option(voice.name, voice.id)), new Option('Custom voice ID…', 'custom'));
@@ -56,7 +57,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
   }
   function syncVoice() {
     enabled.checked = preferences.enabled;
-    for (const actions of panel.querySelectorAll('.gumshoe-voice-actions')) actions.hidden = !preferences.enabled;
+    speak.setAttribute('aria-checked',String(preferences.enabled && preferences.autoplay));
     auto.checked = preferences.autoplay;
     find('[data-voice-options]').hidden = !preferences.enabled;
     find('[data-voice-remove-key]').hidden = !hasKey;
@@ -85,9 +86,48 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
     player?.pause();
     player = null;
   }
-  function stop() { generation++; pausePlayer(); }
+  function stop() {
+    generation++;
+    if (player) player.currentTime = 0;
+    pausePlayer();
+    if (requestId) {
+      void desktop.cancelGumshoeVoice(requestId).catch(() => {});
+      requestId = undefined;
+    }
+  }
+  function openVoiceSettings() {
+    const dialog = find('[data-gumshoe-settings]');
+    find('[data-setting-tab=voice]').click();
+    if (!dialog.open) dialog.showModal();
+  }
+  function authorizeSpeech() {
+    if (!granted) granted = confirm('Send spoken replies to ElevenLabs Cloud? The reply text can include case details.');
+    return granted;
+  }
+  async function setAutoplay(value) {
+    if (!value) {
+      preferences.autoplay = false;
+      stop();
+    } else {
+      await refreshKey();
+      if (!preferences.enabled || !preferences.voice || !hasKey) {
+        openVoiceSettings();
+      } else if (authorizeSpeech()) {
+        preferences.autoplay = true;
+      }
+    }
+    syncVoice();
+    persist();
+  }
+  speak.onclick = auto.onchange = async event => {
+    if (toggling) return;
+    const value = event.currentTarget === auto ? auto.checked : speak.getAttribute('aria-checked') !== 'true';
+    toggling = true;
+    try { await setAutoplay(value); }
+    catch (error) { report(error); openVoiceSettings(); }
+    finally { toggling = false; syncVoice(); }
+  };
   enabled.onchange = () => { preferences.enabled = enabled.checked; if (!enabled.checked) stop(); syncVoice(); persist(); };
-  auto.onchange = () => { preferences.autoplay = auto.checked; persist(); };
   choice.onchange = () => {
     find('[data-voice-custom]').hidden = choice.value !== 'custom';
     if (choice.value === 'custom') { custom.focus(); return; }
@@ -102,6 +142,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
     const key = keyField.value.trim();
     if (!removeKey && !key) { status('Enter an ElevenLabs API key.'); return; }
     await desktop.saveGumshoeConnection({ provider: 'elevenlabs', key: key || undefined, removeKey });
+    if (removeKey) { preferences.autoplay = false; granted = false; stop(); persist(); }
     keyField.value = '';
     voices = [];
     renderVoices();
@@ -139,18 +180,19 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
     } catch (error) { report(error); }
   };
 
-  function attach(answer, turn) {
+  function attach(answer, turn, footer) {
     const actions = node('div');
     actions.className = 'gumshoe-voice-actions';
     const message = node('p');
     message.setAttribute('role', 'status');
     const audioHost = node('div');
     let busy = false;
-    const play = control('Play answer', () => void playAnswer());
+    const play = control('Play answer', () => preferences.enabled ? void playAnswer() : openVoiceSettings());
     function addClipActions(clip) {
       const clipActions = node('div');
       clipActions.className = 'gumshoe-actions';
       clipActions.append(
+        control('Stop', () => { stop(); audioHost.replaceChildren(); }),
         control('Save audio to Notebook', async event => {
           const save = event.currentTarget;
           save.disabled = true;
@@ -165,13 +207,11 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
       audioHost.append(clipActions);
     }
     async function playAnswer() {
-      if (busy || !preferences.enabled) return;
-      if (!preferences.voice) { message.textContent = 'Choose an ElevenLabs voice in Watson settings.'; return; }
-      if (!granted) {
-        granted = confirm('Send the spoken version of this answer to ElevenLabs Cloud? This can include case details.');
-        if (!granted) return;
-      }
+      if (busy || requestId || !preferences.enabled) return;
+      if (!preferences.voice) { openVoiceSettings(); return; }
+      if (!authorizeSpeech()) return;
       const current = generation;
+      const id = crypto.randomUUID();
       busy = true;
       play.disabled = true;
       message.textContent = 'Generating audio…';
@@ -179,7 +219,8 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
         let clip = cache.get(turn);
         if (!clip || clip.voice !== preferences.voice) {
           const voice = preferences.voice;
-          clip = { ...await desktop.generateGumshoeVoice({ text: turn.result.summary, voice, caseId: getContext().project.id }), voice };
+          requestId = id;
+          clip = { ...await desktop.generateGumshoeVoice({ text: turn.result.summary, voice, caseId: getContext().project.id, requestId:id }), voice };
           if (current !== generation || panel.hidden || !answer.isConnected) return;
           cache.set(turn, clip);
         }
@@ -188,10 +229,15 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
         addClipActions(clip);
         message.textContent = '';
       } catch (error) { if (current === generation) report(error, message); }
-      finally { busy = false; play.disabled = false; }
+      finally {
+        if (requestId === id) requestId = undefined;
+        if (current !== generation) message.textContent = '';
+        busy = false;
+        play.disabled = false;
+      }
     }
-    actions.append(play, message, audioHost);
-    actions.hidden = !preferences.enabled;
+    footer.append(play);
+    actions.append(message, audioHost);
     answer.append(actions);
     return () => { if (preferences.enabled && preferences.autoplay) void playAnswer(); };
   }
