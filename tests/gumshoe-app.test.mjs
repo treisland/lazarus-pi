@@ -32,6 +32,16 @@ const server = createServer(async (request, response) => {
       { kind: 'evidence', title: 'Unmatched claim', text: 'This should be blocked.', date: null, targetSourceId: null, citations: [{ sourceId: 'S1', quote: 'This passage does not exist.' }] },
       { kind: 'evidence', title: 'When were customers notified?', text: 'The availability date is known. Notification timing remains open.', date: null, targetSourceId: null, citations: [{ sourceId: 'S1', quote }] },
     ] };
+  if (fields.drafts?.items?.properties?.aliases) {
+    const source = JSON.parse(payload.messages.at(-1).content).sources[0];
+    const cited = { sourceId: source.id, quote: source.text.slice(0, 180) };
+    response.end(JSON.stringify({ message: { content: JSON.stringify({
+      summary: 'One named person to review.', citations: [cited],
+      drafts: [{ kind: 'evidence', title: 'Eleanor Hayes', text: 'Named in the supplied evidence.', date: null,
+        targetSourceId: null, aliases: ['E. Hayes'], role: 'Witness', citations: [cited] }],
+    }) } }));
+    return;
+  }
   if (fields.connections) {
     response.end(JSON.stringify({ message: { content: JSON.stringify({
       cards: [{ ref: 'D3', type: 'question' }], connections: [
@@ -200,6 +210,16 @@ try {
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z');
   await expect(page.locator('#cards-layer')).not.toContainText('Acme update available');
+  await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();
+  await panel.getByRole('tab', { name: 'Chat' }).click();
+  await panel.getByRole('button', { name: 'Find people in evidence' }).click();
+  await panel.getByRole('button', { name: 'Review results' }).click();
+  const personAction = panel.getByLabel('Action for Eleanor Hayes');
+  await personAction.waitFor();
+  assert.match(await personAction.locator('option:checked').textContent(), /Attach evidence to Eleanor Hayes|Place existing person/);
+  await panel.getByRole('checkbox', { name: 'Eleanor Hayes', exact: true }).check();
+  await panel.getByRole('button', { name: 'Apply selected changes' }).click();
+  await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Selected drafts saved to the case.');
   assert.deepEqual(errors, []);
   console.log('PASS Gumshoe Ollama connection, staged run, citations, draft application, and Undo');
 } finally {

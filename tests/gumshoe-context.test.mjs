@@ -21,3 +21,28 @@ test('selected cards provide linked and cited URLs even without evidence text', 
   assert.equal(privateContext.privateContext, true);
   assert.deepEqual(gumshoeRequestLinks('https://example.com/disclosure', urls), { urls: [...urls].reverse(), omitted: 0 });
 });
+
+test('case context prioritizes new and updated evidence and uses accepted job snapshots', () => {
+  const records = Array.from({ length: 12 }, (_, index) => ({
+    id: 'e' + index, title: 'Card ' + index, text: 'Case note ' + index, citations: [],
+  }));
+  records[0].attributes = { gumshoeContextUpdatedAt: '2026-11-20T08:00:00Z' };
+  records[0].citations.push({ sourceId: 'accepted' }, { sourceId: 'private' });
+  records.push({ id: 'private-card', title: 'Private new evidence', text: 'Private transcript', private: true, citations: [] });
+  const project = { cards: [], evidence: records, sources: [
+    { id: 'accepted', title: 'Updated advisory', gumshoeVersion: 'new', description: 'Captured 2026-11-20\n\nThe updated date is November 10.' },
+    { id: 'private', title: 'Private job capture', gumshoeVersion: 'new', gumshoeJobPrivate: true, description: 'Captured 2026-11-20\n\nPrivate underlying material.' },
+  ] };
+  const current = { project, boardId: 'board', selection: [], selectedKind: 'card' };
+  const normal = gumshoeContext(current, 'case');
+  assert.equal(normal.sources[0].evidenceId, 'e0');
+  assert.equal(normal.sources[1].projectSourceId, 'accepted');
+  assert.match(normal.sources[1].text, /November 10/);
+  assert(normal.sources.some(source => source.evidenceId === 'e11'));
+  assert(!normal.sources.some(source => source.title.includes('Private')));
+  assert.equal(normal.privateContext, false);
+  const privateContext = gumshoeContext(current, 'case', [], { includePrivate: true });
+  assert(privateContext.sources.some(source => source.projectSourceId === 'private'));
+  assert(privateContext.sources.some(source => source.evidenceId === 'private-card'));
+  assert.equal(privateContext.privateContext, true);
+});

@@ -144,3 +144,53 @@ test('collector combines feed excerpts, Firecrawl pages and scoped search with m
   assert.equal(output.findings[0].target, target);
   assert.equal(output.analyzed.length, 3);
 });
+
+test('interval schedules use elapsed time and schedule again after a run', () => {
+  const now = Date.parse(timestamp);
+  const project = blankProject();
+  for (const [unit, elapsed] of [['minutes', 60000], ['hours', 3600000], ['days', 86400000]]) {
+    const schedule = { kind: 'interval', every: 2, unit };
+    const job = jobFor(project, { schedule });
+    assert.equal(Date.parse(nextJobRun(schedule, now)), now + 2 * elapsed);
+    recordJobRun(job, { checked: 0, captures: [], errors: [] }, now + 5000);
+    assert.equal(Date.parse(job.nextRunAt), now + 5000 + 2 * elapsed);
+  }
+  assert.throws(() => nextJobRun({ kind: 'interval', every: 0, unit: 'hours' }), /interval/);
+  validateProject(project);
+});
+
+test('web crawl jobs can discover through Firecrawl or an OpenAI model without seed resources', async () => {
+  const { runGumshoeJob } = await import('../electron/gumshoe-jobs.mjs');
+  const project = blankProject();
+  const connections = { get: async provider => ({ settings: { provider, model: 'fixture-model' }, key: 'synthetic' }) };
+  for (const backend of ['firecrawl', 'model']) {
+    const provider = backend === 'model' ? 'openai' : '';
+    const discovery = { backend, query: 'Acme news', domain: 'example.com', limit: 2 };
+    const job = jobFor(project, { task: 'web', provider, output: ['capture'], resources: [], discovery });
+    const hits = [{ title: 'Outside scope', url: 'https://elsewhere.test/record' }, { title: 'Advisory', url: advisoryUrl }];
+    const output = await runGumshoeJob({ ...job, previous: [], targets: [] }, connections, new AbortController().signal, undefined, {
+      fetch: async (url, options) => {
+        assert.equal(backend, 'firecrawl');
+        assert.equal(url.href, 'https://api.firecrawl.dev/v2/search');
+        assert.deepEqual(JSON.parse(options.body).includeDomains, ['example.com']);
+        return new Response(JSON.stringify({ data: { web: hits } }));
+      },
+      searchWithModel: async (settings, key, options) => {
+        assert.equal(backend, 'model');
+        assert.equal(settings.provider, 'openai');
+        assert.equal(key, 'synthetic');
+        assert.equal(options.domain, 'example.com');
+        return hits;
+      },
+      fetchPublic: async (url, options) => {
+        assert.equal(url, advisoryUrl);
+        assert.equal(options.allowedHost, 'example.com');
+        return { url, body: '<p>Captured advisory text.</p>' };
+      },
+    });
+    assert.equal(output.captures.length, 1);
+    assert.equal(output.captures[0].url, advisoryUrl);
+    assert.equal(output.errors.length, 0);
+  }
+  validateProject(project);
+});

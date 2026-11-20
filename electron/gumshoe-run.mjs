@@ -14,6 +14,10 @@ const draft = z.object({
   citations: z.array(passage).min(1).max(5),
 });
 const findings = z.object({ summary: z.string().max(5000), drafts: z.array(draft).max(12), citations: z.array(passage).max(12) });
+const peopleFindings = findings.extend({ drafts: z.array(draft.extend({
+  aliases: z.array(z.string().trim().min(1).max(80)).max(6),
+  role: z.string().max(100),
+})).max(12) });
 const chatFindings = findings.omit({ drafts: true }).extend({ followups: z.array(z.object({ label: z.string().max(72), question: z.string().max(300), action: z.enum(['ask', 'timeline']) })).max(3) });
 const claimsFindings = findings.omit({ drafts: true }).extend({
   claims: z.array(z.object({
@@ -32,9 +36,9 @@ const verification = z.object({ reviews: z.array(z.object({ index: z.number().in
 const requestSchema = z.object({
   provider: z.enum(['ollama', 'openai', 'anthropic']),
   question: z.string().trim().min(1).max(6000),
-  mode: z.enum(['chat', 'investigate', 'claims']),
+  mode: z.enum(['chat', 'investigate', 'claims', 'people']),
   urls: z.array(z.string().url().max(3000)).max(5),
-  sources: z.array(z.object({ title: z.string().max(200), text: z.string().max(10000), evidenceId: z.string().max(100).optional(), eventDate: z.string().max(10).optional(), private: z.boolean().optional() })).max(10),
+  sources: z.array(z.object({ title: z.string().max(200), text: z.string().max(10000), evidenceId: z.string().max(100).optional(), projectSourceId: z.string().max(200).optional(), capturedAt: z.string().max(80).optional(), eventDate: z.string().max(10).optional(), private: z.boolean().optional() })).max(10),
   firecrawl: z.boolean(),
   includePrevious: z.boolean().optional(),
   privateContext: z.boolean().optional(),
@@ -49,6 +53,7 @@ const modeInstructions = {
     'Suggest up to three short, distinct follow-up buttons tied to this answer, such as Compare advisory versions or Check the detection date. The question should make sense on its own. Use ask for cited questions and timeline for a reviewable timeline draft. Return an empty list when there is no useful next step.',
   ].join(' '),
   investigate: 'Build a case draft with distinct evidence cards and timeline events supported by the supplied sources. Include useful people or organizations and open questions as separate evidence drafts when a cited passage establishes their relevance. Phrase questions as questions. Use concise, neutral, source-attributed wording for the cards and the Notebook briefing. Use YYYY-MM-DD only when the source supports a complete date, otherwise null. To correct an existing event, set targetSourceId to a source with eventDate and cite an independent supporting passage. For new drafts set targetSourceId to null.',
+  people: 'Find named individual people relevant to the request. Return one evidence draft per distinct individual. Use the actual name as the title and set kind to evidence, date and targetSourceId to null. Cite a verbatim passage that names or identifies the person. Include known aliases and a neutral role only when supported. Never infer guilt or assign person-of-interest status.',
   claims: 'Write concise, neutral, source-attributed proposals for claims and alternative hypotheses. Cite exact passages from case evidence, marking each link supports, contradicts, or context. State unresolved gaps as research questions and keep uncertainty explicit.',
 };
 
@@ -106,14 +111,14 @@ export async function investigate(raw, connections, signal, progress) {
   if (!sources.length) throw new Error('No readable sources. Add text, select evidence, or retry a public link.');
   const capturedAt = new Date().toISOString();
   const captured = sources.map((source, index) => ({
-    ...source, id: `S${index + 1}`, capturedAt,
+    ...source, id: `S${index + 1}`, capturedAt: source.capturedAt || capturedAt,
     version: createHash('sha256').update(source.text).digest('hex'),
   }));
   const context = captured.map(({ id, title, text, eventDate }) => ({ id, title, text, eventDate }));
   const model = options => runModel(settings, key, { ...options, signal });
   progress('draft', { count: captured.length });
   const result = await model({
-    schema: request.mode === 'chat' ? chatFindings : request.mode === 'claims' ? claimsFindings : findings,
+    schema: request.mode === 'chat' ? chatFindings : request.mode === 'claims' ? claimsFindings : request.mode === 'people' ? peopleFindings : findings,
     onSummary: request.mode === 'chat' ? text => progress('answer', { text }) : undefined,
     system: evidenceRules + ' ' + modeInstructions[request.mode],
     prompt: JSON.stringify({ question: request.question, mode: request.mode, sources: context }),
@@ -139,7 +144,7 @@ export async function investigate(raw, connections, signal, progress) {
     for (const review of verdict.reviews) reviews.set(review.index, review);
   }
   const checked = drafts.map((item, index) => ({ ...item, ref: 'D' + (index + 1),
-    supported: item.matched && reviews.get(index)?.supported === true, reason: reviews.get(index)?.reason || 'Review the supporting passage.' }));
+    ...(request.mode === 'people' ? { cardType: 'person', personDraft: true } : {}), supported: item.matched && reviews.get(index)?.supported === true, reason: reviews.get(index)?.reason || 'Review the supporting passage.' }));
   let proposedConnections = [], planningFailed = false;
   if (request.mode === 'investigate' && checked.some(item => item.supported)) {
     const eligible = checked.filter(item => item.supported);

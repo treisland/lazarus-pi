@@ -17,6 +17,10 @@ export function acceptGumshoeClaim(project, proposal, sources) {
         throw new Error('The cited evidence changed. Develop the claim again.');
       }
       claim.evidence.push(claimEvidence({ evidenceId: record.id, role: link.role, explanation: link.quote }));
+    } else if (source.projectSourceId) {
+      const capture = next.sources.find(item => item.id === source.projectSourceId && item.gumshoeVersion);
+      if (!capture?.description?.replace(/\s+/g, ' ').includes(link.quote.replace(/\s+/g, ' '))) throw new Error('The cited capture is unavailable.');
+      claim.evidence.push(claimEvidence({ citation: { sourceId: capture.id, locator: link.quote }, role: link.role }));
     } else if (source.url) {
       let record = next.sources.find(item => item.url === source.url && item.gumshoeVersion === source.version);
       if (!record) {

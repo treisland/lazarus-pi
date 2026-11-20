@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addEvidence, blankProject, card, History, timeline } from '../src/core.mjs';
-import { applyGumshoe } from '../src/gumshoe-board.mjs';
+import { applyGumshoe, gumshoePeopleMatches } from '../src/gumshoe-board.mjs';
 
 test('cited corrections update an existing event atomically and preserve its position', () => {
   const original = blankProject('Acme');
@@ -29,4 +29,42 @@ test('cited corrections update an existing event atomically and preserve its pos
   assert.equal(next.evidence[0].citations[0].sourceId, next.sources[0].id);
   assert.deepEqual(history.undo(next), original);
   assert.throws(() => applyGumshoe(next, boardId, result, [0]), /changed since/);
+});
+
+test('people review can place an existing alias match and link evidence without a duplicate person', () => {
+  const project = blankProject();
+  const boardId = project.boards[0].id;
+  const otherBoard = { id: crypto.randomUUID(), title: 'Other board' };
+  project.boards.push(otherBoard);
+  const person = card('person');
+  person.title = 'Tony Soprano';
+  person.attributes.aliases = 'Anthony Soprano';
+  const original = addEvidence(project, person, otherBoard.id);
+  const note = card('note');
+  note.text = 'Anthony Soprano attended the meeting.';
+  const supporting = addEvidence(project, note, boardId);
+  const draft = { ref: 'D1', kind: 'evidence', cardType: 'person', title: 'Anthony Soprano', text: note.text,
+    date: null, supported: true, citations: [{ sourceId: 'S1', quote: note.text }] };
+  const [matched] = gumshoePeopleMatches(project, draft);
+  assert.equal(matched.id, original.evidenceId);
+  const run = { provider: 'ollama', model: 'fixture', drafts: [{ ...draft, personEvidenceId: matched.id }],
+    sources: [{ id: 'S1', title: 'Meeting note', evidenceId: supporting.evidenceId, text: note.text }] };
+  const after = applyGumshoe(project, boardId, run, [0]);
+  assert.equal(after.evidence.filter(item => item.type === 'person').length, 1);
+  assert(after.cards.some(item => item.boardId === boardId && item.evidenceId === matched.id));
+  assert.deepEqual(after.evidence.find(item => item.id === matched.id).attributes.linkedEvidenceIds, [supporting.evidenceId]);
+});
+
+test('new person drafts keep reviewer-edited roles and aliases', () => {
+  const project = blankProject();
+  const boardId = project.boards[0].id;
+  const run = { provider: 'ollama', model: 'fixture', drafts: [{
+    ref: 'D1', kind: 'evidence', cardType: 'person', title: 'Dana Price', text: 'Dana Price witnessed the delivery.',
+    aliases: ['D. Price'], role: 'Witness', supported: true, date: null, citations: [{ sourceId: 'S1', quote: 'Dana Price witnessed the delivery.' }],
+  }], sources: [{ id: 'S1', title: 'Delivery note', text: 'Dana Price witnessed the delivery.' }] };
+  const after = applyGumshoe(project, boardId, run, [0]);
+  assert.equal(after.evidence[0].type, 'person');
+  assert.equal(after.evidence[0].attributes.role, 'Witness');
+  assert.equal(after.evidence[0].attributes.aliases, 'D. Price');
+  assert.equal(after.evidence[0].attributes.gumshoe.references[0].quote, 'Dana Price witnessed the delivery.');
 });

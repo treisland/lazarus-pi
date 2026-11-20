@@ -40,6 +40,7 @@ export function reviewJobCapture(project, job, capture, hash, { action, targetId
       target.text = finding.proposedText;
     }
     if (!target.citations.some(item => item.sourceId === source.id)) target.citations.push(citation);
+    target.attributes.gumshoeContextUpdatedAt = new Date().toISOString();
   } else if (claim) {
     if (!claim.evidence.some(item => item.citation?.sourceId === source.id)) {
       claim.evidence.push(claimEvidence({ citation, role: 'context', explanation: finding?.reason || '' }));

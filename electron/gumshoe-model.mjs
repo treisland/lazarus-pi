@@ -118,3 +118,17 @@ export async function runModel(settings, key, { system, prompt, schema, signal, 
   }
   return (await generateText(options)).output;
 }
+
+export async function searchWithModel(settings, key, { query, domain, limit, signal }) {
+  if (settings.provider !== 'openai' || !key) throw new Error('Model web search requires a configured OpenAI connection.');
+  const openai = createOpenAI({ apiKey: key, fetch: noRedirect, baseURL: 'https://api.openai.com/v1' });
+  const result = await generateText({
+    model: openai.responses(settings.model),
+    prompt: 'Find up to ' + limit + ' public sources for this query on ' + domain + '. Cite the original URLs. Query: ' + query,
+    tools: { web_search: openai.tools.webSearch({ externalWebAccess: true, filters: { allowedDomains: [domain] } }) },
+    toolChoice: { type: 'tool', toolName: 'web_search' },
+    providerOptions: { openai: { store: false } },
+    abortSignal: signal, maxRetries: 0, maxOutputTokens: 1500,
+  });
+  return result.sources.filter(source => source.sourceType === 'url').map(({ url, title }) => ({ url, title }));
+}

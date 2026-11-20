@@ -71,7 +71,8 @@
     <header><h3 id="gumshoe-settings-title">Gumshoe settings</h3><button type="button" data-close-settings>Done</button></header>
     <div class="gumshoe-controls">
       <label>Context <select name="gumshoe-scope"><option value="selected">Selected evidence</option><option value="board">This board</option><option value="case">Entire case</option></select></label>
-      <label>Model <select name="gumshoe-provider" aria-label="Investigation model"></select></label>
+      <label><input type="checkbox" name="gumshoe-private-context"> Include private evidence in board and case context</label>
+    <label>Model <select name="gumshoe-provider" aria-label="Investigation model"></select></label>
     </div>
   <details class="gumshoe-settings">
     <summary>AI and research connections</summary>
@@ -101,7 +102,7 @@
     <div data-investigation-brief hidden><h3>Investigation brief</h3><p>Drop or paste links and text, or include evidence from the board.</p></div>
     <div data-claims-brief hidden><h3>Develop claims</h3><p>Choose case evidence and ask what claims or alternative hypotheses it supports.</p></div>
     <p data-context></p><div data-source-drop><button type="button" data-attach-selection>Attach selected evidence</button><small>Drop links or drag cards from the Evidence tray here.</small><div data-attachments-list aria-label="Attached sources"></div></div>
-    <div class="gumshoe-actions"><button type="button" data-preset="Summarize source">Summarize source</button><button type="button" data-preset="Compare sources">Compare sources</button><button type="button" data-preset="Draft timeline">Draft timeline</button></div>
+    <div class="gumshoe-actions"><button type="button" data-preset="Summarize source">Summarize source</button><button type="button" data-preset="Compare sources">Compare sources</button><button type="button" data-preset="Draft timeline">Draft timeline</button><button type="button" data-find-people>Find people in evidence</button></div>
     <details data-attachments><summary>Add text or links</summary>
       <label>Public URLs <textarea name="gumshoe-urls" rows="2" maxlength="15000" placeholder="One link per line"></textarea></label>
       <label>Pasted notes <textarea name="gumshoe-notes" rows="3" maxlength="10000"></textarea></label>

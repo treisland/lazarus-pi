@@ -22,6 +22,9 @@ try {
   await jobs.getByRole('button', { name: 'New job' }).click();
   await jobs.getByLabel('Job name').fill('Read a supplied note');
   await jobs.getByLabel('Task type').selectOption('capture');
+  await jobs.getByLabel(/^Schedule/).selectOption('interval');
+  await jobs.getByLabel(/^Every$/).fill('2');
+  await jobs.getByLabel('Time unit').selectOption('hours');
   await jobs.getByLabel('Goal').fill('Keep a source record for the timeline.');
   await jobs.getByRole('button', { name: 'Add resource' }).click();
   const fields = page.locator('#input-dialog');
@@ -30,6 +33,7 @@ try {
   await fields.getByLabel('URL or text excerpt').fill('The gate opened at 8 a.m. according to the depot note.');
   await fields.getByRole('button', { name: 'Add resource' }).click();
   await jobs.getByRole('button', { name: 'Save job' }).click();
+  await jobs.getByText('Every 2 hours', { exact: true }).waitFor();
   await jobs.locator('.gumshoe-job-list').getByRole('button', { name: 'Run now' }).click();
   await jobs.locator('.gumshoe-job-list').getByText(/1 source version ready to review/).waitFor();
   await jobs.locator('.gumshoe-job-detail').getByText('Manual run started', { exact: true }).waitFor();
@@ -43,6 +47,19 @@ try {
   await jobs.getByRole('button', { name: 'Back to jobs' }).click();
   await jobs.locator('.gumshoe-job-list').getByRole('button', { name: 'Run now' }).click();
   await jobs.locator('.gumshoe-job-list').getByText(/repeated captures skipped/).waitFor();
+  await page.evaluate(() => window.desktop.saveGumshoeConnection({ provider: 'firecrawl', key: 'fixture-key' }));
+  await jobs.getByRole('button', { name: 'New job' }).click();
+  await jobs.getByLabel('Job name').fill('Crawl public announcements');
+  await jobs.getByLabel('Task type').selectOption('web');
+  await jobs.getByLabel('Goal').fill('Capture new announcements.');
+  await jobs.getByLabel(/^Search provider/).selectOption('firecrawl');
+  await jobs.getByLabel('Discovery query').fill('announcements');
+  await jobs.getByLabel('Approved domain').fill('example.com');
+  await jobs.getByRole('checkbox', { name: 'Capture sources' }).check();
+  await jobs.getByLabel('Evidence and card updates').uncheck();
+  await jobs.getByLabel('Timeline updates').uncheck();
+  await jobs.getByRole('button', { name: 'Save job' }).click();
+  await jobs.getByRole('button', { name: 'Crawl public announcements', exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log('PASS Jobs editor, manual capture, existing-evidence attachment, and repeat skipping');
 } finally {

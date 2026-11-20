@@ -127,6 +127,7 @@ const gumshoe=setupGumshoe({
  desktop:window.desktop,
  getContext:()=>({project,boardId:activeBoardId,selection,selectedKind}),
  openEvidence:id=>navigateEvidence(id),
+ openProjectSource:id=>preview(id),
  acceptClaim:({caseId},proposal,sources)=>{
   if(project.id!==caseId)throw Error('Return to the original case to accept this proposal.');
   const accepted=acceptGumshoeClaim(project,proposal,sources);

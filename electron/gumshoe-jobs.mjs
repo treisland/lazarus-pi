@@ -5,7 +5,7 @@ import research from './research-fetch.cjs';
 import { canonicalURL, validPublicURL } from '../src/research-watches.mjs';
 import { jobAnalysisRules } from '../src/gumshoe-jobs-model.mjs';
 import { capture } from './gumshoe-run.mjs';
-import { boundedJson, connectionOptions, runModel } from './gumshoe-model.mjs';
+import { boundedJson, connectionOptions, runModel, searchWithModel } from './gumshoe-model.mjs';
 
 const resource = z.object({
   id: z.string().max(200), kind: z.enum(['rss', 'url', 'text', 'evidence']), title: z.string().max(200),
@@ -13,12 +13,12 @@ const resource = z.object({
   text: z.string().max(10000).optional(), private: z.boolean().optional(),
 });
 const inputSchema = z.object({
-  resources: z.array(resource).min(1).max(20),
+  resources: z.array(resource).max(20),
   provider: z.enum(['', 'openai', 'anthropic', 'ollama']),
   model: z.string().max(160).optional(), goal: z.string().max(4000), instructions: z.string().max(4000),
-  task: z.enum(['capture', 'changes', 'evidence', 'claims']),
+  task: z.enum(['capture', 'changes', 'evidence', 'claims', 'web']),
   output: z.array(z.enum(['capture', 'evidence', 'timeline', 'claims'])).max(4),
-  discovery: z.object({ query: z.string().trim().min(1).max(300), domain: z.string().regex(/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i).max(200), limit: z.number().int().min(1).max(5) }).nullish(),
+  discovery: z.object({ backend: z.enum(['brave', 'firecrawl', 'model']).optional(), query: z.string().trim().min(1).max(300), domain: z.string().regex(/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i).max(200), limit: z.number().int().min(1).max(5) }).nullish(),
   previous: z.array(z.object({ key: z.string().max(4000), hash: z.string().max(128), text: z.string().max(2500) })).max(80),
   targets: z.array(z.object({ id: z.string().max(200), type: z.string().max(25), title: z.string().max(200), aliases: z.string().max(500), text: z.string().max(500), date: z.string().max(10) })).max(100),
 });
@@ -36,13 +36,14 @@ const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.te
 
 export async function runGumshoeJob(raw, connections, signal, advance = () => {}, io = {}) {
   const input = inputSchema.parse(raw);
+  if ((!input.resources.length || input.task === 'web') && !input.discovery) throw new Error('Add a resource or configure web search.');
   const at = new Date().toISOString();
   const captures = [], errors = [];
   let checked = 0, networkRequests = 0;
   const collectionSignal = AbortSignal.any([signal, AbortSignal.timeout(90000)]);
-  async function fetchPage(value) {
+  async function fetchPage(value, allowedHost) {
     if (networkRequests++) await delay(1100, undefined, { signal: collectionSignal });
-    return (io.fetchPublic || research.fetchPublic)(value, { signal: collectionSignal });
+    return (io.fetchPublic || research.fetchPublic)(value, { signal: collectionSignal, allowedHost });
   }
   function add(key, item) {
     const body = item.text?.trim().slice(0, 10000);
@@ -85,22 +86,46 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
     }
   }
   if (input.discovery) {
-    const { query, domain, limit } = input.discovery;
+    const { query, domain, limit, backend = 'brave' } = input.discovery;
     advance('Searching the approved discovery domain');
     try {
-      const { key } = await connections.get('brave');
-      if (!key) throw new Error('Brave Search needs a saved key.');
-      const url = new URL('https://api.search.brave.com/res/v1/web/search');
-      url.searchParams.set('q', query + ' site:' + domain);
-      url.searchParams.set('count', String(limit));
-      const response = await (io.fetch || fetch)(url, { redirect: 'error', headers: { 'X-Subscription-Token': key, Accept: 'application/json' }, signal: collectionSignal });
-      if (!response.ok) throw new Error('Search failed.');
-      const result = await boundedJson(response);
-      for (const hit of (result.web?.results || []).slice(0, limit)) {
+      let hits;
+      if (backend === 'model') {
+        const { settings, key } = await connections.get('openai');
+        if (input.provider !== 'openai') throw new Error('Choose an OpenAI model.');
+        const model = input.model ? connectionOptions({ ...settings, model: input.model }) : settings;
+        hits = await (io.searchWithModel || searchWithModel)(model, key, { query, domain, limit, signal: collectionSignal });
+      } else if (backend === 'firecrawl') {
+        const { key } = await connections.get('firecrawl');
+        if (!key) throw new Error('Firecrawl needs a saved key.');
+        const response = await (io.fetch || fetch)(new URL('https://api.firecrawl.dev/v2/search'), {
+          method: 'POST', redirect: 'error', signal: collectionSignal,
+          headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query, limit, sources: ['web'], includeDomains: [domain] }),
+        });
+        if (!response.ok) throw new Error('Search failed.');
+        const result = await boundedJson(response);
+        hits = result.data?.web || [];
+      } else {
+        const { key } = await connections.get('brave');
+        if (!key) throw new Error('Brave Search needs a saved key.');
+        const url = new URL('https://api.search.brave.com/res/v1/web/search');
+        url.searchParams.set('q', query + ' site:' + domain);
+        url.searchParams.set('count', String(limit));
+        const response = await (io.fetch || fetch)(url, { redirect: 'error', headers: { 'X-Subscription-Token': key, Accept: 'application/json' }, signal: collectionSignal });
+        if (!response.ok) throw new Error('Search failed.');
+        const result = await boundedJson(response);
+        hits = result.web?.results || [];
+      }
+      const seen = new Set();
+      for (const hit of hits.slice(0, limit)) {
         try {
           const discovered = new URL(hit.url);
           if (discovered.hostname !== domain && !discovered.hostname.endsWith('.' + domain)) continue;
-          const page = await fetchPage(discovered.href);
+          const key = canonicalURL(discovered.href);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const page = await fetchPage(discovered.href, domain);
           const finalHost = new URL(page.url).hostname;
           if (finalHost !== domain && !finalHost.endsWith('.' + domain)) continue;
           add(page.url, { url: page.url, title: typeof hit.title === 'string' ? hit.title : '', text: research.plain(page.body, 10000) });
@@ -109,7 +134,7 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
       checked++;
     } catch {
       signal.throwIfAborted();
-      errors.push({ resource: 'Brave Search', message: 'Discovery failed. Check the saved key and try again.' });
+      errors.push({ resource: { brave: 'Brave Search', firecrawl: 'Firecrawl Search', model: 'Model web search' }[backend], message: 'Search failed. Check the saved key and model capabilities, or choose another search provider.' });
     }
   }
   const findings = [], analyzed = [];

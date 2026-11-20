@@ -2,7 +2,7 @@ import { canonicalURL } from './research-watches.mjs';
 import { dueJobs, jobAnalysisRules, jobsState, newJob, nextJobRun, recordJobRun, recoverJobs } from './gumshoe-jobs-model.mjs';
 import { reviewJobCapture } from './gumshoe-jobs-review.mjs';
 
-const taskNames = { capture: 'Capture sources', changes: 'Watch for changes', evidence: 'Find new evidence', claims: 'Review open claims' };
+const taskNames = { capture: 'Capture sources', changes: 'Watch for changes', evidence: 'Find new evidence', claims: 'Review open claims', web: 'Web crawl' };
 const outputNames = { capture: 'Capture sources', evidence: 'Evidence and card updates', timeline: 'Timeline updates', claims: 'Claim review' };
 const past = { complete: 'Finished', partial: 'Partial check', failed: 'Needs attention', interrupted: 'Interrupted' };
 const resourceNames = { rss: 'RSS / Atom', url: 'Watched URL', text: 'Text or file excerpt', evidence: 'Case evidence' };
@@ -125,15 +125,33 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       const defaults = task.value === 'capture' ? ['capture'] : task.value === 'claims' ? ['claims'] : ['evidence', 'timeline'];
       for (const [id, check] of output) check.checked = defaults.includes(id);
       renderPrompt();
+      if (task.value === 'web') discovery.open = true;
     };
     const provider = select([['', 'Choose a model'], ...Object.entries(connections).filter(([id]) => ['ollama', 'openai', 'anthropic'].includes(id))
       .map(([id, connection]) => [id, id + ' · ' + (id === job?.provider && job.model || connection.model)])], job?.provider || preset.provider || '');
-    const schedule = select([['manual', 'Manual'], ['daily', 'Daily'], ['weekdays', 'Weekdays']], job?.schedule.kind || 'manual');
+    const schedule = select([['manual', 'Manual'], ['interval', 'Every…'], ['daily', 'Daily'], ['weekdays', 'Weekdays']], job?.schedule.kind || 'manual');
     const time = field('time', job?.schedule.time || '08:00');
+    const every = field('number', job?.schedule.every || 30);
+    every.min = '1'; every.step = '1';
+    const unit = select([['minutes', 'Minutes'], ['hours', 'Hours'], ['days', 'Days']], job?.schedule.unit || 'minutes');
+    const timeLabel = label('Local run time', time);
+    const interval = make('div');
+    interval.className = 'gumshoe-job-interval';
+    interval.append(label('Every', every), label('Time unit', unit));
+    const showSchedule = () => {
+      const repeats = schedule.value === 'interval';
+      interval.hidden = !repeats;
+      every.disabled = unit.disabled = !repeats;
+      time.disabled = timeLabel.hidden = !['daily', 'weekdays'].includes(schedule.value);
+      time.required = !time.disabled;
+      every.required = repeats;
+    };
+    schedule.onchange = showSchedule;
+    showSchedule();
     const destination = select(getProject().boards.map(board => [board.id, board.title]), job?.destination || getBoard());
     settings.append(label('Job name', title), label('Task type', task), label('Goal', goal), advanced, outputGroup,
-      label('Model', provider), label('Schedule', schedule), label('Local run time', time), label('Destination board', destination));
-    settings.append(make('p', 'Scheduled jobs run while this case is open, using the system’s local time.'));
+      label('Model', provider), label('Schedule', schedule), interval, timeLabel, label('Destination board', destination));
+    settings.append(make('p', 'Jobs run while this case is open. Intervals start after each run finishes. Daily and weekday jobs use local time.'));
     const resources = structuredClone(job?.resources || preset.resources || []);
     const resourceList = make('div');
     const addResource = button('Add resource', async () => {
@@ -181,9 +199,12 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const query = field('text', job?.discovery?.query || ''); query.maxLength = 300;
     const domain = field('text', job?.discovery?.domain || ''); domain.maxLength = 200;
     const limit = select([1, 2, 3, 4, 5].map(value => [String(value), String(value)]), String(job?.discovery?.limit || 3));
+    const backends = [['brave', 'Brave Search'], ['firecrawl', 'Firecrawl Search'], ['model', 'OpenAI model web search']];
+    const initialBackend = connections.brave?.hasKey ? 'brave' : connections.firecrawl?.hasKey ? 'firecrawl' : 'model';
+    const backend = select(backends, job?.discovery?.backend || (job?.discovery ? 'brave' : initialBackend));
     discovery.open = Boolean(job?.discovery);
-    discovery.append(make('summary', 'Optional discovery with Brave Search'), label('Discovery query', query), label('Approved domain', domain),
-      label('Maximum results', limit), make('p', 'Firecrawl and Brave Search keys are saved in Gumshoe settings. Leave the query empty to disable discovery.'));
+    discovery.append(make('summary', 'Web search'), label('Search provider', backend), label('Discovery query', query), label('Approved domain', domain),
+      label('Maximum results', limit), make('p', 'Set up Brave Search or Firecrawl in Gumshoe settings, or select a compatible OpenAI model. Web crawl jobs need a search query and approved domain.'));
     sourcePanel.append(make('h3', 'Resources'), resourceList, addResource, label('Import text excerpt', importer), discovery,
       make('p', 'Selected resources and case comparison context are sent to the job model during analysis. Firecrawl receives the URLs you assign to it.'));
     renderResources();
@@ -193,11 +214,15 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     setup.onsubmit = event => {
       event.preventDefault();
       try {
+        if (query.value.trim()) {
+          if (backend.value === 'model' && provider.value !== 'openai') throw new Error('Choose a saved OpenAI model for model web search.');
+          if (backend.value !== 'model' && !connections[backend.value]?.hasKey) throw new Error('Save a key for the selected search provider in Gumshoe settings.');
+        }
         const enabled = [...output].filter(([, check]) => check.checked).map(([id]) => id);
         if (task.value !== 'capture' && enabled.some(id => id !== 'capture') && !provider.value) throw new Error('Choose a saved model connection.');
         const candidate = newJob({ title: title.value, task: task.value, goal: goal.value, instructions: instructions.value,
           output: enabled, provider: provider.value, model: (provider.value === job?.provider ? job?.model : connections[provider.value]?.model) || connections[provider.value]?.model, destination: destination.value, resources,
-          schedule: { kind: schedule.value, time: time.value }, discovery: query.value.trim() ? { query: query.value.trim(), domain: domain.value.trim().toLowerCase(), limit: Number(limit.value) } : null });
+          schedule: schedule.value === 'interval' ? { kind: 'interval', every: Number(every.value), unit: unit.value } : { kind: schedule.value, time: time.value }, discovery: query.value.trim() ? { backend: backend.value, query: query.value.trim(), domain: domain.value.trim().toLowerCase(), limit: Number(limit.value) } : null });
         if (caseId !== getProject().id) throw new Error('The case changed.');
         if (job) updateJob(job.id, saved => {
           if (saved.startedAt) throw new Error('Wait for the current run before editing this job.');
@@ -307,7 +332,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const job = selected();
     if (!job) return;
     const detail = make('section'); detail.className = 'gumshoe-job-detail';
-    detail.append(make('h3', job.title), make('p', job.goal), button('Edit job', () => editor(job)),
+    detail.append(make('h3', job.title), make('p', job.goal), ...(job.schedule.kind === 'interval' ? [make('p', 'Every ' + job.schedule.every + ' ' + (job.schedule.every === 1 ? job.schedule.unit.slice(0, -1) : job.schedule.unit))] : []), button('Edit job', () => editor(job)),
       button(job.paused ? 'Resume' : 'Pause', () => {
         updateJob(job.id, saved => { saved.paused = !saved.paused; saved.nextRunAt = nextJobRun(saved.schedule); }, true);
         render();

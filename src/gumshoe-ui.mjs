@@ -1,7 +1,7 @@
 import { canonicalURL } from './research-watches.mjs';
 import { renderGumshoeAnswer } from './gumshoe-answer.mjs';
 import { gumshoeContext, gumshoeRequestLinks } from './gumshoe-context.mjs';
-import { gumshoePlacements } from './gumshoe-board.mjs';
+import { gumshoeDraftNeedsPlacement, gumshoePeopleMatches, gumshoePlacements } from './gumshoe-board.mjs';
 
 const stages = { collect: 'Collect sources', draft: 'Draft findings', check: 'Check citations', organize: 'Organize board', prepare: 'Prepare board preview' };
 const chatModels = {
@@ -14,7 +14,7 @@ const presets = {
   'Draft timeline': 'Draft a timeline of supported events. Distinguish different meanings of dates.',
 };
 
-export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNote, acceptClaim, openClaim, openJobs }) {
+export function setupGumshoe({ desktop, getContext, apply, openEvidence, openProjectSource, saveNote, acceptClaim, openClaim, openJobs }) {
   const panel = document.querySelector('#gumshoe-panel');
   const toggle = document.querySelector('#gumshoe-toggle');
   const find = selector => panel.querySelector(selector);
@@ -144,7 +144,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     setStatus(message.replace(/^Error invoking remote method '[^']+': Error: /, ''));
     status.scrollIntoView({ block: 'nearest' });
   }
-  const contextSources = () => gumshoeContext(getContext(), find('[name=gumshoe-scope]').value, attachedIds);
+  const contextSources = () => gumshoeContext(getContext(), find('[name=gumshoe-scope]').value, attachedIds, { includePrivate: find('[name=gumshoe-private-context]').checked });
   const requestLinks = (context, claims = false) => gumshoeRequestLinks(
     [...droppedUrls, claims ? '' : find('[name=gumshoe-urls]').value].join('\n'), context.urls);
   function renderAttachments() {
@@ -182,6 +182,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     catch { /* Input validation runs when the user submits. */ }
     find('[data-preset="Compare sources"]').hidden = sources.length + links.length < 2;
     find('[data-preset="Summarize source"]').hidden = sources.length + links.length < 1;
+    find('[data-find-people]').hidden = sources.length + links.length < 1 && !find('[name=gumshoe-notes]').value.trim();
     const signature = contextSignature(context, links);
     if (visibleContext !== signature) find('[name=gumshoe-include-previous]').checked = false;
     visibleContext = signature;
@@ -301,10 +302,10 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
         details.append(button);
       }
       if (source.capturedAt) details.append(element('small', 'Captured ' + new Date(source.capturedAt).toLocaleString()));
-      if (source.url) {
+      if (source.url || source.projectSourceId) {
         const button = element('button', 'Open source');
         button.type = 'button';
-        button.onclick = () => desktop.openResearchURL(source.url).catch(failure => error(failure.message));
+        button.onclick = () => (source.projectSourceId ? openProjectSource(source.projectSourceId) : desktop.openResearchURL(source.url)).catch(failure => error(failure.message));
         details.append(button);
       }
       container.append(details);
@@ -464,7 +465,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
         return;
       }
       try {
-        const additions = selected.filter(check => !result.drafts[Number(check.value)].targetEvidenceId).length;
+        const additions = selected.filter(check => gumshoeDraftNeedsPlacement(project, resultContext.boardId, result.drafts[Number(check.value)])).length;
         const slots = gumshoePlacements(project, resultContext.boardId, additions);
         const cards = selected.map(check => result.drafts[Number(check.value)]);
         const links = proposedLinks.filter(item => item.check.checked).map(item => item.link);
@@ -472,7 +473,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
           if (!cards.some(card => card.ref === ref)) cards.push({ ref, title: titleFor(ref), cardType: 'Existing card' });
         }
         renderBoardMap(map, cards.map(card => ({ ...card, type: card.cardType || card.kind })), links);
-        preview.textContent = slots.length + ' new cards · ' + (count - additions) + ' event updates · ' + links.length + ' connections';
+        preview.textContent = slots.length + ' board placements · ' + (count - additions) + ' existing records updated · ' + links.length + ' connections';
       } catch (failure) {
         preview.textContent = failure.message;
         applyButton.disabled = true;
@@ -494,7 +495,36 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
       row.append(element('small', kind), label, element('p', draft.date ? (draft.targetEvidenceId ? (draft.previousDate || 'Date unknown') + ' → ' : '') + draft.date + ' · ' + draft.text : draft.text));
       if (privateConflict) row.append(element('p', 'Private context cannot update a public event. Run again with public sources or use a private event.', 'gumshoe-warning'));
       if (!draft.supported) row.append(element('p', 'Needs review · ' + draft.reason, 'gumshoe-warning'));
-      if (draft.kind !== 'event') {
+      if (draft.personDraft || draft.cardType === 'person') {
+        const { project } = getContext();
+        const matches = gumshoePeopleMatches(project, draft);
+        const selector = element('select', '');
+        selector.setAttribute('aria-label', 'Action for ' + draft.title);
+        if (matches.length > 1) selector.append(new Option('Choose a matching person or create a separate record', ''));
+        selector.append(new Option('Add new Person card', 'new'));
+        for (const person of matches) {
+          const placed = project.cards.some(card => card.boardId === resultContext.boardId && card.evidenceId === person.id);
+          selector.append(new Option((placed ? 'Attach evidence to ' : 'Place existing person · ') + person.title, person.id));
+        }
+        selector.value = draft.personEvidenceId || (draft.personChoice === 'new' ? 'new' : matches.length === 1 ? matches[0].id : matches.length > 1 ? '' : 'new');
+        const role = element('input', '');
+        role.placeholder = 'Optional role in this investigation';
+        role.setAttribute('aria-label', 'Role for ' + draft.title);
+        role.value = draft.role || '';
+        role.maxLength = 100;
+        role.oninput = () => { draft.role = role.value.trim(); };
+        const update = () => {
+          draft.personChoice = selector.value;
+          draft.personEvidenceId = selector.value === 'new' ? null : selector.value || null;
+          check.disabled = !draft.supported || privateConflict || !selector.value;
+          if (check.disabled) check.checked = false;
+          role.disabled = Boolean(draft.personEvidenceId);
+        };
+        selector.onchange = () => { update(); updatePreview(); };
+        update();
+        row.append(selector, role);
+        if (draft.aliases?.length) row.append(element('p', 'Aliases · ' + draft.aliases.join(', ')));
+      } else if (draft.kind !== 'event') {
         const type = element('select', '');
         type.setAttribute('aria-label', 'Card type for ' + draft.title);
         type.append(...cardTypes.map(value => new Option(value[0].toUpperCase() + value.slice(1), value)));
@@ -657,7 +687,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
       if (active !== operation || getContext().project.id !== context.project.id) return;
       recordRun(mode, response.provider, 'Ready', started, response.sources.length, response.drafts.length);
       previousContext = signature;
-      history.push({ question: brief, result: { summary: response.summary, privateContext: Boolean(response.privateContext), followups: response.followups, citations: response.citations, sources: response.sources.map(({ id, title, url, evidenceId, capturedAt }) => ({ id, title, url, evidenceId, capturedAt })) } });
+      history.push({ question: brief, result: { summary: response.summary, privateContext: Boolean(response.privateContext), followups: response.followups, citations: response.citations, sources: response.sources.map(({ id, title, url, evidenceId, projectSourceId, capturedAt }) => ({ id, title, url, evidenceId, projectSourceId, capturedAt })) } });
       history = history.slice(-20);
       persistHistory();
       find('[data-pending]').hidden = true;
@@ -675,9 +705,9 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
       if (mode !== 'investigate') tiles.replaceChildren();
       delete find('[data-progress]').dataset.activeStage;
       const misses = response.failures.length ? ' · ' + response.failures.length + ' links unavailable' : '';
-      setStatus((mode === 'investigate' ? 'Draft ready to review' : mode === 'chat' ? '' : 'Claims ready to review') + misses);
+      setStatus((mode === 'investigate' || mode === 'people' ? 'Draft ready to review' : mode === 'chat' ? '' : 'Claims ready to review') + misses);
       const ready = find('[data-ready]');
-      ready.hidden = mode !== 'investigate';
+      ready.hidden = !['investigate', 'people'].includes(mode);
       if (mode === 'investigate') {
         const save = element('button', 'Save as job');
         save.type = 'button';
@@ -739,6 +769,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     form.reset();
     find('[data-save-as-job]')?.remove();
     find('[name=gumshoe-scope]').value = 'selected';
+    find('[name=gumshoe-private-context]').checked = false;
     attachedIds = [];
     droppedUrls = [];
     investigationBrief(false);
@@ -763,11 +794,16 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     question.focus();
   };
   form.onsubmit = event => { event.preventDefault(); run(event.submitter?.dataset.gumshoeMode || 'chat'); };
+  find('[data-find-people]').onclick = () => {
+    if (active) return;
+    question.value = 'Find the people named in this evidence who are relevant to the investigation.';
+    void run('people');
+  };
   for (const button of panel.querySelectorAll('[data-preset]')) button.onclick = () => {
     question.value = presets[button.dataset.preset];
     question.focus();
   };
-  find('[name=gumshoe-scope]').onchange = provider.onchange = find('[name=gumshoe-firecrawl]').onchange = refreshContext;
+  find('[name=gumshoe-private-context]').onchange = find('[name=gumshoe-scope]').onchange = provider.onchange = find('[name=gumshoe-firecrawl]').onchange = refreshContext;
   find('[name=gumshoe-urls]').oninput = find('[name=gumshoe-notes]').oninput = refreshContext;
   settingsProvider.onchange = refreshSettings;
   find('[data-save]').onclick = () => saveSettings(false).catch(failure => error(failure.message));

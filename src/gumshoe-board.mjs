@@ -1,5 +1,5 @@
 import { newConnection } from './connectors.mjs';
-import { addEvidence, card, validateProject } from './core.mjs';
+import { addEvidence, card, reuseEvidence, validateProject } from './core.mjs';
 import { eventAttributes } from './timeline-events.mjs';
 
 export function gumshoePlacements(project, boardId, count) {
@@ -20,10 +20,22 @@ export function gumshoePlacements(project, boardId, count) {
   throw new Error('There is no free space for this draft on the board.');
 }
 
+export function gumshoePeopleMatches(project, draft) {
+  const normalize = name => name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const names = new Set([draft.title, ...(draft.aliases || [])].map(normalize).filter(Boolean));
+  return project.evidence.filter(item => item.type === 'person' && (!item.attributes?.entityKind || item.attributes.entityKind === 'person')
+    && [item.title, ...(item.attributes?.aliases || '').split(/[,;\n]+/)].some(name => names.has(normalize(name))));
+}
+
+export function gumshoeDraftNeedsPlacement(project, boardId, draft) {
+  return !draft.targetEvidenceId && (!draft.personEvidenceId || !project.cards.some(card => card.evidenceId === draft.personEvidenceId && card.boardId === boardId));
+}
+
 export function applyGumshoe(project, boardId, run, indices, links = []) {
   if (!project.boards.some(board => board.id === boardId)) throw new Error('The destination board is unavailable.');
   const next = structuredClone(project);
-  const positions = gumshoePlacements(project, boardId, indices.filter(index => !run.drafts[index]?.targetEvidenceId).length);
+  const positions = gumshoePlacements(project, boardId, indices.filter(index => gumshoeDraftNeedsPlacement(project, boardId, run.drafts[index])).length);
   const endpoints = new Map();
   for (const source of run.sources) {
     const existing = next.cards.find(card => card.boardId === boardId && card.evidenceId === source.evidenceId);
@@ -38,14 +50,23 @@ export function applyGumshoe(project, boardId, run, indices, links = []) {
       throw new Error('The timeline event changed since this draft. Run the investigation again.');
     }
     if (target && run.privateContext && !target.private) throw new Error('Private context cannot update a public event.');
-    const placement = target ? null : positions[position++];
+    const person = draft.personEvidenceId && next.evidence.find(evidence => evidence.id === draft.personEvidenceId);
+    if (draft.personEvidenceId && (!person || person.type !== 'person' || (person.attributes?.entityKind && person.attributes.entityKind !== 'person'))) {
+      throw new Error('The selected Person record is no longer available.');
+    }
+    const existingPlacement = person && next.cards.find(card => card.evidenceId === person.id && card.boardId === boardId);
+    const placement = target || existingPlacement ? null : positions[position++];
     const type = draft.kind === 'event' ? 'event' : draft.cardType || 'note';
-    const item = target || card(type === 'organization' ? 'person' : type, placement.x, placement.y);
-    if (!target && ['person', 'organization'].includes(type)) item.attributes.entityKind = type;
-    if (!target) {
+    const item = target || person || card(type === 'organization' ? 'person' : type, placement.x, placement.y);
+    if (!target && !person && ['person', 'organization'].includes(type)) item.attributes.entityKind = type;
+    if (!target && !person) {
       item.title = draft.title;
       item.text = draft.text;
       item.private = true;
+      if (type === 'person') {
+        item.attributes.aliases = (draft.aliases || []).join(', ');
+        item.attributes.role = draft.role || '';
+      }
     }
     if (draft.kind === 'event') {
       const date = draft.date || '';
@@ -68,20 +89,29 @@ export function applyGumshoe(project, boardId, run, indices, links = []) {
       references: draft.citations.map(citation => {
         const source = run.sources.find(source => source.id === citation.sourceId);
         if (!source) throw new Error('The supporting source is unavailable.');
-        if (source.url) {
+        if (source.projectSourceId) {
+          const stored = next.sources.find(item => item.id === source.projectSourceId && item.gumshoeVersion);
+          if (!stored) throw new Error('The cited capture is unavailable.');
+          if (!item.citations.some(citation => citation.sourceId === stored.id)) item.citations.push({ sourceId: stored.id, locator: citation.quote });
+        } else if (source.url) {
           let record = next.sources.find(record => record.url === source.url && record.gumshoeVersion === source.version);
           if (!record) {
             record = { id: crypto.randomUUID(), kind: 'url', url: source.url, title: source.title, date: '', author: '',
-              description: 'Captured ' + source.capturedAt, gumshoeVersion: source.version };
+              description: 'Captured ' + source.capturedAt, gumshoeVersion: source.version, gumshoeJobPrivate: Boolean(source.private || run.privateContext) };
             next.sources.push(record);
           }
-          item.citations.push({ sourceId: record.id, locator: citation.quote });
+          if (!item.citations.some(item => item.sourceId === record.id && item.locator === citation.quote)) item.citations.push({ sourceId: record.id, locator: citation.quote });
+        }
+        if (source.evidenceId && type === 'person' && source.evidenceId !== item.id && next.evidence.some(evidence => evidence.id === source.evidenceId)) {
+          item.attributes.linkedEvidenceIds = [...new Set([...(item.attributes.linkedEvidenceIds || []), source.evidenceId])];
         }
         return { title: source.title, url: source.url, evidenceId: source.evidenceId,
           version: source.version, capturedAt: source.capturedAt, quote: citation.quote };
       }),
     };
-    const placed = target ? next.cards.find(card => card.boardId === boardId && card.evidenceId === target.id) : addEvidence(next, item, boardId);
+    const placed = target ? next.cards.find(card => card.boardId === boardId && card.evidenceId === target.id)
+      : person ? existingPlacement || reuseEvidence(next, person.id, boardId, placement.x, placement.y)
+      : addEvidence(next, item, boardId);
     if (placed && draft.ref) endpoints.set(draft.ref, placed.id);
   }
   for (const link of links) {

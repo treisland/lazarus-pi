@@ -26,3 +26,5 @@
 .gumshoe-job-log li { display: flex; gap: 10px; padding: 3px 0; }
 .gumshoe-job-log time { color: var(--muted); white-space: nowrap; }
 @media(max-width: 740px) { .gumshoe-job-list article { grid-template-columns: 1fr; } }
+.gumshoe-job-interval { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gumshoe-job-interval[hidden] { display: none; }
