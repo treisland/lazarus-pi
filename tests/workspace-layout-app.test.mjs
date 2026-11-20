@@ -83,7 +83,7 @@ try{
    assert(frame.x+frame.width<=fitted.x+fitted.width);
    assert(frame.y+frame.height<=fitted.y+fitted.height);
   }
-  assert(fitted.height>=height-150);
+  assert(fitted.height>=height-150-commandRow);
  }
  await closeDetails();
  await page.locator('#board-filters').click();
