@@ -4,7 +4,7 @@
 
 Lazarus PI is a local-first Windows app for visual investigations and storytelling. Build evidence boards, trace claims back to sources, and turn your research into a story you can present or export offline.
 
-**1.0.0-alpha.12 · Windows x64**
+**1.0.0-alpha.13 · Windows x64**
 
 ![Lazarus PI Family board showing one branching connection from Mom and Dad to Son and Daughter, labeled Parent of and Child of](docs/screenshots/branching-family.png)
 
@@ -25,6 +25,8 @@ At **Case Desk**, choose **Explore sample case** to open a writable copy of the 
 ![Case Desk start screen with New investigation, Open project, and Explore sample case choices](docs/screenshots/case-desk.png)
 
 ## What you can do
+
+- **Work with Gumshoe.** Ask questions about saved sources, generate cited evidence boards, review connections, and save open hypotheses. [Gumshoe guide](docs/gumshoe-milestones.md) · [Jobs guide](docs/gumshoe-jobs.md)
 
 - **Build evidence boards.** Reuse evidence across boards and organize it with tags, bookmarks, folders, sections, and timelines. Use branching connections, manual routing, and labels at either end.
 - **Track shared claims.** Connect people and entities, record certainty for each claim, attach citations, and use one board connection to display multiple claims. Choose whether deleting a board display affects the shared claims.

@@ -2,6 +2,8 @@
 
 [GitHub milestone 36](https://github.com/treisland/lazarus-pi/milestone/36)
 
+For one-time investigations, board generation, and claim review, see the [Gumshoe guide](gumshoe-milestones.md).
+
 A job is a case-scoped assignment with a task type, goal, source list, output preferences, model, and schedule. Ship on `feature/gumshoe-jobs`.
 
 1. Add the Jobs dashboard, editor, schedule, and recoverable run history. Support Manual, Every X minutes/hours/days, Daily, and Weekdays while the case is open, with Run now and Pause.

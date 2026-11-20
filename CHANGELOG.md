@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-alpha.13 — 2026-11-20
+
+- Attach saved public web links directly from Gumshoe’s Evidence tab.
+- Generate cited cards and descriptive, directional connections on the current board in one undoable action. Use the draft review workflow for changes to existing records.
+- Save unverified proposals as open hypotheses for follow-up in Claims.
+- Give GPT-5 more room to finish structured replies and expose model token usage in Run details.
+- Find the new workflows in the Gumshoe guide linked from the README and Jobs guide.
+
 ## 1.0.0-alpha.12
 
 - True Holmes is now Lazarus PI, with a magnifying-glass logo and Windows icon. Existing investigation folders and local drafts still work.

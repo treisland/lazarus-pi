@@ -1,4 +1,45 @@
-# Gumshoe milestones
+# Gumshoe guide
+
+Open **Gumshoe** in an investigation. Use **Chat** to ask questions, **Investigation** to build a board, **Connections** to review relationships, or **Claims** to draft claims and hypotheses. For recurring research, see the [Jobs guide](gumshoe-jobs.md).
+
+## Use saved sources
+
+1. Open **Gumshoe → Evidence → Add a saved source**.
+2. Search by title or URL, choose a link under **Saved web links**, and click **Add source**. It appears under **Attached sources**, where you can also remove it from the run.
+3. Start the workflow you want. Gumshoe fetches up to five distinct public URLs in a run.
+
+You can also select a web link in **Sources** or select a card on the board, then click **Attach selected evidence** in Gumshoe. Use the Evidence tab to review the selected scope, attached sources, and what the configured provider receives.
+
+## Generate an evidence board
+
+Open **Investigation** after choosing your evidence or attaching sources. A research question can steer the results.
+
+| Action | What happens |
+| --- | --- |
+| **Generate board** | Adds new, citation-checked evidence cards and eligible connections to the current board. The research question is optional. Drafts that need review, including proposed edits to existing records, are available under **Review results**. |
+| **Build investigation draft** | Prepares cards, timeline changes, connections, and an optional Notebook briefing. Review the drafts, select the changes you want, and click **Apply selected changes**. |
+
+Generated evidence cards start private and generated links start unverified. Open the cited passages when reviewing the result. One **Undo** reverses the automatic board generation.
+
+## Review connection labels
+
+Gumshoe proposes short directional labels. For a link from Zeus to Hercules, **Father of** makes the relationship clear when the evidence supports it. Gumshoe drops suggestions that only repeat an endpoint card’s title.
+
+For a connection already on the board, use the card’s context menu to open **Connect evidence with Gumshoe**, then choose **Re-evaluate existing**. Review the proposed label and passage before applying it. You can also edit labels in the investigation draft before applying the selected changes.
+
+## Save a claim or hypothesis
+
+1. Open **Gumshoe → Claims** and choose **Draft claims**.
+2. Choose **Add to Claims** for a proposal that passes Gumshoe’s checks. If you see **Needs review**, choose **Save as open hypothesis**. Matched passages are attached as context, and the hypothesis includes a follow-up to verify the evidence and assign its role.
+3. Choose **Open in Claims** to find the saved item. Open hypotheses appear under **Claims → Hypotheses**.
+
+Changing a card from **Unreviewed** to **Documented** updates the evidence record. Gumshoe checks the proposed claim and its citations separately. Proposals appear in Claims or Hypotheses after you save them.
+
+## Read a partial reply
+
+If the model reaches its output limit, Gumshoe can show the text it received as a **Partial reply** with citations and findings still unverified. Open **Run details** to see token usage. You can retry with a narrower question or a different model.
+
+## Implementation milestones
 
 1. **Connections** — Configure cloud providers and Ollama, protect API keys, and test structured responses with sample data.
 2. **Case assistant** — Add scoped chat, preset actions, cited answers, and local conversation history.
