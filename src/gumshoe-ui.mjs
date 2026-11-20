@@ -166,10 +166,10 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
       answer.append(element('h3', turn.question), element('p', turn.result.summary));
       if (!turn.result.citations.length) answer.append(element('p', 'No matching citation. Verify this answer against the sources.', 'gumshoe-warning'));
       renderPassages(answer, turn.result.citations, turn.result.sources);
-      const save = element('button', 'Save as note');
+      const save = element('button', 'Save note');
       save.type = 'button';
       save.onclick = () => {
-        try { saveNote(turn); setStatus('Saved to Notebook.'); }
+        try { saveNote(turn.result.summary); setStatus('Saved to Notebook.'); }
         catch (failure) { error(failure.message); }
       };
       answer.append(save);

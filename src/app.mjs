@@ -116,13 +116,10 @@ const gumshoe=setupGumshoe({
  desktop:window.desktop,
  getContext:()=>({project,boardId:activeBoardId,selection,selectedKind}),
  openEvidence:id=>navigateEvidence(id),
- saveNote:turn=>{
+ saveNote:text=>{
   const next=structuredClone(project);
-  const note=createNote(next,{title:turn.question.slice(0,150),boardId:activeBoardId});
-  updateNote(next,note.id,{text:[turn.result.summary,...turn.result.citations.map(citation=>{
-   const source=turn.result.sources.find(item=>item.id===citation.sourceId);
-   return (source?.title||'Source')+'\n'+citation.quote;
-  })].join('\n\n')});
+  const note=createNote(next,{title:'Gumshoe note',boardId:activeBoardId});
+  updateNote(next,note.id,{text});
   validateProject(next);
   mutate(()=>{project=next;});
  },
