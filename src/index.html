@@ -66,7 +66,13 @@
 <div id="toast" class="toast hidden" role="status"></div>
 <dialog id="input-dialog" aria-labelledby="dialog-title"><form method="dialog"><h2 id="dialog-title"></h2><div id="dialog-fields"></div><div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button id="dialog-submit" value="ok" class="primary">Continue</button></div></form></dialog>
 <aside id="gumshoe-panel" hidden aria-label="Gumshoe assistant">
-  <header><h2>Gumshoe</h2><button type="button" data-clear>New chat</button></header>
+  <header><h2>Gumshoe</h2><div class="gumshoe-actions"><button type="button" data-open-settings aria-label="Gumshoe settings" title="Gumshoe settings">⚙</button><button type="button" data-clear>New chat</button></div></header>
+  <dialog data-gumshoe-settings aria-labelledby="gumshoe-settings-title">
+    <header><h3 id="gumshoe-settings-title">Gumshoe settings</h3><button type="button" data-close-settings>Done</button></header>
+    <div class="gumshoe-controls">
+      <label>Context <select name="gumshoe-scope"><option value="selected">Selected evidence</option><option value="board">This board</option><option value="case">Entire case</option></select></label>
+      <label>Model <select name="gumshoe-provider" aria-label="Investigation model"></select></label>
+    </div>
   <details class="gumshoe-settings">
     <summary>AI and research connections</summary>
     <label>Model Provider <select name="gumshoe-settings-provider"><option value="ollama">Ollama</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="firecrawl">Firecrawl</option></select></label>
@@ -76,7 +82,13 @@
     <button type="button" data-diagnostics>Run diagnostics</button><pre data-log hidden></pre>
     <div class="gumshoe-actions"><button type="button" data-save>Save connection</button><button type="button" data-remove-key hidden>Remove key</button><button type="button" data-test>Test connection</button><button type="button" data-list-models>Refresh installed models</button></div><p data-model-status aria-live="polite" hidden></p><p data-connection-status role="status" hidden></p>
   </details>
-  <div class="gumshoe-transcript"><div data-conversation aria-label="Case conversation"></div><article data-pending class="gumshoe-answer" hidden><h3 data-pending-question></h3><p data-stream-answer></p><span data-chat-wait class="gumshoe-wait" role="status" aria-label="Gumshoe is working"><i></i><i></i><i></i></span></article>
+  </dialog>
+  <div role="tablist" aria-label="Gumshoe views" class="gumshoe-tabs">
+    <button type="button" role="tab" id="gumshoe-chat-tab" aria-controls="gumshoe-chat-view" aria-selected="true">Chat</button>
+    <button type="button" role="tab" id="gumshoe-claims-tab" aria-controls="gumshoe-claims-view" aria-selected="false" tabindex="-1">Claims</button>
+  </div>
+  <section id="gumshoe-claims-view" role="tabpanel" aria-labelledby="gumshoe-claims-tab" hidden tabindex="0"></section>
+  <div class="gumshoe-transcript" id="gumshoe-chat-view" role="tabpanel" aria-labelledby="gumshoe-chat-tab"><div data-conversation aria-label="Case conversation"></div><article data-pending class="gumshoe-answer" hidden><h3 data-pending-question></h3><p data-stream-answer></p><span data-chat-wait class="gumshoe-wait" role="status" aria-label="Gumshoe is working"><i></i><i></i><i></i></span></article>
   <section data-progress hidden aria-label="Investigation progress">
     <ol class="gumshoe-stages">
       <li data-stage="collect">Collect sources</li><li data-stage="draft">Draft findings</li><li data-stage="check">Check citations</li><li data-stage="prepare">Prepare board preview</li>
@@ -88,10 +100,6 @@
   <form>
     <div data-investigation-brief hidden><h3>Investigation brief</h3><p>Drop or paste links and text, or include evidence from the board.</p></div>
     <div data-claims-brief hidden><h3>Develop claims</h3><p>Choose case evidence and ask what claims or alternative hypotheses it supports.</p></div>
-    <div class="gumshoe-controls">
-      <label>Context <select name="gumshoe-scope"><option value="selected">Selected evidence</option><option value="board">This board</option><option value="case">Entire case</option></select></label>
-      <label>Model <select name="gumshoe-provider" aria-label="Investigation model"></select></label>
-    </div>
     <p data-context></p><div data-source-drop><button type="button" data-attach-selection>Attach selected evidence</button><small>Drop links or drag cards from the Evidence tray here.</small><div data-attachments-list aria-label="Attached sources"></div></div>
     <div class="gumshoe-actions"><button type="button" data-preset="Summarize source">Summarize source</button><button type="button" data-preset="Compare sources">Compare sources</button><button type="button" data-preset="Draft timeline">Draft timeline</button></div>
     <details data-attachments><summary>Add text or links</summary>

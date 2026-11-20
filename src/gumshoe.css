@@ -78,3 +78,8 @@
 #gumshoe-panel [data-source-drop] small { display: block; margin-block: 4px; }
 #gumshoe-panel [data-attachments-list] { display: flex; flex-wrap: wrap; gap: 4px; }
 #gumshoe-panel .gumshoe-attachment { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 8px; }
+#gumshoe-panel .gumshoe-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 5px; }
+#gumshoe-panel .gumshoe-tabs [aria-selected=true] { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+#gumshoe-panel #gumshoe-claims-view { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+#gumshoe-panel [data-gumshoe-settings] { width: min(480px, calc(100vw - 32px)); max-height: 85vh; overflow-y: auto; }
+#gumshoe-panel [data-gumshoe-settings] .gumshoe-settings { max-height: none; margin-block-start: 12px; }

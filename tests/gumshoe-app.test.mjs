@@ -32,6 +32,7 @@ const server = createServer(async (request, response) => {
       { kind: 'evidence', title: 'Unmatched claim', text: 'This should be blocked.', date: null, targetSourceId: null, citations: [{ sourceId: 'S1', quote: 'This passage does not exist.' }] },
     ] };
   if (fields.claims) {
+    assert.match(payload.messages[0].content, /neutral, source-attributed proposals/);
     const input = JSON.parse(payload.messages.at(-1).content);
     const source = input.sources[0];
     response.end(JSON.stringify({ message: { content: JSON.stringify({
@@ -43,6 +44,8 @@ const server = createServer(async (request, response) => {
     return;
   }
   if (payload.stream) {
+    assert.match(payload.messages[0].content, /detective’s assistant/);
+    assert.match(payload.messages[0].content, /empty list when there is no useful next step/);
     chatPrompts.push(payload.messages.at(-1).content);
     response.setHeader('Content-Type', 'application/x-ndjson');
     await new Promise(resolve => setTimeout(resolve, 350));
@@ -75,6 +78,7 @@ try {
   });
   await panel.getByRole('button', { name: 'Remove https://example.com/advisory' }).click();
   assert.equal(await panel.getByRole('button', { name: 'Remove https://example.com/advisory' }).count(), 0);
+  await panel.getByRole('button', { name: 'Gumshoe settings' }).click();
   await panel.getByText('AI and research connections', { exact: true }).click();
   await panel.getByLabel('Model Provider').selectOption('openai');
   assert.equal(await panel.getByLabel('Chat model').inputValue(), 'gpt-5-mini');
@@ -98,6 +102,7 @@ try {
   await panel.getByRole('button', { name: 'Test connection' }).click();
   await expect(panel.locator('[data-connection-status][data-state=failed]')).toContainText('Connection test failed.');
   failConnection = false;
+  await panel.getByRole('button', { name: 'Done' }).click();
   await panel.getByText('Add text or links', { exact: true }).click();
   await panel.getByLabel('Pasted notes').fill(quote);
   await panel.getByLabel('Research question').fill('When was the update available?');
@@ -112,9 +117,13 @@ try {
   await panel.getByRole('button', { name: 'Explain the date' }).click();
   await panel.locator('[data-pending]').waitFor({ state: 'hidden' });
   assert.match(chatPrompts[1], /Previous exchange for context only/);
+  await panel.getByRole('button', { name: 'Gumshoe settings' }).click();
   await panel.locator('[name=gumshoe-scope]').selectOption('board');
+  await panel.getByRole('button', { name: 'Done' }).click();
   await panel.locator('[data-previous-option]').waitFor();
+  await panel.getByRole('button', { name: 'Gumshoe settings' }).click();
   await panel.locator('[name=gumshoe-scope]').selectOption('selected');
+  await panel.getByRole('button', { name: 'Done' }).click();
   await panel.getByLabel('Research question').fill('When was the update available?');
   await panel.getByRole('button', { name: 'Start investigation' }).click();
   await panel.getByRole('heading', { name: 'Investigation brief' }).waitFor();
@@ -138,11 +147,14 @@ try {
   await panel.getByRole('button', { name: 'Develop claims from this evidence' }).click();
   assert.equal(await panel.getByLabel('Research question').inputValue(), '');
   await panel.getByRole('button', { name: 'Draft claims' }).click();
-  await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Claims ready to review');
-  await panel.getByRole('button', { name: 'Review results' }).click();
+  await panel.getByRole('tabpanel', { name: 'Claims' }).waitFor();
+  await panel.getByRole('heading', { name: 'Availability preceded discovery' }).waitFor();
+  await panel.getByRole('tab', { name: 'Chat' }).click();
+  await panel.getByRole('tabpanel', { name: 'Chat' }).waitFor();
+  await panel.getByRole('tab', { name: 'Claims' }).click();
   await panel.getByRole('heading', { name: 'Availability preceded discovery' }).waitFor();
   await panel.getByRole('button', { name: 'Add to Claims' }).click();
-  await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Saved as open in Claims.');
+  await expect(panel.getByRole('tabpanel', { name: 'Claims' })).toContainText('Saved as open in Claims.');
   await panel.getByRole('button', { name: 'Open in Claims' }).click();
   const claimsPanel = page.locator('#claims-panel');
   await expect(claimsPanel).toContainText('Availability preceded discovery');
