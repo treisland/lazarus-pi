@@ -129,7 +129,7 @@ try {
   await expect(page.locator('#cards-layer')).toContainText('Acme update available');
   await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();
   await panel.getByRole('button', { name: 'Develop claims from this evidence' }).click();
-  await panel.getByLabel('Research question').fill('What could explain this chronology?');
+  assert.equal(await panel.getByLabel('Research question').inputValue(), '');
   await panel.getByRole('button', { name: 'Draft claims' }).click();
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Claims ready to review');
   await panel.getByRole('button', { name: 'Review results' }).click();

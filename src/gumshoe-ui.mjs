@@ -48,13 +48,23 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     find('[data-gumshoe-mode="chat"]').hidden = open || claims;
     find('[data-gumshoe-mode="investigate"]').hidden = !open;
     find('[data-attachments]').open = open;
+    question.required = !claims;
+    question.placeholder = claims ? 'Optional question about the evidence' : 'What would you like to find out?';
   }
   find('[data-open-investigation]').onclick = () => {
     if (active) return;
     investigationBrief(true);
     find('[name=gumshoe-urls]').focus();
   };
-  find('[data-open-claims]').onclick = () => { if (!active) { investigationBrief(false, true); question.focus(); } };
+  function openClaimsBrief() {
+    const scope = find('[name=gumshoe-scope]');
+    const selected = contextSources();
+    if (scope.value === 'selected' && !selected.sources.length && !selected.urls.length) scope.value = 'board';
+    investigationBrief(false, true);
+    refreshContext();
+    question.focus();
+  }
+  find('[data-open-claims]').onclick = () => { if (!active) openClaimsBrief(); };
   find('[data-back-chat]').onclick = () => investigationBrief(false);
   form.addEventListener('dragover', event => {
     if (!find('[data-investigation-brief]').hidden && [...event.dataTransfer.types].some(type => type === 'text/plain' || type === 'text/uri-list')) event.preventDefault();
@@ -74,7 +84,10 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     refreshContext();
   });
   function setStatus(message) { status.textContent = message; }
-  function error(message) { setStatus(message.replace(/^Error invoking remote method '[^']+': Error: /, '')); }
+  function error(message) {
+    setStatus(message.replace(/^Error invoking remote method '[^']+': Error: /, ''));
+    status.scrollIntoView({ block: 'nearest' });
+  }
   const contextSources = () => gumshoeContext(getContext(), find('[name=gumshoe-scope]').value);
   const requestLinks = context => gumshoeRequestLinks(find('[name=gumshoe-urls]').value, context.urls);
   function contextSignature(context, urls) {
@@ -211,7 +224,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     list.replaceChildren();
     for (const turn of history) {
       const answer = element('article', '', 'gumshoe-answer');
-      answer.append(element('h3', turn.question), element('p', turn.result.summary));
+      answer.append(element('h3', turn.question), element('p', turn.result.summary, 'gumshoe-agent-text'));
       if (!turn.result.citations.length) answer.append(element('p', 'No matching citation. Verify this answer against the sources.', 'gumshoe-warning'));
       renderPassages(answer, turn.result.citations, turn.result.sources);
       const save = element('button', 'Save note');
@@ -423,8 +436,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     catch (failure) { error(failure.message); return; }
     const signature = contextSignature(selected, urls);
     if (text) sources.push({ title: 'Pasted notes', text, private: true });
-    if (!sources.length && !urls.length) { error('Select evidence, paste text, or add a link.'); return; }
-    const brief = question.value.trim();
+    if (!sources.length && !urls.length) { error(mode === 'claims' ? 'Choose case evidence with readable text or a source link before drafting claims.' : 'Select evidence, paste text, or add a link.'); return; }
+    const brief = question.value.trim() || (mode === 'claims' ? 'What claims or alternative hypotheses does this case evidence support?' : '');
     const previous = history.at(-1);
     const includePrevious = mode !== 'claims' && Boolean(previous) && (previousContext === signature || find('[name=gumshoe-include-previous]').checked);
     const prompt = includePrevious ? (brief + '\n\nPrevious exchange for context only:\n' + previous.question + '\n' + previous.result.summary).slice(0, 6000) : brief;
@@ -474,7 +487,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
       ready.hidden = mode === 'chat';
       if (mode !== 'chat') investigationBrief(false);
       question.value = '';
-      transcript.scrollTop = transcript.scrollHeight;
+      find('[data-conversation]').lastElementChild?.scrollIntoView({ block: 'start' });
     } catch (failure) {
       if (active === operation) {
         recordRun(mode, provider.value, 'Interrupted', started);
