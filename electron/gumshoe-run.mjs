@@ -40,7 +40,7 @@ const requestSchema = z.object({
   question: z.string().trim().min(1).max(6000),
   mode: z.enum(['chat', 'investigate', 'claims', 'people']),
   urls: z.array(z.string().url().max(3000)).max(5),
-  sources: z.array(z.object({ title: z.string().max(200), text: z.string().max(10000), evidenceId: z.string().max(100).optional(), projectSourceId: z.string().max(200).optional(), capturedAt: z.string().max(80).optional(), eventDate: z.string().max(10).optional(), private: z.boolean().optional() })).max(10),
+  sources: z.array(z.object({ title: z.string().max(200), text: z.string().max(10000), evidenceId: z.string().max(100).optional(), projectSourceId: z.string().max(200).optional(), capturedAt: z.string().max(80).optional(), eventDate: z.string().max(10).optional(), references: z.string().max(600).optional(), private: z.boolean().optional() })).max(5010),
   firecrawl: z.boolean(),
   includePrevious: z.boolean().optional(),
   style: z.object({ personality: z.string().max(30), tone: z.string().max(30) }).optional(),
@@ -148,7 +148,7 @@ export async function investigate(raw, connections, signal, progress) {
     ...source, id: `S${index + 1}`, capturedAt: source.capturedAt || capturedAt,
     version: createHash('sha256').update(source.text).digest('hex'),
   }));
-  const context = captured.map(({ id, title, text, eventDate }) => ({ id, title, text, eventDate }));
+  const context = captured.map(({ id, title, text, eventDate, references }) => ({ id, title, text, eventDate, references }));
   const model = options => runModel(settings, key, { ...options, signal });
   progress('draft', { count: captured.length });
   const result = await model({

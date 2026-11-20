@@ -146,6 +146,7 @@ try {
   await enterInvestigation(page);
   await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();
   const panel = page.locator('#gumshoe-panel');
+  await panel.getByRole('tab', {name:'Evidence', exact:true}).click();
   await panel.locator('[data-source-drop]').evaluate(target => {
     const dataTransfer = new DataTransfer();
     dataTransfer.setData('text/uri-list', 'https://example.com/advisory');
@@ -193,8 +194,9 @@ try {
   await panel.getByRole('button', { name: 'Preview voice' }).click();
   await panel.locator('[data-voice-preview-player] audio').waitFor();
   await panel.getByRole('button', { name: 'Done' }).click();
-  await panel.getByText('Add text or links', { exact: true }).click();
+  await panel.getByRole('tab', {name:'Evidence', exact:true}).click();
   await panel.getByLabel('Pasted notes').fill(quote);
+  await panel.getByRole('tab', {name:'Chat', exact:true}).click();
   await panel.getByLabel('Research question').fill('When was the update available?');
   await panel.getByRole('button', { name: 'Ask Gumshoe' }).click();
   await panel.locator('[data-chat-wait]').waitFor();
@@ -228,21 +230,23 @@ try {
   await panel.getByRole('button', { name: 'Explain the date' }).click();
   await panel.locator('[data-pending]').waitFor({ state: 'hidden' });
   assert.match(chatPrompts[1], /Previous exchange for context only/);
-  await panel.getByRole('button', { name: 'Gumshoe settings' }).click();
-  await panel.getByRole('button', { name: 'Connections', exact: true }).click();
+  await panel.getByRole('tab', {name:'Evidence', exact:true}).click();
   await panel.locator('[name=gumshoe-scope]').selectOption('board');
-  await panel.getByRole('button', { name: 'Done' }).click();
+  await panel.getByRole('tab', {name:'Chat', exact:true}).click();
   await panel.locator('[data-previous-option]').waitFor();
-  await panel.getByRole('button', { name: 'Gumshoe settings' }).click();
+  await panel.getByRole('tab', {name:'Evidence', exact:true}).click();
   await panel.locator('[name=gumshoe-scope]').selectOption('selected');
-  await panel.getByRole('button', { name: 'Done' }).click();
+  await panel.getByRole('tab', {name:'Chat', exact:true}).click();
   await panel.getByLabel('Research question').fill('When was the update available?');
   await panel.getByRole('button', { name: 'Start investigation' }).click();
   await panel.getByRole('heading', { name: 'Investigation brief' }).waitFor();
+  await panel.getByRole('tab', {name:'Evidence', exact:true}).click();
   await panel.getByLabel('Public URLs').fill('https://gumshoe-preview.example/advisory');
   await panel.getByRole('tab', { name: 'Chat', exact: true }).click();
   await panel.getByRole('tab', { name: 'Investigation', exact: true }).click();
+  await panel.getByRole('tab', {name:'Evidence', exact:true}).click();
   assert.equal(await panel.getByLabel('Public URLs').inputValue(), 'https://gumshoe-preview.example/advisory');
+  await panel.getByRole('tab', {name:'Investigation', exact:true}).click();
   await panel.getByRole('button', { name: 'Build investigation draft' }).click();
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Draft ready to review', { timeout: 15000 });
   await panel.getByRole('button', { name: 'Save as job' }).click();
@@ -291,6 +295,9 @@ try {
   await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();
   await panel.getByRole('button', { name: 'Develop claims from this evidence' }).click();
   assert.equal(await panel.getByLabel('Research question').inputValue(), '');
+  await panel.getByRole('tab', {name:'Evidence', exact:true}).click();
+  await panel.locator('[name=gumshoe-scope]').selectOption('board');
+  await panel.getByRole('tab', {name:'Claims', exact:true}).click();
   await panel.getByRole('button', { name: 'Draft claims' }).click();
   await panel.getByRole('tabpanel', { name: 'Claims' }).waitFor();
   await panel.getByRole('heading', { name: 'Availability preceded discovery' }).waitFor();
@@ -323,6 +330,8 @@ try {
   await panel.getByRole('checkbox', { name: 'Eleanor Hayes', exact: true }).check();
   await panel.getByRole('button', { name: 'Apply selected changes' }).click();
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Selected drafts saved to the case.');
+  await panel.getByRole('tab', {name:'Evidence', exact:true}).click();
+  await panel.locator('[name=gumshoe-scope]').selectOption('selected');
   await panel.getByRole('button', { name: 'Close Gumshoe' }).click();
   await (await boardControl(page, '[data-panel=board]', 'navigation')).click();
   const anchor = page.locator('#cards-layer .evidence-card').filter({ hasText: 'Eleanor Hayes' }).first();

@@ -46,3 +46,18 @@ test('case context prioritizes new and updated evidence and uses accepted job sn
   assert(privateContext.sources.some(source => source.evidenceId === 'private-card'));
   assert.equal(privateContext.privateContext, true);
 });
+
+test('named attachments survive context shaping and keep their change identity in all case evidence', () => {
+  const record = (id, locator) => ({ id, title: id, text: '', citations: [{ sourceId: 'shared', locator }] });
+  const project = { cards: [], sources: [{ id: 'shared', title: 'Shared report', url: 'https://example.com/report' }],
+    evidence: Array.from({ length: 12 }, (_, index) => record('Card ' + index, 'Section ' + index)) };
+  const context = { project, boardId: 'board', selection: [], selectedKind: 'card' };
+  const options = { explicitContext: true };
+  const attached = gumshoeContext(context, 'selected', ['Card 0', 'Card 1'], options);
+  assert.deepEqual(attached.sources.map(source => source.evidenceId), ['Card 0', 'Card 1']);
+  assert.equal(attached.urls.length, 1);
+  assert.match(attached.sources[0].references, /Section 0/);
+  project.evidence[0].citations[0].locator = 'Revised section';
+  assert.notDeepEqual(gumshoeContext(context, 'selected', ['Card 0', 'Card 1'], options).attachments, attached.attachments);
+  assert.equal(gumshoeContext(context, 'case', [], options).sources.length, 12);
+});

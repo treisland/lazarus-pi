@@ -148,3 +148,4 @@
   #gumshoe-panel .gumshoe-stages li[data-state=active],
   #gumshoe-panel .gumshoe-review-running [data-link-status] { animation:none; }
 }
+#gumshoe-panel .gumshoe-tabs { grid-template-columns: repeat(5, minmax(0, auto)); }

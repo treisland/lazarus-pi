@@ -13,7 +13,8 @@ export function acceptGumshoeClaim(project, proposal, sources, existing) {
     if (!source) throw new Error('A cited source is unavailable.');
     if (source.evidenceId) {
       const record = next.evidence.find(item => item.id === source.evidenceId);
-      if (!record || (record.text?.trim() || 'Case timeline record: ' + record.title).slice(0, 10000) !== source.text) {
+      const text = record?.text?.trim() || (record?.type === 'event' ? 'Case timeline record: ' : 'Board evidence: ') + record?.title;
+      if (!record || !text.startsWith(source.text)) {
         throw new Error('The cited evidence changed. Develop the claim again.');
       }
       claim.evidence.push(claimEvidence({ evidenceId: record.id, role: link.role, explanation: link.quote }));

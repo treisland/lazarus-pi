@@ -72,8 +72,6 @@
     <nav class="gumshoe-setting-tabs" aria-label="Settings sections"><button type="button" data-setting-tab="connections" aria-pressed="true">Connections</button><button type="button" data-setting-tab="style" aria-pressed="false">Personality</button><button type="button" data-setting-tab="voice" aria-pressed="false">Voice</button><button type="button" data-setting-tab="appearance" aria-pressed="false">Appearance</button></nav>
     <section data-setting-section="connections">
     <div class="gumshoe-controls">
-      <label>Context <select name="gumshoe-scope"><option value="selected">Selected evidence</option><option value="board">This board</option><option value="case">Entire case</option></select></label>
-      <label><input type="checkbox" name="gumshoe-private-context"> Include private evidence in board and case context</label>
     <label>Model <select name="gumshoe-provider" aria-label="Investigation model"></select></label>
     </div>
   <details class="gumshoe-settings">
@@ -114,10 +112,22 @@
   </dialog>
   <div role="tablist" aria-label="Gumshoe views" class="gumshoe-tabs">
     <button type="button" role="tab" id="gumshoe-chat-tab" aria-controls="gumshoe-chat-view" aria-selected="true">Chat</button>
+    <button type="button" role="tab" id="gumshoe-evidence-tab" aria-controls="gumshoe-evidence-view" aria-selected="false" tabindex="-1">Evidence</button>
     <button type="button" role="tab" id="gumshoe-investigation-tab" aria-controls="gumshoe-investigation-view" aria-selected="false" tabindex="-1">Investigation</button>
     <button type="button" role="tab" id="gumshoe-connections-tab" aria-controls="gumshoe-connections-view" aria-selected="false" tabindex="-1">Connections</button>
     <button type="button" role="tab" id="gumshoe-claims-tab" aria-controls="gumshoe-claims-view" aria-selected="false" tabindex="-1">Claims</button>
   </div>
+  <section id="gumshoe-evidence-view" role="tabpanel" aria-labelledby="gumshoe-evidence-tab" hidden>
+      <label>Context <select name="gumshoe-scope"><option value="selected">Attached evidence (or board selection)</option><option value="board">This board</option><option value="case">All case evidence</option></select></label>
+      <label><input type="checkbox" name="gumshoe-private-context"> Include private evidence in wider scopes</label>
+    <p data-context></p><div data-source-drop><button type="button" data-attach-selection>Attach selected evidence</button><small>Drop links or drag cards from the Evidence tray here.</small><div data-attachments-list aria-label="Attached sources"></div></div>
+    <div data-attachments>
+      <label>Public URLs <textarea name="gumshoe-urls" rows="2" maxlength="15000" placeholder="One link per line"></textarea></label>
+      <label>Pasted notes <textarea name="gumshoe-notes" rows="3" maxlength="10000"></textarea></label>
+      <label><input type="checkbox" name="gumshoe-firecrawl"> Capture links with Firecrawl Cloud</label>
+    </div>
+    <p data-evidence-disclosure></p>
+  </section>
   <section id="gumshoe-investigation-view" role="tabpanel" aria-labelledby="gumshoe-investigation-tab" hidden></section>
   <section id="gumshoe-connections-view" role="tabpanel" aria-labelledby="gumshoe-connections-tab" hidden>
     <div class="gumshoe-draft"><small>Selection</small><h3 data-connection-card>Select evidence</h3></div>
@@ -125,7 +135,7 @@
       <button type="button" data-link-mode="new" aria-pressed="true">Find new links</button>
       <button type="button" data-link-mode="existing" aria-pressed="false">Re-evaluate existing</button>
     </div>
-    <p data-link-scope></p><label><input type="checkbox" data-link-private> Include other private evidence</label>
+    <p data-link-scope></p>
     <button type="button" data-analyze-links class="primary">Suggest connections</button>
     <button type="button" data-cancel-links hidden>Cancel</button>
     <p data-link-status role="status"></p>
@@ -143,18 +153,12 @@
   <div class="gumshoe-run-status"><span role="status" aria-live="polite"></span><button type="button" data-cancel hidden>Cancel</button><button type="button" class="primary" data-ready hidden>Review results</button></div>
   <section data-review aria-label="Review drafts"></section></div>
   <form>
-    <div data-investigation-brief hidden><h3>Investigation brief</h3><p>Drop or paste links and text, or include evidence from the board.</p></div>
+    <div data-investigation-brief hidden><h3>Investigation brief</h3></div>
     <div data-claims-brief hidden><label>Claim to review <select name="gumshoe-claim-target"><option value="">Draft new claims</option></select></label></div>
-    <p data-context></p><div data-source-drop><button type="button" data-attach-selection>Attach selected evidence</button><small>Drop links or drag cards from the Evidence tray here.</small><div data-attachments-list aria-label="Attached sources"></div></div>
     <div class="gumshoe-actions"><span class="gumshoe-actions" data-quick-prompts><button type="button" data-preset="Summarize source">Summarize source</button><button type="button" data-preset="Compare sources">Compare sources</button><button type="button" data-preset="Draft timeline">Draft timeline</button></span><button type="button" data-find-people>Find people in evidence</button></div>
-    <details data-attachments><summary>Add text or links</summary>
-      <label>Public URLs <textarea name="gumshoe-urls" rows="2" maxlength="15000" placeholder="One link per line"></textarea></label>
-      <label>Pasted notes <textarea name="gumshoe-notes" rows="3" maxlength="10000"></textarea></label>
-      <label><input type="checkbox" name="gumshoe-firecrawl"> Capture links with Firecrawl Cloud</label>
-    </details>
     <label>Research question <textarea name="gumshoe-question" rows="2" required maxlength="6000" placeholder="What would you like to find out?"></textarea></label>
     <p data-continuing hidden>Continuing conversation</p><label data-previous-option hidden><input type="checkbox" name="gumshoe-include-previous"> Include previous exchange with the selected model and context</label>
-    <p data-disclosure></p>
+    <button type="button" data-edit-evidence>Manage evidence</button>
     <div class="gumshoe-actions"><button type="submit" data-gumshoe-mode="chat">Ask Gumshoe</button><button type="button" data-open-investigation class="primary">Start investigation</button><button type="button" data-open-claims>Develop claims</button><button type="submit" data-gumshoe-mode="claims" class="primary" hidden>Draft claims</button><button type="submit" data-gumshoe-mode="investigate" class="primary" hidden>Build investigation draft</button></div>
   </form>
 </aside>

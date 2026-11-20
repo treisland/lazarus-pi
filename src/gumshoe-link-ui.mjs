@@ -1,12 +1,10 @@
 import { connectionEvidenceText, connectionModelInput, gumshoeConnectionContext } from './gumshoe-connections-board.mjs';
 
-export function mountGumshoeConnections({ view, desktop, getContext, getProvider, includePrivate, setIncludePrivate, isVisible, isBusy, apply, preview }) {
+export function mountGumshoeConnections({ view, desktop, getContext, getProvider, includePrivate, isVisible, isBusy, apply, preview }) {
   const find = selector => view.querySelector(selector);
   const generate = find('[data-analyze-links]'), cancel = find('[data-cancel-links]'), commit = find('[data-apply-links]');
   const results = find('[data-link-results]'), footer = find('[data-link-footer]'), status = find('[data-link-status]');
-  const privateToggle = find('[data-link-private]');
   let mode = 'new', pending, review, contextKey;
-  privateToggle.onchange = () => { setIncludePrivate(privateToggle.checked); refresh(); };
   function clear() {
     review = undefined;
     results.replaceChildren();
@@ -18,12 +16,11 @@ export function mountGumshoeConnections({ view, desktop, getContext, getProvider
     const context = getContext(), { origin, origins, candidates, privateExcluded } = gumshoeConnectionContext(context, mode, includePrivate());
     const key = JSON.stringify([context.project.id, context.boardId, context.selectedKind, context.selection, origins.map(card => card.id), mode, getProvider(), includePrivate()]);
     if (contextKey !== key) { contextKey = key; clear(); }
-    privateToggle.checked = includePrivate();
     find('[data-connection-card]').textContent = origins.length > 1 ? origins.length + ' evidence cards' : origin?.title || 'Select evidence';
     find('[data-link-scope]').textContent = !origin ? 'Select cards on the board. Shift-click to add cards to the selection.'
       : candidates.length ? candidates.length + ' candidate' + (candidates.length === 1 ? '' : 's') + (origins.length > 1 ? ' within the selection' : ' on this board')
       : mode === 'new' ? 'There are no unlinked candidates in this context.' : 'No existing connections in this selection.';
-    if (privateExcluded) find('[data-link-scope]').textContent += ' Private candidates are hidden.';
+    if (privateExcluded) find('[data-link-scope]').textContent += ' Private candidates are hidden. Change this in Evidence.';
     generate.textContent = mode === 'existing' ? 'Review connections' : 'Suggest connections';
     generate.disabled = !candidates.length || (mode === 'new' && !getProvider()) || Boolean(pending) || isBusy();
     view.classList.toggle('gumshoe-review-running', Boolean(pending));
