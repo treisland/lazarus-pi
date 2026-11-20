@@ -25,12 +25,21 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
  const status=el('p','','muted');status.setAttribute('role','status');const grid=el('div',undefined,'source-grid'),drop=el('div','Drop files or links here to add sources','source-library-drop');drop.tabIndex=0;host.replaceChildren(tabs,toolbar,controls,filters,status,grid,drop);host.classList.add('source-library');host.tabIndex=0;
  const fetchAll=el('button','Fetch all');
  fetchAll.type='button';
- fetchAll.title='Fetch saved web links without a capture';
- toolbar.append(fetchAll);
+ fetchAll.title='Fetch or refresh all saved web links';
+ const fetchProgress=el('span','','source-fetch-progress');
+ fetchProgress.setAttribute('role','status');
+ toolbar.append(fetchAll,fetchProgress);
  const capture=mountSourceCapture({host,getProject,desktop,save:saveCapture,onChange:updateFetchAll});
  function updateFetchAll(){
   fetchAll.hidden=tab!=='sources';
-  fetchAll.disabled=!sources().some(capture.canFetch);
+  const progress=capture.batchProgress();
+  const fetching=Boolean(progress?.remaining);
+  fetchAll.disabled=fetching||!sources().some(capture.canFetch);
+  fetchAll.textContent=fetching?'Fetching sources…':'Fetch all';
+  fetchProgress.hidden=fetchAll.hidden||!progress;
+  fetchProgress.dataset.captureState=fetching?'fetching':'ready';
+  fetchProgress.textContent=progress?(progress.total-progress.remaining)+' of '+progress.total+' processed'
+   +(progress.failed?' · '+progress.failed+' failed':'')+(progress.stopped?' · '+progress.stopped+' stopped':''):'';
  }
  fetchAll.onclick=()=>capture.fetchAll(sources());
  function schedule(){if(frame)return;frame=requestAnimationFrame(()=>{frame=null;paint();});}

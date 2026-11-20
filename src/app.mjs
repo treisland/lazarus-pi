@@ -2679,8 +2679,13 @@ function saveSourceCapture(run, pages){
    source={id:uid(),kind:'url',title:capture.title,url:capture.url,description:'',author:'',date:'',...(root.gumshoeJobPrivate?{gumshoeJobPrivate:true}:{})};
    next.sources.push(source);
   }
-  const placeholderTitle=publicLink(source.title)===publicLink(source.url);
+  const hostname=new URL(source.url).hostname;
+  const previousCapture=source.webCaptures?.at(-1);
+  const placeholderTitle=publicLink(source.title)===publicLink(source.url)
+   || source.title.toLowerCase().replace(/^www\./,'')===hostname.replace(/^www\./,'')
+   || source.title===previousCapture?.title;
   if(placeholderTitle&&capture.title!==new URL(capture.url).hostname)source.title=capture.title;
+  if(!capture.thumbnail&&previousCapture?.thumbnail&&previousCapture.url===capture.url)capture.thumbnail=previousCapture.thumbnail;
   source.webCaptures=[...(source.webCaptures||[]).filter(item=>item.version!==capture.version),capture].slice(-8);
  }
  validateProject(next);

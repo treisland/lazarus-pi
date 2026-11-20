@@ -29,17 +29,20 @@ async function captureSourcePage(url, {signal, discover, decodeThumbnail, fetche
   const text = plain(content, 10000);
   const links = discover ? pageLinks(page.body, page.url) : [];
   if (!text && !links.length) throw Error('No readable text was found.');
-  let thumbnail;
+  let thumbnail, thumbnailFallback;
   for (const imageUrl of text ? imageUrls : []) {
     budget.pageOrigin = new URL(page.url).origin;
     try {
       const response = await fetcher(imageUrl, {signal, budget, image: true});
       thumbnail = await decodeThumbnail(response.body, response.type);
       if (thumbnail) break;
+      if (!thumbnailFallback && typeof response.type === 'string' && /^image\/(?:webp|gif)(?:;|$)/i.test(response.type)) {
+        thumbnailFallback = {bytes:response.body,mime:response.type.split(';')[0].toLowerCase()};
+      }
     } catch { signal?.throwIfAborted(); }
   }
   signal?.throwIfAborted();
-  return {url: page.url, title: title || new URL(page.url).hostname, text, thumbnail, links,
+  return {url: page.url, title: title || new URL(page.url).hostname, text, thumbnail, thumbnailFallback:thumbnail ? undefined : thumbnailFallback, links,
     capturedAt: new Date().toISOString(), version: createHash('sha256').update(text).digest('hex')};
 }
 

@@ -46,12 +46,15 @@ try{
  await page.evaluate(()=>document.querySelector('[data-source-tab=sources]').click());
  await app.evaluate(({ipcMain,nativeImage})=>{
   ipcMain.removeHandler('source:capture');
+  let calls=0;
   ipcMain.handle('source:capture',async (_event,{url,discover})=>{
    if(discover!==false)throw Error('Unexpected crawl request.');
    await new Promise(resolve=>setTimeout(resolve,1200));
-   return {url,title:'Harbor records',capturedAt:'2026-11-20T12:00:00.000Z',version:'a'.repeat(64),
+   const refreshed=++calls>1;
+   return {url,title:refreshed?'Harbor records updated':'Harbor records',capturedAt:refreshed?'2026-11-20T12:05:00.000Z':'2026-11-20T12:00:00.000Z',version:'a'.repeat(64),
     text:'Saved page context for Gumshoe.',
     thumbnail:'data:image/jpeg;base64,'+nativeImage.createFromBitmap(Buffer.from([0,0,255,255]),{width:1,height:1}).toJPEG(75).toString('base64'),
+    ...(refreshed?{thumbnail:undefined,thumbnailFallback:{mime:'image/gif',bytes:Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7','base64')}}:{}),
     links:[]};
   });
  });
@@ -70,7 +73,16 @@ try{
  assert.equal(captured.sources.length,assetCount);
  assert.equal(captured.sources.find(source=>source.id===sources[5].id).title,'Harbor records');
  assert.equal(captured.sources.find(source=>source.id===sources[5].id).webCaptures.at(-1).text,'Saved page context for Gumshoe.');
- assert.equal((await fetchAll.isDisabled()),true);
+ assert.equal((await fetchAll.isDisabled()),false);
+ await fetchAll.click();
+ await page.getByRole('button',{name:'Fetching sources…',exact:true}).waitFor();
+ await web.locator('[data-capture-state=fetching]').waitFor();
+ await web.locator('[data-capture-state=ready]').waitFor();
+ assert.equal(await web.locator('time').getAttribute('datetime'),'2026-11-20T12:05:00.000Z');
+ assert.equal(await web.locator('h3').textContent(),'Harbor records updated');
+ const updatedCapture=(await save()).sources.find(source=>source.id===sources[5].id).webCaptures.at(-1);
+ assert.notEqual(updatedCapture.thumbnail,captured.sources.find(source=>source.id===sources[5].id).webCaptures.at(-1).thumbnail);
+ await page.getByText(/of .* processed/).waitFor();
  await web.dblclick();
  await page.locator('#asset-preview').getByText('Saved page context for Gumshoe.').waitFor();
  assert.deepEqual(errors,[]);

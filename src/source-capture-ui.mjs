@@ -1,8 +1,26 @@
-import {publicLink, savedWebContext} from './gumshoe-context.mjs';
+import {publicLink} from './gumshoe-context.mjs';
+
+async function decodeThumbnail(fallback) {
+  if (!fallback) return;
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(new Blob([fallback.bytes],{type:fallback.mime}));
+    const scale = Math.min(1,320/Math.max(bitmap.width,bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1,Math.round(bitmap.width*scale));
+    canvas.height = Math.max(1,Math.round(bitmap.height*scale));
+    canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+    for (const quality of [.8,.65,.5,.35]) {
+      const data = canvas.toDataURL('image/jpeg',quality);
+      if (data.startsWith('data:image/jpeg;base64,') && data.length<=43000) return data;
+    }
+  } catch { /* Keep the text capture when Chromium cannot decode the image. */ }
+  finally { bitmap?.close(); }
+}
 
 export function mountSourceCapture({host, getProject, desktop, save, onChange}) {
   const runs = new Map(), mounted = new Map();
-  let pending = Promise.resolve(), lastRequest = 0, opened;
+  let pending = Promise.resolve(), lastRequest = 0, opened, batch = [];
   const dialog = document.createElement('dialog');
   dialog.setAttribute('aria-label', 'Source capture');
   dialog.addEventListener('close', () => { opened = undefined; });
@@ -47,7 +65,7 @@ export function mountSourceCapture({host, getProject, desktop, save, onChange}) 
   }
   function canFetch(source) {
     return source.kind === 'url' && !source.privateNoteId && Boolean(publicLink(source.url))
-      && !savedWebContext(source) && !runs.get(source.id)?.busy;
+      && !runs.get(source.id)?.busy;
   }
   function start(source, crawl, retry) {
     if (runs.get(source.id)?.busy) return;
@@ -70,8 +88,9 @@ export function mountSourceCapture({host, getProject, desktop, save, onChange}) 
         lastRequest = Date.now();
         update(run.id);
         try {
-          const {links, ...capture} = await desktop.captureSourcePage({token:run.token,url:page.url,discover:Boolean(page.root && crawl),
+          const {links, thumbnailFallback, ...capture} = await desktop.captureSourcePage({token:run.token,url:page.url,discover:Boolean(page.root && crawl),
             origin:crawl && !page.root ? new URL(run.pages[0].capture.url).origin : undefined});
+          if (thumbnailFallback && !capture.thumbnail) capture.thumbnail = await decodeThumbnail(thumbnailFallback);
           if (run.stopped || runs.get(run.id) !== run) break;
           page.capture = {...capture, requestedUrl:page.root ? run.url : capture.url};
           page.state = capture.text ? 'ready' : 'failed';
@@ -97,6 +116,7 @@ export function mountSourceCapture({host, getProject, desktop, save, onChange}) 
       if (!run.stopped) run.state = run.pages.some(page => page.state === 'ready') ? 'ready' : 'failed';
       if (runs.get(run.id) === run) update(run.id);
     });
+    return run;
   }
   function retryUnfinished(source, run) {
     for (const page of run.pages) if (['failed','stopped'].includes(page.state)) page.state = 'queued';
@@ -181,7 +201,15 @@ export function mountSourceCapture({host, getProject, desktop, save, onChange}) 
   return {
     beginPaint() { mounted.clear(); },
     fetchAll(sources) {
-      for (const source of sources) if (canFetch(source)) start(source, false);
+      if (batch.some(run => run.busy)) return;
+      batch = sources.filter(canFetch).map(source => start(source, false)).filter(Boolean);
+      onChange();
+    },
+    batchProgress() {
+      if (!batch.length) return null;
+      const remaining = batch.filter(run => run.busy).length;
+      return {remaining,total:batch.length,failed:batch.filter(run => run.state === 'failed').length,
+        stopped:batch.filter(run => run.state === 'stopped').length};
     },
     canFetch,
     actions(source) {
@@ -202,6 +230,13 @@ export function mountSourceCapture({host, getProject, desktop, save, onChange}) 
         const badge = make('span', text, 'source-capture-badge');
         badge.dataset.captureState = active ? 'fetching' : run?.state || 'ready';
         holder.append(badge);
+        if (capture) {
+          const format = new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'medium'});
+          const time = make('time', 'Last fetched ' + format.format(new Date(capture.capturedAt)));
+          time.dateTime = capture.capturedAt;
+          holder.append(time);
+          if (!capture.thumbnail) holder.append(make('small', 'No preview image'));
+        }
         if (run?.crawl) holder.append(make('small', summary(run)));
         holder.append(button(run?.busy && !run.stopped ? 'View progress' : run?.crawl ? 'Review pages' : 'View capture', () => show(source.id)));
         if (run?.busy && !run.stopped) holder.append(button('Stop', () => stop(run)));
@@ -215,6 +250,7 @@ export function mountSourceCapture({host, getProject, desktop, save, onChange}) 
     reset() {
       for (const run of runs.values()) if (run.busy) stop(run);
       runs.clear();
+      batch = [];
       mounted.clear();
       if (dialog.open) dialog.close();
     },

@@ -25,3 +25,6 @@
 .source-crawl-pages li { display:grid; gap:4px; padding:10px; border:1px solid var(--border); border-radius:7px; }
 .source-crawl-pages small, .source-crawl-pages label, .source-library dialog p { overflow-wrap:anywhere; }
 .source-crawl-pages input { margin-inline-end:8px; }
+.source-fetch-progress { display:inline-flex; align-items:center; gap:8px; font-size:12px; }
+.source-fetch-progress[hidden] { display:none; }
+.source-capture-status time { color:var(--muted); font-size:11px; }
