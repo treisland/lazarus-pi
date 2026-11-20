@@ -55,7 +55,7 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
   }
   for (const [index, item] of input.resources.entries()) {
     signal.throwIfAborted();
-    advance('Checking resource ' + (index + 1) + ' of ' + input.resources.length);
+    advance('Checking resource ' + (index + 1) + ' of ' + input.resources.length + ' · ' + (item.title || 'Untitled resource'));
     try {
       if (item.kind === 'text' || item.kind === 'evidence') {
         const body = item.kind === 'text' ? item.value : item.text;

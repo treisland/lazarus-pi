@@ -61,7 +61,9 @@ const server = createServer(async (request, response) => {
     await new Promise(resolve => setTimeout(resolve, 350));
     response.write(JSON.stringify({ message: { content: '{"summary":"The advisory' }, done: false }) + '\n');
     await new Promise(resolve => setTimeout(resolve, 800));
-    const json = JSON.stringify({ ...value, drafts: [], followups: [{ label: 'Explain the date', question: 'What supports the date?', action: 'ask' }] });
+    const markdown = value.summary + '\n\n## What changed\n- **Available:** Nov 10\n- Detected: Nov 12\n\n| Event | Date |\n| --- | --- |\n| Release | Nov 10 |\n\n<img src=x onerror="alert(1)">';
+    const citations = [...value.citations, ...value.citations, { sourceId: 'S1', quote: 'November 10, 2026.' }];
+    const json = JSON.stringify({ ...value, summary: markdown, citations, drafts: [], followups: [{ label: 'Explain the date', question: 'What supports the date?', action: 'ask' }] });
     response.end(JSON.stringify({ message: { content: json.slice('{"summary":"The advisory'.length) }, done: true }) + '\n');
     return;
   }
@@ -123,6 +125,14 @@ try {
   await panel.locator('[data-pending]').waitFor({ state: 'hidden' });
   await expect(panel.locator('[data-conversation]')).toContainText('The advisory gives an availability date.');
   assert.equal(await panel.getByRole('button', { name: 'Review results' }).isHidden(), true);
+  const formatted = panel.locator('.gumshoe-agent-text').last();
+  await formatted.getByRole('heading', { name: 'What changed' }).waitFor();
+  assert.equal(await formatted.locator('li strong').textContent(), 'Available:');
+  assert.equal(await formatted.getByRole('cell', { name: 'Nov 10' }).count(), 1);
+  assert.equal(await formatted.locator('img').count(), 0);
+  const sources = panel.locator('[data-conversation] .gumshoe-answer').last().locator('.gumshoe-citation');
+  assert.equal(await sources.count(), 1);
+  assert.equal(await sources.locator('blockquote').count(), 2);
   await panel.getByText('Continuing conversation').waitFor();
   await panel.getByRole('button', { name: 'Explain the date' }).click();
   await panel.locator('[data-pending]').waitFor({ state: 'hidden' });

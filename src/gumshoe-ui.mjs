@@ -1,3 +1,5 @@
+import { canonicalURL } from './research-watches.mjs';
+import { renderGumshoeAnswer } from './gumshoe-answer.mjs';
 import { gumshoeContext, gumshoeRequestLinks } from './gumshoe-context.mjs';
 import { gumshoePlacements } from './gumshoe-board.mjs';
 
@@ -272,11 +274,26 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     setConnectionStatus('ready', removeKey ? 'Key removed.' : 'Connection saved.');
   }
   function renderPassages(container, citations, sources) {
+    const byId = new Map(sources.map(source => [source.id, source]));
+    const groups = new Map();
     for (const citation of citations) {
-      const source = sources.find(item => item.id === citation.sourceId);
+      const source = byId.get(citation.sourceId);
       if (!source) continue;
+      let key = source.evidenceId ? 'evidence:' + source.evidenceId : 'source:' + source.id;
+      if (source.url) {
+        try { key = canonicalURL(source.url); }
+        catch { key = source.url; }
+      }
+      if (!groups.has(key)) groups.set(key, { source, quotes: new Map() });
+      const group = groups.get(key);
+      const quoteKey = citation.quote.replace(/\s+/g, ' ').trim();
+      if (!group.quotes.has(quoteKey)) group.quotes.set(quoteKey, citation.quote);
+    }
+    for (const { source, quotes } of groups.values()) {
       const details = element('details', '', 'gumshoe-citation');
-      details.append(element('summary', source.title), element('blockquote', citation.quote));
+      const count = quotes.size;
+      details.append(element('summary', source.title + (count > 1 ? ' · ' + count + ' excerpts' : '')));
+      for (const quote of quotes.values()) details.append(element('blockquote', quote));
       if (source.evidenceId) {
         const button = element('button', 'Open evidence');
         button.type = 'button';
@@ -298,7 +315,9 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     list.replaceChildren();
     for (const turn of history) {
       const answer = element('article', '', 'gumshoe-answer');
-      answer.append(element('h3', turn.question), element('p', turn.result.summary, 'gumshoe-agent-text'));
+      const formatted = element('div', '', 'gumshoe-agent-text');
+      renderGumshoeAnswer(formatted, turn.result.summary);
+      answer.append(element('h3', turn.question), formatted);
       if (!turn.result.citations.length) answer.append(element('p', 'No matching citation. Verify this answer against the sources.', 'gumshoe-warning'));
       renderPassages(answer, turn.result.citations, turn.result.sources);
       const save = element('button', 'Save note');
@@ -561,7 +580,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     if (stage === 'answer' && active.mode === 'chat') {
       const transcript = find('.gumshoe-transcript');
       const nearEnd = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 64;
-      find('[data-stream-answer]').textContent = text;
+      renderGumshoeAnswer(find('[data-stream-answer]'), text);
       find('[data-chat-wait]').hidden = true;
       if (nearEnd) transcript.scrollTop = transcript.scrollHeight;
       return;

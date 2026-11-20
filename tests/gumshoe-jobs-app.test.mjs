@@ -30,8 +30,10 @@ try {
   await fields.getByLabel('URL or text excerpt').fill('The gate opened at 8 a.m. according to the depot note.');
   await fields.getByRole('button', { name: 'Add resource' }).click();
   await jobs.getByRole('button', { name: 'Save job' }).click();
-  await jobs.getByRole('button', { name: 'Run now' }).click();
+  await jobs.locator('.gumshoe-job-list').getByRole('button', { name: 'Run now' }).click();
   await jobs.locator('.gumshoe-job-list').getByText(/1 source version ready to review/).waitFor();
+  await jobs.locator('.gumshoe-job-detail').getByText('Manual run started', { exact: true }).waitFor();
+  await jobs.locator('.gumshoe-job-detail').getByText('Checking resource 1 of 1 · Depot note', { exact: true }).waitFor();
   await jobs.getByRole('button', { name: 'Review findings' }).click();
   await jobs.getByRole('heading', { name: 'Depot note' }).waitFor();
   await jobs.getByRole('button', { name: 'Attach to existing evidence' }).click();
@@ -39,7 +41,7 @@ try {
   await fields.getByRole('button', { name: 'Attach source' }).click();
   await jobs.getByText('Nothing waiting for review.').waitFor();
   await jobs.getByRole('button', { name: 'Back to jobs' }).click();
-  await jobs.getByRole('button', { name: 'Run now' }).click();
+  await jobs.locator('.gumshoe-job-list').getByRole('button', { name: 'Run now' }).click();
   await jobs.locator('.gumshoe-job-list').getByText(/repeated captures skipped/).waitFor();
   assert.deepEqual(errors, []);
   console.log('PASS Jobs editor, manual capture, existing-evidence attachment, and repeat skipping');

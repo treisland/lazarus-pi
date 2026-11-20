@@ -9,6 +9,7 @@ const outputs = ['capture', 'evidence', 'timeline', 'claims'];
 const text = (value, max) => typeof value === 'string' && value.length <= max;
 const date = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
 const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+const validLog = value => Array.isArray(value) && value.length <= 40 && value.every(item => date(item.at) && text(item.message, 250));
 const check = (condition, message) => { if (!condition) throw new Error(message); };
 
 export function jobsState(project) {
@@ -50,7 +51,8 @@ function validateJob(job) {
     if (['rss', 'url'].includes(resource.kind)) check(validPublicURL(resource.value), 'Enter a public URL without credentials.');
     if (resource.kind === 'url') check(['direct', 'firecrawl'].includes(resource.capture), 'Choose a page capture method.');
   }
-  check(Array.isArray(job.runs) && job.runs.length <= 30 && job.runs.every(run => date(run.at) && statuses.includes(run.status) && text(run.summary, 1000) && (run.errors === undefined || (Array.isArray(run.errors) && run.errors.length <= 40 && run.errors.every(entry => text(entry.resource, 200) && text(entry.message, 400))))),
+  check(job.liveLog === undefined || validLog(job.liveLog), 'Invalid live job log.');
+  check(Array.isArray(job.runs) && job.runs.length <= 30 && job.runs.every(run => date(run.at) && statuses.includes(run.status) && text(run.summary, 1000) && (run.log === undefined || validLog(run.log)) && (run.errors === undefined || (Array.isArray(run.errors) && run.errors.length <= 40 && run.errors.every(entry => text(entry.resource, 200) && text(entry.message, 400))))),
     'Invalid job history.');
   check(job.discovery == null || (text(job.discovery.query, 300) && job.discovery.query.trim() && text(job.discovery.domain, 200)
     && /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(job.discovery.domain)
@@ -93,7 +95,8 @@ export function recoverJobs(project, now = Date.now()) {
     recovered = true;
     job.startedAt = null;
     job.nextRunAt = nextJobRun(job.schedule, now);
-    job.runs.unshift({ at: new Date(now).toISOString(), status: 'interrupted', summary: 'The case closed before this run finished.' });
+    job.runs.unshift({ at: new Date(now).toISOString(), status: 'interrupted', summary: 'The case closed before this run finished.', log: job.liveLog || [] });
+    delete job.liveLog;
     job.runs.length = Math.min(job.runs.length, 30);
   }
   return recovered;
@@ -147,7 +150,8 @@ export function recordJobRun(job, result, now = Date.now()) {
     result.errors.length ? result.errors.length + ' resources unavailable' : '',
     deferred ? deferred + ' captures deferred until older items are reviewed' : '',
   ].filter(Boolean).join(' · ');
-  job.runs.unshift({ at: new Date(now).toISOString(), status, summary, errors: result.errors });
+  job.runs.unshift({ at: new Date(now).toISOString(), status, summary, errors: result.errors, log: job.liveLog || [] });
+  delete job.liveLog;
   job.runs.length = Math.min(job.runs.length, 30);
   job.startedAt = null;
   job.nextRunAt = nextJobRun(job.schedule, now);

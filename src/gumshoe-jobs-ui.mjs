@@ -30,6 +30,11 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     if (!active) return;
     progress = message;
     status.textContent = message;
+    const entry = { at: new Date().toISOString(), message: message.slice(0, 250) };
+    updateJob(active.jobId, job => {
+      if (job.startedAt) job.liveLog = [...(job.liveLog || []), entry].slice(-40);
+    });
+    if (selectedId === active.jobId) body.querySelector('[data-live-run-log]')?.append(logLine(entry));
   });
 
   function updateJob(jobId, updater, undo = false) {
@@ -38,8 +43,9 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       if (job) updater(job);
     });
   }
-  async function run(job) {
+  async function run(job, manual = false) {
     if (active || !isAvailable()) return;
+    if (manual) selectedId = job.id;
     const project = getProject(), owner = { caseId: project.id, jobId: job.id, generation };
     active = owner;
     progress = 'Preparing job resources';
@@ -59,7 +65,10 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const input = { resources, previous, targets, provider: job.provider, model: job.model, goal: job.goal, task: job.task, instructions: job.instructions, output: job.output, discovery: job.discovery };
     const stillCurrent = () => active === owner && generation === owner.generation && getProject().id === owner.caseId;
     try {
-      updateJob(job.id, current => { current.startedAt = new Date().toISOString(); });
+      updateJob(job.id, current => {
+        current.startedAt = new Date().toISOString();
+        current.liveLog = [{ at: current.startedAt, message: manual ? 'Manual run started' : 'Scheduled run started' }];
+      });
       refresh();
       const result = await desktop.runGumshoeJob(input);
       if (stillCurrent()) updateJob(job.id, current => recordJobRun(current, result));
@@ -269,6 +278,11 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     }
   }
 
+  function logLine(entry) {
+    const line = make('li');
+    line.append(make('time', new Date(entry.at).toLocaleTimeString()), make('span', entry.message));
+    return line;
+  }
   function render() {
     heading.textContent = 'Gumshoe Jobs';
     status.textContent = progress;
@@ -280,25 +294,43 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     for (const job of jobs) {
       const row = make('article');
       const last = job.runs[0];
+      const runButton = button(job.startedAt ? 'Running…' : 'Run now', () => run(job, true), true);
+      runButton.disabled = Boolean(active);
+      if (jobs.length > 1) runButton.setAttribute('aria-label', 'Run now · ' + job.title);
       row.append(button(job.title, () => { selectedId = job.id; render(); }),
         make('p', last ? past[last.status] + ' · ' + dateLabel(last.at) + ' · ' + last.summary : 'Has not run'),
         make('p', job.startedAt ? 'Running' : job.paused ? 'Paused' : 'Next run · ' + dateLabel(job.nextRunAt)),
-        button('Review findings', () => { selectedId = job.id; review(job); }));
+        runButton, button('Review findings', () => { selectedId = job.id; review(job); }));
       list.append(row);
     }
     body.append(list);
     const job = selected();
     if (!job) return;
     const detail = make('section'); detail.className = 'gumshoe-job-detail';
-    detail.append(make('h3', job.title), make('p', job.goal), button('Run now', () => run(job), true), button('Edit job', () => editor(job)),
+    detail.append(make('h3', job.title), make('p', job.goal), button('Edit job', () => editor(job)),
       button(job.paused ? 'Resume' : 'Pause', () => {
         updateJob(job.id, saved => { saved.paused = !saved.paused; saved.nextRunAt = nextJobRun(saved.schedule); }, true);
         render();
       }));
+    if (job.startedAt) {
+      const live = make('ol');
+      live.className = 'gumshoe-job-log';
+      live.setAttribute('data-live-run-log', '');
+      live.append(...(job.liveLog || []).map(logLine));
+      detail.append(make('h4', 'Current run · Running'), live);
+    }
     const history = make('details'); history.append(make('summary', 'Run history'));
-    for (const entry of job.runs) {
-      history.append(make('p', dateLabel(entry.at) + ' · ' + past[entry.status] + ' · ' + entry.summary));
-      for (const failure of entry.errors || []) history.append(make('p', failure.resource + ' · ' + failure.message));
+    history.open = true;
+    for (const [index, entry] of job.runs.entries()) {
+      const run = make('details');
+      run.open = index === 0 && !job.startedAt;
+      run.append(make('summary', past[entry.status] + ' · ' + dateLabel(entry.at)), make('p', entry.summary));
+      if (entry.log?.length) {
+        const log = make('ol'); log.className = 'gumshoe-job-log';
+        log.append(...entry.log.map(logLine)); run.append(log);
+      }
+      for (const failure of entry.errors || []) run.append(make('p', failure.resource + ' · ' + failure.message));
+      history.append(run);
     }
     detail.append(history); body.append(detail);
   }

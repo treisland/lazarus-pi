@@ -65,7 +65,7 @@
 #gumshoe-panel form [data-context] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
 #gumshoe-panel .gumshoe-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 #gumshoe-panel [data-attachments][open] { max-height: 130px; overflow: auto; }
-#gumshoe-panel [data-stream-answer] { white-space: pre-wrap; }
+
 .gumshoe-wait { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; color: var(--accent); }
 .gumshoe-wait i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: gumshoe-breathe 1.2s ease-in-out infinite; }
 .gumshoe-wait i:nth-child(2) { animation-delay: .15s; }
@@ -92,3 +92,16 @@
 .gumshoe-map-grid .gumshoe-plan-tile { position: relative; width: 66%; justify-self: center; align-self: center; background: var(--panel); border: 1px solid var(--border); border-radius: 5px; padding: 3px 6px; font-size: .75em; }
 .gumshoe-map-grid strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes gumshoe-draw-link { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+#gumshoe-panel :is(.gumshoe-agent-text, [data-stream-answer]) { overflow-wrap: anywhere; line-height: 1.55; }
+#gumshoe-panel :is(.gumshoe-agent-text, [data-stream-answer]) :is(h4, h5, h6) { margin: 12px 0 5px; color: var(--text); font-size: 1em; }
+#gumshoe-panel :is(.gumshoe-agent-text, [data-stream-answer]) :is(ul, ol) { margin: 5px 0 10px; padding-inline-start: 1.4em; }
+#gumshoe-panel :is(.gumshoe-agent-text, [data-stream-answer]) li + li { margin-top: 4px; }
+#gumshoe-panel :is(.gumshoe-agent-text, [data-stream-answer]) blockquote { margin: 8px 0; padding-inline-start: 10px; border-inline-start: 3px solid var(--accent); }
+#gumshoe-panel :is(.gumshoe-agent-text, [data-stream-answer]) :is(pre, code) { background: var(--panel); border-radius: 4px; }
+#gumshoe-panel :is(.gumshoe-agent-text, [data-stream-answer]) code { padding: 1px 4px; color: var(--text); }
+#gumshoe-panel :is(.gumshoe-agent-text, [data-stream-answer]) pre { padding: 8px; overflow-x: auto; }
+#gumshoe-panel :is(.gumshoe-agent-text, [data-stream-answer]) pre code { padding: 0; }
+.gumshoe-answer-table { overflow-x: auto; margin: 8px 0; }
+.gumshoe-answer-table table { width: 100%; border-collapse: collapse; color: var(--text); }
+.gumshoe-answer-table :is(th, td) { text-align: start; vertical-align: top; border: 1px solid var(--border); padding: 5px 8px; }
+.gumshoe-answer-table th { background: var(--panel); }
