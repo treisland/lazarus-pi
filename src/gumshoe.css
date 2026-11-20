@@ -161,3 +161,6 @@
 #gumshoe-panel [data-run-details] { border-block-start:1px solid var(--border); margin-block:8px; padding-block:4px; }
 #gumshoe-panel .gumshoe-usage-row { margin-block:5px; padding-inline-start:9px; border-inline-start:2px solid var(--border); }
 #gumshoe-panel [data-context-estimate] { color:var(--muted); }
+#gumshoe-panel [data-saved-gumshoe-sources] { margin-block: 6px; }
+#gumshoe-panel [data-saved-gumshoe-sources] summary { cursor: pointer; font-weight: 600; }
+#gumshoe-panel [data-saved-gumshoe-sources] label { display: grid; gap: 4px; margin-block: 6px; }

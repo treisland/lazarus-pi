@@ -124,7 +124,7 @@
   <section id="gumshoe-evidence-view" role="tabpanel" aria-labelledby="gumshoe-evidence-tab" hidden>
       <label>Context <select name="gumshoe-scope"><option value="selected">Attached evidence (or board selection)</option><option value="board">This board</option><option value="case">All case evidence</option></select></label>
       <label><input type="checkbox" name="gumshoe-private-context"> Include private evidence in wider scopes</label>
-    <p data-context></p><div data-source-drop><button type="button" data-attach-selection>Attach selected evidence</button><small>Drop links or drag cards from the Evidence tray here.</small><div data-attachments-list aria-label="Attached sources"></div></div>
+    <p data-context></p><div data-source-drop><button type="button" data-attach-selection>Attach selected evidence</button><details data-saved-gumshoe-sources><summary>Add a saved source</summary><label>Find saved sources <input type="search" data-saved-source-search></label><label>Saved web links <select data-saved-source-picker></select></label><button type="button" data-attach-saved-source>Add source</button></details><small>Drop links or drag cards from the Evidence tray here.</small><div data-attachments-list aria-label="Attached sources"></div></div>
     <div data-attachments>
       <label>Public URLs <textarea name="gumshoe-urls" rows="2" maxlength="15000" placeholder="One link per line"></textarea></label>
       <label>Pasted notes <textarea name="gumshoe-notes" rows="3" maxlength="10000"></textarea></label>

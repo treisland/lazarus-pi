@@ -2,7 +2,7 @@ import { mountGumshoeConnections } from './gumshoe-link-ui.mjs';
 import { mountGumshoeVoice } from './gumshoe-voice-ui.mjs';
 import { canonicalURL } from './research-watches.mjs';
 import { renderGumshoeAnswer } from './gumshoe-answer.mjs';
-import { gumshoeContext, gumshoeRequestLinks } from './gumshoe-context.mjs';
+import { gumshoeContext, gumshoeRequestLinks, publicLink } from './gumshoe-context.mjs';
 import { gumshoeDraftNeedsPlacement, gumshoeDraftSize, gumshoePeopleMatches, gumshoePlacements } from './gumshoe-board.mjs';
 
 const stages = { collect: 'Collect sources', draft: 'Draft findings', check: 'Check citations', organize: 'Organize board', prepare: 'Prepare board preview' };
@@ -174,7 +174,35 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   }
   find('[data-open-claims]').onclick = () => { if (!active) openClaimsBrief(); };
   const evidenceDrag = 'application/x-lazarus-gumshoe-evidence';
-  let attachedIds = [], droppedUrls = [];
+  let attachedIds = [], attachedSourceIds = [], droppedUrls = [];
+  const savedSourceSearch = find('[data-saved-source-search]');
+  const savedSourcePicker = find('[data-saved-source-picker]');
+  const attachSavedSource = find('[data-attach-saved-source]');
+  const savedLinks = () => getContext().project.sources.filter(source =>
+    !source.privateNoteId && !source.gumshoeJobPrivate && publicLink(source.url));
+  const attachedLinks = () => savedLinks().filter(source => attachedSourceIds.includes(source.id));
+  function renderSavedSources() {
+    const selected = savedSourcePicker.value;
+    const query = savedSourceSearch.value.trim().toLowerCase();
+    const candidates = savedLinks().filter(source => !attachedSourceIds.includes(source.id) &&
+      [source.title, source.url].some(value => (value || '').toLowerCase().includes(query)));
+    savedSourcePicker.replaceChildren(...candidates.map(source => new Option(source.title || source.url, source.id)));
+    if (candidates.some(source => source.id === selected)) savedSourcePicker.value = selected;
+    if (!candidates.length) savedSourcePicker.add(new Option('No matching saved links', ''));
+    savedSourcePicker.disabled = attachSavedSource.disabled = !candidates.length;
+  }
+  function attachSource(id) {
+    const source = savedLinks().find(item => item.id === id);
+    if (!source) { error('Select a saved public web link.'); return; }
+    const manual = find('[name=gumshoe-urls]').value;
+    try {
+      gumshoeRequestLinks([...droppedUrls, ...attachedLinks().map(item => item.url), source.url, manual].join('\n'), []);
+    } catch (failure) { error(failure.message); return; }
+    if (!attachedSourceIds.includes(id)) attachedSourceIds.push(id);
+    refreshContext();
+  }
+  savedSourceSearch.oninput = renderSavedSources;
+  attachSavedSource.onclick = () => attachSource(savedSourcePicker.value);
   function attachEvidence(ids) {
     const knownIds = new Set(getContext().project.evidence.map(item => item.id));
     attachedIds = [...new Set([...attachedIds, ...ids.filter(id => knownIds.has(id))])].slice(0, 9);
@@ -182,6 +210,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   }
   find('[data-attach-selection]').onclick = () => {
     const { project, selection, selectedKind } = getContext();
+    if (selectedKind === 'source') { attachSource(selection[0]); return; }
     const ids = selectedKind === 'evidence' ? selection
       : ['card', 'board-items'].includes(selectedKind) ? project.cards.filter(card => selection.includes(card.id)).map(card => card.evidenceId) : [];
     if (!ids.length) { error('Select an evidence card first, or drag one from the Evidence tray.'); return; }
@@ -226,7 +255,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   }
   const contextSources = () => gumshoeContext(getContext(), find('[name=gumshoe-scope]').value, attachedIds, { includePrivate: find('[name=gumshoe-private-context]').checked, explicitContext: true });
   const requestLinks = context => gumshoeRequestLinks(
-    [...droppedUrls, find('[name=gumshoe-urls]').value].join('\n'), context.urls);
+    [...droppedUrls, ...attachedLinks().map(source => source.url), find('[name=gumshoe-urls]').value].join('\n'), context.urls);
   function renderAttachments() {
     const list = find('[data-attachments-list]');
     list.replaceChildren();
@@ -243,6 +272,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       const record = project.evidence.find(item => item.id === id);
       if (record) add(record.title, () => { attachedIds = attachedIds.filter(item => item !== id); });
     }
+    for (const source of attachedLinks()) add(source.title || source.url, () => { attachedSourceIds = attachedSourceIds.filter(id => id !== source.id); });
     for (const url of droppedUrls) add(url, () => { droppedUrls = droppedUrls.filter(item => item !== url); });
   }
   function contextSignature(context, urls) {
@@ -255,6 +285,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     if (panel.hidden) return;
     linkUI.refresh();
     renderAttachments();
+    renderSavedSources();
     const context = contextSources();
     if (currentTab === 'claims') {
       const current = claimTarget.value;
@@ -1035,6 +1066,9 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     find('[name=gumshoe-scope]').value = 'selected';
     find('[name=gumshoe-private-context]').checked = false;
     attachedIds = [];
+    attachedSourceIds = [];
+    savedSourceSearch.value = '';
+    find('[data-saved-gumshoe-sources]').open = false;
     droppedUrls = [];
     switchTab('chat');
     find('[data-pending]').hidden = true;

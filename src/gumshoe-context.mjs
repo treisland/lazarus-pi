@@ -1,4 +1,4 @@
-function publicLink(value) {
+export function publicLink(value) {
   try {
     const url = new URL(value);
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.href.length > 3000) return null;
