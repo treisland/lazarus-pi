@@ -26,11 +26,21 @@ const server = createServer(async (request, response) => {
   const fields = payload.format.properties;
   if (fields.ready) await new Promise(resolve => setTimeout(resolve, 500));
   const value = fields.ready ? { ready: !failConnection } : fields.reviews
-    ? { reviews: [{ index: 0, supported: true, reason: 'Date confirmed.' }, { index: 1, supported: true, reason: 'No match expected.' }] }
+    ? { reviews: [{ index: 0, supported: true, reason: 'Date confirmed.' }, { index: 1, supported: true, reason: 'No match expected.' }, { index: 2, supported: true, reason: 'The source leaves the question open.' }] }
     : { summary: 'The advisory gives an availability date.', citations: [{ sourceId: 'S1', quote }], drafts: [
       { kind: 'event', title: 'Acme update available', text: 'First available on November 10.', date: '2026-11-10', targetSourceId: null, citations: [{ sourceId: 'S1', quote }] },
       { kind: 'evidence', title: 'Unmatched claim', text: 'This should be blocked.', date: null, targetSourceId: null, citations: [{ sourceId: 'S1', quote: 'This passage does not exist.' }] },
+      { kind: 'evidence', title: 'When were customers notified?', text: 'The availability date is known. Notification timing remains open.', date: null, targetSourceId: null, citations: [{ sourceId: 'S1', quote }] },
     ] };
+  if (fields.connections) {
+    response.end(JSON.stringify({ message: { content: JSON.stringify({
+      cards: [{ ref: 'D3', type: 'question' }], connections: [
+        { from: 'D1', to: 'D3', label: 'Raises question', reason: 'The date does not establish notification timing.' },
+        { from: 'D1', to: 'D2', label: 'Invalid endpoint', reason: 'This should be filtered.' },
+      ],
+    }) } }));
+    return;
+  }
   if (fields.claims) {
     assert.match(payload.messages[0].content, /neutral, source-attributed proposals/);
     const input = JSON.parse(payload.messages.at(-1).content);
@@ -133,16 +143,22 @@ try {
   await expect(panel.getByRole('checkbox', { name: 'Unmatched claim' })).toBeDisabled();
   const selectAll = panel.getByRole('checkbox', { name: 'Select all eligible changes' });
   await selectAll.check();
-  assert.equal(await panel.getByRole('checkbox', { name: 'Acme update available' }).isChecked(), true);
+  assert.equal(await panel.getByRole('checkbox', { name: 'Acme update available', exact: true }).isChecked(), true);
   assert.equal(await panel.getByRole('checkbox', { name: 'Save briefing to Notebook' }).isChecked(), true);
   assert.equal(await panel.getByRole('checkbox', { name: 'Unmatched claim' }).isChecked(), false);
   await selectAll.uncheck();
-  assert.equal(await panel.getByRole('checkbox', { name: 'Acme update available' }).isChecked(), false);
+  assert.equal(await panel.getByRole('checkbox', { name: 'Acme update available', exact: true }).isChecked(), false);
   await selectAll.check();
+  assert.equal(await panel.getByLabel('Card type for When were customers notified?').inputValue(), 'question');
+  assert.equal(await panel.getByLabel('Connection label').count(), 1);
+  await panel.getByRole('checkbox', { name: 'Acme update available → When were customers notified?' }).check();
+  await panel.getByLabel('Connection label').fill('Raises notification question');
   await panel.getByRole('button', { name: 'Apply selected changes' }).click();
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Selected drafts saved to the case.');
   await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();
   await expect(page.locator('#cards-layer')).toContainText('Acme update available');
+  await expect(page.locator('#cards-layer')).toContainText('When were customers notified?');
+  await page.getByText('Raises notification question', { exact: true }).first().waitFor({ state: 'attached' });
   await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();
   await panel.getByRole('button', { name: 'Develop claims from this evidence' }).click();
   assert.equal(await panel.getByLabel('Research question').inputValue(), '');

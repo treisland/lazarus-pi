@@ -83,3 +83,12 @@
 #gumshoe-panel #gumshoe-claims-view { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 #gumshoe-panel [data-gumshoe-settings] { width: min(480px, calc(100vw - 32px)); max-height: 85vh; overflow-y: auto; }
 #gumshoe-panel [data-gumshoe-settings] .gumshoe-settings { max-height: none; margin-block-start: 12px; }
+#gumshoe-panel .gumshoe-stages { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.gumshoe-plan-tile { display: grid; gap: 3px; max-width: 145px; }
+.gumshoe-plan-tile small { text-transform: capitalize; color: var(--accent); }
+.gumshoe-map-grid { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 48px; width: 100%; }
+.gumshoe-map-grid svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.gumshoe-map-grid line { stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-dasharray: 1; animation: gumshoe-draw-link .45s ease-out both; }
+.gumshoe-map-grid .gumshoe-plan-tile { position: relative; width: 66%; justify-self: center; align-self: center; background: var(--panel); border: 1px solid var(--border); border-radius: 5px; padding: 3px 6px; font-size: .75em; }
+.gumshoe-map-grid strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes gumshoe-draw-link { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }

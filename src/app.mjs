@@ -131,9 +131,9 @@ const gumshoe=setupGumshoe({
   validateProject(next);
   mutate(()=>{project=next;});
  },
- apply:({caseId,boardId},result,indices,saveBriefing)=>{
+ apply:({caseId,boardId},result,indices,saveBriefing,links)=>{
   if(project.id!==caseId||activeBoardId!==boardId)throw Error('Return to the original case and board to apply this draft.');
-  const next=applyGumshoe(project,boardId,result,indices);
+  const next=applyGumshoe(project,boardId,result,indices,links);
   if(saveBriefing){
    const note=createNote(next,{title:'Investigation briefing',boardId});
    updateNote(next,note.id,{text:result.summary});

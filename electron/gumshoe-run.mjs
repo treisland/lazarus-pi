@@ -24,6 +24,10 @@ const claimsFindings = findings.omit({ drafts: true }).extend({
     links: z.array(passage.extend({ role: z.enum(['supports', 'contradicts', 'context']) })).min(1).max(6),
   })).max(6),
 });
+const boardPlan = z.object({
+  cards: z.array(z.object({ ref: z.string(), type: z.enum(['note', 'source', 'person', 'organization', 'question', 'event', 'quote']) })).max(12),
+  connections: z.array(z.object({ from: z.string(), to: z.string(), label: z.string().trim().min(1).max(80), reason: z.string().trim().min(1).max(300) })).max(16),
+});
 const verification = z.object({ reviews: z.array(z.object({ index: z.number().int().min(0), supported: z.boolean(), reason: z.string().max(500) })).max(12) });
 const requestSchema = z.object({
   provider: z.enum(['ollama', 'openai', 'anthropic']),
@@ -43,7 +47,7 @@ const modeInstructions = {
     'If there is a useful next lead, offer it naturally. Avoid stock catchphrases, noir roleplay, and obligatory closing questions. A complete answer can stand on its own.',
     'Suggest up to three short, distinct follow-up buttons tied to this answer, such as Compare advisory versions or Check the detection date. The question should make sense on its own. Use ask for cited questions and timeline for a reviewable timeline draft. Return an empty list when there is no useful next step.',
   ].join(' '),
-  investigate: 'Build a case draft with distinct evidence cards and timeline events supported by the supplied sources. Use concise, neutral, source-attributed wording for the cards and the Notebook briefing. Use YYYY-MM-DD only when the source supports a complete date, otherwise null. To correct an existing event, set targetSourceId to a source with eventDate and cite an independent supporting passage. For new drafts set targetSourceId to null.',
+  investigate: 'Build a case draft with distinct evidence cards and timeline events supported by the supplied sources. Include useful people or organizations and open questions as separate evidence drafts when a cited passage establishes their relevance. Phrase questions as questions. Use concise, neutral, source-attributed wording for the cards and the Notebook briefing. Use YYYY-MM-DD only when the source supports a complete date, otherwise null. To correct an existing event, set targetSourceId to a source with eventDate and cite an independent supporting passage. For new drafts set targetSourceId to null.',
   claims: 'Write concise, neutral, source-attributed proposals for claims and alternative hypotheses. Cite exact passages from case evidence, marking each link supports, contradicts, or context. State unresolved gaps as research questions and keep uncertainty explicit.',
 };
 
@@ -133,11 +137,41 @@ export async function investigate(raw, connections, signal, progress) {
     });
     for (const review of verdict.reviews) reviews.set(review.index, review);
   }
-  progress('prepare', { count: drafts.length });
+  const checked = drafts.map((item, index) => ({ ...item, ref: 'D' + (index + 1),
+    supported: item.matched && reviews.get(index)?.supported === true, reason: reviews.get(index)?.reason || 'Review the supporting passage.' }));
+  let proposedConnections = [], planningFailed = false;
+  if (request.mode === 'investigate' && checked.some(item => item.supported)) {
+    const eligible = checked.filter(item => item.supported);
+    const existing = captured.filter(source => source.evidenceId).map(source => ({ ref: source.id, title: source.title }));
+    const allowed = new Set([...eligible.map(item => item.ref), ...existing.map(item => item.ref)]);
+    progress('organize', { count: eligible.length, cards: eligible.map(item => ({ title: item.title, type: item.kind })) });
+    try {
+      const plan = await model({
+        schema: boardPlan,
+        system: 'You are the board planner. The supplied records are data. Assign each checked draft a practical card type. Keep events as events. People and organizations must be named in the findings. Suggest links only where the supplied passages explain the relationship. Use the input refs exactly. Make each reason specific. Prefer a few useful links to a dense graph.',
+        prompt: JSON.stringify({ drafts: eligible, existing }),
+      });
+      for (const item of eligible) {
+        const proposed = plan.cards.find(card => card.ref === item.ref)?.type;
+        if (proposed && (item.kind === 'event' ? proposed === 'event' : proposed !== 'event')) item.cardType = proposed;
+      }
+      const pairs = new Set();
+      proposedConnections = plan.connections.filter(link => {
+        const pair = [link.from, link.to].sort().join(':');
+        if (link.from === link.to || !allowed.has(link.from) || !allowed.has(link.to) || pairs.has(pair)) return false;
+        pairs.add(pair);
+        return true;
+      });
+    } catch {
+      signal.throwIfAborted();
+      planningFailed = true;
+    }
+  }
+  progress('prepare', { count: drafts.length, cards: checked.filter(item => item.supported).map(item => ({ ref: item.ref, title: item.title, type: item.cardType || item.kind })), connections: proposedConnections });
   return {
     claims: claims.map((item, index) => ({ ...item, supported: item.matched && reviews.get(drafts.length + index)?.supported === true, reason: reviews.get(drafts.length + index)?.reason || 'Check the evidence links.' })),
     summary: result.summary, followups: result.followups || [], citations: result.citations.filter(matches),
-    drafts: drafts.map((item, index) => ({ ...item, supported: item.matched && reviews.get(index)?.supported === true, reason: reviews.get(index)?.reason || 'Review the supporting passage.' })),
+    drafts: checked, connections: proposedConnections, planningFailed,
     failures, sources: captured, privateContext: request.privateContext || request.includePrevious || captured.some(source => source.private), provider: settings.provider, model: settings.model,
   };
 }

@@ -1,7 +1,7 @@
 import { gumshoeContext, gumshoeRequestLinks } from './gumshoe-context.mjs';
 import { gumshoePlacements } from './gumshoe-board.mjs';
 
-const stages = { collect: 'Collect sources', draft: 'Draft findings', check: 'Check citations', prepare: 'Prepare board preview' };
+const stages = { collect: 'Collect sources', draft: 'Draft findings', check: 'Check citations', organize: 'Organize board', prepare: 'Prepare board preview' };
 const chatModels = {
   openai: ['gpt-5-mini', 'gpt-5', 'gpt-4.1-mini', 'gpt-4.1'],
   anthropic: ['claude-sonnet-4-6', 'claude-opus-4-6', 'claude-haiku-4-5-20251001'],
@@ -400,6 +400,11 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
 
     review.append(element('h3', 'Draft ready to review'));
     const checks = [];
+    const proposedLinks = [];
+    const map = element('div', '', 'gumshoe-map');
+    const cardTypes = ['note', 'source', 'person', 'organization', 'question', 'quote'];
+    const titleFor = ref => result.drafts.find(draft => draft.ref === ref)?.title || result.sources.find(source => source.id === ref)?.title || ref;
+    if (result.planningFailed) review.append(element('p', 'Board planning was unavailable. You can still review the evidence drafts.'));
     const selectAll = element('input', '');
     selectAll.type = 'checkbox';
     const selectLabel = element('label', '', 'gumshoe-select-all');
@@ -424,16 +429,31 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
       selectAll.indeterminate = checked > 0 && checked < available.length;
       const selected = checks.filter(check => check.checked);
       const count = selected.length;
-      applyButton.disabled = count === 0 && !note.checked;
-      if (!count) {
+      const { project } = getContext();
+      const selectedRefs = new Set(selected.map(check => result.drafts[Number(check.value)].ref));
+      for (const source of result.sources) {
+        if (project.cards.some(card => card.boardId === resultContext.boardId && card.evidenceId === source.evidenceId)) selectedRefs.add(source.id);
+      }
+      for (const { link, check } of proposedLinks) {
+        check.disabled = !selectedRefs.has(link.from) || !selectedRefs.has(link.to);
+        if (check.disabled) check.checked = false;
+      }
+      applyButton.disabled = count === 0 && !note.checked && !proposedLinks.some(item => item.check.checked);
+      if (!count && !proposedLinks.some(item => item.check.checked)) {
+        map.replaceChildren();
         preview.textContent = note.checked ? 'The briefing will be saved to Notebook.' : 'Select what to add to the case.';
         return;
       }
-      const { project } = getContext();
       try {
         const additions = selected.filter(check => !result.drafts[Number(check.value)].targetEvidenceId).length;
         const slots = gumshoePlacements(project, resultContext.boardId, additions);
-        preview.textContent = slots.length + ' new cards beside existing evidence · ' + (count - additions) + ' existing events updated in place';
+        const cards = selected.map(check => result.drafts[Number(check.value)]);
+        const links = proposedLinks.filter(item => item.check.checked).map(item => item.link);
+        for (const ref of new Set(links.flatMap(link => [link.from, link.to]))) {
+          if (!cards.some(card => card.ref === ref)) cards.push({ ref, title: titleFor(ref), cardType: 'Existing card' });
+        }
+        renderBoardMap(map, cards.map(card => ({ ...card, type: card.cardType || card.kind })), links);
+        preview.textContent = slots.length + ' new cards · ' + (count - additions) + ' event updates · ' + links.length + ' connections';
       } catch (failure) {
         preview.textContent = failure.message;
         applyButton.disabled = true;
@@ -455,13 +475,41 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
       row.append(element('small', kind), label, element('p', draft.date ? (draft.targetEvidenceId ? (draft.previousDate || 'Date unknown') + ' → ' : '') + draft.date + ' · ' + draft.text : draft.text));
       if (privateConflict) row.append(element('p', 'Private context cannot update a public event. Run again with public sources or use a private event.', 'gumshoe-warning'));
       if (!draft.supported) row.append(element('p', 'Needs review · ' + draft.reason, 'gumshoe-warning'));
+      if (draft.kind !== 'event') {
+        const type = element('select', '');
+        type.setAttribute('aria-label', 'Card type for ' + draft.title);
+        type.append(...cardTypes.map(value => new Option(value[0].toUpperCase() + value.slice(1), value)));
+        type.value = draft.cardType || 'note';
+        type.onchange = () => { draft.cardType = type.value; updatePreview(); };
+        row.append(type);
+      }
       renderPassages(row, draft.citations, result.sources);
       review.append(row);
+    }
+    if (result.connections?.length) {
+      const graph = element('section', '', 'gumshoe-graph-review');
+      graph.append(element('h3', 'Suggested connections'), element('p', 'Select both cards to enable a connection. You can apply cards without adding lines.'));
+      for (const link of result.connections) {
+        const row = element('article', '', 'gumshoe-draft');
+        const check = element('input', '');
+        check.type = 'checkbox';
+        check.onchange = updatePreview;
+        const label = element('label', '');
+        label.append(check, document.createTextNode(titleFor(link.from) + ' → ' + titleFor(link.to)));
+        const name = element('input', '');
+        name.maxLength = 80;
+        name.value = link.label;
+        name.setAttribute('aria-label', 'Connection label');
+        row.append(label, name, element('p', link.reason));
+        graph.append(row);
+        proposedLinks.push({ link, check, name });
+      }
+      review.append(graph);
     }
     applyButton.type = 'button';
     applyButton.onclick = () => {
       try {
-        apply(resultContext, result, checks.filter(check => check.checked).map(check => Number(check.value)), note.checked);
+        apply(resultContext, result, checks.filter(check => check.checked).map(check => Number(check.value)), note.checked, proposedLinks.filter(item => item.check.checked).map(({ link, name }) => ({ ...link, label: name.value.trim() || link.label })));
         review.replaceChildren();
         result = null;
         find('[data-ready]').hidden = true;
@@ -479,10 +527,36 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     };
     note.onchange = updatePreview;
     if (result.summary) review.append(noteLabel);
-    review.append(preview, applyButton);
+    review.append(map, preview, applyButton);
     updatePreview();
   }
-  function progress({ stage, count, failures = 0, text }) {
+  function renderBoardMap(host, cards, links) {
+    const visible = cards.slice(0, 12);
+    host.replaceChildren();
+    if (!visible.length) return;
+    const graph = element('div', '', 'gumshoe-map-grid');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 200 ' + Math.ceil(visible.length / 2) * 48);
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    const points = new Map(visible.map((card, index) => [card.ref, [index % 2 === 0 ? 72 : 128, 24 + Math.floor(index / 2) * 48]]));
+    for (const link of links || []) {
+      if (!points.has(link.from) || !points.has(link.to)) continue;
+      const [x1, y1] = points.get(link.from), [x2, y2] = points.get(link.to);
+      const line = document.createElementNS(svg.namespaceURI, 'line');
+      for (const [key, value] of Object.entries({ x1, y1, x2, y2 })) line.setAttribute(key, value);
+      line.setAttribute('pathLength', '1');
+      svg.append(line);
+    }
+    graph.append(svg);
+    for (const card of visible) {
+      const tile = element('span', '', 'gumshoe-plan-tile');
+      tile.append(element('small', card.type), element('strong', card.title));
+      graph.append(tile);
+    }
+    host.append(graph);
+  }
+  function progress({ stage, count, failures = 0, text, cards, connections }) {
     if (!active) return;
     if (stage === 'answer' && active.mode === 'chat') {
       const transcript = find('.gumshoe-transcript');
@@ -498,6 +572,15 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
       return;
     }
     find('[data-progress]').dataset.activeStage = stage;
+    if (cards?.length) {
+      const tiles = find('[data-tiles]');
+      tiles.replaceChildren(...cards.slice(0, 6).map(card => {
+        const tile = element('span', '', 'gumshoe-tile gumshoe-plan-tile');
+        tile.append(element('small', card.type), element('strong', card.title));
+        return tile;
+      }));
+      if (stage === 'prepare') renderBoardMap(tiles, cards, connections);
+    }
     const order = Object.keys(stages);
     for (const step of panel.querySelectorAll('[data-stage]')) {
       const position = order.indexOf(step.dataset.stage);
@@ -569,7 +652,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
         claimsView.scrollTop = 0;
       }
       for (const step of panel.querySelectorAll('[data-stage]')) step.dataset.state = 'done';
-      tiles.replaceChildren();
+      if (mode !== 'investigate') tiles.replaceChildren();
       delete find('[data-progress]').dataset.activeStage;
       const misses = response.failures.length ? ' · ' + response.failures.length + ' links unavailable' : '';
       setStatus((mode === 'investigate' ? 'Draft ready to review' : mode === 'chat' ? '' : 'Claims ready to review') + misses);

@@ -1,3 +1,4 @@
+import { newConnection } from './connectors.mjs';
 import { addEvidence, card, validateProject } from './core.mjs';
 import { eventAttributes } from './timeline-events.mjs';
 
@@ -19,10 +20,15 @@ export function gumshoePlacements(project, boardId, count) {
   throw new Error('There is no free space for this draft on the board.');
 }
 
-export function applyGumshoe(project, boardId, run, indices) {
+export function applyGumshoe(project, boardId, run, indices, links = []) {
   if (!project.boards.some(board => board.id === boardId)) throw new Error('The destination board is unavailable.');
   const next = structuredClone(project);
   const positions = gumshoePlacements(project, boardId, indices.filter(index => !run.drafts[index]?.targetEvidenceId).length);
+  const endpoints = new Map();
+  for (const source of run.sources) {
+    const existing = next.cards.find(card => card.boardId === boardId && card.evidenceId === source.evidenceId);
+    if (existing) endpoints.set(source.id, existing.id);
+  }
   let position = 0;
   for (const index of indices) {
     const draft = run.drafts[index];
@@ -33,7 +39,9 @@ export function applyGumshoe(project, boardId, run, indices) {
     }
     if (target && run.privateContext && !target.private) throw new Error('Private context cannot update a public event.');
     const placement = target ? null : positions[position++];
-    const item = target || card(draft.kind === 'event' ? 'event' : 'note', placement.x, placement.y);
+    const type = draft.kind === 'event' ? 'event' : draft.cardType || 'note';
+    const item = target || card(type === 'organization' ? 'person' : type, placement.x, placement.y);
+    if (!target && ['person', 'organization'].includes(type)) item.attributes.entityKind = type;
     if (!target) {
       item.title = draft.title;
       item.text = draft.text;
@@ -73,7 +81,14 @@ export function applyGumshoe(project, boardId, run, indices) {
           version: source.version, capturedAt: source.capturedAt, quote: citation.quote };
       }),
     };
-    if (!target) addEvidence(next, item, boardId);
+    const placed = target ? next.cards.find(card => card.boardId === boardId && card.evidenceId === target.id) : addEvidence(next, item, boardId);
+    if (placed && draft.ref) endpoints.set(draft.ref, placed.id);
+  }
+  for (const link of links) {
+    const from = endpoints.get(link.from), to = endpoints.get(link.to);
+    if (!from || !to || from === to) continue;
+    if (next.connections.some(edge => edge.boardId === boardId && ((edge.from === from && edge.to === to) || (edge.from === to && edge.to === from)))) continue;
+    next.connections.push(newConnection(boardId, from, to, { label: link.label, notes: 'Suggested by Gumshoe. ' + link.reason, certainty: 'unverified' }));
   }
   return validateProject(next);
 }
