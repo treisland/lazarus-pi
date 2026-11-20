@@ -183,3 +183,15 @@ button.evidence-citation{text-align:left;color:var(--accent);border-color:transp
 .evidence-dossier-card-preview[data-layout=photo] img { object-fit: contain; }
 
 .evidence-dossier-identity > .evidence-dossier-portrait.entity-inspector-photo { width: 72px; height: 72px; margin: 0; }
+
+body.dark #cards-layer .event-card-details :is(.event-date-chip, .event-card-citation),
+#cards-layer .evidence-card[data-neutral-treatment=dark] .event-card-details :is(.event-date-chip, .event-card-citation) {
+  color: #f1f6f3;
+  background: #263831;
+  border-color: #758e81;
+  font-weight: 600;
+}
+body.dark #cards-layer .event-card-details :is(.event-date-chip, .event-card-citation):hover,
+#cards-layer .evidence-card[data-neutral-treatment=dark] .event-card-details :is(.event-date-chip, .event-card-citation):hover {
+  background: #354a40;
+}

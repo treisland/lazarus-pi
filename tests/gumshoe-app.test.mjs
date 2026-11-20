@@ -40,7 +40,7 @@ const server = createServer(async (request, response) => {
   const value = fields.ready ? { ready: !failConnection } : fields.reviews
     ? { reviews: [{ index: 0, supported: true, reason: 'Date confirmed.' }, { index: 1, supported: true, reason: 'No match expected.' }, { index: 2, supported: true, reason: 'The source leaves the question open.' }] }
     : { summary: 'The advisory gives an availability date.', citations: [{ sourceId: 'S1', quote }], drafts: [
-      { kind: 'event', title: 'Acme update available', text: ('First available on November 10. This excerpt records the timeline for review. ').repeat(13), date: '2026-11-10', targetSourceId: null, citations: [{ sourceId: 'S1', quote }] },
+      { kind: 'event', title: 'Acme update available', text: ('First available on November 10. This excerpt records the timeline for review. ').repeat(13), date: '2026-11-10', targetSourceId: null, citations: [{ sourceId: article?.id || 'S1', quote }] },
       { kind: 'evidence', title: 'Unmatched claim', text: 'This should be blocked.', date: null, targetSourceId: null, citations: [{ sourceId: 'S1', quote: 'This passage does not exist.' }] },
       { kind: 'evidence', title: 'When were customers notified?', text: 'The availability date is known. Notification timing remains open.', date: null, targetSourceId: null, citations: [{ sourceId: article?.id || 'S1', quote }] },
     ] };
@@ -277,10 +277,20 @@ try {
   const articlePreview = page.locator('#cards-layer .evidence-card.source').filter({ hasText: 'When were customers notified?' });
   await articlePreview.locator('.board-link-host').filter({ hasText: 'gumshoe-preview.example' }).waitFor({timeout:5000});
   await articlePreview.locator('[data-link-thumbnail]').waitFor({timeout:6000});
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => document.body.classList.add('dark'));
   assert.equal(await articlePreview.locator('.board-citation').evaluate(node => getComputedStyle(node).color), 'rgb(237, 244, 239)');
   assert.equal(await articlePreview.locator('.board-link-host').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(38, 56, 49)');
+  const darkEvent = page.locator('#cards-layer .evidence-card.event').filter({ hasText: 'Acme update available' });
+  for (const selector of ['.event-date-chip', '.event-card-citation']) {
+    const palette = await darkEvent.locator(selector).evaluate(node => {
+      const style = getComputedStyle(node);
+      return [style.color, style.backgroundColor];
+    });
+    assert.deepEqual(palette, ['rgb(241, 246, 243)', 'rgb(38, 56, 49)']);
+  }
   await page.evaluate(() => document.body.classList.remove('dark'));
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.waitForFunction(() => [...document.querySelectorAll('#cards-layer [data-link-thumbnail]')].some(image => image.naturalWidth > 0));
   const fitted = page.locator('#cards-layer .gumshoe-fitted-card').filter({ hasText: 'Acme update available' });
   const dimensions = await fitted.evaluate(card => {
