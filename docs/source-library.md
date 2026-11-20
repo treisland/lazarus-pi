@@ -19,6 +19,16 @@ Make Sources a recognizable, searchable library of original material with a clea
 - A resizable Source Details panel with preview, editable title/metadata/context, original URL/file identity, preview/open-original actions and clickable Used by evidence entries. Add to board is the primary action, with destination selection when needed.
 - Source import creates or reuses canonical source records; adding to a board creates the appropriate evidence/placement. Coordinate the inspector with milestone 21 and media viewing/shared-playback work so previews do not introduce overlapping audio.
 
+## Capture web pages
+
+1. Save a public URL in **Sources → Add source → Add reference / link**.
+2. Open the source’s overflow menu and choose **Fetch page**. Use **Refresh capture** to revisit a captured page, or **Fetch all** to fetch and refresh saved web links in sequence.
+3. Watch progress in Grid or List. Each source shows its status and last successful fetch. If a fetch fails, open the capture status for the reason and retry.
+4. Open **View capture** to read the extracted text. Earlier captures are available when retained. Fetching can replace a URL-only or previously fetched title with a publisher title and save a publisher thumbnail when available. Custom titles are preserved.
+5. Choose **Ask Watson** on the source to discuss the saved capture. Watson fetches uncaptured links when the question is submitted.
+
+Sources keeps up to eight distinct captures per link. This alpha offers individual and bulk page fetching. **Crawl related pages** is hidden. Publisher access restrictions and missing preview images can affect what is captured.
+
 ## Acceptance criteria
 
 The checklist below is for maintainer acceptance. Automated coverage is recorded in the verification record; unchecked items do not mean the feature is absent.

@@ -4,7 +4,7 @@
 
 Lazarus PI is a local-first Windows app for visual investigations and storytelling. Build evidence boards, trace claims back to sources, and turn your research into a story you can present or export offline.
 
-**1.0.0-alpha.13 · Windows x64**
+**1.0.0-alpha.14 · Windows x64**
 
 ![Lazarus PI Family board showing one branching connection from Mom and Dad to Son and Daughter, labeled Parent of and Child of](docs/screenshots/branching-family.png)
 
@@ -23,6 +23,16 @@ npm start
 At **Case Desk**, choose **Explore sample case** to open a writable copy of the fictional Harbor investigation. It includes cited evidence, images, PDF and audio sources, and a presenter-led case reveal with a manual or rehearsed rundown. Open **Notebook → Start here · feature tour** for the walkthrough. Choose **New investigation** or **Open project** when you’re ready to work with your own files. [Sample guide](docs/expanded-sample.md)
 
 ![Case Desk start screen with New investigation, Open project, and Explore sample case choices](docs/screenshots/case-desk.png)
+
+## New in this alpha
+
+**Gumshoe is now Watson.** Use **Ask Watson** from a saved web source, evidence card, card selection, claim, or Notebook passage. Review the removable attachments and destination model before sending a question. The redesigned Chat panel keeps long source titles within the composer and puts **Speak replies** beside **Ask Watson**. [Watson guide](docs/gumshoe-milestones.md)
+
+**Capture sources for reuse.** Fetch individual pages or use **Fetch all** to refresh saved web links. Grid and List show progress, failures, and the last successful fetch. Watson can use the saved text and cite captured excerpts directly. [Source Library](docs/source-library.md#capture-web-pages)
+
+**Review generated boards before applying.** Watson previews the proposed cards and connections, with an option to create a separate board or add to the current one. The **Review drafts** menu brings pending results into reach. [Generate an evidence board](docs/gumshoe-milestones.md#generate-an-evidence-board)
+
+**Tidy and navigate boards.** Choose a spacing preset and preview connection routing or small card moves with **Optimize connections**. Use **Ctrl+A** to select visible board cards and the mouse wheel to zoom toward the pointer. [Board controls](docs/direct-board-actions.md#board-spacing-and-connection-optimization)
 
 ## What you can do
 

@@ -59,3 +59,9 @@ Restart the local Electron application with `npm start` so the main-process repl
 The dense-board gate passed with 400 cards / 200 connections: 496 ms load, 720 ms redraw/filter and 1250 ms minimap open plus drag. The minimap caches simplified board shapes while panning and updates the viewport rectangle once per animation frame.
 
 The full gate also covers existing media, privacy, source, intake, typography, Case Desk and theme workflows. Runtime screenshot `test-results/board-actions.png` was visually inspected. Syntax and whitespace checks passed. No commit, push or portable rebuild was performed. User acceptance and packaged verification remain pending.
+
+## Board spacing and connection optimization
+
+Choose **Spacing** for Compact, Comfortable, or Spacious board layout gaps. Choose **Optimize connections** in the board toolbar, select a scope, and preview the result. The route-only mode improves eligible automatic paths and label positions. **Make room for connections** also previews small moves for eligible cards. Manual routes, branches, and image-detail pins are preserved. Apply the preview as one undoable change or cancel it.
+
+Use **Select all** or **Ctrl+A** to select visible cards on the board. Inside a text editor, **Ctrl+A** selects text. The mouse wheel zooms toward the pointer. At low zoom, unrelated connection labels fade to make the board easier to scan.

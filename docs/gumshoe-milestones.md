@@ -4,6 +4,23 @@ Open **Watson** in an investigation. Use **Chat** to ask questions, **Investigat
 
 Use **Ask Watson** from a source, on selected board cards, in the evidence inspector, or while reviewing a claim. In the Notebook, choose the whole note or select a passage first. Chat shows the attached items and destination model before you send. Saved captures are used directly and uncaptured links are fetched when you submit the question.
 
+## Ask about an item
+
+| Entry point | What Chat attaches |
+| --- | --- |
+| **Sources** or a web source preview | The saved capture if available. An uncaptured link displays **Will fetch on send**. |
+| **Evidence** or a board card | The selected records and eligible cited web sources. You can remove source attachments individually. |
+| **Notebook** | The whole note or the highlighted text, depending on which action you choose. |
+| **Claims** | The claim and eligible linked evidence, with supporting and contradicting items labeled in the attachment list. |
+
+The contextual action opens Chat and focuses the question field. It preserves the visible conversation and sets the scope to the items you chose. Review the attachment list before sending. When the context changes, you can choose **Include previous exchange** to carry it forward. Private notes and evidence are labeled, and the model selector shows where the request goes. A long note attachment shows when it is limited to the first 10,000 characters.
+
+## Speak replies
+
+**Play answer** plays one reply. Turn on **Speak replies** beside **Ask Watson** to generate and play audio when new Chat replies finish. It starts off. Configure the ElevenLabs key and voice under **Watson → Settings → Voice**. On first use, **Allow ElevenLabs** appears inline. Watson sends the reply text to ElevenLabs Cloud for speech generation, and that text can include case details.
+
+Permission stays on this device across cases and restarts. Use **Revoke ElevenLabs permission** in Voice settings to withdraw it. Turning **Speak replies** off stops playback and cancels pending generation. A generated clip offers **Save audio to Notebook** and **Export MP3**.
+
 ## Use saved sources
 
 1. Open **Watson → Evidence → Saved sources**.
@@ -14,16 +31,16 @@ You can also select a web link in **Sources** or select a card on the board, the
 
 ## Generate an evidence board
 
-For a shortcut from **Sources**, select a saved public web link and choose **Research → Generate board**. Watson attaches the link and runs against the current board. You can also search for **Generate board** in the command palette with **Ctrl+Shift+P**. Choose **Research → Review last Watson run** to return to a draft or claim proposal that still needs review.
+For a shortcut from **Sources**, select a saved public web link and choose **Research → Generate board**. Watson attaches the link and prepares a board preview. You can also search for **Generate board** in the command palette with **Ctrl+Shift+P**. Choose **Research → Review last Watson run** to return to a draft or claim proposal that still needs review.
 
 Open **Investigation** after choosing your evidence or attaching sources. A research question can steer the results.
 
 | Action | What happens |
 | --- | --- |
-| **Generate board** | Adds new, citation-checked evidence cards and eligible connections to the current board. The research question is optional. Drafts that need review, including proposed edits to existing records, are available under **Review results**. |
+| **Generate board** | Previews citation-checked cards and eligible connections. The research question is optional. In **Review results**, choose **Create new board** or **Add to current board**, then apply the selected changes. |
 | **Build investigation draft** | Prepares cards, timeline changes, connections, and an optional Notebook briefing. Review the drafts, select the changes you want, and click **Apply selected changes**. |
 
-Generated evidence cards start private and generated links start unverified. Open the cited passages when reviewing the result. One **Undo** reverses the automatic board generation.
+Generated evidence cards start private and generated links start unverified. Open the cited passages when reviewing the result. One **Undo** reverses the applied changes. **Review drafts** in the Watson header opens pending investigation, claim, or connection results from the current session.
 
 ## Review connection labels
 
@@ -41,7 +58,7 @@ Changing a card from **Unreviewed** to **Documented** updates the evidence recor
 
 ## Read a partial reply
 
-If the model reaches its output limit, Watson can show the text it received as a **Partial reply** with citations and findings still unverified. Open **Run details** to see token usage. You can retry with a narrower question or a different model.
+If the model reaches its output limit, Watson can show the text it received as a **Partial reply** with citations and findings still unverified. Open **Run details** to see token usage. Choose **Retry with a shorter answer** to keep the prompt and request a concise reply, or **Switch model** to change the model before sending again.
 
 ## Implementation milestones
 
@@ -55,7 +72,7 @@ The alpha uses direct cloud adapters and local Ollama. It keeps external agent d
 
 ## Real-provider testing
 
-Open a case, then open **Watson → AI and research connections**.
+Open a case, then open **Watson → Settings → Connections**.
 
 - **OpenAI or Anthropic** — Select the provider, enter a model ID your account can use, paste the API key, save, and test. Testing sends a short synthetic prompt. Choose the saved provider in the composer before starting a run.
 - **Ollama** — Start the Ollama server, select Ollama, and list installed models or enter a model ID. The connection uses loopback and defaults to port 11434. Whether inference stays local depends on the model and server configuration.

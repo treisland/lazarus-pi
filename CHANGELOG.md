@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-alpha.14 — 2026-11-20
+
+- Rename Gumshoe to Watson and add contextual **Ask Watson** actions for saved web sources, evidence, notes, and claims. Chat shows attachments and the destination model before sending.
+- Redesign Watson Chat with a compact composer, readable replies, a **Speak replies** toggle, and inline ElevenLabs permission that can be revoked in Settings. Keep per-answer playback, audio export, and Notebook audio.
+- Preview generated cards and connections before applying. Default to a new board, surface pending reviews in one menu, explain blocked changes, and offer shorter retries or a model switch after partial replies.
+- Fetch and refresh public web pages in Sources. Grid and List show progress and capture times. Saved text and available publisher thumbnails persist with the source, and Watson can cite captured excerpts.
+- Add a dedicated workspace menu row, a searchable command palette, board spacing presets, previewable connection optimization, Select All, and pointer-centered wheel zoom. Opening another context menu dismisses the previous one.
+
 ## 1.0.0-alpha.13 — 2026-11-20
 
 - Attach saved public web links directly from Gumshoe’s Evidence tab.
