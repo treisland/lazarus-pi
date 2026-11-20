@@ -15,6 +15,7 @@ test('selected cards provide linked and cited URLs even without evidence text', 
   const urls = ['https://example.com/advisory', 'https://example.com/disclosure'];
   assert.deepEqual(gumshoeContext(current, 'selected'), { sources: [], urls, privateContext: false });
   assert.deepEqual(gumshoeContext(current, 'board').urls, urls);
+  assert.deepEqual(gumshoeContext(current, 'board', ['private']).urls, ['https://example.com/report', ...urls]);
   const privateContext = gumshoeContext({ ...current, selection: ['other'] }, 'selected');
   assert.deepEqual(privateContext.urls, ['https://example.com/report']);
   assert.equal(privateContext.privateContext, true);

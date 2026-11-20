@@ -9,7 +9,7 @@ function publicLink(value) {
   }
 }
 
-export function gumshoeContext({ project, boardId, selection, selectedKind }, scope) {
+export function gumshoeContext({ project, boardId, selection, selectedKind }, scope, attachedIds = []) {
   const placements = project.cards.filter(card => card.boardId === boardId);
   const evidenceIds = scope === 'case' ? project.evidence.map(item => item.id)
     : scope === 'board' ? placements.map(item => item.evidenceId)
@@ -18,8 +18,9 @@ export function gumshoeContext({ project, boardId, selection, selectedKind }, sc
   const selected = scope === 'selected';
   const byId = new Map(project.evidence.map(item => [item.id, item]));
   const linked = new Map(project.sources.map(item => [item.id, item]));
-  const items = [...new Set(evidenceIds)].map(id => byId.get(id))
-    .filter(item => item && (selected || !item.private));
+  const explicitlyAttached = new Set(attachedIds);
+  const items = [...new Set([...attachedIds, ...evidenceIds])].map(id => byId.get(id))
+    .filter(item => item && (selected || explicitlyAttached.has(item.id) || !item.private));
   const sources = [];
   const urls = new Set();
   for (const item of items) {
@@ -30,7 +31,7 @@ export function gumshoeContext({ project, boardId, selection, selectedKind }, sc
     }
     for (const id of [item.sourceId, ...item.citations.map(citation => citation.sourceId)]) {
       const source = linked.get(id);
-      if (!source || (!selected && source.privateNoteId)) continue;
+      if (!source || (!selected && !explicitlyAttached.has(item.id) && source.privateNoteId)) continue;
       const url = publicLink(source.url);
       if (url) urls.add(url);
     }

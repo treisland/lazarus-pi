@@ -225,7 +225,7 @@ export function mountInvestigationClaims({host, project, mutate, form, run, open
       ] : [])];
     const result = await form(link ? 'Edit evidence link' : hypothesis(claim) ? 'Attach to hypothesis' : 'Attach evidence', [
       ...(!link ? [{...choose('evidenceId', hypothesis(claim) ? 'Evidence or claim' : 'Evidence record', '', recordOptions),
-        searchLabel: hypothesis(claim) ? 'Search evidence and claims' : undefined}] : []),
+        searchLabel: hypothesis(claim) ? 'Search evidence and claims' : 'Search existing evidence'}] : []),
       ...(!link?.evidenceId && !link?.claimId ? citationFields(link?.citation) : []),
       ...(hypothesis(claim) || link?.weight ? [
         choose('weight', 'Evidence weight', link?.weight || 'unassessed', evidenceWeights.map(value => option(value))),
@@ -314,6 +314,23 @@ export function mountInvestigationClaims({host, project, mutate, form, run, open
     container.append(chart);
   }
 
+  async function attachExistingEvidence(claim) {
+    const owner = project();
+    const alreadyLinked = new Set(claim.evidence.map(link => link.evidenceId));
+    const records = owner.evidence.filter(record => !alreadyLinked.has(record.id));
+    if (!records.length) throw Error('There is no other case evidence to attach to this claim.');
+    const result = await form('Attach existing evidence', [
+      {...choose('evidenceId', 'Evidence record', records[0].id, records.map(record => option(record.id, record.title))),
+        searchLabel: 'Search existing evidence'},
+      ...roleFields(claimEvidence({}))
+    ], 'Attach to claim');
+    if (!result || project() !== owner || !claims().includes(claim)) return;
+    if (!owner.evidence.some(record => record.id === result.evidenceId)) throw Error('This evidence is unavailable.');
+    if (claim.evidence.some(link => link.evidenceId === result.evidenceId)) return;
+    if (claim.evidence.length >= 500) throw Error('This claim has reached its evidence limit.');
+    mutate(() => claim.evidence.push(claimEvidence({ evidenceId: result.evidenceId, ...roleValues(result) })));
+  }
+
   function renderClaim(claim, container) {
     const noun = hypothesis(claim) ? 'hypothesis' : 'claim';
     const header = el('div', '', 'workspace-actions');
@@ -360,7 +377,8 @@ export function mountInvestigationClaims({host, project, mutate, form, run, open
     }
     const evidenceHeader = el('div', '', 'workspace-actions');
     evidenceHeader.append(el('h3', 'Evidence'));
-    if (!hypothesis(claim)) evidenceHeader.append(button('Attach evidence', () => editLink(claim), true));
+    evidenceHeader.append(button('Attach existing evidence', () => attachExistingEvidence(claim), true));
+    if (!hypothesis(claim)) evidenceHeader.append(button('Attach evidence', () => editLink(claim)));
     container.append(evidenceHeader);
     for (const link of claim.evidence) {
       const {origin} = target(link);

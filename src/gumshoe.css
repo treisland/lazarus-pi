@@ -74,3 +74,7 @@
 #gumshoe-panel .gumshoe-agent-text, #gumshoe-panel [data-stream-answer] {
   color: var(--accent);
 }
+#gumshoe-panel [data-source-drop] { border: 1px dashed var(--border); border-radius: 6px; padding: 6px; }
+#gumshoe-panel [data-source-drop] small { display: block; margin-block: 4px; }
+#gumshoe-panel [data-attachments-list] { display: flex; flex-wrap: wrap; gap: 4px; }
+#gumshoe-panel .gumshoe-attachment { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 8px; }

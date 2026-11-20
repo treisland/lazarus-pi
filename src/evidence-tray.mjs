@@ -120,6 +120,7 @@ export function mountEvidenceTray({board, viewport, getContext, preview, place, 
     ghost.replaceChildren(heading,...(thumbnail?[thumbnail.cloneNode()]:[]),instruction);
     event.dataTransfer.effectAllowed='copy';
     event.dataTransfer.setData(evidenceDragType,project.id);
+    event.dataTransfer.setData('application/x-lazarus-gumshoe-evidence',JSON.stringify({caseId:project.id,ids:dragIds}));
    };
    tile.ondragend=clearDrag;
   }

@@ -66,21 +66,50 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
   }
   find('[data-open-claims]').onclick = () => { if (!active) openClaimsBrief(); };
   find('[data-back-chat]').onclick = () => investigationBrief(false);
-  form.addEventListener('dragover', event => {
-    if (!find('[data-investigation-brief]').hidden && [...event.dataTransfer.types].some(type => type === 'text/plain' || type === 'text/uri-list')) event.preventDefault();
+  const evidenceDrag = 'application/x-lazarus-gumshoe-evidence';
+  let attachedIds = [], droppedUrls = [];
+  function attachEvidence(ids) {
+    const knownIds = new Set(getContext().project.evidence.map(item => item.id));
+    attachedIds = [...new Set([...attachedIds, ...ids.filter(id => knownIds.has(id))])].slice(0, 9);
+    refreshContext();
+  }
+  find('[data-attach-selection]').onclick = () => {
+    const { project, selection, selectedKind } = getContext();
+    const ids = selectedKind === 'evidence' ? selection
+      : ['card', 'board-items'].includes(selectedKind) ? project.cards.filter(card => selection.includes(card.id)).map(card => card.evidenceId) : [];
+    if (!ids.length) { error('Select an evidence card first, or drag one from the Evidence tray.'); return; }
+    attachEvidence(ids);
+  };
+  panel.addEventListener('dragover', event => {
+    if ([...event.dataTransfer.types].some(type => [evidenceDrag, 'text/plain', 'text/uri-list'].includes(type))) event.preventDefault();
   });
-  form.addEventListener('drop', event => {
-    if (find('[data-investigation-brief]').hidden) return;
-    const links = event.dataTransfer.getData('text/uri-list').split(/\r?\n/).filter(line => line && !line.startsWith('#')).join('\n');
-    const text = event.dataTransfer.getData('text/plain').trim();
-    if (!links && !text) return;
-    event.preventDefault();
+  panel.addEventListener('drop', event => {
+    const data = event.dataTransfer;
+    const evidence = data.getData(evidenceDrag);
+    if (evidence) {
+      event.preventDefault();
+      event.stopPropagation();
+      try {
+        const payload = JSON.parse(evidence);
+        if (payload.caseId === getContext().project.id && Array.isArray(payload.ids)) attachEvidence(payload.ids);
+      } catch { error('The dropped evidence could not be read.'); }
+      return;
+    }
+    const links = data.getData('text/uri-list').split(/\r?\n/).filter(line => line && !line.startsWith('#')).join('\n');
+    const text = data.getData('text/plain').trim();
     const isLink = links || /^https?:\/\/\S+$/i.test(text);
-    const field = find(isLink ? '[name=gumshoe-urls]' : '[name=gumshoe-notes]');
-    const value = [field.value, links || text].filter(Boolean).join('\n');
-    if (value.length > field.maxLength) { setStatus('The dropped context exceeds this field’s limit.'); return; }
-    field.value = value;
-    field.focus();
+    if (!isLink && (!text || find('[data-investigation-brief]').hidden)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (isLink) {
+      try { droppedUrls = gumshoeRequestLinks([...droppedUrls, links || text].join('\n'), []).urls; }
+      catch (failure) { error(failure.message); return; }
+    } else {
+      const field = find('[name=gumshoe-notes]');
+      const value = [field.value, text].filter(Boolean).join('\n');
+      if (value.length > field.maxLength) { error('The dropped context exceeds this field’s limit.'); return; }
+      field.value = value;
+    }
     refreshContext();
   });
   function setStatus(message) { status.textContent = message; }
@@ -88,8 +117,27 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     setStatus(message.replace(/^Error invoking remote method '[^']+': Error: /, ''));
     status.scrollIntoView({ block: 'nearest' });
   }
-  const contextSources = () => gumshoeContext(getContext(), find('[name=gumshoe-scope]').value);
-  const requestLinks = context => gumshoeRequestLinks(find('[name=gumshoe-urls]').value, context.urls);
+  const contextSources = () => gumshoeContext(getContext(), find('[name=gumshoe-scope]').value, attachedIds);
+  const requestLinks = (context, claims = false) => gumshoeRequestLinks(
+    [...droppedUrls, claims ? '' : find('[name=gumshoe-urls]').value].join('\n'), context.urls);
+  function renderAttachments() {
+    const list = find('[data-attachments-list]');
+    list.replaceChildren();
+    const add = (label, remove) => {
+      const chip = element('button', label + ' ×', 'gumshoe-attachment');
+      chip.type = 'button';
+      chip.title = label;
+      chip.setAttribute('aria-label', 'Remove ' + label);
+      chip.onclick = () => { remove(); refreshContext(); };
+      list.append(chip);
+    };
+    const { project } = getContext();
+    for (const id of attachedIds) {
+      const record = project.evidence.find(item => item.id === id);
+      if (record) add(record.title, () => { attachedIds = attachedIds.filter(item => item !== id); });
+    }
+    for (const url of droppedUrls) add(url, () => { droppedUrls = droppedUrls.filter(item => item !== url); });
+  }
   function contextSignature(context, urls) {
     const model = connections[provider.value];
     return JSON.stringify([provider.value, model?.model, model?.port, getContext().boardId,
@@ -98,6 +146,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
   }
   function refreshContext() {
     if (panel.hidden) return;
+    renderAttachments();
     const context = contextSources();
     const { sources } = context;
     find('[data-context]').textContent = sources.length ? sources.map(source => source.title).join(' · ') + (sources.length === 9 ? ' · Up to 9 text records included' : '') : 'No case evidence with readable text included';
@@ -432,7 +481,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     const text = mode === 'claims' ? '' : find('[name=gumshoe-notes]').value.trim();
 
     let urls;
-    try { ({ urls } = mode === 'claims' ? gumshoeRequestLinks('', selected.urls) : requestLinks(selected)); }
+    try { ({ urls } = requestLinks(selected, mode === 'claims')); }
     catch (failure) { error(failure.message); return; }
     const signature = contextSignature(selected, urls);
     if (text) sources.push({ title: 'Pasted notes', text, private: true });
@@ -529,6 +578,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     if (active) desktop.cancelGumshoe().catch(() => {});
     active = result = resultContext = previousContext = null;
     form.reset();
+    attachedIds = [];
+    droppedUrls = [];
     investigationBrief(false);
     find('[data-pending]').hidden = true;
     find('[data-review]').replaceChildren();

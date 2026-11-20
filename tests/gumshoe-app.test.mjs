@@ -68,6 +68,13 @@ try {
   await enterInvestigation(page);
   await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();
   const panel = page.locator('#gumshoe-panel');
+  await panel.locator('[data-source-drop]').evaluate(target => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData('text/uri-list', 'https://example.com/advisory');
+    target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+  });
+  await panel.getByRole('button', { name: 'Remove https://example.com/advisory' }).click();
+  assert.equal(await panel.getByRole('button', { name: 'Remove https://example.com/advisory' }).count(), 0);
   await panel.getByText('AI and research connections', { exact: true }).click();
   await panel.getByLabel('Model Provider').selectOption('openai');
   assert.equal(await panel.getByLabel('Chat model').inputValue(), 'gpt-5-mini');
@@ -137,7 +144,15 @@ try {
   await panel.getByRole('button', { name: 'Add to Claims' }).click();
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Saved as open in Claims.');
   await panel.getByRole('button', { name: 'Open in Claims' }).click();
-  await expect(page.locator('#claims-panel')).toContainText('Availability preceded discovery');
+  const claimsPanel = page.locator('#claims-panel');
+  await expect(claimsPanel).toContainText('Availability preceded discovery');
+  await claimsPanel.getByRole('button', { name: 'Attach existing evidence', exact: true }).click();
+  const attachment = page.locator('#input-dialog');
+  await attachment.getByRole('searchbox', { name: 'Search existing evidence' }).waitFor();
+  await attachment.locator('[name=role]').selectOption('contradicts');
+  await attachment.getByRole('button', { name: 'Attach to claim' }).click();
+  await claimsPanel.getByRole('button', { name: 'Detach' }).nth(1).waitFor();
+  await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z');
   await expect(page.locator('#cards-layer')).not.toContainText('Acme update available');
