@@ -541,10 +541,11 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         gaps.append(...proposal.gaps.map(gap => element('li', gap)));
         row.append(element('strong', 'What to investigate next'), gaps);
       }
-      if (!proposal.supported) row.append(element('p', 'Needs review · ' + proposal.reason, 'gumshoe-warning'));
-      const add = element('button', proposal.acceptedId ? 'Open in Claims' : context.claim ? 'Apply claim revision' : 'Add to Claims', 'primary');
+      if (!proposal.supported) row.append(element('p', 'Needs review · ' + proposal.reason, 'gumshoe-warning'),
+        element('p', 'You can save this as an open hypothesis and review the evidence in Claims.'));
+      const add = element('button', proposal.acceptedId ? 'Open in Claims' : context.claim ? 'Apply claim revision' : proposal.supported ? 'Add to Claims' : 'Save as open hypothesis', 'primary');
       add.type = 'button';
-      add.disabled = !proposal.supported;
+      add.disabled = !!context.claim && !proposal.supported;
       add.onclick = () => {
         try {
           if (proposal.acceptedId) {
@@ -554,7 +555,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
           }
           proposal.acceptedId = acceptClaim(context, proposal, response.sources);
           renderClaims();
-          const saved = element('p', context.claim ? 'Claim revision saved.' : 'Saved as open in Claims.');
+          const saved = element('p', context.claim ? 'Claim revision saved.' : proposal.supported ? 'Saved as open in Claims.' : 'Open hypothesis saved in Claims.');
           saved.setAttribute('role', 'status');
           review.prepend(saved);
 

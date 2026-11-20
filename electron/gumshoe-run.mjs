@@ -219,7 +219,7 @@ export async function investigate(raw, connections, signal, progress) {
   }
   progress('prepare', { count: drafts.length, cards: checked.filter(item => item.supported).map(item => ({ ref: item.ref, title: item.title, type: item.cardType || item.kind })), connections: proposedConnections });
   return {
-    claims: claims.map((item, index) => ({ ...item, supported: item.matched && reviews.get(drafts.length + index)?.supported === true, reason: reviews.get(drafts.length + index)?.reason || 'Check the evidence links.' })),
+    claims: claims.map((item, index) => ({ ...item, supported: item.matched && reviews.get(drafts.length + index)?.supported === true, reason: !item.matched ? 'One or more cited passages could not be matched to the source.' : reviews.get(drafts.length + index)?.reason || 'Check the evidence links.' })),
     summary: result.summary, followups: result.followups || [], citations: result.citations.filter(matches),
     drafts: checked, connections: proposedConnections, planningFailed,
     failures, sources: captured, privateContext: request.privateContext || request.includePrevious || captured.some(source => source.private), provider: settings.provider, model: settings.model,

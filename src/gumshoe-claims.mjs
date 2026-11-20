@@ -2,12 +2,15 @@ import { validateProject } from './core.mjs';
 import { investigationClaim, claimEvidence, claimFollowUp } from './investigation-claims.mjs';
 
 export function acceptGumshoeClaim(project, proposal, sources, existing) {
-  if (!proposal?.supported || !proposal.links.length) throw new Error('Review the supporting evidence first.');
+  if (!proposal || (existing || proposal.supported) && (!proposal.supported || !proposal.links.length)) {
+    throw new Error('Review the supporting evidence first.');
+  }
+  const needsReview = !proposal.supported;
   const next = structuredClone(project);
   const claim = investigationClaim(proposal.title);
-  claim.kind = proposal.kind;
+  claim.kind = needsReview ? 'hypothesis' : proposal.kind;
   claim.rationale = proposal.rationale;
-  claim.followUps = proposal.gaps.map(claimFollowUp);
+  claim.followUps = (needsReview ? ['Verify the evidence and assign its role before drawing a conclusion.', ...proposal.gaps] : proposal.gaps).map(claimFollowUp);
   for (const link of proposal.links) {
     const source = sources.find(source => source.id === link.sourceId);
     if (!source) throw new Error('A cited source is unavailable.');
@@ -17,11 +20,11 @@ export function acceptGumshoeClaim(project, proposal, sources, existing) {
       if (!record || !text.startsWith(source.text)) {
         throw new Error('The cited evidence changed. Develop the claim again.');
       }
-      claim.evidence.push(claimEvidence({ evidenceId: record.id, role: link.role, explanation: link.quote }));
+      claim.evidence.push(claimEvidence({ evidenceId: record.id, role: needsReview ? 'context' : link.role, explanation: link.quote }));
     } else if (source.projectSourceId) {
       const capture = next.sources.find(item => item.id === source.projectSourceId && item.gumshoeVersion);
       if (!capture?.description?.replace(/\s+/g, ' ').includes(link.quote.replace(/\s+/g, ' '))) throw new Error('The cited capture is unavailable.');
-      claim.evidence.push(claimEvidence({ citation: { sourceId: capture.id, locator: link.quote }, role: link.role }));
+      claim.evidence.push(claimEvidence({ citation: { sourceId: capture.id, locator: link.quote }, role: needsReview ? 'context' : link.role }));
     } else if (source.url) {
       let record = next.sources.find(item => item.url === source.url && item.gumshoeVersion === source.version);
       if (!record) {
@@ -29,7 +32,7 @@ export function acceptGumshoeClaim(project, proposal, sources, existing) {
           description: 'Captured ' + source.capturedAt, gumshoeVersion: source.version };
         next.sources.push(record);
       }
-      claim.evidence.push(claimEvidence({ citation: { sourceId: record.id, locator: link.quote }, role: link.role }));
+      claim.evidence.push(claimEvidence({ citation: { sourceId: record.id, locator: link.quote }, role: needsReview ? 'context' : link.role }));
     } else {
       throw new Error('Add the cited material to the case before accepting this claim.');
     }

@@ -71,6 +71,8 @@ const server = createServer(async (request, response) => {
       summary: 'A possible outcome', citations: [], claims: [{ title: 'Availability preceded discovery', kind: 'hypothesis',
         rationale: 'Check the vendor chronology.', gaps: ['When was the incident discovered?'],
         links: [{ sourceId: source.id, quote: source.text, role: 'supports' }],
+      }, { title: 'Discovery may have happened earlier', kind: 'claim', rationale: 'Check for an earlier report.', gaps: [],
+        links: [{ sourceId: source.id, quote: 'A passage that is absent from the fixture.', role: 'supports' }],
       }],
     }) } }));
     return;
@@ -379,17 +381,23 @@ try {
   await panel.getByRole('tabpanel', { name: 'Chat' }).waitFor();
   await panel.getByRole('tab', { name: 'Claims' }).click();
   await panel.getByRole('heading', { name: 'Availability preceded discovery' }).waitFor();
+  const unverifiedProposal = panel.locator('.gumshoe-draft').filter({ hasText: 'Discovery may have happened earlier' });
+  await expect(unverifiedProposal).toContainText('One or more cited passages could not be matched');
+  await unverifiedProposal.getByRole('button', { name: 'Save as open hypothesis' }).click();
+  assert(await unverifiedProposal.getByRole('button', { name: 'Open in Claims' }).isEnabled());
   await panel.getByRole('button', { name: 'Add to Claims' }).click();
   await expect(panel.getByRole('tabpanel', { name: 'Claims' })).toContainText('Saved as open in Claims.');
-  await panel.getByRole('button', { name: 'Open in Claims' }).click();
+  await panel.locator('.gumshoe-draft').filter({ hasText: 'Availability preceded discovery' }).getByRole('button', { name: 'Open in Claims' }).click();
   const claimsPanel = page.locator('#claims-panel');
   await expect(claimsPanel).toContainText('Availability preceded discovery');
+  await expect(claimsPanel).toContainText('Discovery may have happened earlier');
   await claimsPanel.getByRole('button', { name: 'Attach existing evidence', exact: true }).click();
   const attachment = page.locator('#input-dialog');
   await attachment.getByRole('searchbox', { name: 'Search existing evidence' }).waitFor();
   await attachment.locator('[name=role]').selectOption('contradicts');
   await attachment.getByRole('button', { name: 'Attach to claim' }).click();
   await claimsPanel.getByRole('button', { name: 'Detach' }).nth(1).waitFor();
+  await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z');
