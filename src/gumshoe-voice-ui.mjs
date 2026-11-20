@@ -9,9 +9,11 @@ const samples = {
 
 export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
   const find = selector => panel.querySelector(selector);
-  const preferences = { ...defaultStyle, enabled: false, autoplay: false, voice: '' };
+  const preferences = { ...defaultStyle, enabled: false, autoplay: false, voice: '', cloudConsent: false };
   try { Object.assign(preferences, JSON.parse(localStorage.getItem(storageKey) || '{}')); } catch {}
-  let granted = false, voices = [], player = null, generation = 0, hasKey = false, requestId, toggling = false;
+  preferences.cloudConsent = preferences.cloudConsent === true;
+  if (!preferences.cloudConsent) preferences.autoplay = false;
+  let voices = [], player = null, generation = 0, hasKey = false, requestId, toggling = false, afterConsent;
   const cache = new WeakMap();
   const style = () => ({ personality: preferences.personality, tone: preferences.tone });
   const status = text => { find('[data-voice-status]').textContent = text; };
@@ -48,6 +50,9 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
   }
   const enabled = find('[data-voice-enabled]'), auto = find('[data-voice-auto]');
   const speak = find('[data-speak-replies]');
+  const consent = find('[data-voice-consent]');
+  const allow = find('[data-voice-allow]');
+  const revoke = find('[data-voice-revoke]');
   const choice = find('[data-voice-choice]'), custom = find('[data-voice-id]');
   function renderVoices() {
     choice.replaceChildren(new Option('Choose a voice', ''), ...voices.map(voice => new Option(voice.name, voice.id)), new Option('Custom voice ID…', 'custom'));
@@ -57,7 +62,8 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
   }
   function syncVoice() {
     enabled.checked = preferences.enabled;
-    speak.setAttribute('aria-checked',String(preferences.enabled && preferences.autoplay));
+    speak.setAttribute('aria-checked',String(preferences.enabled && preferences.autoplay && preferences.cloudConsent));
+    revoke.hidden = !preferences.cloudConsent;
     auto.checked = preferences.autoplay;
     find('[data-voice-options]').hidden = !preferences.enabled;
     find('[data-voice-remove-key]').hidden = !hasKey;
@@ -88,6 +94,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
   }
   function stop() {
     generation++;
+    clearConsent();
     if (player) player.currentTime = 0;
     pausePlayer();
     if (requestId) {
@@ -100,11 +107,42 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
     find('[data-setting-tab=voice]').click();
     if (!dialog.open) dialog.showModal();
   }
-  function authorizeSpeech() {
-    if (!granted) granted = confirm('Send spoken replies to ElevenLabs Cloud? The reply text can include case details.');
-    return granted;
+  function clearConsent() {
+    afterConsent = undefined;
+    consent.hidden = true;
   }
-  async function setAutoplay(value) {
+  function requestConsent(action, inSettings = false) {
+    afterConsent = action;
+    if (inSettings) {
+      const dialog = find('[data-gumshoe-settings]');
+      if (dialog.open) dialog.close();
+    }
+    consent.hidden = false;
+    allow.focus();
+  }
+  allow.onclick = () => {
+    const action = afterConsent;
+    clearConsent();
+    preferences.cloudConsent = true;
+    persist();
+    syncVoice();
+    action?.();
+  };
+  find('[data-voice-dismiss]').onclick = () => { clearConsent(); speak.focus(); };
+  revoke.onclick = () => {
+    preferences.cloudConsent = false;
+    preferences.autoplay = false;
+    stop();
+    syncVoice();
+    persist();
+  };
+  function enableAutoplay() {
+    preferences.autoplay = true;
+    syncVoice();
+    persist();
+    speak.focus();
+  }
+  async function setAutoplay(value, inSettings) {
     if (!value) {
       preferences.autoplay = false;
       stop();
@@ -112,8 +150,10 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
       await refreshKey();
       if (!preferences.enabled || !preferences.voice || !hasKey) {
         openVoiceSettings();
-      } else if (authorizeSpeech()) {
-        preferences.autoplay = true;
+      } else if (preferences.cloudConsent) {
+        enableAutoplay();
+      } else {
+        requestConsent(enableAutoplay,inSettings);
       }
     }
     syncVoice();
@@ -123,7 +163,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
     if (toggling) return;
     const value = event.currentTarget === auto ? auto.checked : speak.getAttribute('aria-checked') !== 'true';
     toggling = true;
-    try { await setAutoplay(value); }
+    try { await setAutoplay(value,event.currentTarget === auto); }
     catch (error) { report(error); openVoiceSettings(); }
     finally { toggling = false; syncVoice(); }
   };
@@ -142,7 +182,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
     const key = keyField.value.trim();
     if (!removeKey && !key) { status('Enter an ElevenLabs API key.'); return; }
     await desktop.saveGumshoeConnection({ provider: 'elevenlabs', key: key || undefined, removeKey });
-    if (removeKey) { preferences.autoplay = false; granted = false; stop(); persist(); }
+    if (removeKey) { preferences.autoplay = false; preferences.cloudConsent = false; stop(); persist(); }
     keyField.value = '';
     voices = [];
     renderVoices();
@@ -209,7 +249,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
     async function playAnswer() {
       if (busy || requestId || !preferences.enabled) return;
       if (!preferences.voice) { openVoiceSettings(); return; }
-      if (!authorizeSpeech()) return;
+      if (!preferences.cloudConsent) { requestConsent(() => void playAnswer()); return; }
       const current = generation;
       const id = crypto.randomUUID();
       busy = true;
@@ -239,10 +279,9 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
     footer.append(play);
     actions.append(message, audioHost);
     answer.append(actions);
-    return () => { if (preferences.enabled && preferences.autoplay) void playAnswer(); };
+    return () => { if (preferences.enabled && preferences.autoplay && preferences.cloudConsent) void playAnswer(); };
   }
   function reset() {
-    granted = false;
     stop();
     switchSection('connections');
   }

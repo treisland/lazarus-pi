@@ -209,3 +209,5 @@
 [data-speak-replies] > span::before { content:""; width:9px; height:9px; border-radius:50%; background:var(--muted); }
 [data-speak-replies][aria-checked=true] > span { justify-content:flex-end; background:var(--accent-soft); border-color:var(--accent); }
 [data-speak-replies][aria-checked=true] > span::before { background:var(--accent); }
+.gumshoe-voice-consent { border:1px solid var(--border); border-radius:6px; padding:6px 9px; }
+#gumshoe-panel .gumshoe-voice-consent .gumshoe-actions { justify-content:flex-start; }

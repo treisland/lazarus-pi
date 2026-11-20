@@ -103,6 +103,7 @@
         <label>Voice <select data-voice-choice></select></label>
         <label data-voice-custom hidden>Voice ID <input type="text" maxlength="80" data-voice-id></label>
         <label><input type="checkbox" data-voice-auto> Read new chat replies aloud</label>
+        <button type="button" data-voice-revoke hidden>Revoke ElevenLabs permission</button>
         <button type="button" data-voice-preview>Preview voice</button>
         <div data-voice-preview-player></div>
       </div>
@@ -167,6 +168,10 @@
     <small data-context-estimate></small>
     <p data-continuing hidden>Continuing conversation</p><label data-previous-option hidden><input type="checkbox" name="gumshoe-include-previous"> Include previous exchange with the selected model and context</label>
 
+    <section data-voice-consent class="gumshoe-voice-consent" aria-label="ElevenLabs permission" hidden>
+      <p>Watson sends reply text to ElevenLabs Cloud to generate audio. Replies can include case details.</p>
+      <div class="gumshoe-actions"><button type="button" data-voice-allow>Allow ElevenLabs</button><button type="button" data-voice-dismiss>Cancel</button></div>
+    </section>
     <div class="gumshoe-actions"><button type="submit" data-gumshoe-mode="chat" class="primary">Ask Watson</button><button type="button" role="switch" aria-checked="false" data-speak-replies><span aria-hidden="true"></span>Speak replies</button><details data-workflow-actions><summary>Research actions</summary><div class="gumshoe-actions"><button type="button" data-open-investigation>Start investigation</button><button type="button" data-open-claims>Develop claims</button></div></details><button type="submit" data-gumshoe-mode="claims" class="primary" hidden>Draft claims</button><button type="submit" data-gumshoe-mode="investigate" class="primary" hidden>Build investigation draft</button><button type="submit" data-gumshoe-mode="auto-board" formnovalidate hidden>Generate board</button></div>
   </form>
 </aside>

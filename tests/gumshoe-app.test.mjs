@@ -267,8 +267,12 @@ try {
   assert.equal(await sources.count(), 1);
   assert.equal(await sources.locator('blockquote').count(), 2);
   const voiceAnswer = panel.locator('[data-conversation] .gumshoe-answer').last();
-  page.once('dialog', confirm => confirm.accept());
+  const countBeforePermission=await app.evaluate(()=>global.voiceFixture.requests.length);
   await voiceAnswer.getByRole('button', { name: 'Play answer' }).click();
+  const speechPermission=panel.getByRole('region',{name:'ElevenLabs permission'});
+  await speechPermission.waitFor();
+  assert.equal(await app.evaluate(()=>global.voiceFixture.requests.length),countBeforePermission);
+  await speechPermission.getByRole('button',{name:'Allow ElevenLabs'}).click();
   await voiceAnswer.locator('audio').waitFor();
   await voiceAnswer.getByRole('button', { name: 'Export MP3' }).click();
   await voiceAnswer.getByText('Exported MP3.', { exact: true }).waitFor();
@@ -547,8 +551,10 @@ try {
   assert.equal(chatPrompts.length,promptsBeforeContext);
   const speak=panel.getByRole('switch',{name:'Speak replies'});
   assert.equal(await speak.getAttribute('aria-checked'),'false');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('lazarus-pi:gumshoe-voice')).cloudConsent),true);
   await speak.click();
   await panel.locator('[data-speak-replies][aria-checked=true]').waitFor();
+  assert(await speechPermission.isHidden());
   await panel.getByLabel('Research question').fill('What does this selected passage say?');
   await panel.getByRole('button',{name:'Ask Watson',exact:true}).click();
   await panel.getByRole('heading',{name:'What does this selected passage say?',exact:true}).last().waitFor();
