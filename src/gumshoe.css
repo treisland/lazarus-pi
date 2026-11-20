@@ -157,3 +157,7 @@
 #gumshoe-panel :is([data-provider-status-list], [data-research-provider-list]) [aria-pressed=true] { background:var(--accent-soft); color:var(--accent); }
 #gumshoe-panel .gumshoe-model-switch select { margin-top:3px; padding:5px 8px; }
 #gumshoe-panel [data-partial-warning] { color:var(--text); border-inline-start:3px solid #be812a; padding-inline-start:8px; }
+
+#gumshoe-panel [data-run-details] { border-block-start:1px solid var(--border); margin-block:8px; padding-block:4px; }
+#gumshoe-panel .gumshoe-usage-row { margin-block:5px; padding-inline-start:9px; border-inline-start:2px solid var(--border); }
+#gumshoe-panel [data-context-estimate] { color:var(--muted); }

@@ -88,10 +88,10 @@ const server = createServer(async (request, response) => {
     const markdown = value.summary + '\n\n## What changed\n- **Available:** Nov 10\n- Detected: Nov 12\n\n| Event | Date |\n| --- | --- |\n| Release | Nov 10 |\n\n<img src=x onerror="alert(1)">';
     const citations = [...value.citations, ...value.citations, { sourceId: 'S1', quote: 'November 10, 2026.' }];
     const json = JSON.stringify({ ...value, summary: markdown, citations, drafts: [], followups: [{ label: 'Explain the date', question: 'What supports the date?', action: 'ask' }] });
-    response.end(JSON.stringify({ message: { content: json.slice('{"summary":"The advisory'.length) }, done: true }) + '\n');
+    response.end(JSON.stringify({ message: { content: json.slice('{"summary":"The advisory'.length) }, done: true, prompt_eval_count: 610, eval_count: 140 }) + '\n');
     return;
   }
-  response.end(JSON.stringify({ message: { content: JSON.stringify(value) } }));
+  response.end(JSON.stringify({ message: { content: JSON.stringify(value) }, prompt_eval_count: 420, eval_count: 85 }));
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const profile = await mkdtemp(path.join(os.tmpdir(), 'gumshoe-test-'));
@@ -227,6 +227,7 @@ try {
   assert.deepEqual(await switcher.locator('option').allTextContents(), ['Ollama · gumshoe-test', 'Anthropic · custom-model']);
   await switcher.selectOption('ollama');
   await panel.getByLabel('Research question').fill('When was the update available?');
+  await panel.getByText(/Estimated input · ~/).waitFor();
   await panel.getByRole('button', { name: 'Ask Gumshoe' }).click();
   await panel.locator('[data-chat-wait]').waitFor();
   assert.equal(await panel.locator('header h2').first().evaluate(node => getComputedStyle(node).animationName), 'gumshoe-workflow-pulse');
@@ -235,6 +236,7 @@ try {
   await panel.locator('[data-pending]').waitFor({ state: 'hidden' });
   await expect(panel.locator('[data-conversation]')).toContainText('The advisory gives an availability date.');
   assert.equal(await panel.getByRole('button', { name: 'Review results' }).isHidden(), true);
+  await panel.locator('[data-run-details] > summary').filter({hasText:'610 input · 140 output'}).waitFor();
   const formatted = panel.locator('.gumshoe-agent-text').last();
   await formatted.getByRole('heading', { name: 'What changed' }).waitFor();
   assert.equal(await formatted.locator('li strong').textContent(), 'Available:');
@@ -306,6 +308,11 @@ try {
   await panel.getByRole('tab', {name:'Investigation', exact:true}).click();
   await panel.getByRole('button', { name: 'Build investigation draft' }).click();
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Draft ready to review', { timeout: 15000 });
+  const usage = panel.locator('[data-run-details]');
+  await usage.locator(':scope > summary').click();
+  await usage.getByText(/Check citations · ollama · gumshoe-test/).click();
+  await usage.locator('[data-step=check]').getByText('420 input · 85 / 4,096 output tokens').waitFor();
+  await usage.locator(':scope > summary').click();
   await panel.getByRole('button', { name: 'Save as job' }).click();
   const jobs = page.locator('#gumshoe-jobs');
   await jobs.getByRole('heading', { name: 'New job' }).waitFor();

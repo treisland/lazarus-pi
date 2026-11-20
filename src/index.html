@@ -155,6 +155,7 @@
     <div data-tiles class="gumshoe-tiles"></div>
   </section>
   <div class="gumshoe-run-status"><span role="status" aria-live="polite"></span><button type="button" data-cancel hidden>Cancel</button><button type="button" class="primary" data-ready hidden>Review results</button></div>
+  <details data-run-details hidden><summary>Run details</summary><div data-run-usage></div></details>
   <section data-review aria-label="Review drafts"></section></div>
   <form>
     <div data-investigation-brief hidden><h3>Investigation brief</h3></div>
@@ -162,6 +163,7 @@
     <div class="gumshoe-actions"><span class="gumshoe-actions" data-quick-prompts><button type="button" data-preset="Summarize source">Summarize source</button><button type="button" data-preset="Compare sources">Compare sources</button><button type="button" data-preset="Draft timeline">Draft timeline</button></span><button type="button" data-find-people>Find people in evidence</button></div>
     <div class="gumshoe-model-switch" data-model-switch><label data-model-switch-label hidden>Model <select name="gumshoe-provider" aria-label="Gumshoe model"></select></label><button type="button" data-connect-model>Connect a model</button></div>
     <label>Research question <textarea name="gumshoe-question" rows="2" required maxlength="6000" placeholder="What would you like to find out?"></textarea></label>
+    <small data-context-estimate></small>
     <p data-continuing hidden>Continuing conversation</p><label data-previous-option hidden><input type="checkbox" name="gumshoe-include-previous"> Include previous exchange with the selected model and context</label>
     <button type="button" data-edit-evidence>Manage evidence</button>
     <div class="gumshoe-actions"><button type="submit" data-gumshoe-mode="chat">Ask Gumshoe</button><button type="button" data-open-investigation class="primary">Start investigation</button><button type="button" data-open-claims>Develop claims</button><button type="submit" data-gumshoe-mode="claims" class="primary" hidden>Draft claims</button><button type="submit" data-gumshoe-mode="investigate" class="primary" hidden>Build investigation draft</button></div>

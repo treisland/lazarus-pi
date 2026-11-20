@@ -117,3 +117,32 @@ test('an approved claim revision changes existing evidence roles in place', () =
   assert.equal(revised.project.investigationClaims[0].evidence[0].role, 'contradicts');
   assert.throws(() => acceptGumshoeClaim(revised.project, proposal, sources, existing), /claim changed/i);
 });
+
+test('GPT-5 mini drafts reserve room for structured output and identify a provider token cutoff', async t => {
+  const { z } = await import('zod');
+  const { runModel } = await import('../electron/gumshoe-model.mjs');
+  const requests = [], usage = [];
+  let incomplete = true;
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    requests.push(JSON.parse(options.body));
+    return Response.json({
+      id: 'resp_fixture', object: 'response', created_at: 1760000000, model: 'gpt-5-mini',
+      status: incomplete ? 'incomplete' : 'completed',
+      incomplete_details: incomplete ? { reason: 'max_output_tokens' } : null,
+      error: null,
+      output: incomplete ? [] : [{ type: 'message', id: 'msg_fixture', role: 'assistant', status: 'completed',
+        content: [{ type: 'output_text', text: '{"summary":"Verified draft"}', annotations: [] }] }],
+      usage: { input_tokens: 12, output_tokens: incomplete ? 12288 : 30, output_tokens_details: { reasoning_tokens: incomplete ? 12288 : 20 } },
+    });
+  });
+  const run = () => runModel({ provider: 'openai', model: 'gpt-5-mini' }, 'fixture', {
+    system: 'Draft findings', prompt: 'Fixture', schema: z.object({ summary: z.string() }), onUsage: details => usage.push(details),
+  });
+  await assert.rejects(run(), /output limit before finishing the structured reply/);
+  incomplete = false;
+  assert.deepEqual(await run(), { summary: 'Verified draft' });
+  assert.deepEqual(usage[1], {inputTokens:12, outputTokens:12288, reasoningTokens:12288});
+  assert.equal(requests[0].max_output_tokens, 12288);
+  assert.equal(requests[0].reasoning.effort, 'low');
+  assert.equal(requests[0].text.format.type, 'json_schema');
+});

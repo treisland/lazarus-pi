@@ -54,6 +54,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   const claimsView = views.get('claims');
   const work = find('[data-gumshoe-work]');
   const composers = new Map();
+  const workflowUsage = new Map();
   let currentTab, draftStatus = '', draftReady = false;
   const composerFields = [...form.querySelectorAll('textarea, input')];
   const claimTarget = find('[name=gumshoe-claim-target]');
@@ -63,6 +64,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     if (work.hidden) return;
     if (currentTab === 'chat') find('.gumshoe-transcript').append(work);
     else form.before(work);
+    renderRunUsage(workflowUsage.get(currentTab));
     if (!active) {
       find('[data-progress]').hidden = true;
       find('[data-ready]').hidden = currentTab !== 'investigation' || !draftReady || find('[data-review]').hasChildNodes();
@@ -275,6 +277,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const continuing = Boolean(history.length && previousContext === signature);
     find('[data-continuing]').hidden = !continuing;
     find('[data-previous-option]').hidden = !history.length || continuing;
+    updateContextEstimate(context, links);
     const option = provider.selectedOptions[0];
     const capture = usesFirecrawl() ? 'Firecrawl Cloud receives the listed URLs.' : 'Links are fetched directly.';
     const model = provider.value === 'ollama' ? 'Ollama receives the included context. Local inference depends on your Ollama configuration.' : option ? option.textContent + ' receives the included context.' : 'Choose a model connection first.';
@@ -776,8 +779,60 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     }
     host.append(graph);
   }
-  function progress({ stage, count, failures = 0, text, cards, connections }) {
+  const tokenDisplay = value => Number.isFinite(value) ? value.toLocaleString() : 'Unavailable';
+  let estimateContext;
+  function updateContextEstimate(context, urls) {
+    if (context) estimateContext = { context, urls };
+    else if (estimateContext) ({ context, urls } = estimateContext);
+    else return;
+    const notes = find('[name=gumshoe-notes]').value.trim();
+    const previous = history.at(-1);
+    const includePrior = currentTab === 'chat' && previous && (previousContext === visibleContext || find('[name=gumshoe-include-previous]').checked);
+    const payload = JSON.stringify(context.sources).length + notes.length + question.value.length
+      + (includePrior ? previous.question.length + previous.result.summary.length : 0);
+    const approximate = Math.ceil(payload / 4).toLocaleString();
+    find('[data-context-estimate]').textContent = 'Estimated input · ~' + approximate + ' tokens' + (urls.length ? ' plus fetched pages' : '') + ' and workflow instructions';
+  }
+  function renderRunUsage(run) {
+    const details = find('[data-run-details]');
+    const rows = run?.usage ? [...run.usage.values()] : [];
+    details.hidden = !rows.length;
+    const host = find('[data-run-usage]');
+    const expanded = new Set([...host.querySelectorAll('details[open]')].map(row => row.dataset.step));
+    host.replaceChildren();
+    if (!rows.length) return;
+    const sum = key => {
+      const known = rows.filter(row => Number.isFinite(row[key]));
+      if (!known.length) return 'Unavailable';
+      return tokenDisplay(known.reduce((total, row) => total + row[key], 0)) + (known.length < rows.length ? ' reported' : '');
+    };
+    const latest = rows.at(-1);
+    details.querySelector('summary').textContent = run === active
+      ? 'Run details · ' + stages[latest.step] + ' · ~' + tokenDisplay(latest.estimatedInput) + ' input'
+      : 'Run details · ' + sum('inputTokens') + ' input · ' + sum('outputTokens') + ' output';
+    for (const usage of rows) {
+      const row = element('details', '', 'gumshoe-usage-row');
+      row.dataset.step = usage.step;
+      row.open = expanded.has(usage.step);
+      const input = Number.isFinite(usage.inputTokens) ? tokenDisplay(usage.inputTokens)
+        : usage.settled ? 'Unavailable' : '~' + tokenDisplay(usage.estimatedInput);
+      const output = Number.isFinite(usage.outputTokens) ? tokenDisplay(usage.outputTokens)
+        : usage.settled ? 'Unavailable' : 'Pending';
+      const limit = Number.isFinite(usage.outputLimit) ? ' / ' + tokenDisplay(usage.outputLimit) : '';
+      row.append(element('summary', stages[usage.step] + ' · ' + usage.provider + ' · ' + usage.model),
+        element('p', input + ' input · ' + output + limit + ' output tokens'),
+        element('small', 'Estimated input breakdown · ~' + tokenDisplay(usage.instructionEstimate) + ' instructions · ~' + tokenDisplay(usage.payloadEstimate) + ' step context'));
+      if (Number.isFinite(usage.reasoningTokens)) row.append(element('p', tokenDisplay(usage.reasoningTokens) + ' reasoning tokens included in output'));
+      host.append(row);
+    }
+  }
+  function progress({ stage, count, failures = 0, text, cards, connections, ...usage }) {
     if (!active) return;
+    if (stage === 'usage') {
+      active.usage.set(usage.step, usage);
+      if (currentTab === active.tab) renderRunUsage(active);
+      return;
+    }
     if (stage === 'answer' && active.mode === 'chat') {
       linkUI.refresh();
     const transcript = find('.gumshoe-transcript');
@@ -841,7 +896,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     }
     const firecrawl = usesFirecrawl();
     const runProvider = provider.value;
-    const operation = { mode, tab: currentTab };
+    const operation = { mode, tab: currentTab, usage: new Map() };
+    workflowUsage.set(currentTab, operation);
     active = operation;
     panel.classList.add('gumshoe-workflow-running');
     placeWork();
@@ -923,6 +979,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     } finally {
       if (active === operation) {
         active = null;
+        for (const row of operation.usage.values()) row.settled = true;
+        if (currentTab === operation.tab) renderRunUsage(operation);
         panel.classList.remove('gumshoe-workflow-running');
         find('[data-cancel]').hidden = true;
         runButtons.forEach(button => button.disabled = false);
@@ -964,6 +1022,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     draftReady = false;
     draftStatus = '';
     composers.clear();
+    workflowUsage.clear();
+    find('[data-run-details]').open = false;
     claimTarget.value = '';
     linkUI.reset();
     form.reset();
@@ -1000,6 +1060,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     refreshConnections().catch(failure => error(failure.message));
     if (currentTab === 'chat') question.focus(); else find('[role=tab][aria-selected=true]').focus();
   };
+  question.addEventListener('input', () => updateContextEstimate());
+  find('[name=gumshoe-include-previous]').addEventListener('change', () => updateContextEstimate());
   form.onsubmit = event => { event.preventDefault(); run(event.submitter?.dataset.gumshoeMode || 'chat'); };
   find('[data-find-people]').onclick = () => {
     if (active || linkUI.busy()) return;

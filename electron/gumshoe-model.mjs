@@ -65,6 +65,8 @@ export async function runModel(settings, key, request) {
     if (status === 401 || status === 403) throw new GumshoeModelError('The model provider rejected access. Check the API key and permissions in Gumshoe settings.');
     if (status === 429) throw new GumshoeModelError('The model provider hit a rate or quota limit. Wait and retry, or switch models.');
     if (status === 400 || status === 404) throw new GumshoeModelError('The model provider rejected the request. Check the configured model or reduce the evidence included.');
+    if (error.usage) request.onUsage?.(tokenUsage(error.usage));
+    checkStructuredFinish(error.finishReason);
     if (error instanceof SyntaxError || error.name === 'ZodError' || /NoObjectGenerated|TypeValidation|JSONParse/.test(error.name || '')) {
       throw new GumshoeModelError('The model returned an incomplete or invalid structured reply. Retry or switch models.');
     }
@@ -72,8 +74,9 @@ export async function runModel(settings, key, request) {
   }
 }
 
-async function requestModel(settings, key, { system, prompt, schema, signal: abortSignal, onSummary }) {
+async function requestModel(settings, key, { system, prompt, schema, signal: abortSignal, onSummary, onUsage }) {
   if (settings.provider === 'ollama') {
+    onUsage?.({ outputLimit: 4096 });
     if (settings.model.endsWith(':cloud')) throw new Error('Select a local Ollama model.');
     const response = await noRedirect(`http://127.0.0.1:${settings.port}/api/chat`, {
       method: 'POST', signal: abortSignal, headers: { 'Content-Type': 'application/json' },
@@ -100,6 +103,7 @@ async function requestModel(settings, key, { system, prompt, schema, signal: abo
             if (!line.trim()) continue;
             const chunk = JSON.parse(line);
             if (chunk.error) throw new GumshoeModelError('Ollama reported an error while generating the reply. Retry or switch models.');
+            if (chunk.done) onUsage?.({ inputTokens: chunk.prompt_eval_count, outputTokens: chunk.eval_count });
             if (chunk.done_reason === 'length') throw new GumshoeModelError('Ollama reached its reply limit. Ask for a shorter answer or switch models.');
             json += chunk.message?.content || '';
             finished ||= chunk.done === true;
@@ -119,18 +123,23 @@ async function requestModel(settings, key, { system, prompt, schema, signal: abo
       }
     }
     const result = await boundedJson(response);
+    onUsage?.({ inputTokens: result.prompt_eval_count, outputTokens: result.eval_count });
+    checkStructuredFinish(result.done_reason);
     if (typeof result.message?.content !== 'string' || result.message.content.length > 200000) {
       throw new Error('Ollama returned an invalid response.');
     }
     return schema.parse(JSON.parse(result.message.content));
   }
   if (!key) throw new Error('Save an API key for this provider.');
-  const provider = settings.provider === 'openai' ? createOpenAI : createAnthropic;
+  const openai = settings.provider === 'openai';
+  const gpt5Mini = openai && /^gpt-5-mini(?:-\d{4}-\d{2}-\d{2})?$/.test(settings.model);
+  const provider = openai ? createOpenAI : createAnthropic;
   const options = {
     model: provider({ apiKey: key, fetch: noRedirect, baseURL: settings.provider === 'openai' ? 'https://api.openai.com/v1' : 'https://api.anthropic.com/v1' })(settings.model),
-    providerOptions: settings.provider === 'openai' ? { openai: { store: false } } : undefined,
-    system, prompt, output: Output.object({ schema }), abortSignal, maxRetries: 0, maxOutputTokens: 4096,
+    providerOptions: openai ? { openai: { store: false, ...(gpt5Mini ? { reasoningEffort: 'low' } : {}) } } : undefined,
+    system, prompt, output: Output.object({ schema }), abortSignal, maxRetries: 0, maxOutputTokens: gpt5Mini ? (onSummary ? 8192 : 12288) : 4096,
   };
+  onUsage?.({ outputLimit: options.maxOutputTokens });
   if (onSummary) {
     const stream = streamText(options);
     let previous;
@@ -139,9 +148,25 @@ async function requestModel(settings, key, { system, prompt, schema, signal: abo
       previous = partial.summary;
       onSummary(previous.slice(0, 5000));
     }
+    const reason = await stream.finishReason;
+    if (onUsage) onUsage(tokenUsage(await stream.usage));
+    checkStructuredFinish(reason);
     return await stream.output;
   }
-  return (await generateText(options)).output;
+  const response = await generateText(options);
+  onUsage?.(tokenUsage(response.usage));
+  checkStructuredFinish(response.finishReason);
+  return response.output;
+}
+
+function tokenUsage(usage) {
+  return { inputTokens: usage?.inputTokens, outputTokens: usage?.outputTokens,
+    reasoningTokens: usage?.outputTokenDetails?.reasoningTokens };
+}
+
+function checkStructuredFinish(reason) {
+  if (reason === 'length') throw new GumshoeModelError('The model reached its output limit before finishing the structured reply. Try a narrower request or switch models.');
+  if (reason === 'content-filter') throw new GumshoeModelError('The provider did not return the requested structured reply. Revise the request and try again.');
 }
 
 export async function searchWithModel(settings, key, { query, domain, limit, signal }) {

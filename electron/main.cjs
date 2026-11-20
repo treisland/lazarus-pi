@@ -137,14 +137,19 @@ handle('gumshoe:run',async input=>{
  if(gumshoeJob)throw Error('An investigation is already running.');
  const controller=new AbortController();gumshoeJob=controller;
  const sender=editor.webContents;
+ let phase;
  try{
   return await (await import('./gumshoe-run.mjs')).investigate(input,gumshoeConnections,controller.signal,(stage,detail)=>{
+   if(stage!=='answer'&&stage!=='usage')phase=stage;
    if(!sender.isDestroyed()&&!controller.signal.aborted)sender.send('gumshoe:progress',{stage,...detail});
   });
  }catch(error){
   if(controller.signal.aborted)throw Error('Investigation cancelled.');
   const {GumshoeModelError}=await import('./gumshoe-model.mjs');
-  if(error instanceof GumshoeModelError)throw Error(error.message);
+  if(error instanceof GumshoeModelError){
+   const stage=input?.mode!=='chat'&&{draft:'Draft findings',check:'Check citations',organize:'Organize board'}[phase];
+   throw Error(stage?stage+' · '+error.message:error.message);
+  }
   throw Error('Gumshoe could not complete the run. Check the connection and whether your sources contain readable text.');
  }finally{gumshoeJob=null;}
 });
