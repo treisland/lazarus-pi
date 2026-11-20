@@ -26,6 +26,38 @@ try{
   return first.left<=12&&row.width>=innerWidth-20&&row.bottom<=brand.top;
  });
  await check('editor starts with sample evidence and attached connections',async()=>{assert.equal(await page.locator('.evidence-card').count(),5);assert.equal(await page.locator('[data-connection]').count(),3);assert.equal(await page.evaluate(()=>typeof window.require),'undefined');});
+ await check('board selection and pointer-centered wheel zoom',async()=>{
+  const board=page.locator('#viewport'),selected=page.locator('#cards-layer .evidence-card.selected');
+  await board.focus();
+  await page.keyboard.press('Control+a');
+  assert.equal(await selected.count(),5);
+  await page.keyboard.press('Escape');
+  await page.locator('#select-all-board').click();
+  assert.equal(await selected.count(),5);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-toggle-section]').first().click();
+  await page.locator('#select-all-board').click();
+  assert.equal(await selected.count(),await page.locator('#cards-layer .evidence-card').count());
+  await page.keyboard.press('Escape');
+  await page.locator('[data-toggle-section]').first().click();
+  const wheel=deltaY=>board.evaluate((node,delta)=>{
+   const box=node.getBoundingClientRect();
+   const event=new WheelEvent('wheel',{deltaY:delta,clientX:box.left+box.width*.4,clientY:box.top+box.height*.4,bubbles:true,cancelable:true});
+   const x=event.clientX-box.left,y=event.clientY-box.top;
+   const camera=()=>{
+    const m=new DOMMatrix(getComputedStyle(node.querySelector('#world')).transform);
+    return {zoom:m.a,x:(x-m.e)/m.a,y:(y-m.f)/m.a};
+   };
+   const before=camera();
+   node.dispatchEvent(event);
+   return {before,after:camera()};
+  },deltaY);
+  const closer=await wheel(-60),farther=await wheel(60);
+  assert(closer.after.zoom>closer.before.zoom&&farther.after.zoom<farther.before.zoom);
+  for(const {before,after} of [closer,farther]){
+   assert(Math.abs(before.x-after.x)<.01&&Math.abs(before.y-after.y)<.01);
+  }
+ });
  await check('interface zoom scales the editor and preserves the board camera',async()=>{
   const modifier=process.platform==='darwin'?'Meta':'Control';
   const camera=()=>page.evaluate(()=>{

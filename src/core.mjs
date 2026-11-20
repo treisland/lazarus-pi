@@ -6,6 +6,7 @@ import {branchLayouts, branchRouteKeys, branchLimit, connectionIds, connectionSi
 import {validateEvidenceAssociations} from './person-evidence-model.mjs';
 import {compareEvents,eventAttributes} from './timeline-events.mjs';
 import {validateBoardLayout} from './board-layouts.mjs';
+import {validateBoardOptimization} from './connection-optimizer.mjs';
 import {photoEntity,entityImageSourceId} from './entity-images.mjs';
 import {validateBulkClaims} from './bulk-relationships.mjs';
 import {validateClaims,removeClaim,pruneClaimBranch} from './relationship-claims.mjs';
@@ -120,7 +121,7 @@ export function validateProject(p,{legacy=false}={}) {
  for(const item of [...(p.tags||[]),...(p.bookmarks||[]),...(p.research?.watches||[]),...(p.research?.findings||[])]){assert(item&&str(item.id,200)&&/^[a-zA-Z0-9_-]+$/.test(item.id)&&!all.has(item.id),'Invalid or duplicated registry identity.');all.add(item.id);}
  const cs=new Map(p.cards.map(x=>[x.id,x])),ss=new Set(p.sources.map(x=>x.id)),sections=new Map(p.sections.map(x=>[x.id,x])),chs=new Set(p.chapters.map(x=>x.id)),boards=new Set(p.boards.map(x=>x.id)),evs=new Set(p.evidence.map(e=>e.id)),folders=new Map(p.folders.map(x=>[x.id,x]));
  const cites=arr=>{assert(Array.isArray(arr)&&arr.length<=100,'Invalid citations.');for(const c of arr){assert(c&&ss.has(c.sourceId)&&str(c.locator,2000),'Invalid citation.');if(c.page!==undefined)assert(Number.isInteger(c.page)&&c.page>0&&c.page<=10000,'Invalid citation page.');if(c.start!==undefined)assert(number(c.start,0,1e7)&&number(c.end,c.start,1e7),'Invalid citation time range.');}};
- for(const b of p.boards){assert(str(b.title,200)&&(!b.folderId||folders.has(b.folderId)),'Invalid board.');validateBoardLayout(b);}
+ for(const b of p.boards){assert(str(b.title,200)&&(!b.folderId||folders.has(b.folderId)),'Invalid board.');validateBoardLayout(b);validateBoardOptimization(b);}
  for(const f of p.folders){assert(str(f.title,200)&&(!f.parentId||folders.has(f.parentId)),'Invalid folder.');const seen=new Set([f.id]);let parent=f.parentId;while(parent){assert(!seen.has(parent),'Folder cycle.');seen.add(parent);parent=folders.get(parent)?.parentId;}}
  for(const e of p.evidence){
  assert(['note','person','event','quote','source','question','image','audio','statement'].includes(e.type),'Invalid card type.');
@@ -235,7 +236,7 @@ export function audienceProjection(p,viewId){
  ...(v.presenter?{imageAvailable}:{}),
  imageApproved:(v.presenter?v.presenter.format==='image'&&imageAvailable:c.type==='image')&&c.audienceImage===true,
  citations:c.citations.filter(ci=>!restricted.has(ci.sourceId)&&!p.sources.some(s=>s.id===ci.sourceId&&(s.privateNoteId||s.gumshoeJobPrivate))).map(ci=>({title:p.sources.find(s=>s.id===ci.sourceId)?.title||'Source',locator:ci.locator}))};}),
- ...(v.presenter?{connections:[],junctions:[]}:projectConnections(compositionConnections(p,v),ids))};
+ ...(v.presenter?{connections:[],junctions:[]}:projectConnections(compositionConnections(p,v,{allowOptimization:!!v.optimizationCardIds?.every(id=>ids.has(id))}),ids))};
 }
 export function timeline(p,boardId){return allCards(p).filter(c=>(!boardId||c.boardId===boardId)&&!c.attributes?.archived&&c.type==='event').sort(compareEvents);}
 export class History {

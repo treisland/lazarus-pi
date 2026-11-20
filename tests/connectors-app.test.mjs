@@ -2,6 +2,7 @@ import {addEvidence,card} from '../src/core.mjs';
 import {addClaim,newClaim,placeClaim} from '../src/relationship-claims.mjs';
 import {boardControl} from './startup-helper.mjs';
 import {sampleProject} from '../src/core.mjs';
+import {newConnection} from '../src/connectors.mjs';
 import {inspectorAction,inspectorTab,clickSourceAction} from './inspector-helper.mjs';
 import {enterInvestigation} from './startup-helper.mjs';
 import {_electron as electron} from 'playwright';
@@ -18,6 +19,13 @@ const [mom,dad,son,daughter]=['Mom','Dad','Son','Daughter'].map((title,index)=>a
 },familyBoard.id));
 const rootClaim=addClaim(seed,newClaim(mom.evidenceId,son.evidenceId,{certainty:'confirmed'}));
 const familyLink=placeClaim(seed,rootClaim.id,familyBoard.id);
+const optimizeBoard={id:crypto.randomUUID(),title:'Optimization fixture',folderId:null};
+seed.boards.push(optimizeBoard);
+const from=addEvidence(seed,{...card('note',100,100),title:'First card'},optimizeBoard.id);
+const to=addEvidence(seed,{...card('note',700,100),title:'Second card'},optimizeBoard.id);
+const automatic=newConnection(optimizeBoard.id,from.id,to.id,{label:'Evidence supports conclusion',style:'clean'});
+const fixed=newConnection(optimizeBoard.id,from.id,to.id,{label:'A reference relationship',style:'clean',routing:'direct'});
+seed.connections.push(automatic,fixed);
 await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(seed));
 const env={...process.env,TH_TEST_DIR:dir,TH_TEST_ASSET:fixture,TH_TEST_USERDATA:path.join(temp,'profile')};delete env.ELECTRON_RUN_AS_NODE;
 const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||require('electron'),args:process.env.TH_PACKAGED_EXE?[]:['.'],cwd:process.cwd(),env});const page=await app.firstWindow(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
@@ -264,6 +272,28 @@ try{
  assert(!claimBoard.connections.some(edge=>edge.boardId===familyBoard.id&&edge.from===mom.id&&edge.to===son.id));
  assert.equal(familyEdge().from,dad.id);
  console.log('PASS optional board and Relationships deletion scopes, including grouped claims and Undo');
+
+ await (await boardControl(page,'#board-select','navigation')).selectOption(optimizeBoard.id);
+ const route=id=>page.locator('[data-connection="'+id+'"] path.connection-line').first();
+ const initial=await route(automatic.id).getAttribute('d'),fixedRoute=await route(fixed.id).getAttribute('d');
+ const preview=page.locator('#connection-optimizer-preview');
+ const runOptimization=async()=>{
+  await page.locator('#optimize-connections').click();
+  await submit();
+  await preview.waitFor();
+ };
+ await runOptimization();
+ assert.notEqual(await route(automatic.id).getAttribute('d'),initial);
+ assert.equal(await route(fixed.id).getAttribute('d'),fixedRoute);
+ assert.equal((await save()).boards.find(board=>board.id===optimizeBoard.id).connectionOptimization,undefined);
+ await preview.getByRole('button',{name:'Cancel'}).click();
+ assert.equal(await route(automatic.id).getAttribute('d'),initial);
+ await runOptimization();
+ await preview.getByRole('button',{name:'Apply optimization'}).click();
+ assert((await save()).boards.find(board=>board.id===optimizeBoard.id).connectionOptimization.routes[automatic.id]);
+ await page.keyboard.press('Control+z');
+ assert.equal(await route(automatic.id).getAttribute('d'),initial);
+ console.log('PASS connection optimization preview, cancel, apply and one-step Undo preserve fixed lines');
 
  await fs.mkdir('test-results',{recursive:true});await page.screenshot({path:'test-results/connectors.png'});console.log('PASS save/reopen restores the connector network without renderer errors');
 }finally{await app.close();}

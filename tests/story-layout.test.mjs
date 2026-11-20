@@ -1,7 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sampleProject,captureView,audienceProjection,migrateProject,validateProject} from '../src/core.mjs';
+import {blankProject,card,addEvidence,sampleProject,captureView,audienceProjection,migrateProject,validateProject} from '../src/core.mjs';
+import {optimizationSignature} from '../src/connection-optimizer.mjs';
 import {createJunction,newConnection} from '../src/connectors.mjs';
+test('saved optimizations remain independent and disappear if a geometry dependency is private',()=>{
+ const project=blankProject(),board=project.boards[0];
+ const [from,to,obstacle]=[0,500,250].map(x=>addEvidence(project,card('note',x,0)));
+ const edge=newConnection(board.id,from.id,to.id);
+ project.connections.push(edge);
+ const route={points:[{x:260,y:70},{x:300,y:150},{x:500,y:70}],label:{x:300,y:150}};
+ board.connectionOptimization={signature:optimizationSignature(project,board.id),routes:{[edge.id]:route}};
+ const view={id:crypto.randomUUID(),boardId:board.id,chapterId:project.chapters[0].id,title:'All evidence',cardIds:[from.id,to.id,obstacle.id],notes:'',reveal:false};
+ captureView(project,view);
+ project.views.push(view);
+ validateProject(project);
+ const projection=()=>audienceProjection(project,view.id).connections[0];
+ assert.deepEqual(projection().optimizedGeometry,route);
+ project.cards.find(card=>card.id===obstacle.id).x+=100;
+ assert.notEqual(optimizationSignature(project,board.id),board.connectionOptimization.signature);
+ assert.deepEqual(projection().optimizedGeometry,route);
+ project.evidence.find(item=>item.id===obstacle.evidenceId).private=true;
+ assert.equal(projection().optimizedGeometry,undefined);
+});
 test('saved stories keep junction, bend and free endpoint geometry independent from research movement',()=>{const p=sampleProject(),view=p.views[0],c=p.connections[0],j=createJunction(p,c,'to');c.bend={x:300,y:80};const free=newConnection(view.boardId,p.cards[0].id,null,{toPoint:{x:650,y:400}});p.connections.push(free);captureView(p,view);const original=audienceProjection(p,view.id);j.x+=400;c.bend.x+=100;free.toPoint.y+=100;assert.deepEqual(audienceProjection(p,view.id),original);captureView(p,view);assert.notDeepEqual(audienceProjection(p,view.id),original);validateProject(p);});
 test('schema2 migration captures connector geometry without replacing its existing saved card layout',()=>{const p=sampleProject(),v=p.views[0];p.schemaVersion=2;delete v.connectionLayout;delete v.junctionLayout;const old=v.layout[0].x;p.cards[0].x+=100;const q=migrateProject(p);assert.equal(q.views[0].layout[0].x,old);assert(q.views[0].connectionLayout.length);validateProject(q);});
 test('malformed saved connector geometry is rejected and hidden evidence remains excluded',()=>{const p=sampleProject(),v=p.views[0];createJunction(p,p.connections[0],'to');captureView(p,v);p.evidence[0].private=true;assert.equal(audienceProjection(p,v.id).junctions.length,0);v.junctionLayout[0].x=Infinity;assert.throws(()=>validateProject(p));});

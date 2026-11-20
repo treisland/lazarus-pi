@@ -1,3 +1,4 @@
+import {boardSpacing,optimizationSignature,planBoardRoom,planConnectionOptimization} from './connection-optimizer.mjs';
 import {mountWorkspaceCommands} from './workspace-commands.mjs';
 import {applyGumshoeConnections} from './gumshoe-connections-board.mjs';
 import {mountGumshoeJobs} from './gumshoe-jobs-ui.mjs';
@@ -507,6 +508,18 @@ function filteredCards({scope=panel==='list'&&tagUI.filter.scope==='project'?'pr
  });
 }
 
+function visibleBoardCards(){
+ return filteredCards({scope:'board'}).filter(card=>!project.sections.some(section=>section.id===card.sectionId&&section.collapsed));
+}
+
+function selectAllBoardCards(){
+ if(deskOpen||mode!=='research'||panel!=='board')return;
+ selection=visibleBoardCards().map(card=>card.id);
+ selectedKind='card';
+ bulkClaimId='';bulkBranchIds=[];recentBranchSelection=null;
+ renderAll();
+}
+
 function updateBoardToolbar(){
  const filter=tagUI.filter;
  const count=filter.include.length+filter.exclude.length+
@@ -523,6 +536,7 @@ function arrangeBoard(layout, root=safeSelectedCardId()){
  fitBoard({includeCollapsed:true});
 }
 function renderAll(){gumshoe.refreshContext();
+ if(connectionOptimizePreview&&(connectionOptimizePreview.project!==project||connectionOptimizePreview.boardId!==activeBoardId||mode!=='research'||panel!=='board'))closeOptimizer(false);
  if(!project.boards.some(board=>board.id===activeBoardId)){
   activeBoardId=project.boards[0].id;selection=[];
  }
@@ -540,7 +554,7 @@ function renderAll(){gumshoe.refreshContext();
  $('#board-cover').hidden=mode!=='research'||panel!=='board';
  $('#evidence-header-options').hidden=mode!=='research';
  if(['claims','relationships','timeline','research'].includes(panel))$('#analysis-navigation').open=true;
- $('#board-tools').classList.toggle('hidden',mode==='story');for(const id of ['connect','fit','board-selection-actions'])$('#'+id).classList.toggle('hidden',panel!=='board');
+ $('#board-tools').classList.toggle('hidden',mode==='story');for(const id of ['connect','fit','select-all-board','optimize-connections','board-spacing','board-selection-actions'])$('#'+id).classList.toggle('hidden',panel!=='board');
  if(panel!=='preview'){sourceAbort?.abort();sourceAbort=null;sourceCleanup?.();sourceCleanup=null;}
  renderBoards();researchUI.render();updateNavigationButtons();bookmarksUI.render();folderUI.render();
  const names={claims:['Claims','Review assertions, citations and open questions.'],relationships:['Relationships','Manage shared claims, competing accounts and their evidence.'],research:['Keep the investigation current.','Review source changes before adding evidence.'],preview:['Inspect the source.','Read in context, then return to the evidence.'],timeline:['Timeline',''],board:[project.boards.find(board=>board.id===activeBoardId)?.title||'Evidence board',''],sources:['Sources','Keep original sources and precise citations together.'],notebook:['Notebook','Private observations, research questions, and next steps.'],list:['Evidence','A searchable, keyboard-accessible view of your investigation.']};
@@ -560,7 +574,12 @@ function renderAll(){gumshoe.refreshContext();
 }
 let controlZoom=null,zoomControlsFrame=0;
 function transformWorld(){if(controlZoom!==viewport.zoom&&!zoomControlsFrame)zoomControlsFrame=requestAnimationFrame(()=>{zoomControlsFrame=0;renderBoard();});boardNavigation?.schedule();$('#viewport').scrollLeft=0;$('#viewport').scrollTop=0;$('#world').style.transform='translate('+viewport.x+'px,'+viewport.y+'px) scale('+viewport.zoom+')';$('#zoom-label').textContent=(viewport.zoom<.0001?(viewport.zoom*100).toPrecision(2):viewport.zoom<.01?(viewport.zoom*100).toFixed(2):Math.round(viewport.zoom*100))+'%';}
-function visibleGeometry(c){const section=project.sections.find(s=>s.id===c.sectionId&&s.collapsed);return section?{...section,width:Math.min(section.width,300),height:68}:c;}
+function visibleGeometry(c){
+ const section=project.sections.find(s=>s.id===c.sectionId&&s.collapsed);
+ if(section)return {...section,width:Math.min(section.width,300),height:68};
+ const position=connectionOptimizePreview?.boardId===activeBoardId&&connectionOptimizePreview.moves?.[c.id];
+ return position?{...c,...position}:c;
+}
 let bulkSources=new Set(),bulkTargets=new Set(),bulkBranchIds=[],bulkClaimId='',selectionSidesCount=0;
 const bulkTools=document.createElement('div');
 bulkTools.id='bulk-selection-tools';
@@ -746,7 +765,114 @@ function renderBulkInspector(){
  return true;
 }
 
-let connectionPreview=null,anchorHoverId='';
+let connectionPreview=null,anchorHoverId='',connectionOptimizePreview=null;
+const optimizerPanel=document.createElement('section');
+optimizerPanel.id='connection-optimizer-preview';
+optimizerPanel.popover='manual';
+optimizerPanel.setAttribute('aria-label','Connection optimization preview');
+optimizerPanel.innerHTML='<p role="status"></p><button type="button" data-optimizer-cancel>Cancel</button><button type="button" data-optimizer-apply class="primary">Apply optimization</button>';
+document.body.append(optimizerPanel);
+
+function closeOptimizer(redraw=true){
+ if(!connectionOptimizePreview)return;
+ connectionOptimizePreview=null;
+ if(optimizerPanel.matches(':popover-open'))optimizerPanel.hidePopover();
+ if(redraw)renderBoard();
+}
+optimizerPanel.querySelector('[data-optimizer-cancel]').onclick=()=>closeOptimizer();
+optimizerPanel.querySelector('[data-optimizer-apply]').onclick=()=>{
+ const plan=connectionOptimizePreview;
+ if(!plan)return;
+ if(plan.project!==project||plan.boardId!==activeBoardId||plan.signature!==optimizationSignature(project,activeBoardId)){
+  closeOptimizer();toast('The board changed. Preview the optimization again.',true);return;
+ }
+ const board=project.boards.find(board=>board.id===activeBoardId);
+ connectionOptimizePreview=null;
+ optimizerPanel.hidePopover();
+ mutate(()=>{
+  if(plan.moves){
+   for(const card of project.cards)if(plan.moves[card.id])Object.assign(card,plan.moves[card.id]);
+   delete board.connectionOptimization;
+  }else board.connectionOptimization={signature:plan.signature,routes:plan.routes};
+ });
+ toast('Connection optimization applied.');
+};
+
+async function changeBoardSpacing(){
+ const original=project,board=project.boards.find(board=>board.id===activeBoardId);
+ if(!board)return;
+ const result=await form('Board spacing',[{name:'spacing',label:'Spacing for board layouts and Make room',type:'select',value:board.spacing||'comfortable',
+  options:Object.entries(boardSpacing).map(([value,gap])=>({value,label:value[0].toUpperCase()+value.slice(1)+' · '+gap}))}],'Save spacing');
+ if(result&&original===project&&board.id===activeBoardId)mutate(()=>board.spacing=result.spacing);
+}
+
+async function optimizeBoardConnections(){
+ closeOptimizer();
+ const original=project,boardId=activeBoardId;
+ const selectedIds=new Set(selection);
+ const selectionKind=selectedKind;
+ const canScope=selectedIds.size>0&&['card','board-items','connection'].includes(selectionKind);
+ const scope=await form('Optimize connections',[{name:'scope',label:'Connections to optimize',type:'select',value:canScope?'selection':'board',options:[
+  {value:'board',label:'Current board'},...(canScope?[{value:'selection',label:'Current selection'}]:[])
+ ]},{name:'approach',label:'How to optimize',type:'select',value:'routes',options:[
+  {value:'routes',label:'Route lines and labels'},
+  {value:'room',label:'Make room for connections'}
+ ]}],'Preview optimization');
+ if(!scope||project!==original||boardId!==activeBoardId||mode!=='research'||panel!=='board')return;
+ const cards=visibleBoardCards();
+ const obstacles=cards.concat(project.sections.filter(section=>section.boardId===boardId&&section.collapsed)
+  .map(section=>({...section,width:Math.min(300,section.width),height:68})));
+ const visible=new Set(cards.map(card=>card.id));
+ const edges=new Map(project.connections.filter(edge=>edge.boardId===boardId).map(edge=>[edge.id,effectiveConnection(project,edge)]));
+ const rendered=[];
+ for(const row of $$('#connections-layer > [data-connection]')){
+  const edge=edges.get(row.dataset.connection);
+  const path=row.querySelector('path.connection-line');
+  if(!edge||!path)continue;
+  const distance=path.getTotalLength();
+  if(!distance)continue;
+  const samples=Math.max(2,Math.min(16,Math.ceil(distance/45)));
+  const points=Array.from({length:samples+1},(_,i)=>{
+   const {x,y}=path.getPointAtLength(distance*i/samples);
+   return {x,y};
+  });
+  const text=row.querySelector('[data-connection-label=center]');
+  const labelBox=text?.getBBox(),background=row.querySelector('.connection-label-background')?.getBBox();
+  const label=labelBox?{x:labelBox.x+labelBox.width/2,y:Number(text.getAttribute('y'))-(edge.labelSize||12)*.34,
+   width:(background?.width??labelBox.width)+8,height:(background?.height??labelBox.height)+8}:null;
+  const selected=scope.scope==='board'||(selectionKind==='connection'?selectedIds.has(edge.id):connectionIds(edge).some(id=>selectedIds.has(id)));
+  rendered.push({id:edge.id,from:edge.from,to:edge.to,points,label,selected,
+   eligible:selected&&visible.has(edge.from)&&visible.has(edge.to)&&!isBranched(edge)&&!edge.fromDetail&&!edge.toDetail&&!edge.bend&&!edge.bends?.length&&!['manual','direct'].includes(edge.routing)});
+ }
+ const signature=optimizationSignature(project,boardId);
+ const board=project.boards.find(board=>board.id===boardId);
+ let previewText;
+ if(scope.approach==='room'){
+  const fixed=new Set([...edges.values()].filter(edge=>isBranched(edge)||edge.bend||edge.bends?.length||edge.fromDetail||edge.toDetail||['direct','manual'].includes(edge.routing)).flatMap(connectionIds));
+  const candidates=new Set(rendered.filter(edge=>edge.selected).flatMap(edge=>[edge.from,edge.to]));
+  const movable=new Set(cards.filter(card=>candidates.has(card.id)&&!fixed.has(card.id)&&
+   (scope.scope==='board'||selectionKind==='connection'||selectedIds.has(card.id))).map(card=>card.id));
+  const moves=planBoardRoom(obstacles,{movable,gap:boardSpacing[board.spacing],sections:project.sections,corridors:rendered});
+  const count=Object.keys(moves).length;
+  if(!count){toast('No nearby card moves improve the clearance.');return;}
+  connectionOptimizePreview={project,boardId,signature,moves};
+  previewText='Previewing '+count+(count===1?' card move.':' card moves.');
+ }else{
+  const routes=planConnectionOptimization(obstacles,rendered);
+  const count=Object.keys(routes).length;
+  if(!count){toast('No clearer routes or label positions found.');return;}
+  const saved=board.connectionOptimization;
+  const previous=saved?.signature===signature?saved.routes:{};
+  const merged={...previous,...Object.fromEntries(Object.entries(routes).map(([id,route])=>[id,{...previous[id],...route}]))};
+  connectionOptimizePreview={project,boardId,signature,routes:merged};
+  previewText='Previewing '+count+(count===1?' connection.':' connections.');
+ }
+ renderBoard();
+ optimizerPanel.querySelector('[role=status]').textContent=previewText;
+ optimizerPanel.showPopover();
+ optimizerPanel.querySelector('[data-optimizer-apply]').focus();
+}
+
 function renderBoard(){
  renderGumshoePreview();
  if(zoomControlsFrame){cancelAnimationFrame(zoomControlsFrame);zoomControlsFrame=0;}controlZoom=viewport.zoom;
@@ -771,7 +897,7 @@ function renderBoard(){
    node.querySelector('[data-select-section]').setAttribute('aria-pressed',String(selection.includes(node.dataset.section)||!!source||!!target));
    const old=previousSections.get(node.dataset.section);if(old&&!reduced){const width=node.style.width,height=node.style.height;node.style.width=old.width;node.style.height=old.height;requestAnimationFrame(()=>requestAnimationFrame(()=>{node.style.width=width;node.style.height=height;}));}}
  const ranks=new Map(stackedCards(project,activeBoardId).map((c,index)=>[c.id,index+1]));
- const cards=filteredCards({scope:'board'}).filter(c=>!project.sections.some(s=>s.id===c.sectionId&&s.collapsed));
+ const cards=visibleBoardCards().map(visibleGeometry);
  const sourcesById=new Map(project.sources.map(source=>[source.id,source]));
  const markup=cards.map(c=>{
  const source=sourcesById.get(c.sourceId);
@@ -819,6 +945,9 @@ function renderBoard(){
  $('#empty-state').classList.toggle('hidden',project.cards.some(c=>c.boardId===activeBoardId));
  const hiddenPoints=new Set(project.sections.filter(s=>s.collapsed&&s.boardId===activeBoardId).flatMap(s=>sectionJunctions(project,s.id).map(j=>j.id)));
  const routingContext=createRoutingContext(appearanceProject,activeBoardId,connectionGeometry);
+ const boardOptimization=connectionOptimizePreview?.boardId===activeBoardId?connectionOptimizePreview:project.boards.find(board=>board.id===activeBoardId)?.connectionOptimization;
+ const optimized=boardOptimization?.routes&&boardOptimization.signature===optimizationSignature(project,activeBoardId)?boardOptimization.routes:null;
+
  const svg=$('#connections-layer'),controls=$('#connection-controls-layer');svg.replaceChildren();controls.replaceChildren();$('#viewport').dataset.pinStyle=boardConnectionDefaults(appearanceProject,activeBoardId).pinStyle;$('#viewport').dataset.pinVisibility=boardConnectionDefaults(appearanceProject,activeBoardId).pinVisibility;for(const pin of document.querySelectorAll('.pin.connected-anchor'))pin.classList.remove('connected-anchor');
  const ns='http://www.w3.org/2000/svg';const make=(tag,attrs)=>{const e=document.createElementNS(ns,tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);return e;};
  for(const c of cards.filter(c=>selectedKind==='card'&&selection.includes(c.id)))controls.append(make('rect',{x:c.x-4/viewport.zoom,y:c.y-4/viewport.zoom,width:c.width+8/viewport.zoom,height:c.height+8/viewport.zoom,rx:10,fill:'none',stroke:'var(--accent)','stroke-width':1.5/viewport.zoom,class:'card-selection-outline'}));
@@ -826,14 +955,23 @@ function renderBoard(){
  for(const c of cards.filter(c=>selectedKind==='card'&&selection.includes(c.id))){const grip=layer.querySelector('[data-resize="'+c.id+'"]'),r=grip?.getBoundingClientRect(),v=$('#viewport').getBoundingClientRect();if(r){const x=(r.x-v.x-viewport.x)/viewport.zoom,y=(r.y-v.y-viewport.y)/viewport.zoom,w=r.width/viewport.zoom,h=r.height/viewport.zoom,g=make('g',{'data-board-resize':c.id,class:'board-resize-overlay','aria-hidden':'true'});g.append(make('rect',{x,y,width:w,height:h,fill:'transparent',stroke:'var(--accent)','stroke-width':1/viewport.zoom,rx:2}),make('path',{d:'M '+(x+w*.35)+' '+(y+h*.8)+' L '+(x+w*.8)+' '+(y+h*.35)+' M '+(x+w*.6)+' '+(y+h*.8)+' L '+(x+w*.8)+' '+(y+h*.6),stroke:'var(--accent)','stroke-width':1.5/viewport.zoom}));controls.append(g);}}
  const visibleEdges=project.connections.filter(c=>c.boardId===activeBoardId&&peopleUI.matchesConnection(effectiveConnection(appearanceProject,c))&&!hiddenPoints.has(c.from)&&!hiddenPoints.has(c.to)).sort((a,b)=>Number(selection.includes(a.id))-Number(selection.includes(b.id)));
  const bundled=renderBulkBranches(svg,make,appearanceProject,visibleEdges,cards);
+ const focusedConnections=new Set(selection);
+ const nearbyCards=new Set(selection);
+ if(viewport.zoom<.48&&selection.length)for(const edge of visibleEdges){
+  const ids=connectionIds(edge);
+  if(focusedConnections.has(edge.id)||ids.some(id=>focusedConnections.has(id)))for(const id of ids)nearbyCards.add(id);
+ }
+ $('#viewport').classList.toggle('board-label-overview',viewport.zoom<.48);
+
  for(const raw of visibleEdges){if(bundled.has(raw.id))continue;const c=effectiveConnection(appearanceProject,raw);
  const ca=endpointItem(project,c.from)||{title:'Free endpoint'},cb=endpointItem(project,c.to)||{title:'Free endpoint'};if(ca.attributes?.archived||cb.attributes?.archived)continue;if(peopleUI.active()&&((ca.evidenceId&&!peopleUI.matches(ca))||(cb.evidenceId&&!peopleUI.matches(cb))))continue;
  const ids=connectionIds(c), branched=isBranched(c);
  if(branched&&ids.some(id=>{const card=resolvedCard(project,id);return card.attributes?.archived||(peopleUI.active()&&!peopleUI.matches(card));}))continue;
  if(search&&!cards.some(x=>ids.includes(x.id)))continue;
  if(ca.sectionId&&ca.sectionId===cb.sectionId&&project.sections.some(s=>s.id===ca.sectionId&&s.collapsed)&&(!branched||ids.every(id=>resolvedCard(project,id).sectionId===ca.sectionId)))continue;
- const a=endpointPosition(project,c,'from',connectionGeometry),b=endpointPosition(project,c,'to',connectionGeometry),branch=branched?branchGeometry(c,(end,id,index)=>!index&&c[end+'Detail']?endpointPosition(project,c,end,connectionGeometry):anchor(visibleGeometry(resolvedCard(project,id)),branchAnchor(c,end)),cards.filter(card=>!ids.includes(card.id))):null,
- d=branch?.path||routedPath(project,c,connectionGeometry,routingContext),g=make('g',{'data-connection':c.id,role:'button',tabindex:0,'aria-label':(c.label||'Connection')+' from '+(branched?endpointLabel(project,c,'from'):ca.title)+' to '+(branched?endpointLabel(project,c,'to'):cb.title)});
+ const planned=optimized?.[c.id],points=planned?.points;
+ const a=points?.[0]||endpointPosition(project,c,'from',connectionGeometry),b=points?.at(-1)||endpointPosition(project,c,'to',connectionGeometry),branch=branched?branchGeometry(c,(end,id,index)=>!index&&c[end+'Detail']?endpointPosition(project,c,end,connectionGeometry):anchor(visibleGeometry(resolvedCard(project,id)),branchAnchor(c,end)),cards.filter(card=>!ids.includes(card.id))):null,
+ d=branch?.path||(points?points.map(({x,y},index)=>(index?'L ':'M ')+x+' '+y).join(' '):routedPath(project,c,connectionGeometry,routingContext)),g=make('g',{'data-connection':c.id,role:'button',tabindex:0,'aria-label':(c.label||'Connection')+' from '+(branched?endpointLabel(project,c,'from'):ca.title)+' to '+(branched?endpointLabel(project,c,'to'):cb.title)});
  const hit=make('path',{d,stroke:'transparent','stroke-width':18,fill:'none',class:'connection-hit'});g.append(hit);
  if(selection.includes(c.id))g.append(make('path',{d,stroke:'#90cbbd','stroke-width':c.width+8,fill:'none',opacity:.4,class:'connection-selection-halo'}));
  if(c.style==='yarn')g.append(make('path',{d,stroke:c.color,'stroke-width':c.width+3,fill:'none',opacity:.22}));
@@ -847,8 +985,9 @@ function renderBoard(){
  g.append(make('path',{d:'M '+(x-size*Math.cos(angle-.5))+' '+(y-size*Math.sin(angle-.5))+' L '+x+' '+y+' L '+(x-size*Math.cos(angle+.5))+' '+(y-size*Math.sin(angle+.5)),fill:'none',stroke:c.color,'stroke-width':c.width}));
  }}
  svg.append(g);
- const labelPoint=branch?branchLabelPoint(c,middle):middle;
+ const labelPoint=branch?branchLabelPoint(c,middle):planned?.label||middle;
  renderConnectionLabels(g,c,labelPoint,guide,branch,{statusFallback:peopleUI.active()});
+ if(focusedConnections.has(c.id)||ids.some(id=>nearbyCards.has(id)))g.classList.add('nearby-connection');
  if(selection.includes(c.id)&&branchCandidates(raw).length){
    for(const [index,end] of connectionSides.entries()){
      if(sideIds(raw,end).length>=branchLimit)continue;
@@ -2119,6 +2258,9 @@ document.addEventListener('click',e=>run(async()=>{
  case'undo':project=history.undo(project);changed();renderAll();refreshAudioHistory();break;
  case'redo':project=history.redo(project);changed();renderAll();refreshAudioHistory();break;
  case'fit':fitBoard();break;
+ case'select-all-board':selectAllBoardCards();break;
+ case'optimize-connections':await optimizeBoardConnections();break;
+ case'board-spacing':await changeBoardSpacing();break;
  case'zoom-in':zoom(1.15);break;
  case'zoom-out':zoom(1/1.15);break;
  case'appearance-settings':workspaceAppearance.show();break;
@@ -2366,8 +2508,24 @@ function endDrag(event){
 }
 function renderConnectionLegend(displayProject=project){let host=$('#connection-legend');if(!host){host=document.createElement('div');host.id='connection-legend';$('#viewport').append(host);}host.replaceChildren();for(const item of displayProject.boards.find(b=>b.id===activeBoardId)?.connectionLegend||[]){const row=document.createElement('div'),line=document.createElement('span');line.className='legend-style '+(item.style||'clean');line.style.color=item.color;row.append(line,document.createTextNode(item.name));host.append(row);}host.hidden=!host.childElementCount;}
 $('#viewport').addEventListener('pointerup',endDrag);$('#viewport').addEventListener('pointercancel',cancelGesture);
-$('#viewport').addEventListener('wheel',e=>{if(e.target.closest('audio,video,.card-media'))return;const body=e.target.closest('.gumshoe-fitted-card > p');if(body&&!e.ctrlKey&&!e.metaKey&&body.scrollHeight>body.clientHeight)return;e.preventDefault();const r=$('#viewport').getBoundingClientRect();if(e.ctrlKey||e.metaKey)zoom(Math.exp(-e.deltaY*.003),{x:e.clientX-r.left,y:e.clientY-r.top});else{viewport.x-=e.deltaX;viewport.y-=e.deltaY;transformWorld();}},{passive:false});
+$('#viewport').addEventListener('wheel',event=>{
+ if(event.target.closest('audio,video,.card-media'))return;
+ const body=event.target.closest('.gumshoe-fitted-card > p');
+ if(body&&!event.ctrlKey&&!event.metaKey&&body.scrollHeight>body.clientHeight)return;
+ event.preventDefault();
+ const rect=$('#viewport').getBoundingClientRect();
+ const unit=event.deltaMode===1?16:event.deltaMode===2?rect.height:1;
+ if(event.shiftKey||Math.abs(event.deltaX)>Math.abs(event.deltaY)){
+  viewport.x-=event.deltaX*unit;
+  viewport.y-=event.deltaY*unit;
+  transformWorld();
+ }else if(event.deltaY){
+  const delta=Math.max(-500,Math.min(500,event.deltaY*unit));
+  zoom(Math.exp(-delta*.002),{x:event.clientX-rect.left,y:event.clientY-rect.top});
+ }
+},{passive:false});
 document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&connectionOptimizePreview){e.preventDefault();closeOptimizer();return;}
  if(e.key==='Escape'&&document.querySelector('.board-tool-popover:popover-open,#bulk-selection-menu:popover-open'))return;
  if(document.querySelector('.project-files-dialog[open],#workspace-appearance-dialog[open],#connection-defaults-dialog[open],.association-dialog[open]')&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();return;}
  if(e.key==='Escape'&&drag){e.preventDefault();cancelGesture();return;}
@@ -2408,6 +2566,9 @@ document.addEventListener('keydown',e=>{
  }
  const editing=e.target.matches('input,textarea,select')||!!e.target.closest('audio,video')||!!document.querySelector('dialog[open]');if(editing)return;
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();run(saveProject);return;}
+ if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='a'&&mode==='research'&&panel==='board'&&!e.target.closest('[contenteditable]:not([contenteditable=false]),#gumshoe-panel,#gumshoe-jobs')){
+  e.preventDefault();selectAllBoardCards();return;
+ }
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();project=e.shiftKey?history.redo(project):history.undo(project);changed();renderAll();refreshAudioHistory();return;}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&selectedKind==='card'){e.preventDefault();mutate(()=>selection=duplicateCards(project,selection));return;}
  if(e.key.toLowerCase()==='c'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&mode==='research'&&panel==='board'&&selectionSidesCount){e.preventDefault();run(()=>openBulkDialog(false));return;}
@@ -2855,7 +3016,7 @@ const commandGroups={
   command('Undo',clickCommand('#undo'),()=>history.past.length?'':'No changes to undo.','Ctrl+Z'),
   command('Redo',clickCommand('#redo'),()=>history.future.length?'':'No changes to redo.','Ctrl+Shift+Z'),
   command('Find in investigation…',()=>findInvestigation(),null,'Ctrl+K'),
-  command('Select all board cards',()=>{selection=filteredCards({scope:'board'}).map(card=>card.id);selectedKind='card';renderAll();},boardRequired),
+  command('Select all board cards',selectAllBoardCards,boardRequired,'Ctrl+A'),
   command('Clear selection',()=>select(null),()=>selection.length?'':'Nothing is selected.')
  ],
  View:[
@@ -2873,6 +3034,8 @@ const commandGroups={
   command('Add evidence…',()=>boardToolbar.addButton.click(),boardRequired),
   command('Connect selected cards',connectSelection,needsTwoCards),
   command('Arrange board…',clickCommand('#board-layout'),boardRequired),
+  command('Optimize connections…',()=>run(optimizeBoardConnections),boardRequired),
+  command('Board spacing…',()=>run(changeBoardSpacing),boardRequired),
   command('Fit board',()=>fitBoard(),boardRequired),
   command('Fit selection',()=>boardNavigation.fitSelection(),needsCard)
  ],
@@ -2893,7 +3056,7 @@ const commandGroups={
  ],
  Help:[
   command('Command palette…',()=>workspaceCommands.openPalette(),null,'Ctrl+Shift+P'),
-  command('Keyboard shortcuts',()=>showHelp('Keyboard shortcuts','Ctrl+Shift+P  Command palette\nCtrl+K  Find in investigation\nCtrl+S  Save project\nCtrl+Z  Undo\nCtrl+Shift+Z  Redo\nCtrl+Shift+F  Toggle Focus mode')),
+  command('Keyboard shortcuts',()=>showHelp('Keyboard shortcuts','Ctrl+Shift+P  Command palette\nCtrl+K  Find in investigation\nCtrl+A  Select all visible board cards\nCtrl+S  Save project\nCtrl+Z  Undo\nCtrl+Shift+Z  Redo\nCtrl+Shift+F  Toggle Focus mode')),
   command('About Lazarus PI',()=>showHelp('About Lazarus PI','Visual investigations and storytelling · '+$('.sidebar-footer span:last-child').textContent)),
   command('Open sample investigation',clickCommand('[data-file=sample]')),
   command('Gumshoe guide',()=>run(()=>window.desktop.openResearchURL('https://github.com/treisland/lazarus-pi/blob/feature/workspace-command-menu/docs/gumshoe-milestones.md')))

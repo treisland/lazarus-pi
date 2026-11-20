@@ -1,4 +1,5 @@
 import {sideIds} from './branching-connections.mjs';
+import {boardSpacing} from './connection-optimizer.mjs';
 
 export const boardLayouts = [
   ['freeform', 'Freeform', 'M2 4h3m8 8h3M4 14h3M11 3h3'],
@@ -7,7 +8,6 @@ export const boardLayouts = [
   ['radial', 'Radial', 'M9 9 3 3m6 6 6-6M9 9l6 6M9 9l-6 6'],
   ['circular', 'Circular', 'M9 2l7 5-3 8H5L2 7Z']
 ];
-const gap = 80;
 const coordinateLimit = 100000;
 
 function ranks(graph, root, radial) {
@@ -47,7 +47,7 @@ function byRank(items) {
   return [...rows].sort(([a], [b]) => a - b);
 }
 
-function grid(items, horizontal, start) {
+function grid(items, horizontal, start, gap) {
   const primary = horizontal ? 'width' : 'height';
   const cross = horizontal ? 'height' : 'width';
   let offset = start;
@@ -65,7 +65,7 @@ function grid(items, horizontal, start) {
   return positions;
 }
 
-function rings(items) {
+function rings(items, gap) {
   let radius = 0, previousSize = 0;
   return byRank(items).flatMap(([rank, ring]) => {
     const size = Math.max(...ring.map(item => Math.hypot(item.width, item.height)));
@@ -98,6 +98,7 @@ export function validateBoardLayout(board) {
 export function planBoardLayout(project, boardId, mode, root) {
   const board = project.boards.find(board => board.id === boardId);
   if (!board || !layouts.has(mode)) throw Error('Invalid board layout.');
+  const gap = boardSpacing[board.spacing] ?? boardSpacing.comfortable;
   const items = collections.flatMap(key => (project[key] || []).filter(item => item.boardId === boardId));
   if (mode === 'freeform') {
     const saved = new Map((board.arrangement?.freeform || []).map(point => [point.id, point]));
@@ -134,13 +135,13 @@ export function planBoardLayout(project, boardId, mode, root) {
   const loose = nodes.filter(node => !levels.has(node.id));
   const horizontal = mode === 'left-right';
   let positions;
-  if (mode === 'circular') positions = rings(nodes.map(node => ({...node, rank: 0})));
+  if (mode === 'circular') positions = rings(nodes.map(node => ({...node, rank: 0})), gap);
   else {
-    positions = mode === 'radial' ? rings(ranked) : grid(ranked, horizontal, 0);
+    positions = mode === 'radial' ? rings(ranked, gap) : grid(ranked, horizontal, 0, gap);
     const axis = horizontal ? 'x' : 'y', size = horizontal ? 'width' : 'height';
     const end = positions.length ? Math.max(...positions.map(node => node[axis] + node[size])) + gap * 2 : 0;
     const columns = Math.ceil(Math.sqrt(loose.length));
-    positions.push(...grid(loose.map((node, i) => ({...node, rank: Math.floor(i / columns)})), horizontal, end));
+    positions.push(...grid(loose.map((node, i) => ({...node, rank: Math.floor(i / columns)})), horizontal, end, gap));
   }
 
   const minX = Math.min(...positions.map(node => node.x)), maxX = Math.max(...positions.map(node => node.x + node.width));
