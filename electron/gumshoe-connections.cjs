@@ -41,7 +41,7 @@ function gumshoeConnections(profile, safeStorage) {
   async function get(provider) {
     if (!['ollama', 'openai', 'anthropic', 'firecrawl', 'brave', 'elevenlabs'].includes(provider)) throw new Error('Select a connection.');
     const record = (await read())[provider];
-    if (!record) throw new Error('Save this connection in Gumshoe settings first.');
+    if (!record) throw new Error('Save this connection in Watson settings first.');
     const key = record.secret
       ? (await safeStorage.decryptStringAsync(Buffer.from(record.secret, 'base64'))).result : undefined;
     return { settings: record.settings, key };

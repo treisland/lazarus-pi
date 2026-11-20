@@ -108,7 +108,7 @@ function gumshoeClip(token){
 }
 handle('gumshoe:voice-export',async token=>{
  const clip=gumshoeClip(token);
- const result=await dialog.showSaveDialog(editor,{title:'Export Gumshoe audio',defaultPath:'Gumshoe briefing.mp3',filters:[{name:'MP3 audio',extensions:['mp3']}]});
+ const result=await dialog.showSaveDialog(editor,{title:'Export Watson audio',defaultPath:'Watson briefing.mp3',filters:[{name:'MP3 audio',extensions:['mp3']}]});
  if(result.canceled||!result.filePath)return false;
  if(gumshoeClip(token)!==clip)throw Error('The investigation changed.');
  await atomicWrite(result.filePath,clip.bytes);
@@ -146,7 +146,7 @@ handle('gumshoe:test',async provider=>{
 });
 handle('gumshoe:cancel',()=>{gumshoeJob?.abort();});
 handle('gumshoe:jobs-run',async input=>{
- if(gumshoeJob)throw Error('Gumshoe is already working.');
+ if(gumshoeJob)throw Error('Watson is already working.');
  const controller=new AbortController();gumshoeJob=controller;
  const sender=editor.webContents;
  try{
@@ -173,7 +173,7 @@ handle('gumshoe:run',async input=>{
    const stage=input?.mode!=='chat'&&{draft:'Draft findings',check:'Check citations',organize:'Organize board'}[phase];
    throw Error(stage?stage+' · '+error.message:error.message);
   }
-  throw Error('Gumshoe could not complete the run. Check the connection and whether your sources contain readable text.');
+  throw Error('Watson could not complete the run. Check the connection and whether your sources contain readable text.');
  }finally{gumshoeJob=null;}
 });
 const drafts=new Drafts(store,profile),caseDesk=new CaseDeskCatalog(profile,{thumbnail:safeCaseThumbnail});

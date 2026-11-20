@@ -27,7 +27,7 @@ function statusChip(status) {
   return chip;
 }
 
-export function mountInvestigationClaims({host, project, mutate, form, run, openSource, openEvidence, openClaim, openRelationship}) {
+export function mountInvestigationClaims({host, project, mutate, form, run, openSource, openEvidence, openClaim, openRelationship, askWatson}) {
   let query = '', lastProject = null;
   let view = 'claims', scope = 'all', statusFilter = '', previousSelection = null;
   const button = (label, action, primary = false) => {
@@ -343,6 +343,7 @@ export function mountInvestigationClaims({host, project, mutate, form, run, open
       }));
     if (hypothesis(claim)) header.append(button('Attach', () => editLink(claim), true));
     container.append(el('h2', claim.title), header);
+    container.append(button('Ask Watson',()=>askWatson(claim)));
     if (claim.rationale) container.append(el('p', claim.rationale, 'statement-words'));
     claim.citations.forEach(citation => {
       const row = el('div', '', 'investigation-actions');

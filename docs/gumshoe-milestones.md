@@ -1,18 +1,20 @@
-# Gumshoe guide
+# Watson guide
 
-Open **Gumshoe** in an investigation. Use **Chat** to ask questions, **Investigation** to build a board, **Connections** to review relationships, or **Claims** to draft claims and hypotheses. For recurring research, see the [Jobs guide](gumshoe-jobs.md).
+Open **Watson** in an investigation. Use **Chat** to ask questions, **Investigation** to build a board, **Connections** to review relationships, or **Claims** to draft claims and hypotheses. For recurring research, see the [Jobs guide](gumshoe-jobs.md).
+
+Use **Ask Watson** from a source, on selected board cards, in the evidence inspector, or while reviewing a claim. In the Notebook, choose the whole note or select a passage first. Chat shows the attached items and destination model before you send. Saved captures are used directly and uncaptured links are fetched when you submit the question.
 
 ## Use saved sources
 
-1. Open **Gumshoe → Evidence → Add a saved source**.
+1. Open **Watson → Evidence → Saved sources**.
 2. Search by title or URL, choose a link under **Saved web links**, and click **Add source**. It appears under **Attached sources**, where you can also remove it from the run.
-3. Start the workflow you want. Gumshoe fetches up to five distinct public URLs in a run.
+3. Start the workflow you want. Watson fetches up to five distinct public URLs in a run.
 
-You can also select a web link in **Sources** or select a card on the board, then click **Attach selected evidence** in Gumshoe. Use the Evidence tab to review the selected scope, attached sources, and what the configured provider receives.
+You can also select a web link in **Sources** or select a card on the board, then click **Attach selected evidence** in Watson. Use the Evidence tab to review the selected scope, attached sources, and what the configured provider receives.
 
 ## Generate an evidence board
 
-For a shortcut from **Sources**, select a saved public web link and choose **Research → Generate board**. Gumshoe attaches the link and runs against the current board. You can also search for **Generate board** in the command palette with **Ctrl+Shift+P**. Choose **Research → Review last Gumshoe run** to return to a draft or claim proposal that still needs review.
+For a shortcut from **Sources**, select a saved public web link and choose **Research → Generate board**. Watson attaches the link and runs against the current board. You can also search for **Generate board** in the command palette with **Ctrl+Shift+P**. Choose **Research → Review last Watson run** to return to a draft or claim proposal that still needs review.
 
 Open **Investigation** after choosing your evidence or attaching sources. A research question can steer the results.
 
@@ -25,21 +27,21 @@ Generated evidence cards start private and generated links start unverified. Ope
 
 ## Review connection labels
 
-Gumshoe proposes short directional labels. For a link from Zeus to Hercules, **Father of** makes the relationship clear when the evidence supports it. Gumshoe drops suggestions that only repeat an endpoint card’s title.
+Watson proposes short directional labels. For a link from Zeus to Hercules, **Father of** makes the relationship clear when the evidence supports it. Watson drops suggestions that only repeat an endpoint card’s title.
 
-For a connection already on the board, use the card’s context menu to open **Connect evidence with Gumshoe**, then choose **Re-evaluate existing**. Review the proposed label and passage before applying it. You can also edit labels in the investigation draft before applying the selected changes.
+For a connection already on the board, use the card’s context menu to open **Connect evidence with Watson**, then choose **Re-evaluate existing**. Review the proposed label and passage before applying it. You can also edit labels in the investigation draft before applying the selected changes.
 
 ## Save a claim or hypothesis
 
-1. Open **Gumshoe → Claims** and choose **Draft claims**.
-2. Choose **Add to Claims** for a proposal that passes Gumshoe’s checks. If you see **Needs review**, choose **Save as open hypothesis**. Matched passages are attached as context, and the hypothesis includes a follow-up to verify the evidence and assign its role.
+1. Open **Watson → Claims** and choose **Draft claims**.
+2. Choose **Add to Claims** for a proposal that passes Watson’s checks. If you see **Needs review**, choose **Save as open hypothesis**. Matched passages are attached as context, and the hypothesis includes a follow-up to verify the evidence and assign its role.
 3. Choose **Open in Claims** to find the saved item. Open hypotheses appear under **Claims → Hypotheses**.
 
-Changing a card from **Unreviewed** to **Documented** updates the evidence record. Gumshoe checks the proposed claim and its citations separately. Proposals appear in Claims or Hypotheses after you save them.
+Changing a card from **Unreviewed** to **Documented** updates the evidence record. Watson checks the proposed claim and its citations separately. Proposals appear in Claims or Hypotheses after you save them.
 
 ## Read a partial reply
 
-If the model reaches its output limit, Gumshoe can show the text it received as a **Partial reply** with citations and findings still unverified. Open **Run details** to see token usage. You can retry with a narrower question or a different model.
+If the model reaches its output limit, Watson can show the text it received as a **Partial reply** with citations and findings still unverified. Open **Run details** to see token usage. You can retry with a narrower question or a different model.
 
 ## Implementation milestones
 
@@ -53,7 +55,7 @@ The alpha uses direct cloud adapters and local Ollama. It keeps external agent d
 
 ## Real-provider testing
 
-Open a case, then open **Gumshoe → AI and research connections**.
+Open a case, then open **Watson → AI and research connections**.
 
 - **OpenAI or Anthropic** — Select the provider, enter a model ID your account can use, paste the API key, save, and test. Testing sends a short synthetic prompt. Choose the saved provider in the composer before starting a run.
 - **Ollama** — Start the Ollama server, select Ollama, and list installed models or enter a model ID. The connection uses loopback and defaults to port 11434. Whether inference stays local depends on the model and server configuration.

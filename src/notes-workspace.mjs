@@ -1,6 +1,6 @@
 import {ensureNotes,createNote,updateNote,relatedNotes,noteTimestamp} from './notes-model.mjs';
 const el=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
-export function mountNoteWorkspace({panel,textarea,getProject,getBoard,saveStatus,mutate,desktop,onContext,onRecord,onDelete,onAssociate,onExcerpt,onRender}){
+export function mountNoteWorkspace({panel,textarea,getProject,getBoard,saveStatus,mutate,desktop,onContext,onRecord,onDelete,onAssociate,onExcerpt,onRender,onAsk}){
  let draft=null,activeId=null,query='',archived=false,docked=false,origin=null,clipKey='',clipsGeneration=0;
  const editor=el('div',undefined,'note-editor'),head=el('div',undefined,'note-editor-heading'),title=el('input');title.id='note-title';title.maxLength=200;title.setAttribute('aria-label','Note title');const pin=el('button','Pin'),archive=el('button','Archive'),context=el('div',undefined,'note-context'),clips=el('div',undefined,'note-clips'),record=el('button','● Record voice note');record.id='record-note';head.append(title,pin,archive);for(const node of [...panel.children])editor.append(node);const board=el('select'),destination=el('label','Board','note-destination');
  board.setAttribute('aria-label','Board');
@@ -97,10 +97,19 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,saveStatu
   }
  });
  const excerpt=editor.querySelector('#note-to-card');
- function updateExcerpt(){excerpt.hidden=!!draft||textarea.hidden||(docked&&textarea.selectionStart===textarea.selectionEnd);}
+ const askNote=el('button','Ask Watson about this note'), askSelection=el('button','Ask Watson about selection');
+ askNote.type=askSelection.type='button';
+ askNote.onclick=()=>onAsk(current(),current().text,false);
+ askSelection.onclick=()=>onAsk(current(),textarea.value.slice(textarea.selectionStart,textarea.selectionEnd),true);
+ excerpt.after(askNote,askSelection);
+ function updateExcerpt(){
+  excerpt.hidden=!!draft||textarea.hidden||(docked&&textarea.selectionStart===textarea.selectionEnd);
+  askSelection.hidden=textarea.hidden||textarea.selectionStart===textarea.selectionEnd;
+ }
  const modes=editor.querySelector('.notebook-modes');
  modes.addEventListener('click',updateExcerpt);
  for(const event of ['select','input','keyup','pointerup'])textarea.addEventListener(event,updateExcerpt);
+ updateExcerpt();
  record.onclick=()=>onRecord(current());
  return {render,current,write,isDraft:()=>!!draft,open,takeNote,related,refreshList:renderList,reset(){stopClips();draft=null;activeId=null;query='';search.value='';archived=false;check.checked=false;kind.value='all';sort.value='updated';scope.value='';origin=null;if(docked){docked=false;panel.append(editor);dock.hidden=true;}},excerpt(){if(draft||textarea.hidden)return;const text=textarea.value.slice(textarea.selectionStart,textarea.selectionEnd);onExcerpt(current(),text);}};
 }

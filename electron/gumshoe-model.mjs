@@ -62,7 +62,7 @@ export async function runModel(settings, key, request) {
     if (request.signal?.aborted || error instanceof GumshoeModelError) throw error;
     const status = error.statusCode;
     if (timeout.aborted) throw new GumshoeModelError('The model timed out. Try again with a smaller evidence selection.');
-    if (status === 401 || status === 403) throw new GumshoeModelError('The model provider rejected access. Check the API key and permissions in Gumshoe settings.');
+    if (status === 401 || status === 403) throw new GumshoeModelError('The model provider rejected access. Check the API key and permissions in Watson settings.');
     if (status === 429) throw new GumshoeModelError('The model provider hit a rate or quota limit. Wait and retry, or switch models.');
     if (status === 400 || status === 404) throw new GumshoeModelError('The model provider rejected the request. Check the configured model or reduce the evidence included.');
     if (error.usage) request.onUsage?.(tokenUsage(error.usage));
@@ -70,7 +70,7 @@ export async function runModel(settings, key, request) {
     if (error instanceof SyntaxError || error.name === 'ZodError' || /NoObjectGenerated|TypeValidation|JSONParse/.test(error.name || '')) {
       throw new GumshoeModelError('The model returned an incomplete or invalid structured reply. Retry or switch models.');
     }
-    throw new GumshoeModelError(streamed ? 'The model stopped sending its reply before it finished. Retry or switch models.' : 'The model connection failed. Check the provider in Gumshoe settings and retry.');
+    throw new GumshoeModelError(streamed ? 'The model stopped sending its reply before it finished. Retry or switch models.' : 'The model connection failed. Check the provider in Watson settings and retry.');
   }
 }
 

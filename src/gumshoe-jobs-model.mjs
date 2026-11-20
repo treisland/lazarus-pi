@@ -93,11 +93,11 @@ function validateJob(job) {
 export function validateJobs(project) {
   const state = project.gumshoeJobs;
   if (state === undefined) return;
-  check(state.version === 1 && Array.isArray(state.jobs) && state.jobs.length <= 100, 'Invalid Gumshoe Jobs workspace.');
+  check(state.version === 1 && Array.isArray(state.jobs) && state.jobs.length <= 100, 'Invalid Watson Jobs workspace.');
   const ids = new Set();
   for (const job of state.jobs) {
     validateJob(job);
-    check(!ids.has(job.id), 'Duplicate Gumshoe job.');
+    check(!ids.has(job.id), 'Duplicate Watson job.');
     ids.add(job.id);
   }
 }

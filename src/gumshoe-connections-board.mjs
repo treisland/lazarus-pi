@@ -79,10 +79,10 @@ export function applyGumshoeConnections(project, boardId, origin, proposals) {
       else {
         edge.label = label;
         edge.relationshipType = relationshipType;
-        edge.notes = [edge.notes, 'Gumshoe review: ' + reason + '\n“' + quote + '”'].filter(Boolean).join('\n\n').slice(-2000);
+        edge.notes = [edge.notes, 'Watson review: ' + reason + '\n“' + quote + '”'].filter(Boolean).join('\n\n').slice(-2000);
       }
     } else if (!edges.length) {
-      next.connections.push(newConnection(boardId, from, target, { label, relationshipType, certainty: 'unverified', notes: 'Suggested by Gumshoe. ' + reason + '\n“' + quote + '”' }));
+      next.connections.push(newConnection(boardId, from, target, { label, relationshipType, certainty: 'unverified', notes: 'Suggested by Watson. ' + reason + '\n“' + quote + '”' }));
     }
   }
   return validateProject(next);

@@ -75,7 +75,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       if (stillCurrent()) updateJob(job.id, current => recordJobRun(current, result));
     } catch {
       if (stillCurrent()) updateJob(job.id, current => recordJobRun(current, { captures: [], checked: 0,
-        errors: [{ resource: 'Job run', message: 'Gumshoe was busy or could not complete the run. Try Run now.' }] }));
+        errors: [{ resource: 'Job run', message: 'Watson was busy or could not complete the run. Try Run now.' }] }));
     } finally {
       if (active === owner) { active = null; progress = ''; refresh(); }
     }
@@ -155,7 +155,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     settings.append(make('p', 'Jobs run while this case is open. Intervals start after each run finishes. Daily and weekday jobs use local time.'));
     const resources = structuredClone(job?.resources || preset.resources || []);
     if (resources.some(item => item.capture === 'transcript') && !connections.firecrawl?.hasKey) {
-      status.textContent = 'Save a Firecrawl key under Gumshoe settings → Research sources before running this watch.';
+      status.textContent = 'Save a Firecrawl key under Watson settings → Research sources before running this watch.';
     }
     const resourceList = make('div');
     const addResource = button('Add resource', async () => {
@@ -222,7 +222,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     refreshSearchProviders();
     discovery.open = Boolean(job?.discovery);
     discovery.append(make('summary', 'Web search'), label('Search provider', backend), label('Discovery query', query), label('Approved domain', domain),
-      label('Maximum results', limit), make('p', 'Set up Brave Search or Firecrawl in Gumshoe settings, or select a compatible OpenAI model. Web crawl jobs need a search query and approved domain.'));
+      label('Maximum results', limit), make('p', 'Set up Brave Search or Firecrawl in Watson settings, or select a compatible OpenAI model. Web crawl jobs need a search query and approved domain.'));
     sourcePanel.append(make('h3', 'Resources'), resourceList, addResource, label('Import text excerpt', importer), discovery,
       make('p', 'Selected resources and case comparison context are sent to the job model during analysis. Firecrawl receives the URLs you assign to it.'));
     renderResources();
@@ -234,7 +234,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       try {
         if (query.value.trim()) {
           if (backend.value === 'model' && provider.value !== 'openai') throw new Error('Choose a saved OpenAI model for model web search.');
-          if (backend.value !== 'model' && !connections[backend.value]?.hasKey) throw new Error('Save a key for the selected search provider in Gumshoe settings.');
+          if (backend.value !== 'model' && !connections[backend.value]?.hasKey) throw new Error('Save a key for the selected search provider in Watson settings.');
         }
         const enabled = [...output].filter(([, check]) => check.checked).map(([id]) => id);
         if (task.value !== 'capture' && enabled.some(id => id !== 'capture') && !provider.value) throw new Error('Choose a saved model connection.');
@@ -329,7 +329,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     return line;
   }
   function render() {
-    heading.textContent = 'Gumshoe Jobs';
+    heading.textContent = 'Watson Jobs';
     status.textContent = progress;
     body.replaceChildren(button('New job', () => editor(), true));
     const jobs = current();

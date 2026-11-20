@@ -181,3 +181,6 @@
 #gumshoe-panel [data-workflow-actions] .gumshoe-actions { justify-content: flex-start; }
 #gumshoe-panel [data-review-menu] { position: relative; }
 .gumshoe-review-menu { position: absolute; z-index: 1; inset-inline-start: 0; display: grid; width: max-content; gap: 4px; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+#gumshoe-panel:has([data-composer-attachments]:not([hidden])) { z-index:81; }
+[data-composer-attachments] { display:flex; flex-wrap:wrap; gap:4px; flex-basis:100%; }
+[data-context-destination] { flex-basis:100%; color:var(--muted); }

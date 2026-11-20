@@ -13,10 +13,11 @@ export function savedWebContext(source, isPrivate = false) {
   const current = publicLink(source?.url);
   const capture = current && source?.webCaptures?.findLast(item => !item.requestedUrl || current === item.requestedUrl);
   if (capture) return {title:capture.title,text:capture.text,projectSourceId:source.id,capturedAt:capture.capturedAt,
+    references:('Captured '+capture.capturedAt+' from '+capture.url).slice(0,600),
     private:Boolean(isPrivate || source.gumshoeJobPrivate || source.privateNoteId)};
 }
 
-export function gumshoeContext({ project, boardId, selection, selectedKind }, scope, attachedIds = [], { includePrivate = false, explicitContext = false } = {}) {
+export function gumshoeContext({ project, boardId, selection, selectedKind }, scope, attachedIds = [], { includePrivate = false, explicitContext = false, includeLinkedSources = true } = {}) {
   const placements = project.cards.filter(card => card.boardId === boardId);
   const evidenceIds = scope === 'case' ? [...project.evidence].reverse().map(item => item.id)
     : scope === 'board' ? [...placements].reverse().map(item => item.evidenceId)
@@ -44,7 +45,7 @@ export function gumshoeContext({ project, boardId, selection, selectedKind }, sc
     const named = explicitContext && (selected || scope === 'case' || explicitlyAttached.has(item.id));
     const references = [];
     const saved = [];
-    for (const { sourceId: id, locator } of [{ sourceId: item.sourceId }, ...item.citations]) {
+    for (const { sourceId: id, locator } of includeLinkedSources ? [{ sourceId: item.sourceId }, ...item.citations] : []) {
       const source = linked.get(id);
       const privateSource = Boolean(source?.privateNoteId || source?.gumshoeJobPrivate);
       if (!source || (!selected && !explicitlyAttached.has(item.id) && !includePrivate && privateSource)) continue;
@@ -74,6 +75,7 @@ export function gumshoeContext({ project, boardId, selection, selectedKind }, sc
         evidenceId: item.id, private: item.private, eventDate: item.type === 'event' ? item.attributes?.dateStart || '' : undefined });
     }
     sources.push(...saved.reverse());
+    if (!includeLinkedSources) continue;
     for (const match of (text || '').matchAll(/https?:\/\/[^\s<>"'|]+/gi)) {
       const url = publicLink(match[0].replace(/[.,;!?]+$/, '').replace(/\)+$/, trailing => {
         const unmatched = (match[0].match(/\)/g) || []).length - (match[0].match(/\(/g) || []).length;

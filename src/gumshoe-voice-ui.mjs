@@ -166,7 +166,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
     }
     async function playAnswer() {
       if (busy || !preferences.enabled) return;
-      if (!preferences.voice) { message.textContent = 'Choose an ElevenLabs voice in Gumshoe settings.'; return; }
+      if (!preferences.voice) { message.textContent = 'Choose an ElevenLabs voice in Watson settings.'; return; }
       if (!granted) {
         granted = confirm('Send the spoken version of this answer to ElevenLabs Cloud? This can include case details.');
         if (!granted) return;

@@ -28,7 +28,7 @@ At **Case Desk**, choose **Explore sample case** to open a writable copy of the 
 
 - **Find commands from any workspace.** Use the Case, Edit, View, Board, Research, Story, and Help menus, or press **Ctrl+Shift+P** to search the command palette. If a command is unavailable, its menu entry explains what it needs.
 
-- **Work with Gumshoe.** Ask questions about saved sources, generate cited evidence boards, review connections, and save open hypotheses. [Gumshoe guide](docs/gumshoe-milestones.md) · [Jobs guide](docs/gumshoe-jobs.md)
+- **Work with Watson.** Ask questions about saved sources, generate cited evidence boards, review connections, and save open hypotheses. [Watson guide](docs/gumshoe-milestones.md) · [Jobs guide](docs/gumshoe-jobs.md)
 
 - **Build evidence boards.** Reuse evidence across boards and organize it with tags, bookmarks, folders, sections, and timelines. Use branching connections, manual routing, and labels at either end.
 - **Track shared claims.** Connect people and entities, record certainty for each claim, attach citations, and use one board connection to display multiple claims. Choose whether deleting a board display affects the shared claims.

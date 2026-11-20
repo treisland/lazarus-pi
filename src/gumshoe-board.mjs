@@ -152,7 +152,7 @@ export function applyGumshoe(project, boardId, run, indices, links = []) {
     const from = endpoints.get(link.from), to = endpoints.get(link.to);
     if (!from || !to || from === to) continue;
     if (next.connections.some(edge => edge.boardId === boardId && ((edge.from === from && edge.to === to) || (edge.from === to && edge.to === from)))) continue;
-    next.connections.push(newConnection(boardId, from, to, { label: link.label, notes: 'Suggested by Gumshoe. ' + link.reason, certainty: 'unverified' }));
+    next.connections.push(newConnection(boardId, from, to, { label: link.label, notes: 'Suggested by Watson. ' + link.reason, certainty: 'unverified' }));
   }
   return validateProject(next);
 }

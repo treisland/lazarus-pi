@@ -29,7 +29,7 @@ test('web captures discover only related same-origin pages and fall back to anot
   assert.deepEqual(calls, [[url,false],['https://cdn.example/unreadable',true],['https://example.com/harbor.jpg',true]]);
 });
 
-test('a captured source is supplied to Gumshoe without refetching its URL and claims retain the cited version', () => {
+test('a captured source is supplied to Watson without refetching its URL and claims retain the cited version', () => {
   const p = blankProject('Saved source context');
   const source = {id:crypto.randomUUID(), kind:'url', title:'Archive', url:'https://example.com/archive'};
   const text = 'The port opened at nine in the morning.';

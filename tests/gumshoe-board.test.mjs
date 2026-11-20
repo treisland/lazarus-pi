@@ -72,7 +72,7 @@ test('new person drafts keep reviewer-edited roles and aliases', () => {
   assert.equal(after.evidence[0].attributes.gumshoe.references[0].quote, 'Dana Price witnessed the delivery.');
 });
 
-test('new Gumshoe connections exclude existing links and cannot overwrite one created during review', () => {
+test('new Watson connections exclude existing links and cannot overwrite one created during review', () => {
   const project = blankProject();
   const boardId = project.boards[0].id;
   const [origin, existing, available] = ['Origin', 'Existing', 'Available'].map(title => {

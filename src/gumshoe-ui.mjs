@@ -221,6 +221,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   find('[data-open-claims]').onclick = () => { if (!active) openClaimsBrief(); };
   const evidenceDrag = 'application/x-lazarus-gumshoe-evidence';
   let attachedIds = [], attachedSourceIds = [], droppedUrls = [], unavailableLinks = new Set();
+  let contextual = false, contextRecords = [], contextLabels = new Map();
   const savedSourceSearch = find('[data-saved-source-search]');
   const savedSourcePicker = find('[data-saved-source-picker]');
   const attachSavedSource = find('[data-attach-saved-source]');
@@ -303,7 +304,12 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     status.scrollIntoView({ block: 'nearest' });
   }
   const contextSources = () => {
-    const context = gumshoeContext(getContext(), find('[name=gumshoe-scope]').value, attachedIds, { includePrivate: find('[name=gumshoe-private-context]').checked, explicitContext: true });
+    const scope = find('[name=gumshoe-scope]').value;
+    const live = getContext();
+    const context = gumshoeContext(contextual ? {...live,selection:[]} : live, scope, attachedIds,
+      { includePrivate: find('[name=gumshoe-private-context]').checked, explicitContext: true, includeLinkedSources: !contextual || scope!=='selected' });
+    context.sources.unshift(...contextRecords);
+    context.privateContext ||= contextRecords.some(record=>record.private);
     const attached = attachedLinks().map(source => savedWebContext(source)).filter(Boolean);
     for (const saved of attached) if (!context.sources.some(source => source.projectSourceId === saved.projectSourceId)) context.sources.unshift(saved);
     const cached = new Set(attachedLinks().filter(source => savedWebContext(source)).map(source => publicLink(source.url)));
@@ -315,21 +321,36 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     [...droppedUrls, ...attachedLinks().filter(source => !savedWebContext(source)).map(source => source.url), find('[name=gumshoe-urls]').value].join('\n'), context.urls);
   function renderAttachments() {
     const list = find('[data-attachments-list]');
+    const composer = find('[data-composer-attachments]');
     list.replaceChildren();
-    const add = (label, remove) => {
+    composer.replaceChildren();
+    composer.hidden = !contextual;
+    const add = (label, remove, detail = '') => {
       const chip = element('button', label + ' ×', 'gumshoe-attachment');
       chip.type = 'button';
       chip.title = label;
       chip.setAttribute('aria-label', 'Remove ' + label);
       chip.onclick = () => { remove(); refreshContext(); };
       list.append(chip);
+      if (contextual) {
+        const visible = chip.cloneNode(true);
+        visible.onclick = chip.onclick;
+        if (detail) visible.textContent = label + ' · ' + detail + ' ×';
+        composer.append(visible);
+      }
     };
     const { project } = getContext();
     for (const id of attachedIds) {
       const record = project.evidence.find(item => item.id === id);
-      if (record) add(record.title, () => { attachedIds = attachedIds.filter(item => item !== id); });
+      if (record) add(contextLabels.get(id) || record.title, () => { attachedIds = attachedIds.filter(item => item !== id); },record.private ? 'Private evidence' : 'Evidence');
     }
-    for (const source of attachedLinks()) add(source.title || source.url, () => { attachedSourceIds = attachedSourceIds.filter(id => id !== source.id); });
+    for (const source of attachedLinks()) {
+      const saved = savedWebContext(source);
+      add(contextLabels.get(source.id) || source.title || source.url, () => { attachedSourceIds = attachedSourceIds.filter(id => id !== source.id); },
+        saved ? 'Saved capture · ' + new Date(saved.capturedAt).toLocaleDateString() + (saved.text.length===10000?' · Up to 10,000 characters':'') : 'Will fetch on send');
+    }
+    for (const record of contextRecords) add(record.title, () => { contextRecords=contextRecords.filter(item=>item!==record); },
+      [record.private ? 'Private' : '',record.references].filter(Boolean).join(' · '));
     for (const url of droppedUrls) add(url, () => { droppedUrls = droppedUrls.filter(item => item !== url); });
   }
   function contextSignature(context, urls) {
@@ -364,6 +385,10 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         ...(getContext().project.investigationClaims || []).map(claim => new Option(claim.title, claim.id)));
       claimTarget.value = [...claimTarget.options].some(option => option.value === current) ? current : '';
     }
+    const destination=find('[data-context-destination]');
+    destination.hidden=!contextual;
+    destination.textContent=(context.privateContext?'Private context · ':'')+(provider.selectedOptions[0]?.textContent
+      ? 'Sent to '+provider.selectedOptions[0].textContent+' when you ask.' : 'Choose a model before sending.');
     const { sources } = context;
     find('[data-context]').textContent = sources.length + ' evidence and source records in context' + (find('[name=gumshoe-scope]').value === 'case' ? ' · Long records may be excerpted.' : '');
     let links = [], omitted = 0, linkError = '';
@@ -1013,7 +1038,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     if (autoBoard) mode = 'investigate';
     if (active || linkUI.busy()) return;
     if (!autoBoard && !form.reportValidity()) return;
-    if (!provider.value) { error('Save a connection in Gumshoe settings first.'); return; }
+    if (!provider.value) { error('Save a connection in Watson settings first.'); return; }
     const context = getContext();
     const claim = mode === 'claims' && context.project.investigationClaims?.find(item => item.id === claimTarget.value);
     const selected = contextSources();
@@ -1198,6 +1223,9 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     find('[name=gumshoe-private-context]').checked = false;
     attachedIds = [];
     attachedSourceIds = [];
+    contextual = false;
+    contextRecords = [];
+    contextLabels.clear();
     savedSourceSearch.value = '';
     find('[data-saved-gumshoe-sources]').open = false;
     droppedUrls = [];
@@ -1334,7 +1362,31 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       question.focus();
     }
   }
-  return { reset, close, refreshContext, openConnections, openWorkflow,
+  function askContext({evidenceIds=[],sourceIds=[],records=[],labels=[]}) {
+    if (active || linkUI.busy()) return;
+    if (panel.hidden) toggle.click();
+    switchTab('chat');
+    contextual=true;
+    contextLabels=new Map(labels);
+    attachedIds=[...new Set(evidenceIds)].slice(0,9);
+    const available=savedLinks();
+    const requested=[...new Set(sourceIds)].map(id=>available.find(source=>source.id===id)).filter(Boolean);
+    let urls=0;
+    attachedSourceIds=requested.filter(source=>savedWebContext(source)||++urls<=5).slice(0,9).map(source=>source.id);
+    contextRecords=records.map(({title,text,private:isPrivate,references})=>({
+      title:title.slice(0,200),text:text.slice(0,10000),private:isPrivate,
+      references:[references,text.length>10000?'First 10,000 characters':''].filter(Boolean).join(' · ').slice(0,600)
+    }));
+    droppedUrls=[];
+    find('[name=gumshoe-urls]').value='';
+    find('[name=gumshoe-notes]').value='';
+    find('[name=gumshoe-scope]').value='selected';
+    find('[name=gumshoe-private-context]').checked=false;
+    find('[name=gumshoe-include-previous]').checked=false;
+    refreshContext();
+    question.focus();
+  }
+  return { reset, close, refreshContext, openConnections, openWorkflow, askContext,
     hasReview: () => Boolean(draftReady && result || pendingClaimReview()), busy: () => Boolean(active),
     hasEvidence: () => {
       const context = contextSources();
