@@ -89,6 +89,33 @@ test('schedule skips weekends, pauses, and recovers an interrupted run', () => {
   validateProject(project);
 });
 
+test('an unchanged pasted resource skips analysis until a manual reanalysis is requested', async () => {
+  const { runGumshoeJob } = await import('../electron/gumshoe-jobs.mjs');
+  const job = jobFor(blankProject(), {
+    resources: [{ kind: 'text', title: 'Pasted advisory', value: 'The release date is November 20.' }],
+  });
+  const connections = { get: async () => ({ settings: { provider: 'ollama', model: 'fixture', port: 11434 } }) };
+  let modelCalls = 0;
+  const io = { runModel: async () => { modelCalls++; return { findings: [] }; } };
+  const run = (previous, reanalyze) => runGumshoeJob({ ...job, previous: previous.map(item => ({ ...item, text: '' })), targets: [], reanalyze },
+    connections, new AbortController().signal, undefined, io);
+  const first = await run([]);
+  recordJobRun(job, first);
+  assert.equal(modelCalls, 1);
+
+  const repeated = await run(first.analyzed);
+  recordJobRun(job, repeated);
+  assert.equal(modelCalls, 1);
+  assert.equal(job.runs[0].status, 'complete');
+  assert.match(job.runs[0].summary, /Model analysis skipped because the source text is unchanged/);
+
+  recordJobRun(job, await run(first.analyzed, true));
+  assert.equal(modelCalls, 2);
+  assert.equal(job.captures[0].versions.length, 1);
+  assert.match(job.runs[0].summary, /No material changes proposed/);
+  validateProject({ ...blankProject(), gumshoeJobs: { version: 1, jobs: [job] } });
+});
+
 test('collector combines feed excerpts, Firecrawl pages and scoped search with model proposals', async () => {
   const { runGumshoeJob } = await import('../electron/gumshoe-jobs.mjs');
   const target = 'person-tony';

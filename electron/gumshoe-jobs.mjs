@@ -17,6 +17,7 @@ const inputSchema = z.object({
   resources: z.array(resource).max(20),
   provider: z.enum(['', 'openai', 'anthropic', 'ollama']),
   model: z.string().max(160).optional(), goal: z.string().max(4000), instructions: z.string().max(4000),
+  reanalyze: z.boolean().optional(),
   task: z.enum(['capture', 'changes', 'evidence', 'claims', 'web']),
   output: z.array(z.enum(['capture', 'evidence', 'timeline', 'claims'])).max(4),
   discovery: z.object({ backend: z.enum(['brave', 'firecrawl', 'model']).optional(), query: z.string().trim().min(1).max(300), domain: z.string().regex(/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i).max(200), limit: z.number().int().min(1).max(5) }).nullish(),
@@ -149,9 +150,12 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
     }
   }
   const findings = [], analyzed = [];
-  const current = captures.filter(item => !input.previous.some(previous => previous.key === item.key && previous.hash === item.hash)).slice(0, 15);
-  if (input.task !== 'capture' && input.output.some(kind => kind !== 'capture') && current.length) {
-    advance('Comparing captures with case evidence and earlier versions');
+  const analysisEnabled = input.task !== 'capture' && input.output.some(kind => kind !== 'capture');
+  const unseen = captures.filter(item => !input.previous.some(previous => previous.key === item.key && previous.hash === item.hash));
+  const current = (input.reanalyze ? captures : unseen).slice(0, 15);
+  const analysisSkipped = analysisEnabled && !input.reanalyze && captures.length > 0 && unseen.length === 0;
+  if (analysisEnabled && current.length) {
+    advance(input.reanalyze ? 'Reanalyzing captures with the saved model' : 'Comparing captures with case evidence and earlier versions');
     try {
       const { settings, key } = await connections.get(input.provider);
       const selectedModel = input.model ? connectionOptions({ ...settings, model: input.model }) : settings;
@@ -197,5 +201,5 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
       errors.push({ resource: 'Model analysis', message: 'Sources were captured. Check the saved model connection and try analysis again.' });
     }
   }
-  return { checked, captures, errors, findings, analyzed, waitingForCaptions };
+  return { checked, captures, errors, findings, analyzed, analysisSkipped, waitingForCaptions };
 }

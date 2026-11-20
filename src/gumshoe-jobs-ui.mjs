@@ -44,7 +44,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       if (job) updater(job);
     });
   }
-  async function run(job, manual = false) {
+  async function run(job, manual = false, reanalyze = false) {
     if (active || !isAvailable()) return;
     if (manual) selectedId = job.id;
     const project = getProject(), owner = { caseId: project.id, jobId: job.id, generation };
@@ -63,12 +63,12 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       ...(job.output.includes('claims') ? (project.investigationClaims || []).filter(item => item.status === 'open').map(item => ({
         id: item.id, type: 'claim', title: item.title.slice(0, 200), aliases: '', text: item.rationale.slice(0, 500), date: '',
       })) : [])].slice(0, 100);
-    const input = { resources, previous, targets, provider: job.provider, model: job.model, goal: job.goal, task: job.task, instructions: job.instructions, output: job.output, discovery: job.discovery };
+    const input = { resources, previous, targets, provider: job.provider, model: job.model, goal: job.goal, task: job.task, instructions: job.instructions, output: job.output, discovery: job.discovery, reanalyze };
     const stillCurrent = () => active === owner && generation === owner.generation && getProject().id === owner.caseId;
     try {
       updateJob(job.id, current => {
         current.startedAt = new Date().toISOString();
-        current.liveLog = [{ at: current.startedAt, message: manual ? 'Manual run started' : 'Scheduled run started' }];
+        current.liveLog = [{ at: current.startedAt, message: reanalyze ? 'Manual reanalysis started' : manual ? 'Manual run started' : 'Scheduled run started' }];
       });
       refresh();
       const result = await desktop.runGumshoeJob(input);
@@ -344,7 +344,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       if (jobs.length > 1) runButton.setAttribute('aria-label', 'Run now · ' + job.title);
       row.append(button(job.title, () => { selectedId = job.id; render(); }),
         make('p', last ? past[last.status] + ' · ' + dateLabel(last.at) + ' · ' + last.summary : 'Has not run'),
-        make('p', job.startedAt ? 'Running' : job.paused ? 'Paused' : 'Next run · ' + dateLabel(job.nextRunAt)),
+        make('p', job.startedAt ? 'Running' : job.schedule.kind === 'manual' ? 'Manual schedule · Runs on demand' : job.paused ? 'Paused' : 'Next run · ' + dateLabel(job.nextRunAt)),
         runButton, button('Review findings', () => { selectedId = job.id; review(job); }));
       list.append(row);
     }
@@ -357,6 +357,11 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
         updateJob(job.id, saved => { saved.paused = !saved.paused; saved.nextRunAt = nextJobRun(saved.schedule); }, true);
         render();
       }));
+    if (job.provider && job.task !== 'capture' && job.output.some(kind => kind !== 'capture') && job.captures.length) {
+      const reanalyze = button('Run and reanalyze', () => run(job, true, true));
+      reanalyze.disabled = Boolean(active);
+      detail.append(reanalyze, make('p', 'Send captured text to the saved model even when the source is unchanged.'));
+    }
     if (job.startedAt) {
       const live = make('ol');
       live.className = 'gumshoe-job-log';

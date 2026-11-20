@@ -167,7 +167,8 @@ export function recordJobRun(job, result, now = Date.now()) {
     result.waitingForCaptions?.length ? 'Waiting for captions · ' + result.waitingForCaptions.length + (result.waitingForCaptions.length === 1 ? ' video' : ' videos') : '',
     transcripts ? 'Transcript ready' : '',
     repeats ? repeats + ' repeated captures skipped' : '',
-    job.findings.some(item => item.state === 'pending') ? job.findings.filter(item => item.state === 'pending').length + ' proposals ready to review' : (job.task !== 'capture' && changed && !result.errors.length ? 'No material changes proposed' : ''),
+    result.analysisSkipped ? 'Model analysis skipped because the source text is unchanged' : '',
+    job.findings.some(item => item.state === 'pending') ? job.findings.filter(item => item.state === 'pending').length + ' proposals ready to review' : (result.analyzed?.length && !result.errors.length ? 'No material changes proposed' : ''),
     result.errors.length ? result.errors.length + ' resources unavailable' : '',
     deferred ? deferred + ' captures deferred until older items are reviewed' : '',
   ].filter(Boolean).join(' · ');
