@@ -12,7 +12,7 @@ const presets = {
   'Draft timeline': 'Draft a timeline of supported events. Distinguish different meanings of dates.',
 };
 
-export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNote, acceptClaim, openClaim }) {
+export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNote, acceptClaim, openClaim, openJobs }) {
   const panel = document.querySelector('#gumshoe-panel');
   const toggle = document.querySelector('#gumshoe-toggle');
   const find = selector => panel.querySelector(selector);
@@ -196,11 +196,11 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     connections = await desktop.gumshoeConnections();
     provider.replaceChildren();
     for (const [name, connection] of Object.entries(connections)) {
-      if (name !== 'firecrawl') {
+      if (['openai', 'anthropic', 'ollama'].includes(name)) {
         provider.append(new Option(name === 'ollama' ? 'Ollama · ' + connection.model : name + ' · ' + connection.model, name));
       }
     }
-    if (connections[previous] && previous !== 'firecrawl') provider.value = previous;
+    if (connections[previous] && ['openai', 'anthropic', 'ollama'].includes(previous)) provider.value = previous;
     refreshSettings();
     refreshContext();
   }
@@ -213,7 +213,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     return modelChoice.value === '__custom' ? customModel.value.trim() : modelChoice.value;
   }
   function syncModelField() {
-    find('[data-custom-model]').hidden = settingsProvider.value === 'firecrawl' || modelChoice.value !== '__custom';
+    find('[data-custom-model]').hidden = ['firecrawl', 'brave'].includes(settingsProvider.value) || modelChoice.value !== '__custom';
   }
   function setModelOptions(models, choice, custom = false) {
     modelChoice.replaceChildren(...models.map(model => new Option(model, model)), new Option('Custom model…', '__custom'));
@@ -247,7 +247,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     const name = settingsProvider.value;
     const current = connections[name];
     const local = name === 'ollama';
-    const firecrawl = name === 'firecrawl';
+    const firecrawl = ['firecrawl', 'brave'].includes(name);
     find('[name=gumshoe-port]').value = current?.port || 11434;
     find('[name=gumshoe-key]').value = '';
     find('[data-model-field]').hidden = firecrawl;
@@ -267,7 +267,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
       key: key || undefined, removeKey,
     });
     await refreshConnections();
-    if (settingsProvider.value !== 'firecrawl') provider.value = settingsProvider.value;
+    if (['openai', 'anthropic', 'ollama'].includes(settingsProvider.value)) provider.value = settingsProvider.value;
     refreshContext();
     setConnectionStatus('ready', removeKey ? 'Key removed.' : 'Connection saved.');
   }
@@ -610,6 +610,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     const prompt = includePrevious ? (brief + '\n\nPrevious exchange for context only:\n' + previous.question + '\n' + previous.result.summary).slice(0, 6000) : brief;
     find('[data-ready]').hidden = true;
     find('[name=gumshoe-include-previous]').checked = false;
+    find('[data-save-as-job]')?.remove();
     const operation = { mode };
     active = operation;
     result = null;
@@ -658,6 +659,18 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
       setStatus((mode === 'investigate' ? 'Draft ready to review' : mode === 'chat' ? '' : 'Claims ready to review') + misses);
       const ready = find('[data-ready]');
       ready.hidden = mode !== 'investigate';
+      if (mode === 'investigate') {
+        const save = element('button', 'Save as job');
+        save.type = 'button';
+        save.setAttribute('data-save-as-job', '');
+        save.onclick = () => openJobs({
+          goal: brief, provider: response.provider,
+          resources: [...urls.map(value => ({ kind: 'url', title: new URL(value).hostname, value, capture: find('[name=gumshoe-firecrawl]').checked ? 'firecrawl' : 'direct' })),
+            ...sources.filter(item => item.evidenceId).map(item => ({ kind: 'evidence', title: item.title, value: item.evidenceId })),
+            ...(text ? [{ kind: 'text', title: 'Pasted notes', value: text }] : [])],
+        });
+        ready.after(save);
+      }
       if (mode !== 'chat') investigationBrief(false);
       question.value = '';
       if (mode !== 'claims') find('[data-conversation]').lastElementChild?.scrollIntoView({ block: 'start' });
@@ -705,6 +718,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     renderClaims();
     switchTab(false);
     form.reset();
+    find('[data-save-as-job]')?.remove();
     find('[name=gumshoe-scope]').value = 'selected';
     attachedIds = [];
     droppedUrls = [];

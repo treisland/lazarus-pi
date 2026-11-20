@@ -53,7 +53,7 @@ const modeInstructions = {
 
 const normalized = text => text.replace(/\s+/g, ' ').trim();
 
-async function capture(value, connector, signal) {
+export async function capture(value, connector, signal) {
   const url = new URL(value);
   url.hash = '';
   if (!connector) {

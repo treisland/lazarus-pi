@@ -1,3 +1,4 @@
+import {validateJobs} from './gumshoe-jobs-model.mjs';
 import {validateEvidenceOrganization} from './evidence-organization.mjs';
 import {validCover} from './project-cover.mjs';
 import {branchLayouts, branchRouteKeys, branchLimit, connectionIds, connectionSides, isBranched, setBranchSide, sideIds} from './branching-connections.mjs';
@@ -91,6 +92,7 @@ export function validateProject(p,{legacy=false}={}) {
  if(p?.cover!==undefined)assert(validCover(p.cover),'Invalid investigation cover.');
  if(Array.isArray(p?.sources))assert(p.sources.every(source=>source?.needsIntake===undefined||typeof source.needsIntake==='boolean'),'Invalid intake status.');
  validateResearch(p);
+ validateJobs(p);
  assert(p&&typeof p==='object'&&p.schemaVersion===VERSION,'Unsupported project format.');
  assert(str(p.id,160)&&/^[a-zA-Z0-9_-]+$/.test(p.id)&&str(p.title,200)&&str(p.notebook,500000),'Invalid project details.');
  for(const k of ['evidence','boards','folders','cards','sources','connections','sections','chapters','views'])assert(Array.isArray(p[k])&&p[k].length<=5000,'Invalid '+k);
@@ -219,7 +221,7 @@ export function audienceProjection(p,viewId){
  mediaKind:v.presenter?null:c.type==='audio'?'audio':c.attributes?.mediaKind==='video'?'video':null,mediaApproved:!v.presenter&&!!c.audienceMedia,mediaStart:Number(c.attributes?.audioStart)||0,mediaEnd:Number(c.attributes?.audioEnd)||300,
  ...(v.presenter?{imageAvailable}:{}),
  imageApproved:(v.presenter?v.presenter.format==='image'&&imageAvailable:c.type==='image')&&c.audienceImage===true,
- citations:c.citations.filter(ci=>!restricted.has(ci.sourceId)&&!p.sources.find(s=>s.id===ci.sourceId)?.privateNoteId).map(ci=>({title:p.sources.find(s=>s.id===ci.sourceId)?.title||'Source',locator:ci.locator}))};}),
+ citations:c.citations.filter(ci=>!restricted.has(ci.sourceId)&&!p.sources.some(s=>s.id===ci.sourceId&&(s.privateNoteId||s.gumshoeJobPrivate))).map(ci=>({title:p.sources.find(s=>s.id===ci.sourceId)?.title||'Source',locator:ci.locator}))};}),
  ...(v.presenter?{connections:[],junctions:[]}:projectConnections(compositionConnections(p,v),ids))};
 }
 export function timeline(p,boardId){return allCards(p).filter(c=>(!boardId||c.boardId===boardId)&&!c.attributes?.archived&&c.type==='event').sort(compareEvents);}

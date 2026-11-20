@@ -139,6 +139,12 @@ try {
   await panel.getByRole('heading', { name: 'Investigation brief' }).waitFor();
   await panel.getByRole('button', { name: 'Build investigation draft' }).click();
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Draft ready to review', { timeout: 15000 });
+  await panel.getByRole('button', { name: 'Save as job' }).click();
+  const jobs = page.locator('#gumshoe-jobs');
+  await jobs.getByRole('heading', { name: 'New job' }).waitFor();
+  assert.match(await jobs.getByLabel('Goal').inputValue(), /When was the update available/);
+  await jobs.getByText('Pasted notes', { exact: true }).waitFor();
+  await jobs.getByRole('button', { name: 'Close' }).click();
   await panel.getByRole('button', { name: 'Review results' }).click();
   await expect(panel.getByRole('checkbox', { name: 'Unmatched claim' })).toBeDisabled();
   const selectAll = panel.getByRole('checkbox', { name: 'Select all eligible changes' });

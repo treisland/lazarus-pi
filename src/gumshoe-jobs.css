@@ -1,0 +1,21 @@
+#gumshoe-jobs { width: min(980px, calc(100vw - 32px)); max-height: 90vh; padding: 20px; }
+#gumshoe-jobs > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#gumshoe-jobs h2 { margin: 0; }
+[data-jobs-status]:empty { display: none; }
+[data-jobs-status] { color: var(--accent); }
+.gumshoe-job-list { margin: 12px 0; display: grid; gap: 7px; }
+.gumshoe-job-list article { display: grid; grid-template-columns: minmax(100px, 1fr) 1.6fr 1fr auto; align-items: center; gap: 8px; }
+.gumshoe-job-list p { margin: 0; }
+.gumshoe-job-list article, .gumshoe-job-detail, .gumshoe-job-capture { border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+.gumshoe-job-detail button, .gumshoe-job-capture button { margin: 3px; }
+.gumshoe-job-capture { margin-top: 10px; }
+.gumshoe-job-capture blockquote { border-inline-start: 3px solid var(--accent); padding-inline: 8px; margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gumshoe-job-editor { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin-top: 12px; }
+.gumshoe-job-editor > section { display: grid; align-content: start; gap: 8px; }
+.gumshoe-job-editor textarea { min-height: 75px; }
+.gumshoe-job-editor fieldset { border: 1px solid var(--border); border-radius: 6px; }
+.gumshoe-job-editor fieldset label { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+.gumshoe-job-editor article { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px; border-bottom: 1px solid var(--border); padding: 4px; }
+.gumshoe-job-editor footer { grid-column: 1/-1; display: flex; justify-content: flex-end; gap: 7px; }
+@media(max-width: 740px) { .gumshoe-job-editor, .gumshoe-job-list article { grid-template-columns: 1fr; } }
+.gumshoe-job-editor pre { white-space: pre-wrap; overflow-wrap: anywhere; }

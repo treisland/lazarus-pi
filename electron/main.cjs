@@ -74,6 +74,17 @@ handle('gumshoe:test',async provider=>{
  }catch{throw Error('Connection test failed. Check your key, model access, and provider availability.');}
 });
 handle('gumshoe:cancel',()=>{gumshoeJob?.abort();});
+handle('gumshoe:jobs-run',async input=>{
+ if(gumshoeJob)throw Error('Gumshoe is already working.');
+ const controller=new AbortController();gumshoeJob=controller;
+ const sender=editor.webContents;
+ try{
+  return await (await import('./gumshoe-jobs.mjs')).runGumshoeJob(input,gumshoeConnections,controller.signal,status=>{
+   if(!sender.isDestroyed()&&!controller.signal.aborted)sender.send('gumshoe:jobs-progress',status);
+  });
+ }catch{throw Error(controller.signal.aborted?'The job was cancelled.':'The job could not run. Check its configuration and try again.');}
+ finally{gumshoeJob=null;}
+});
 handle('gumshoe:run',async input=>{
  if(gumshoeJob)throw Error('An investigation is already running.');
  const controller=new AbortController();gumshoeJob=controller;
