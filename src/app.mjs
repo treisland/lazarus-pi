@@ -112,6 +112,36 @@ autoLinkPreviewToggle.dataset.file='auto-link-previews';
 autoLinkPreviewToggle.setAttribute('aria-pressed',String(autoLinkPreviews));
 autoLinkPreviewToggle.textContent='Automatic link previews: '+(autoLinkPreviews?'On':'Off');
 document.querySelector('#file-menu').append(autoLinkPreviewToggle);
+const contextDisclosures='.source-tile-menu,.source-add-menu,.workspace-command-menu,[data-review-menu]';
+function closeProjectMenu(){
+ $('#file-menu').classList.add('hidden');
+ $('#file-menu-button').setAttribute('aria-expanded','false');
+}
+function closeContextMenus(except){
+ for(const menu of document.querySelectorAll(contextDisclosures))if(menu!==except&&menu.open)menu.open=false;
+ if(except!==$('#file-menu'))closeProjectMenu();
+ if(except!==$('#help-menu')&&$('#help-menu').matches(':popover-open'))$('#help-menu').hidePopover();
+ if(except!==$('#board-context-menu'))boardActions?.dismissMenu();
+}
+document.addEventListener('toggle',event=>{
+ const menu=event.target;
+ if(menu.matches(contextDisclosures)&&menu.open)closeContextMenus(menu);
+ else if(menu.id==='help-menu'&&event.newState==='open')closeContextMenus(menu);
+},true);
+document.addEventListener('click',event=>{
+ const target=event.target;
+ if(!target.closest(contextDisclosures+',#file-menu,#file-menu-button,#board-context-menu,[data-card-menu],#board-selection-actions,#help-menu,#help-menu-button'))closeContextMenus();
+},true);
+document.addEventListener('keydown',event=>{
+ if(event.key!=='Escape')return;
+ const menu=[...document.querySelectorAll('.source-tile-menu[open],.source-add-menu[open],[data-review-menu][open],#file-menu:not(.hidden)')].at(-1);
+ if(!menu)return;
+ event.preventDefault();
+ event.stopPropagation();
+ closeContextMenus();
+ (menu.id==='file-menu'?$('#file-menu-button'):menu.querySelector('summary'))?.focus();
+},true);
+
 document.body.classList.toggle('reduced',reduced);
 document.querySelector('#motion').setAttribute('aria-pressed',String(reduced));
 function toast(message,error=false){$('#toast').removeAttribute('data-finding-id');$('#toast').setAttribute('role','status');$('#toast').removeAttribute('tabindex');$('#toast').textContent=message;$('#toast').classList.remove('hidden');$('#toast').classList.toggle('error',error);clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.add('hidden'),error?8000:3500);}
@@ -2294,7 +2324,12 @@ document.addEventListener('click',e=>run(async()=>{
  if(action==='view-up'||action==='view-down'){const nextIndex=viewIndex+(action==='view-up'?-1:1);if(nextIndex>=0&&nextIndex<project.views.length)mutate(()=>{const[v]=project.views.splice(viewIndex,1);project.views.splice(nextIndex,0,v);viewIndex=nextIndex;});return;}
  switch(b.id){
  case'save-location':if(isDraftProject||!projectPath)await saveProject();else await window.desktop.showProjectFolder();break;
- case'file-menu-button':$('#file-menu').classList.toggle('hidden');b.setAttribute('aria-expanded',!$('#file-menu').classList.contains('hidden'));break;
+ case'file-menu-button':{
+  const menu=$('#file-menu');
+  if(!menu.classList.contains('hidden'))closeProjectMenu();
+  else{closeContextMenus(menu);menu.classList.remove('hidden');b.setAttribute('aria-expanded','true');}
+  break;
+ }
  case'project-title':{const r=await form('Rename investigation',[{name:'title',label:'Project name',value:project.title,required:true}]);if(r)mutate(()=>project.title=r.title);break;}
  case'new-board':await newBoard();break;
  case'board-settings':await editBoard();break;
@@ -2797,7 +2832,7 @@ boardNavigation=mountBoardNavigation({host:$('#viewport'),getItems:()=>[
  ...junctions(project).filter(j=>j.boardId===activeBoardId).map(j=>({...j,width:20,height:20}))
 ],getSelection:()=>selection,getCamera:()=>({...viewport}),setCamera:value=>{viewport={...value};transformWorld();},getContext:()=>project.id+':'+activeBoardId});
 entityImageUI=mountEntityImageActions({getProject:()=>project,mutate,form,refresh:renderAll,toast,thumbnail:entityThumbnail,choosePortrait:attachPortrait});
-boardActions=mountBoardActions({askWatson:askWatsonAboutCards,watchYouTube:source=>gumshoeJobs.watchYouTube(source),connectWithGumshoe:(id,existing=false)=>{if(!selection.includes(id)||!['card','board-items','connection'].includes(selectedKind))select(id,existing?'connection':'card');gumshoe.openConnections(existing);},useForCover:ids=>openCoverEditor(ids),showInTimeline,fitCardTitle,fetchLinkPreview:source=>fetchBoardLinkPreview(source,{refresh:true}),openOriginalLink:url=>window.desktop.openResearchURL(url),fetchYouTubeTitle:id=>fillYouTubeTitle(id,{retry:true}),centerRadial:id=>arrangeBoard('radial',id),convertImage:(id,kind)=>entityImageUI.convert(project.cards.find(c=>c.id===id)?.evidenceId,kind),usePortrait:id=>entityImageUI.portrait(project.cards.find(c=>c.id===id)?.evidenceId),focusEntity:id=>personEvidence.focus(id),attachAudio:id=>personEvidence.audio(id),openSharedClaim:id=>researchWorkspaces.openClaim(id),editBranchLabel:connection=>run(()=>renameBranchClaims(connection)),branchActions:connection=>{
+boardActions=mountBoardActions({onOpenMenu:()=>closeContextMenus(),askWatson:askWatsonAboutCards,watchYouTube:source=>gumshoeJobs.watchYouTube(source),connectWithGumshoe:(id,existing=false)=>{if(!selection.includes(id)||!['card','board-items','connection'].includes(selectedKind))select(id,existing?'connection':'card');gumshoe.openConnections(existing);},useForCover:ids=>openCoverEditor(ids),showInTimeline,fitCardTitle,fetchLinkPreview:source=>fetchBoardLinkPreview(source,{refresh:true}),openOriginalLink:url=>window.desktop.openResearchURL(url),fetchYouTubeTitle:id=>fillYouTubeTitle(id,{retry:true}),centerRadial:id=>arrangeBoard('radial',id),convertImage:(id,kind)=>entityImageUI.convert(project.cards.find(c=>c.id===id)?.evidenceId,kind),usePortrait:id=>entityImageUI.portrait(project.cards.find(c=>c.id===id)?.evidenceId),focusEntity:id=>personEvidence.focus(id),attachAudio:id=>personEvidence.audio(id),openSharedClaim:id=>researchWorkspaces.openClaim(id),editBranchLabel:connection=>run(()=>renameBranchClaims(connection)),branchActions:connection=>{
  const candidates=branchCandidates(connection);
  return candidates.length?connectionSides.filter(end=>sideIds(connection,end).length<branchLimit).map(end=>({
    label:'Add '+end+' branch…',action:()=>run(()=>chooseBranchCard(connection,end,candidates))
