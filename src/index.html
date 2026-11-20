@@ -82,6 +82,7 @@
     </div>
     </section>
     <section data-setting-section="research" hidden>
+      <ul data-research-provider-list aria-label="Research provider status"></ul>
       <label>Research provider <select data-research-provider><option value="firecrawl">Firecrawl</option><option value="brave">Brave Search</option></select></label>
       <label>Research API key <input type="password" autocomplete="off" maxlength="4096" data-research-key></label>
       <div class="gumshoe-actions"><button type="button" data-research-save>Save key</button><button type="button" data-research-remove hidden>Remove key</button></div>
@@ -127,7 +128,7 @@
     <div data-attachments>
       <label>Public URLs <textarea name="gumshoe-urls" rows="2" maxlength="15000" placeholder="One link per line"></textarea></label>
       <label>Pasted notes <textarea name="gumshoe-notes" rows="3" maxlength="10000"></textarea></label>
-      <label><input type="checkbox" name="gumshoe-firecrawl"> Capture links with Firecrawl Cloud</label>
+      <div class="gumshoe-model-switch"><label>Link capture <select data-link-capture><option value="direct">Direct download</option></select></label><button type="button" data-connect-research>Set up research sources</button></div>
     </div>
     <p data-evidence-disclosure></p>
   </section>
@@ -146,7 +147,7 @@
     <footer data-link-footer hidden><button type="button" data-apply-links class="primary">Apply selected</button></footer>
   </section>
   <section id="gumshoe-claims-view" role="tabpanel" aria-labelledby="gumshoe-claims-tab" hidden><div data-claim-results></div></section>
-  <div id="gumshoe-chat-view" role="tabpanel" aria-labelledby="gumshoe-chat-tab"><div class="gumshoe-transcript"><div data-conversation aria-label="Case conversation"></div><article data-pending class="gumshoe-answer" hidden><h3 data-pending-question></h3><div data-stream-answer></div><span data-chat-wait class="gumshoe-wait" role="status" aria-label="Gumshoe is working"><i></i><i></i><i></i></span></article></div></div>
+  <div id="gumshoe-chat-view" role="tabpanel" aria-labelledby="gumshoe-chat-tab"><div class="gumshoe-transcript"><div data-conversation aria-label="Case conversation"></div><article data-pending class="gumshoe-answer" hidden><h3 data-pending-question></h3><p data-partial-warning hidden>Partial reply · Citations and findings have not been verified.</p><div data-stream-answer></div><button type="button" data-retry-chat hidden>Retry reply</button><span data-chat-wait class="gumshoe-wait" role="status" aria-label="Gumshoe is working"><i></i><i></i><i></i></span></article></div></div>
   <div data-gumshoe-work><section data-progress hidden aria-label="Investigation progress">
     <ol class="gumshoe-stages">
       <li data-stage="collect">Collect sources</li><li data-stage="draft">Draft findings</li><li data-stage="check">Check citations</li><li data-stage="organize">Organize board</li><li data-stage="prepare">Prepare board preview</li>

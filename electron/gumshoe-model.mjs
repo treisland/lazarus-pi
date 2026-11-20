@@ -47,8 +47,32 @@ export async function localModels(port = 11434) {
     .parse(await boundedJson(response)).models.map(model => model.name).filter(name => !name.endsWith(':cloud'));
 }
 
-export async function runModel(settings, key, { system, prompt, schema, signal, onSummary }) {
-  const abortSignal = AbortSignal.any([AbortSignal.timeout(120000), ...(signal ? [signal] : [])]);
+export class GumshoeModelError extends Error {}
+
+export async function runModel(settings, key, request) {
+  const timeout = AbortSignal.timeout(120000);
+  let streamed = false;
+  try {
+    return await requestModel(settings, key, {
+      ...request,
+      signal: AbortSignal.any([timeout, ...(request.signal ? [request.signal] : [])]),
+      onSummary: request.onSummary && (text => { streamed ||= Boolean(text.trim()); request.onSummary(text); }),
+    });
+  } catch (error) {
+    if (request.signal?.aborted || error instanceof GumshoeModelError) throw error;
+    const status = error.statusCode;
+    if (timeout.aborted) throw new GumshoeModelError('The model timed out. Try again with a smaller evidence selection.');
+    if (status === 401 || status === 403) throw new GumshoeModelError('The model provider rejected access. Check the API key and permissions in Gumshoe settings.');
+    if (status === 429) throw new GumshoeModelError('The model provider hit a rate or quota limit. Wait and retry, or switch models.');
+    if (status === 400 || status === 404) throw new GumshoeModelError('The model provider rejected the request. Check the configured model or reduce the evidence included.');
+    if (error instanceof SyntaxError || error.name === 'ZodError' || /NoObjectGenerated|TypeValidation|JSONParse/.test(error.name || '')) {
+      throw new GumshoeModelError('The model returned an incomplete or invalid structured reply. Retry or switch models.');
+    }
+    throw new GumshoeModelError(streamed ? 'The model stopped sending its reply before it finished. Retry or switch models.' : 'The model connection failed. Check the provider in Gumshoe settings and retry.');
+  }
+}
+
+async function requestModel(settings, key, { system, prompt, schema, signal: abortSignal, onSummary }) {
   if (settings.provider === 'ollama') {
     if (settings.model.endsWith(':cloud')) throw new Error('Select a local Ollama model.');
     const response = await noRedirect(`http://127.0.0.1:${settings.port}/api/chat`, {
@@ -59,7 +83,7 @@ export async function runModel(settings, key, { system, prompt, schema, signal, 
         messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
       }),
     });
-    if (!response.ok) throw new Error('Ollama could not complete the request.');
+    if (!response.ok) throw new GumshoeModelError(response.status === 404 ? 'Ollama could not find the configured model.' : 'Ollama rejected the request. Check the model and try again.');
     if (onSummary && response.headers.get('content-type')?.includes('ndjson')) {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -75,7 +99,8 @@ export async function runModel(settings, key, { system, prompt, schema, signal, 
           for (const line of lines) {
             if (!line.trim()) continue;
             const chunk = JSON.parse(line);
-            if (chunk.error) throw new Error('Ollama stream failed.');
+            if (chunk.error) throw new GumshoeModelError('Ollama reported an error while generating the reply. Retry or switch models.');
+            if (chunk.done_reason === 'length') throw new GumshoeModelError('Ollama reached its reply limit. Ask for a shorter answer or switch models.');
             json += chunk.message?.content || '';
             finished ||= chunk.done === true;
           }
@@ -86,7 +111,7 @@ export async function runModel(settings, key, { system, prompt, schema, signal, 
           }
           if (done) break;
         }
-        if (!finished) throw new Error('Ollama stream ended early.');
+        if (!finished) throw new GumshoeModelError('The Ollama reply ended before it was complete. Retry or switch models.');
         return schema.parse(JSON.parse(json));
       } finally {
         await reader.cancel().catch(() => {});

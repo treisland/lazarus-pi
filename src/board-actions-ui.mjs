@@ -8,7 +8,7 @@ import {youtubeId} from './media-viewer.mjs';
 import {safeLink} from './board-intake.mjs';
 import {CONNECTION_FIELDS,overrideConnection,resetConnectionProperty} from './connection-settings.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-export function mountBoardActions({host,getProject,getBoard,getSelection,select,mutate,openMedia,replaceMedia,attachMedia,locateOriginal,inspect,duplicate,remove,fitSelection,fitCardTitle,focusSelection,addBendHere,toast,openSharedClaim,convertImage,usePortrait,focusEntity,attachAudio,branchActions,editBranchLabel,centerRadial,showInTimeline,fetchYouTubeTitle,fetchLinkPreview,openOriginalLink,bulkAction,useForCover,connectWithGumshoe}){
+export function mountBoardActions({host,getProject,getBoard,getSelection,select,mutate,openMedia,replaceMedia,attachMedia,locateOriginal,inspect,duplicate,remove,fitSelection,fitCardTitle,focusSelection,addBendHere,toast,openSharedClaim,convertImage,usePortrait,focusEntity,attachAudio,branchActions,editBranchLabel,centerRadial,showInTimeline,fetchYouTubeTitle,fetchLinkPreview,openOriginalLink,bulkAction,useForCover,connectWithGumshoe,watchYouTube}){
  let menu=null,editor=null,origin=null,lastLinkPointer=null,lastCardPointer=null,submenuHoverTimer=null;
  const resolve=id=>{const p=getProject(),c=p.cards.find(c=>c.id===id);return c?{...p.evidence.find(e=>e.id===c.evidenceId),...c}:null;};
  function focusOrigin(){const n=origin?.kind==='card'?host.querySelector('[data-card="'+origin.id+'"]'):host.querySelector('[data-connection="'+origin?.id+'"]');n?.focus({preventScroll:true});}
@@ -44,6 +44,7 @@ export function mountBoardActions({host,getProject,getBoard,getSelection,select,
    if(isYouTubePlaceholder(source)||cards[0]?.type==='source'&&isYouTubePlaceholder(source,cards[0].title)){
     add(menu,'Fetch video title',()=>fetchYouTubeTitle(source.id));
    }
+   if(single&&source&&youtubeId(source.url))add(menu,'Watch for transcript',()=>watchYouTube(source));
    const webLink=cards[0]?.type==='source'&&source?.kind==='url'&&!youtubeId(source.url)&&safeLink(source.url);
    if(webLink){
     add(menu,'Open original',()=>openOriginalLink(webLink));

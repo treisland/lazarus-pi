@@ -1,3 +1,4 @@
+import { transcriptJumpURL, youtubeWatchURL } from './youtube-transcripts.mjs';
 import { canonicalURL } from './research-watches.mjs';
 import { dueJobs, jobAnalysisRules, jobsState, newJob, nextJobRun, recordJobRun, recoverJobs } from './gumshoe-jobs-model.mjs';
 import { reviewJobCapture } from './gumshoe-jobs-review.mjs';
@@ -101,7 +102,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const setup = make('form'), settings = make('section'), sourcePanel = make('section');
     setup.className = 'gumshoe-job-editor';
     const title = field('text', job?.title || preset.title || ''); title.required = true; title.maxLength = 180;
-    const task = select(Object.entries(taskNames), job?.task || 'changes');
+    const task = select(Object.entries(taskNames), job?.task || preset.task || 'changes');
     const goal = textarea(job?.goal || preset.goal); goal.required = true;
     const instructions = textarea(job?.instructions);
     const advanced = make('details'); advanced.append(make('summary', 'Advanced instructions'), label('Job instructions', instructions),
@@ -118,7 +119,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const output = new Map();
     const outputGroup = make('fieldset'); outputGroup.append(make('legend', 'Outputs'));
     for (const [id, text] of Object.entries(outputNames)) {
-      const check = field('checkbox'); check.checked = (job?.output || ['evidence', 'timeline']).includes(id);
+      const check = field('checkbox'); check.checked = (job?.output || preset.output || ['evidence', 'timeline']).includes(id);
       output.set(id, check); outputGroup.append(label(text, check));
     }
     task.onchange = () => {
@@ -129,11 +130,11 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     };
     const provider = select([['', 'Choose a model'], ...Object.entries(connections).filter(([id]) => ['ollama', 'openai', 'anthropic'].includes(id))
       .map(([id, connection]) => [id, id + ' · ' + (id === job?.provider && job.model || connection.model)])], job?.provider || preset.provider || '');
-    const schedule = select([['manual', 'Manual'], ['interval', 'Every…'], ['daily', 'Daily'], ['weekdays', 'Weekdays']], job?.schedule.kind || 'manual');
+    const schedule = select([['manual', 'Manual'], ['interval', 'Every…'], ['daily', 'Daily'], ['weekdays', 'Weekdays']], job?.schedule.kind || preset.schedule?.kind || 'manual');
     const time = field('time', job?.schedule.time || '08:00');
-    const every = field('number', job?.schedule.every || 30);
+    const every = field('number', job?.schedule.every || preset.schedule?.every || 30);
     every.min = '1'; every.step = '1';
-    const unit = select([['minutes', 'Minutes'], ['hours', 'Hours'], ['days', 'Days']], job?.schedule.unit || 'minutes');
+    const unit = select([['minutes', 'Minutes'], ['hours', 'Hours'], ['days', 'Days']], job?.schedule.unit || preset.schedule?.unit || 'minutes');
     const timeLabel = label('Local run time', time);
     const interval = make('div');
     interval.className = 'gumshoe-job-interval';
@@ -153,6 +154,9 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       label('Model', provider), label('Schedule', schedule), interval, timeLabel, label('Destination board', destination));
     settings.append(make('p', 'Jobs run while this case is open. Intervals start after each run finishes. Daily and weekday jobs use local time.'));
     const resources = structuredClone(job?.resources || preset.resources || []);
+    if (resources.some(item => item.capture === 'transcript') && !connections.firecrawl?.hasKey) {
+      status.textContent = 'Save a Firecrawl key under Gumshoe settings → Research sources before running this watch.';
+    }
     const resourceList = make('div');
     const addResource = button('Add resource', async () => {
       if (resources.length >= 20) throw new Error('Add up to twenty resources.');
@@ -162,12 +166,13 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
         { name: 'value', label: 'URL or text excerpt', type: 'textarea', max: 10000 },
         { name: 'record', label: 'Existing case evidence', type: 'select', options: [{ value: '', label: 'Choose evidence' },
           ...getProject().evidence.map(item => ({ value: item.id, label: item.title }))] },
-        { name: 'capture', label: 'Page capture method', type: 'select', options: [{ value: 'direct', label: 'Fetch directly' }, { value: 'firecrawl', label: 'Firecrawl' }] },
+        { name: 'capture', label: 'Page capture method', type: 'select', options: [{ value: 'direct', label: 'Fetch directly' }, { value: 'firecrawl', label: 'Firecrawl' }, { value: 'transcript', label: 'YouTube transcript (Firecrawl)' }] },
       ], 'Add resource');
       if (!result) return;
       const record = getProject().evidence.find(item => item.id === result.record);
       const value = result.kind === 'evidence' ? record?.id : result.value.trim();
       if (!value) throw new Error('Provide a URL, text excerpt, or evidence record for this resource type.');
+      if (result.kind === 'url' && result.capture === 'transcript' && !youtubeWatchURL(value)) throw new Error('Enter a YouTube video link.');
       resources.push({ kind: result.kind, title: result.title.trim() || record?.title || (['rss', 'url'].includes(result.kind) ? new URL(value).hostname : 'Text excerpt'),
         value, ...(result.kind === 'url' ? { capture: result.capture } : {}) });
       renderResources();
@@ -176,7 +181,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       resourceList.replaceChildren();
       for (const [index, resource] of resources.entries()) {
         const row = make('article');
-        row.append(make('strong', resource.title), make('small', resource.capture === 'firecrawl' ? 'Firecrawl' : resourceNames[resource.kind]),
+        row.append(make('strong', resource.title), make('small', resource.capture === 'transcript' ? 'YouTube transcript · Firecrawl' : resource.capture === 'firecrawl' ? 'Firecrawl' : resourceNames[resource.kind]),
           button('Remove', () => { resources.splice(index, 1); renderResources(); }));
         resourceList.append(row);
       }
@@ -200,8 +205,21 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const domain = field('text', job?.discovery?.domain || ''); domain.maxLength = 200;
     const limit = select([1, 2, 3, 4, 5].map(value => [String(value), String(value)]), String(job?.discovery?.limit || 3));
     const backends = [['brave', 'Brave Search'], ['firecrawl', 'Firecrawl Search'], ['model', 'OpenAI model web search']];
-    const initialBackend = connections.brave?.hasKey ? 'brave' : connections.firecrawl?.hasKey ? 'firecrawl' : 'model';
-    const backend = select(backends, job?.discovery?.backend || (job?.discovery ? 'brave' : initialBackend));
+    const available = name => name === 'model'
+      ? provider.value === 'openai' && Boolean(connections.openai?.hasKey)
+      : Boolean(connections[name]?.hasKey);
+    const backend = select([['', 'Set up a search provider'], ...backends], job?.discovery?.backend || (job?.discovery ? 'brave' : backends.find(([name]) => available(name))?.[0]));
+    function refreshSearchProviders() {
+      for (const option of backend.options) {
+        if (!option.value) { option.disabled = true; continue; }
+        const label = backends.find(([name]) => name === option.value)[1];
+        option.disabled = !available(option.value);
+        option.textContent = option.disabled ? label + (option.value === 'model' ? ' · Select a configured OpenAI model' : ' · API key required') : label;
+      }
+      if (!job?.discovery && !available(backend.value)) backend.value = backends.find(([name]) => available(name))?.[0] || '';
+    }
+    provider.addEventListener('change', refreshSearchProviders);
+    refreshSearchProviders();
     discovery.open = Boolean(job?.discovery);
     discovery.append(make('summary', 'Web search'), label('Search provider', backend), label('Discovery query', query), label('Approved domain', domain),
       label('Maximum results', limit), make('p', 'Set up Brave Search or Firecrawl in Gumshoe settings, or select a compatible OpenAI model. Web crawl jobs need a search query and approved domain.'));
@@ -250,7 +268,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       panel.append(make('h3', capture.title), make('p', capture.versions.length + ' observed versions · ' + dateLabel(latest.at)));
       if (capture.url) {
         panel.append(button('Open original', () => desktop.openResearchURL(capture.url)));
-        if (!job.resources.some(item => ['url', 'rss'].includes(item.kind) && canonicalURL(item.value) === capture.key)) {
+        if (!job.resources.some(item => ['url', 'rss'].includes(item.kind) && canonicalURL(item.capture === 'transcript' ? youtubeWatchURL(item.value) : item.value) === capture.key)) {
           panel.append(button('Follow this source', () => {
             updateJob(job.id, saved => {
               if (saved.startedAt) throw new Error('Wait for the current run before following this source.');
@@ -261,7 +279,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
           }));
         }
       }
-      const versions = make('details'); versions.append(make('summary', 'Observed versions'));
+      const versions = make('details'); versions.append(make('summary', latest.transcript ? 'Observed transcript versions' : 'Observed versions'));
       for (const version of [...capture.versions].reverse()) {
         const section = make('section');
         section.append(make('strong', dateLabel(version.at) + (version.hash === capture.reviewed ? ' · Reviewed' : '')), make('blockquote', version.text));
@@ -288,6 +306,8 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       for (const finding of pending) {
         const row = make('section');
         row.append(make('h4', finding.title), make('blockquote', finding.quote), make('p', finding.reason));
+        const jump = latest.transcript && transcriptJumpURL(capture.url, capture.versions.find(version => version.hash === finding.hash)?.text || '', finding.quote);
+        if (jump) row.append(button('Jump to quote on YouTube', () => desktop.openResearchURL(jump)));
         const target = getProject().evidence.find(item => item.id === finding.target);
         if (target) row.append(make('p', 'Existing card · ' + target.title));
         if (finding.action === 'timeline') row.append(make('p', 'Date · ' + (finding.previousDate || 'Unknown') + ' → ' + finding.date));
@@ -297,7 +317,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
           button(target?.type === 'person' ? 'Create separate ' + (target.attributes?.entityKind === 'organization' ? 'organization' : 'person') : 'Create separate evidence', () => decide(target?.type === 'person' ? target.attributes?.entityKind === 'organization' ? 'organization' : 'person' : 'evidence', finding)), button('Dismiss', () => decide('dismiss', finding)));
         panel.append(row);
       }
-      if (!pending.length) panel.append(button('Save source', () => decide('capture')), button('Attach to existing evidence', () => chooseTarget()),
+      if (!pending.length) panel.append(button(latest.transcript ? 'Save transcript' : 'Save source', () => decide('capture')), button('Attach to existing evidence', () => chooseTarget()),
         button('Create evidence card', () => decide('evidence')), button('Mark reviewed', () => decide('dismiss')));
       body.append(panel);
     }
@@ -366,6 +386,16 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     if (preset) void editor(null, preset).catch(error => { status.textContent = error.message; });
     else showList();
   }
+  function watchYouTube(source) {
+    const url = youtubeWatchURL(source.url);
+    if (!url) return;
+    const existing = current().find(job => job.resources.some(item => item.capture === 'transcript' && youtubeWatchURL(item.value) === url));
+    if (existing) { selectedId = existing.id; open(); return; }
+    open({ title: ('Watch transcript · ' + source.title).slice(0, 180), task: 'capture', output: ['capture'],
+      goal: 'Capture the video transcript when captions become available and watch for changes.',
+      schedule: { kind: 'interval', every: 1, unit: 'hours' },
+      resources: [{ kind: 'url', title: source.title, value: url, capture: 'transcript' }] });
+  }
   function reset() {
     generation++;
     selectedId = null;
@@ -382,5 +412,5 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
   }, 15000);
   window.addEventListener('pagehide', () => clearInterval(clock), { once: true });
   dialog.querySelector('[data-close-jobs]').onclick = () => dialog.close();
-  return { open, reset };
+  return { open, watchYouTube, reset };
 }

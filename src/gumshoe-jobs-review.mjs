@@ -1,3 +1,4 @@
+import { youtubeWatchURL } from './youtube-transcripts.mjs';
 import { generatedCardSize } from './gumshoe-card-size.mjs';
 import { addEvidence, card } from './core.mjs';
 import { eventAttributes } from './timeline-events.mjs';
@@ -22,11 +23,31 @@ export function reviewJobCapture(project, job, capture, hash, { action, targetId
   let source = project.sources.find(item => item.gumshoeJobKey === capture.key && item.gumshoeVersion === hash);
   if (!source) {
     source = { id: crypto.randomUUID(), title: capture.title, kind: capture.url ? 'url' : 'reference',
-      url: capture.url, date: '', author: '', description: 'Captured ' + version.at + '\n\n' + version.text,
+      url: capture.url, date: '', author: '', description: 'Captured ' + version.at + '\n\n' + version.text.slice(0, 10000),
+      ...(version.transcript ? { youtubeTranscript: version.text } : {}),
       gumshoeJobKey: capture.key, gumshoeVersion: hash, gumshoeJobPrivate: Boolean(version.private) };
     project.sources.push(source);
   }
   const citation = { sourceId: source.id, locator: finding?.quote || version.text.slice(0, 600) };
+  if (version.transcript && action === 'capture' && !target) {
+    const video = youtubeWatchURL(capture.url);
+    const ids = new Set(project.sources.filter(item => youtubeWatchURL(item.url) === video).map(item => item.id));
+    let cards = project.evidence.filter(item => item.type === 'source' && ids.has(item.sourceId));
+    if (!cards.length) {
+      const item = card('source');
+      item.title = capture.title;
+      item.sourceId = source.id;
+      item.private = true;
+      const [slot] = gumshoePlacements(project, boardId, [generatedCardSize(item)]);
+      Object.assign(item, slot);
+      const placement = addEvidence(project, item, boardId);
+      cards = [project.evidence.find(item => item.id === placement.evidenceId)];
+    }
+    for (const item of cards) {
+      if (!item.citations.some(entry => entry.sourceId === source.id)) item.citations.push(citation);
+      item.attributes.gumshoeContextUpdatedAt = new Date().toISOString();
+    }
+  }
   if (target) {
     if (action === 'timeline') {
       if (target.type !== 'event' || !finding?.date || (target.attributes.dateStart || '') !== finding.previousDate) {

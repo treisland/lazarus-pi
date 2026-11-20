@@ -194,3 +194,49 @@ test('web crawl jobs can discover through Firecrawl or an OpenAI model without s
   }
   validateProject(project);
 });
+
+test('YouTube transcript watch waits for captions, deduplicates revisions, and attaches them to the original video card', async () => {
+  const { runGumshoeJob } = await import('../electron/gumshoe-jobs.mjs');
+  const { transcriptJumpURL } = await import('../src/youtube-transcripts.mjs');
+  const project = blankProject();
+  const video = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+  const short = 'https://youtu.be/dQw4w9WgXcQ?t=20';
+  const source = { id: crypto.randomUUID(), title: 'Vendor briefing', kind: 'url', url: short };
+  project.sources.push(source);
+  const link = card('source');
+  link.sourceId = source.id;
+  addEvidence(project, link);
+  const job = jobFor(project, { task: 'capture', output: ['capture'], resources: [{ kind: 'url', capture: 'transcript', title: source.title, value: short }] });
+  const description = '# Vendor briefing\n## Description\n\n```\n## Transcript\nThis is only a description.\n```';
+  const connections = { get: async name => { assert.equal(name, 'firecrawl'); return { key: 'fixture' }; } };
+  const run = (text, fail = false) => runGumshoeJob({ ...job, previous: [], targets: [] }, connections, new AbortController().signal, undefined, {
+    capture: async (url, key, _signal, options) => {
+      assert.equal(url, video);
+      assert.equal(key, 'fixture');
+      assert.equal(options.fullMarkdown, true);
+      if (fail) throw new Error('Provider error');
+      return { url, title: source.title, text };
+    },
+  });
+  const waiting = await run(description);
+  assert.deepEqual(waiting.waitingForCaptions, [source.title]);
+  assert.equal(waiting.captures.length, 0);
+  recordJobRun(job, waiting);
+  assert.match(job.runs[0].summary, /Waiting for captions/);
+  const spoken = 'The rollout begins on Tuesday.';
+  const result = await run(description + '\n\n## Transcript\n\n[01:04] ' + spoken);
+  recordJobRun(job, result);
+  assert.match(job.runs[0].summary, /Transcript ready/);
+  assert.equal(transcriptJumpURL(video, result.captures[0].text, spoken), video + '&t=64s');
+  assert.equal(transcriptJumpURL(video, spoken, spoken), null);
+  recordJobRun(job, await run(description + '\n\n## Transcript\n[01:04]  ' + spoken));
+  assert.equal(job.captures[0].versions.length, 1);
+  reviewJobCapture(project, job, job.captures[0], result.captures[0].hash, { action: 'capture' });
+  assert.equal(project.evidence.length, 1);
+  assert.equal(project.evidence[0].sourceId, source.id);
+  assert.equal(project.sources.find(item => item.id === project.evidence[0].citations[0].sourceId).youtubeTranscript, '[01:04] ' + spoken);
+  validateProject(project);
+  const failed = await run('', true);
+  assert.equal(failed.waitingForCaptions.length, 0);
+  assert.match(failed.errors[0].message, /Transcript capture failed/);
+});

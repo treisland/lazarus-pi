@@ -141,8 +141,11 @@ handle('gumshoe:run',async input=>{
   return await (await import('./gumshoe-run.mjs')).investigate(input,gumshoeConnections,controller.signal,(stage,detail)=>{
    if(!sender.isDestroyed()&&!controller.signal.aborted)sender.send('gumshoe:progress',{stage,...detail});
   });
- }catch{
-  throw Error(controller.signal.aborted?'Investigation cancelled.':'Gumshoe could not complete the run. Check the connection and whether your sources contain readable text.');
+ }catch(error){
+  if(controller.signal.aborted)throw Error('Investigation cancelled.');
+  const {GumshoeModelError}=await import('./gumshoe-model.mjs');
+  if(error instanceof GumshoeModelError)throw Error(error.message);
+  throw Error('Gumshoe could not complete the run. Check the connection and whether your sources contain readable text.');
  }finally{gumshoeJob=null;}
 });
 const drafts=new Drafts(store,profile),caseDesk=new CaseDeskCatalog(profile,{thumbnail:safeCaseThumbnail});

@@ -14,7 +14,7 @@ const expect = locator => ({
   toBeDisabled: async () => assert.equal(await locator.isDisabled(), true),
   not: { toContainText: value => locator.filter({ hasText: value }).waitFor({ state: 'detached' }) },
 });
-let failConnection = false, noLinkChanges = false;
+let failConnection = false, noLinkChanges = false, interruptReply = false;
 const chatPrompts = [];
 const quote = 'The update first became available on November 10, 2026.';
 const server = createServer(async (request, response) => {
@@ -84,6 +84,7 @@ const server = createServer(async (request, response) => {
     await new Promise(resolve => setTimeout(resolve, 350));
     response.write(JSON.stringify({ message: { content: '{"summary":"The advisory' }, done: false }) + '\n');
     await new Promise(resolve => setTimeout(resolve, 800));
+    if (interruptReply) { response.end(); return; }
     const markdown = value.summary + '\n\n## What changed\n- **Available:** Nov 10\n- Detected: Nov 12\n\n| Event | Date |\n| --- | --- |\n| Release | Nov 10 |\n\n<img src=x onerror="alert(1)">';
     const citations = [...value.citations, ...value.citations, { sourceId: 'S1', quote: 'November 10, 2026.' }];
     const json = JSON.stringify({ ...value, summary: markdown, citations, drafts: [], followups: [{ label: 'Explain the date', question: 'What supports the date?', action: 'ask' }] });
@@ -176,7 +177,16 @@ try {
   await panel.locator('[name=gumshoe-key]').fill('fixture-anthropic-key');
   await panel.getByRole('button', { name: 'Save connection' }).click();
   await panel.getByText('custom-model · Configured').waitFor();
-  await panel.getByRole('button', { name: 'Research sources' }).click();
+  await panel.getByRole('button', { name: 'Research sources', exact: true }).click();
+  const researchList = panel.getByRole('list', { name: 'Research provider status' });
+  await researchList.getByText('API key required · Job search', { exact: true }).waitFor();
+  await panel.locator('[data-research-key]').fill('fixture-firecrawl-key');
+  await panel.locator('[data-research-save]').click();
+  await researchList.getByText('Configured · Link capture and job search', { exact: true }).waitFor();
+  assert.deepEqual(await panel.locator('[data-link-capture] option').allTextContents(), ['Direct download', 'Firecrawl Cloud']);
+  await panel.locator('[data-research-remove]').click();
+  await researchList.getByText('API key required · Link capture and job search', { exact: true }).waitFor();
+  assert.deepEqual(await panel.locator('[data-link-capture] option').allTextContents(), ['Direct download']);
   await panel.locator('[data-research-provider]').selectOption('brave');
   await panel.getByRole('button', { name: 'Connections', exact: true }).click();
   await panel.locator('[name=gumshoe-settings-provider]').selectOption('ollama');
@@ -253,7 +263,7 @@ try {
   assert.equal(await panel.locator('[name=gumshoe-include-previous]').isChecked(), false);
   await panel.getByLabel('Research question').fill('Review the switch.');
   await panel.getByRole('button', { name: 'Ask Gumshoe' }).click();
-  await panel.getByText(/could not complete the run/).waitFor();
+  await panel.getByText(/rejected the request|model connection failed/).waitFor();
   const switched = await app.evaluate(() => global.voiceFixture.chat.at(-1));
   assert.equal(switched.model, 'custom-model');
   assert.match(JSON.stringify(switched.messages), /Review the switch/);
@@ -261,11 +271,22 @@ try {
   await panel.locator('[name=gumshoe-include-previous]').check();
   await panel.getByLabel('Research question').fill('Review with prior context.');
   await panel.getByRole('button', { name: 'Ask Gumshoe' }).click();
-  await panel.getByText(/could not complete the run/).waitFor();
+  await panel.getByText(/rejected the request|model connection failed/).waitFor();
   const optedIn = await app.evaluate(() => global.voiceFixture.chat.at(-1));
   assert.match(JSON.stringify(optedIn.messages), /Previous exchange for context only/);
   assert.match(await panel.locator('[data-conversation]').innerText(), /The advisory gives an availability date/);
   await switcher.selectOption('ollama');
+  interruptReply = true;
+  await panel.getByLabel('Research question').fill('Test the interrupted stream.');
+  await panel.getByRole('button', { name: 'Ask Gumshoe' }).click();
+  await panel.getByText(/Ollama reply ended before it was complete/).waitFor();
+  await panel.getByText('Partial reply · Citations and findings have not been verified.').waitFor();
+  assert.equal(await panel.locator('[data-stream-answer]').textContent(), 'The advisory');
+  assert.equal(await panel.locator('[data-pending] button').count(), 1);
+  interruptReply = false;
+  await panel.getByRole('button', { name: 'Retry reply' }).click();
+  await panel.locator('[data-pending]').waitFor({ state: 'hidden' });
+  assert.match(await panel.locator('[data-conversation]').last().innerText(), /Test the interrupted stream/);
   await panel.getByRole('tab', {name:'Evidence', exact:true}).click();
   await panel.locator('[name=gumshoe-scope]').selectOption('board');
   await panel.getByRole('tab', {name:'Chat', exact:true}).click();

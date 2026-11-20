@@ -1,3 +1,4 @@
+import { firecrawlTranscript, transcriptLimit, youtubeWatchURL } from '../src/youtube-transcripts.mjs';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
@@ -9,7 +10,7 @@ import { boundedJson, connectionOptions, runModel, searchWithModel } from './gum
 
 const resource = z.object({
   id: z.string().max(200), kind: z.enum(['rss', 'url', 'text', 'evidence']), title: z.string().max(200),
-  value: z.string().max(10000), capture: z.enum(['direct', 'firecrawl']).optional(),
+  value: z.string().max(10000), capture: z.enum(['direct', 'firecrawl', 'transcript']).optional(),
   text: z.string().max(10000).optional(), private: z.boolean().optional(),
 });
 const inputSchema = z.object({
@@ -38,7 +39,7 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
   const input = inputSchema.parse(raw);
   if ((!input.resources.length || input.task === 'web') && !input.discovery) throw new Error('Add a resource or configure web search.');
   const at = new Date().toISOString();
-  const captures = [], errors = [];
+  const captures = [], errors = [], waitingForCaptions = [];
   let checked = 0, networkRequests = 0;
   const collectionSignal = AbortSignal.any([signal, AbortSignal.timeout(90000)]);
   async function fetchPage(value, allowedHost) {
@@ -46,13 +47,13 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
     return (io.fetchPublic || research.fetchPublic)(value, { signal: collectionSignal, allowedHost });
   }
   function add(key, item) {
-    const body = item.text?.trim().slice(0, 10000);
+    const body = item.text?.trim().slice(0, item.transcript ? transcriptLimit : 10000);
     if (!body || captures.length >= 60) return;
-    const hash = createHash('sha256').update(body).digest('hex');
+    const hash = createHash('sha256').update(item.transcript ? body.replace(/\s+/g, ' ') : body).digest('hex');
     if (item.url && !validPublicURL(item.url)) return;
     if (item.url) key = canonicalURL(item.url);
     if (captures.some(entry => entry.key === key && entry.hash === hash)) return;
-    captures.push({ key, url: item.url || '', title: (item.title || item.url || 'Case resource').slice(0, 200), text: body, hash, at, private: Boolean(item.private) });
+    captures.push({ key, url: item.url || '', title: (item.title || item.url || 'Case resource').slice(0, 200), text: body, hash, at, private: Boolean(item.private), ...(item.transcript ? { transcript: true } : {}) });
   }
   for (const [index, item] of input.resources.entries()) {
     signal.throwIfAborted();
@@ -67,6 +68,16 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
         for (const entry of research.parseFeed(page.body, page.url).slice(0, 10)) {
           if (entry.text) add(entry.url, entry);
         }
+      } else if (item.capture === 'transcript') {
+        const video = youtubeWatchURL(item.value);
+        if (!video) throw new Error('Enter a YouTube video link.');
+        const { key } = await connections.get('firecrawl');
+        if (!key) throw new Error('Firecrawl needs a saved key.');
+        const page = await (io.capture || capture)(video, key, collectionSignal, { fullMarkdown: true });
+        if (youtubeWatchURL(page.url) !== video) throw new Error('Firecrawl returned a different video.');
+        const text = firecrawlTranscript(page.text);
+        if (text) add(video, { url: video, title: page.title, text, transcript: true });
+        else waitingForCaptions.push(item.title || video);
       } else if (item.capture === 'firecrawl') {
         const { key } = await connections.get('firecrawl');
         if (!key) throw new Error('Firecrawl needs a saved key.');
@@ -82,7 +93,7 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
       checked++;
     } catch {
       signal.throwIfAborted();
-      errors.push({ resource: item.title || 'Resource ' + (index + 1), message: 'Could not read this resource. Check its address, capture method, or availability.' });
+      errors.push({ resource: item.title || 'Resource ' + (index + 1), message: item.capture === 'transcript' ? 'Transcript capture failed. Check the Firecrawl key and video availability.' : 'Could not read this resource. Check its address, capture method, or availability.' });
     }
   }
   if (input.discovery) {
@@ -186,5 +197,5 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
       errors.push({ resource: 'Model analysis', message: 'Sources were captured. Check the saved model connection and try analysis again.' });
     }
   }
-  return { checked, captures, errors, findings, analyzed };
+  return { checked, captures, errors, findings, analyzed, waitingForCaptions };
 }

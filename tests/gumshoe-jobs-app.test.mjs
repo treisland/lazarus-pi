@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -60,6 +60,50 @@ try {
   await jobs.getByLabel('Timeline updates').uncheck();
   await jobs.getByRole('button', { name: 'Save job' }).click();
   await jobs.getByRole('button', { name: 'Crawl public announcements', exact: true }).waitFor();
+  await app.evaluate(() => {
+    const original = global.fetch;
+    const dns = process.getBuiltinModule('node:dns').promises;
+    const lookup = dns.lookup;
+    dns.lookup = (host, options) => host === 'www.youtube.com'
+      ? Promise.resolve([{ address: '142.250.72.206', family: 4 }]) : lookup(host, options);
+    global.fetch = (url, options) => {
+      const address = String(url);
+      if (address.startsWith('https://www.youtube.com/oembed?')) return Promise.resolve(Response.json({ title: 'Vendor video' }));
+      if (address === 'https://api.firecrawl.dev/v2/scrape') {
+        const { url: sourceURL } = JSON.parse(options.body);
+        return Promise.resolve(Response.json({ data: { metadata: { title: 'Vendor video', sourceURL },
+          markdown: '# Vendor video\n\n## Description\nA briefing\n\n## Transcript\n\n[00:15] The first release is Tuesday.' } }));
+      }
+      return original(url, options);
+    };
+  });
+  await jobs.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.evaluate(() => {
+    const viewport = document.querySelector('#viewport');
+    viewport.focus();
+    const data = new DataTransfer();
+    data.setData('text/plain', 'https://youtu.be/abcdefghijk?t=15');
+    viewport.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, clipboardData: data }));
+  });
+  const videoCard = page.locator('#cards-layer .evidence-card').filter({ hasText: 'Vendor video' });
+  await videoCard.locator('h3').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Watch for transcript' }).click();
+  assert.equal(await jobs.getByLabel('Job name').inputValue(), 'Watch transcript · Vendor video');
+  assert.equal(await jobs.getByLabel('Task type').inputValue(), 'capture');
+  await jobs.getByText('YouTube transcript · Firecrawl', { exact: true }).waitFor();
+  await jobs.getByRole('button', { name: 'Save job' }).click();
+  await jobs.getByRole('button', { name: 'Run now · Watch transcript · Vendor video', exact: true }).click();
+  await jobs.locator('.gumshoe-job-list').getByText(/Transcript ready/).waitFor();
+  await jobs.locator('.gumshoe-job-list article').filter({ hasText: 'Watch transcript · Vendor video' }).getByRole('button', { name: 'Review findings' }).click();
+  await jobs.getByRole('button', { name: 'Save transcript' }).click();
+  await jobs.getByText('Nothing waiting for review.').waitFor();
+  await jobs.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.evaluate(() => window.flushProject());
+  const { path: projectPath } = JSON.parse(await readFile(path.join(profile, 'last-draft.json'), 'utf8'));
+  const saved = JSON.parse(await readFile(path.join(projectPath, 'project.json'), 'utf8'));
+  const transcript = saved.sources.find(item => item.youtubeTranscript?.includes('The first release is Tuesday'));
+  const evidence = saved.evidence.find(item => item.title === 'Vendor video');
+  assert(evidence.citations.some(item => item.sourceId === transcript.id));
   assert.deepEqual(errors, []);
   console.log('PASS Jobs editor, manual capture, existing-evidence attachment, and repeat skipping');
 } finally {

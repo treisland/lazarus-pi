@@ -62,7 +62,7 @@ const modeInstructions = {
 
 const normalized = text => text.replace(/\s+/g, ' ').trim();
 
-export async function capture(value, connector, signal) {
+export async function capture(value, connector, signal, { fullMarkdown = false } = {}) {
   const url = new URL(value);
   url.hash = '';
   if (!connector) {
@@ -78,7 +78,7 @@ export async function capture(value, connector, signal) {
   }
   await research.resolvePublic(url.href);
   const response = await fetch('https://api.firecrawl.dev/v2/scrape', {
-    method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(25000)]),
+    method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(fullMarkdown ? 60000 : 25000)]),
     headers: { Authorization: `Bearer ${connector}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ url: url.href, formats: ['markdown'], onlyMainContent: true }),
   });
@@ -88,7 +88,7 @@ export async function capture(value, connector, signal) {
   const effective = new URL(data.metadata?.sourceURL || url.href);
   effective.hash = '';
   await research.resolvePublic(effective.href);
-  return { url: effective.href, title: String(data.metadata?.title || effective.hostname).slice(0, 200), text: data.markdown.slice(0, 10000) };
+  return { url: effective.href, title: String(data.metadata?.title || effective.hostname).slice(0, 200), text: fullMarkdown ? data.markdown : data.markdown.slice(0, 10000) };
 }
 
 const linkReviewRequest = z.object({

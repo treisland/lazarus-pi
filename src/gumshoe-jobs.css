@@ -28,3 +28,6 @@
 @media(max-width: 740px) { .gumshoe-job-list article { grid-template-columns: 1fr; } }
 .gumshoe-job-interval { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .gumshoe-job-interval[hidden] { display: none; }
+
+.saved-youtube-transcript { margin-block:8px; }
+.saved-youtube-transcript p { white-space:pre-wrap; max-height:45vh; overflow:auto; overflow-wrap:anywhere; }

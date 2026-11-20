@@ -247,7 +247,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const model = connections[provider.value];
     return JSON.stringify([provider.value, model?.model, model?.port, getContext().boardId,
       find('[name=gumshoe-scope]').value, context.attachments, context.sources, urls, find('[name=gumshoe-notes]').value.trim(),
-      context.privateContext, find('[name=gumshoe-firecrawl]').checked]);
+      context.privateContext, usesFirecrawl()]);
   }
   function refreshContext() {
     if (panel.hidden) return;
@@ -276,7 +276,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     find('[data-continuing]').hidden = !continuing;
     find('[data-previous-option]').hidden = !history.length || continuing;
     const option = provider.selectedOptions[0];
-    const capture = find('[name=gumshoe-firecrawl]').checked ? 'Firecrawl Cloud receives the listed URLs.' : 'Links are fetched directly.';
+    const capture = usesFirecrawl() ? 'Firecrawl Cloud receives the listed URLs.' : 'Links are fetched directly.';
     const model = provider.value === 'ollama' ? 'Ollama receives the included context. Local inference depends on your Ollama configuration.' : option ? option.textContent + ' receives the included context.' : 'Choose a model connection first.';
     find('[data-evidence-disclosure]').textContent = model + ' ' + capture + (omitted ? ' ' + omitted + ' additional links are listed in evidence but will not be fetched in this run.' : '');
   }
@@ -316,7 +316,36 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   const researchProvider = find('[data-research-provider]');
   const researchKey = find('[data-research-key]');
   const researchStatus = find('[data-research-status]');
+  const linkCapture = find('[data-link-capture]');
+  function usesFirecrawl() { return linkCapture.value === 'firecrawl'; }
+  find('[data-connect-research]').onclick = () => {
+    find('[data-setting-tab=research]').click();
+    settingsDialog.showModal();
+    researchProvider.focus();
+  };
+  function refreshResearchChoices() {
+    const previous = linkCapture.value;
+    const firecrawl = connections.firecrawl?.hasKey;
+    linkCapture.replaceChildren(new Option('Direct download', 'direct'));
+    if (firecrawl) linkCapture.add(new Option('Firecrawl Cloud', 'firecrawl'));
+    if (firecrawl && previous === 'firecrawl') linkCapture.value = previous;
+    const list = find('[data-research-provider-list]');
+    list.replaceChildren(...[...researchProvider.options].map(option => {
+      const row = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = option.textContent;
+      button.setAttribute('aria-pressed', String(option.selected));
+      button.onclick = () => { researchProvider.value = option.value; refreshResearchSettings(); researchProvider.focus(); };
+      const status = document.createElement('span');
+      const ready = connections[option.value]?.hasKey;
+      status.textContent = (ready ? 'Configured' : 'API key required') + (option.value === 'brave' ? ' · Job search' : ' · Link capture and job search');
+      row.append(button, status);
+      return row;
+    }));
+  }
   function refreshResearchSettings() {
+    refreshResearchChoices();
     const hasKey = connections[researchProvider.value]?.hasKey;
     researchKey.value = '';
     find('[data-research-remove]').hidden = !hasKey;
@@ -329,6 +358,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     try {
       connections = await desktop.saveGumshoeConnection({ provider: researchProvider.value, key: key || undefined, removeKey });
       refreshResearchSettings();
+      refreshContext();
     } catch (error) { researchStatus.textContent = error.message.replace(/^Error invoking remote method '[^']+': Error: /, ''); }
   }
   find('[data-research-save]').onclick = () => void saveResearchSettings(false);
@@ -809,7 +839,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       draftReady = false;
       find('[data-review]').replaceChildren();
     }
-    const firecrawl = find('[name=gumshoe-firecrawl]').checked;
+    const firecrawl = usesFirecrawl();
     const runProvider = provider.value;
     const operation = { mode, tab: currentTab };
     active = operation;
@@ -819,6 +849,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     find('[data-progress]').hidden = mode === 'chat';
     find('[data-pending]').hidden = mode !== 'chat';
     find('[data-pending-question]').textContent = brief;
+    find('[data-partial-warning]').hidden = find('[data-retry-chat]').hidden = true;
     find('[data-stream-answer]').textContent = '';
     find('[data-chat-wait]').hidden = false;
     setStatus('');
@@ -878,7 +909,14 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       if (active === operation) {
         recordRun(mode, runProvider, 'Interrupted', started);
         find('[data-progress]').hidden = true;
-        find('[data-pending]').hidden = true;
+        const partial = mode === 'chat' && Boolean(find('[data-stream-answer]').textContent.trim());
+        find('[data-pending]').hidden = !partial;
+        find('[data-chat-wait]').hidden = true;
+        find('[data-partial-warning]').hidden = find('[data-retry-chat]').hidden = !partial;
+        find('[data-retry-chat]').onclick = () => {
+          question.value = brief;
+          void run('chat');
+        };
         error(failure.message);
         if (draftRun) draftStatus = status.textContent;
       }
@@ -931,7 +969,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     form.reset();
     find('[name=gumshoe-urls]').value = '';
     find('[name=gumshoe-notes]').value = '';
-    find('[name=gumshoe-firecrawl]').checked = false;
+    linkCapture.value = 'direct';
     find('[data-save-as-job]')?.remove();
     find('[name=gumshoe-scope]').value = 'selected';
     find('[name=gumshoe-private-context]').checked = false;
@@ -976,7 +1014,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     question.value = presets[button.dataset.preset];
     question.focus();
   };
-  find('[name=gumshoe-private-context]').onchange = find('[name=gumshoe-scope]').onchange = find('[name=gumshoe-firecrawl]').onchange = refreshContext;
+  find('[name=gumshoe-private-context]').onchange = find('[name=gumshoe-scope]').onchange = linkCapture.onchange = refreshContext;
   find('[name=gumshoe-urls]').oninput = find('[name=gumshoe-notes]').oninput = refreshContext;
   provider.onchange = () => {
     localStorage.setItem(activeModelKey, provider.value);

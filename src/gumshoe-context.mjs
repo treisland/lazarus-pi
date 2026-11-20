@@ -45,7 +45,7 @@ export function gumshoeContext({ project, boardId, selection, selectedKind }, sc
         const [, capturedAt, capturedText] = /^Captured ([^\n]+)\n\n([\s\S]+)$/.exec(source.description) || [];
         if (capturedText) {
           snapshots.add(source.id);
-          saved.push({ title: source.title, text: capturedText.slice(0, 10000), projectSourceId: source.id, capturedAt, private: Boolean(item.private || privateSource) });
+          saved.push({ title: source.title, text: (source.youtubeTranscript || capturedText).slice(0, 10000), projectSourceId: source.id, capturedAt, private: Boolean(item.private || privateSource) });
         }
       }
       const url = publicLink(source.url);
