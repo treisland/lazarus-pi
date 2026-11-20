@@ -14,12 +14,15 @@ function metadata(html, url) {
   const title = plain(meta.get('og:title') || meta.get('twitter:title') ||
     /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(head)?.[1] || '').slice(0, 200);
   const description = plain(meta.get('og:description') || meta.get('description') || plain(html)).slice(0, 1000);
-  const image = meta.get('og:image:secure_url') || meta.get('og:image') || meta.get('twitter:image');
-  let imageUrl;
-  if (image) {
-    try { imageUrl = new URL(image.replace(/&amp;/gi, '&'), url).href; } catch {}
-  }
-  return {title, description, imageUrl};
+  const imageUrls = [...new Set(['og:image:secure_url','og:image','og:image:url','twitter:image','twitter:image:src'].flatMap(key => {
+    const value = meta.get(key);
+    if (!value) return [];
+    try {
+      const image = new URL(value.replace(/&amp;/gi, '&'), url);
+      return ['http:', 'https:'].includes(image.protocol) && !image.username && !image.password ? [image.href] : [];
+    } catch { return []; }
+  }))];
+  return {title, description, imageUrl: imageUrls[0], imageUrls};
 }
 
 async function linkPreview(url, fetcher = fetchPublic) {

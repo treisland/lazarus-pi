@@ -23,11 +23,20 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
  const filters=el('div',undefined,'source-library-filters'),types={all:'All',image:'Images',video:'Video',audio:'Audio',document:'Documents',link:'Links'},typeButtons={};for(const [value,label]of Object.entries(types)){const button=el('button',label);button.type='button';button.dataset.sourceFilter=value;button.onclick=()=>{type=value;paint();};filters.append(button);typeButtons[value]=button;}
  const unusedLabel=el('label','Not on a board'),unusedCheck=el('input'),missingLabel=el('label','Missing files'),missingCheck=el('input');unusedCheck.type=missingCheck.type='checkbox';unusedLabel.prepend(unusedCheck);missingLabel.prepend(missingCheck);filters.append(unusedLabel,missingLabel);
  const status=el('p','','muted');status.setAttribute('role','status');const grid=el('div',undefined,'source-grid'),drop=el('div','Drop files or links here to add sources','source-library-drop');drop.tabIndex=0;host.replaceChildren(tabs,toolbar,controls,filters,status,grid,drop);host.classList.add('source-library');host.tabIndex=0;
- const capture=mountSourceCapture({host,getProject,desktop,save:saveCapture});
+ const fetchAll=el('button','Fetch all');
+ fetchAll.type='button';
+ fetchAll.title='Fetch saved web links without a capture';
+ toolbar.append(fetchAll);
+ const capture=mountSourceCapture({host,getProject,desktop,save:saveCapture,onChange:updateFetchAll});
+ function updateFetchAll(){
+  fetchAll.hidden=tab!=='sources';
+  fetchAll.disabled=!sources().some(capture.canFetch);
+ }
+ fetchAll.onclick=()=>capture.fetchAll(sources());
  function schedule(){if(frame)return;frame=requestAnimationFrame(()=>{frame=null;paint();});}
  function sources(){return getProject().sources.filter(s=>!s.privateNoteId);}
  async function scanMissing(){if(scan)return;scan=true;const generation=epoch,items=sources().filter(s=>s.asset||s.linked);status.textContent='Checking source availability…';try{for(let i=0;i<items.length;i+=4){if(generation!==epoch)return;await Promise.all(items.slice(i,i+4).map(async s=>{const version=versions.get(s.id)||0;try{const data=await desktop.sourceInfo(s.id);if(generation===epoch&&version===(versions.get(s.id)||0))info.set(s.id,{missing:!data.available,...data});}catch(e){if(generation===epoch&&version===(versions.get(s.id)||0))info.set(s.id,{missing:true,error:e.message});}}));schedule();}}finally{if(generation===epoch){scan=false;status.textContent='';schedule();}}}
- function paint(){const p=getProject(),available=sources(),
+ function paint(){updateFetchAll();const p=getProject(),available=sources(),
    all=available.filter(source=>tab==='assets'?source.asset||source.linked:tab==='intake'?source.needsIntake:true),
    selected=getSelected(),needle=(query+' '+getGlobalSearch()).trim().toLowerCase(),usage=new Map(all.map(s=>[s.id,sourceUse(p,s.id)]));for(const [value,button] of Object.entries(tabButtons))button.setAttribute('aria-pressed',String(value===tab));
  tabButtons.intake.textContent='Intake ('+available.filter(source=>source.needsIntake).length+')';

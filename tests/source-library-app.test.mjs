@@ -46,41 +46,34 @@ try{
  await page.evaluate(()=>document.querySelector('[data-source-tab=sources]').click());
  await app.evaluate(({ipcMain,nativeImage})=>{
   ipcMain.removeHandler('source:capture');
-  let failed=false;
   ipcMain.handle('source:capture',async (_event,{url,discover})=>{
+   if(discover!==false)throw Error('Unexpected crawl request.');
    await new Promise(resolve=>setTimeout(resolve,1200));
-   if(url.endsWith('/archive')&&!failed){failed=true;throw Error('Source timed out.');}
-   const root=discover;
-   return {url,title:root?'Harbor records':url.endsWith('/archive')?'Harbor archive':'Harbor permits',
-    capturedAt:'2026-11-20T12:00:00.000Z',version:'a'.repeat(64),
-    text:root?'Saved landing-page context.':'Saved page context for Gumshoe.',
+   return {url,title:'Harbor records',capturedAt:'2026-11-20T12:00:00.000Z',version:'a'.repeat(64),
+    text:'Saved page context for Gumshoe.',
     thumbnail:'data:image/jpeg;base64,'+nativeImage.createFromBitmap(Buffer.from([0,0,255,255]),{width:1,height:1}).toJPEG(75).toString('base64'),
-    links:root?['https://example.com/permits','https://example.com/archive']:[]};
+    links:[]};
   });
  });
  const web=tile(sources[5].id);
  await web.locator('.source-tile-menu summary').click();
- await web.getByRole('button',{name:'Crawl related pages',exact:true}).click();
+ assert.equal(await web.getByRole('button',{name:'Crawl related pages',exact:true}).count(),0);
+ await web.locator('.source-tile-menu summary').click();
+ const fetchAll=page.getByRole('button',{name:'Fetch all',exact:true});
+ await fetchAll.click();
  await web.locator('[data-capture-state=fetching]').waitFor();
  await page.getByRole('button',{name:'Grid',exact:true}).click();
- await web.locator('[data-capture-state=fetching]').waitFor();
- await web.getByRole('button',{name:'View progress'}).click();
- const capture=page.getByRole('dialog',{name:'Source capture'});
- await capture.getByText('Couldn’t fetch · Source timed out.').waitFor({timeout:12000}).catch(async error=>{throw Error(await capture.innerText()+'\n'+error.message);});
- await capture.getByRole('button',{name:'Retry unfinished pages'}).click();
- await capture.getByRole('checkbox',{name:'Harbor archive'}).check();
- await capture.getByRole('button',{name:'Save selected pages'}).click();
- await capture.getByRole('button',{name:'Close',exact:true}).click();
+ await web.locator('[data-capture-state=ready]').waitFor();
+ await web.scrollIntoViewIfNeeded();
+ await page.waitForFunction(id=>document.querySelector('[data-source-thumb="'+id+'"] img')?.naturalWidth>0,sources[5].id);
  const captured=await save();
- assert.equal(captured.sources.find(source=>source.id===sources[5].id).webCaptures.at(-1).text,'Saved landing-page context.');
- assert.equal(captured.sources.find(source=>source.title==='Harbor archive').webCaptures.at(-1).text,'Saved page context for Gumshoe.');
- assert(!captured.sources.some(source=>source.title==='Harbor permits'));
- const archived=tile(captured.sources.find(source=>source.title==='Harbor archive').id);
- await archived.scrollIntoViewIfNeeded();
- await page.waitForFunction(id=>document.querySelector('[data-source-thumb="'+id+'"] img')?.naturalWidth>0,captured.sources.find(source=>source.title==='Harbor archive').id);
- await archived.dblclick();
+ assert.equal(captured.sources.length,assetCount);
+ assert.equal(captured.sources.find(source=>source.id===sources[5].id).title,'Harbor records');
+ assert.equal(captured.sources.find(source=>source.id===sources[5].id).webCaptures.at(-1).text,'Saved page context for Gumshoe.');
+ assert.equal((await fetchAll.isDisabled()),true);
+ await web.dblclick();
  await page.locator('#asset-preview').getByText('Saved page context for Gumshoe.').waitFor();
  assert.deepEqual(errors,[]);
- console.log('PASS crawl progresses across list and grid, retries a failed page and saves only selected pages');
+ console.log('PASS Fetch all captures saved links without crawling and shows the received thumbnail');
 
 }finally{await app.close();}

@@ -24,18 +24,19 @@ async function captureSourcePage(url, {signal, discover, decodeThumbnail, fetche
   const budget = {deadline: Date.now() + 16000, limit: 8, requests: 0};
   const page = await fetcher(url, {signal, budget, allowedOrigin: origin});
   onExtract();
-  const {title, imageUrl} = metadata(page.body, page.url);
+  const {title, imageUrls} = metadata(page.body, page.url);
   const content = /<(?:main|article)\b[^>]*>([\s\S]*?)<\/(?:main|article)\s*>/i.exec(page.body)?.[1] || page.body;
   const text = plain(content, 10000);
   const links = discover ? pageLinks(page.body, page.url) : [];
   if (!text && !links.length) throw Error('No readable text was found.');
   let thumbnail;
-  if (imageUrl && text) {
+  for (const imageUrl of text ? imageUrls : []) {
     budget.pageOrigin = new URL(page.url).origin;
     try {
       const response = await fetcher(imageUrl, {signal, budget, image: true});
-      thumbnail = decodeThumbnail(response.body);
-    } catch { /* The page remains usable if its thumbnail fails. */ }
+      thumbnail = await decodeThumbnail(response.body, response.type);
+      if (thumbnail) break;
+    } catch { signal?.throwIfAborted(); }
   }
   signal?.throwIfAborted();
   return {url: page.url, title: title || new URL(page.url).hostname, text, thumbnail, links,

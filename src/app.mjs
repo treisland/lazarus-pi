@@ -2679,6 +2679,8 @@ function saveSourceCapture(run, pages){
    source={id:uid(),kind:'url',title:capture.title,url:capture.url,description:'',author:'',date:'',...(root.gumshoeJobPrivate?{gumshoeJobPrivate:true}:{})};
    next.sources.push(source);
   }
+  const placeholderTitle=publicLink(source.title)===publicLink(source.url);
+  if(placeholderTitle&&capture.title!==new URL(capture.url).hostname)source.title=capture.title;
   source.webCaptures=[...(source.webCaptures||[]).filter(item=>item.version!==capture.version),capture].slice(-8);
  }
  validateProject(next);

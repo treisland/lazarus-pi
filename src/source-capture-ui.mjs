@@ -1,6 +1,6 @@
-import {publicLink} from './gumshoe-context.mjs';
+import {publicLink, savedWebContext} from './gumshoe-context.mjs';
 
-export function mountSourceCapture({host, getProject, desktop, save}) {
+export function mountSourceCapture({host, getProject, desktop, save, onChange}) {
   const runs = new Map(), mounted = new Map();
   let pending = Promise.resolve(), lastRequest = 0, opened;
   const dialog = document.createElement('dialog');
@@ -35,6 +35,7 @@ export function mountSourceCapture({host, getProject, desktop, save}) {
   });
   function update(id) {
     mounted.get(id)?.();
+    onChange();
     if (opened === id) renderDialog();
   }
   function stop(run) {
@@ -43,6 +44,10 @@ export function mountSourceCapture({host, getProject, desktop, save}) {
     for (const page of run.pages) if (['queued','fetching','extracting'].includes(page.state)) page.state = 'stopped';
     run.state = 'stopped';
     update(run.id);
+  }
+  function canFetch(source) {
+    return source.kind === 'url' && !source.privateNoteId && Boolean(publicLink(source.url))
+      && !savedWebContext(source) && !runs.get(source.id)?.busy;
   }
   function start(source, crawl, retry) {
     if (runs.get(source.id)?.busy) return;
@@ -65,7 +70,7 @@ export function mountSourceCapture({host, getProject, desktop, save}) {
         lastRequest = Date.now();
         update(run.id);
         try {
-          const {links, ...capture} = await desktop.captureSourcePage({token:run.token,url:page.url,discover:page.root && crawl,
+          const {links, ...capture} = await desktop.captureSourcePage({token:run.token,url:page.url,discover:Boolean(page.root && crawl),
             origin:crawl && !page.root ? new URL(run.pages[0].capture.url).origin : undefined});
           if (run.stopped || runs.get(run.id) !== run) break;
           page.capture = {...capture, requestedUrl:page.root ? run.url : capture.url};
@@ -175,10 +180,13 @@ export function mountSourceCapture({host, getProject, desktop, save}) {
   }
   return {
     beginPaint() { mounted.clear(); },
+    fetchAll(sources) {
+      for (const source of sources) if (canFetch(source)) start(source, false);
+    },
+    canFetch,
     actions(source) {
       if (source.kind !== 'url' || !publicLink(source.url)) return [];
       return [[source.webCaptures?.length ? 'Refresh capture' : 'Fetch page', () => start(source,false)],
-        ['Crawl related pages', () => start(source,true)],
         ...(source.webCaptures?.length || runs.has(source.id) ? [['View capture', () => show(source.id)]] : [])];
     },
     mount(source, body) {

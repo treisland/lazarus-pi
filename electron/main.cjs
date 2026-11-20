@@ -48,8 +48,13 @@ handle('source:capture', async ({token,url,discover,origin})=>{
   return await captureSourcePage(url,{signal:controller.signal,discover,origin,onExtract:()=>{if(editor&&!editor.isDestroyed())editor.webContents.send('source:capture-progress',{token});},decodeThumbnail:bytes=>{
    const image=nativeImage.createFromBuffer(bytes);
    if(image.isEmpty())return;
-   const data=image.resize({width:320,quality:'good'}).toJPEG(72);
-   if(data.length<=32000)return 'data:image/jpeg;base64,'+data.toString('base64');
+   const {width,height}=image.getSize();
+   const scale=Math.min(1,320/Math.max(width,height));
+   const resized=image.resize({width:Math.max(1,Math.round(width*scale)),height:Math.max(1,Math.round(height*scale)),quality:'good'});
+   for(const quality of [80,65,50,35]){
+    const data=resized.toJPEG(quality);
+    if(data.length&&data.length<=32000)return 'data:image/jpeg;base64,'+data.toString('base64');
+   }
   }});
  } finally {sourceCapture=null;}
 });
