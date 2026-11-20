@@ -10,6 +10,12 @@
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
 }
 #gumshoe-panel h2, #gumshoe-panel h3 { margin: 0; }
+#gumshoe-panel .label-with-icon, #gumshoe-toggle.label-with-icon {
+  display: inline-flex; align-items: center; gap: 6px; text-align: start;
+}
+#gumshoe-panel .label-with-icon > .outline-icon, #gumshoe-toggle > .outline-icon {
+  width: 16px; height: 16px; flex: 0 0 16px;
+}
 #gumshoe-panel p { line-height: 1.55; margin: 6px 0; overflow-wrap: anywhere; }
 #gumshoe-panel form, .gumshoe-settings { display: grid; gap: 8px; margin-top: 14px; }
 #gumshoe-panel summary { cursor: pointer; min-height: 28px; }

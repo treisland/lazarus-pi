@@ -161,6 +161,9 @@ try {
   await (await boardControl(page, '[data-panel=board]', 'navigation')).click();
   await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();
   const panel = page.locator('#gumshoe-panel');
+  const actionIcon = name => panel.getByRole('button', { name, exact: true }).locator('svg[aria-hidden=true]');
+  assert.equal(await actionIcon('Ask Gumshoe').count(), 1);
+  assert.equal(await actionIcon('Start investigation').count(), 1);
   await panel.getByRole('button', { name: 'Connect a model' }).click();
   await panel.getByRole('list', { name: 'Model provider status' }).getByText('Ollama').waitFor();
   await panel.getByRole('button', { name: 'Done' }).click();
@@ -396,6 +399,7 @@ try {
   await panel.getByRole('heading', { name: 'Availability preceded discovery' }).waitFor();
   const unverifiedProposal = panel.locator('.gumshoe-draft').filter({ hasText: 'Discovery may have happened earlier' });
   await expect(unverifiedProposal).toContainText('One or more cited passages could not be matched');
+  assert.equal(await actionIcon('Save as open hypothesis').count(), 1);
   await unverifiedProposal.getByRole('button', { name: 'Save as open hypothesis' }).click();
   assert(await unverifiedProposal.getByRole('button', { name: 'Open in Claims' }).isEnabled());
   await panel.getByRole('button', { name: 'Add to Claims' }).click();
@@ -434,6 +438,7 @@ try {
   await page.getByRole('menuitem', { name: 'Connect evidence with Gumshoe' }).click();
   const connectionView = panel.getByRole('tabpanel', { name: 'Connections' });
   await connectionView.getByRole('heading', { name: 'Eleanor Hayes' }).waitFor();
+  assert.equal(await actionIcon('Suggest connections').count(), 1);
   await connectionView.getByRole('button', { name: 'Suggest connections' }).click();
   await connectionView.getByText(/Related evidence/).waitFor();
   assert.equal(await connectionView.locator('[data-link-results]').getByRole('checkbox').count(), 1);
@@ -445,6 +450,7 @@ try {
   await connectionView.getByRole('button', { name: 'Apply selected' }).click();
   await connectionView.getByText('Saved 1 connection change.', { exact: true }).waitFor();
   await connectionView.getByRole('button', { name: 'Re-evaluate existing' }).click();
+  assert.equal(await actionIcon('Review connections').count(), 1);
   await connectionView.getByRole('button', { name: 'Review connections' }).click();
   await connectionView.getByText('Review the evidence and select changes to apply.', { exact: true }).waitFor({ timeout: 8000 });
   assert.match(await connectionView.locator('[data-link-results]').innerText(), /Related evidence → Reviewed relationship/);

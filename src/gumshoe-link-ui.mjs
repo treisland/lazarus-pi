@@ -1,9 +1,13 @@
 import { connectionEvidenceText, connectionModelInput, gumshoeConnectionContext } from './gumshoe-connections-board.mjs';
+import { labelWithIcon } from './icons.mjs';
 
 export function mountGumshoeConnections({ view, desktop, getContext, getProvider, includePrivate, isVisible, isBusy, apply, preview }) {
   const find = selector => view.querySelector(selector);
   const generate = find('[data-analyze-links]'), cancel = find('[data-cancel-links]'), commit = find('[data-apply-links]');
   const results = find('[data-link-results]'), footer = find('[data-link-footer]'), status = find('[data-link-status]');
+  labelWithIcon(find('[data-link-mode=new]'), 'suggestLink');
+  labelWithIcon(find('[data-link-mode=existing]'), 'reviewLink');
+  labelWithIcon(commit, 'cardsCheck');
   let mode = 'new', pending, review, contextKey;
   function clear() {
     review = undefined;
@@ -21,7 +25,10 @@ export function mountGumshoeConnections({ view, desktop, getContext, getProvider
       : candidates.length ? candidates.length + ' candidate' + (candidates.length === 1 ? '' : 's') + (origins.length > 1 ? ' within the selection' : ' on this board')
       : mode === 'new' ? 'There are no unlinked candidates in this context.' : 'No existing connections in this selection.';
     if (privateExcluded) find('[data-link-scope]').textContent += ' Private candidates are hidden. Change this in Evidence.';
-    generate.textContent = mode === 'existing' ? 'Review connections' : 'Suggest connections';
+    const actionLabel = mode === 'existing' ? 'Review connections' : 'Suggest connections';
+    if (generate.textContent !== actionLabel || !generate.querySelector('svg')) {
+      labelWithIcon(generate, mode === 'existing' ? 'reviewLink' : 'suggestLink', actionLabel);
+    }
     generate.disabled = !candidates.length || (mode === 'new' && !getProvider()) || Boolean(pending) || isBusy();
     view.classList.toggle('gumshoe-review-running', Boolean(pending));
     if (review) preview(isVisible() ? review.rows.filter(row => !row.existing).map(row => [row.origin, row.target]) : []);

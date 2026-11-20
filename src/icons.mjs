@@ -1,5 +1,16 @@
 // Original SVG paths on a shared 24px grid. Decorative icons always accompany text.
 const paths = {
+  compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/>',
+  documentEdit: '<path d="M11 21H5V3h9l4 4v4M14 3v5h4M8 8h2M8 12h4m1 8 1-4 5-5 3 3-5 5Z"/>',
+  boardAdd: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="2" y="16" width="7" height="5" rx="1"/><rect x="15" y="16" width="7" height="5" rx="1"/><path d="M12 8v4m-7 4v-4h14v4m1-13v6m-3-3h6"/>',
+  suggestLink: '<circle cx="5" cy="12" r="3"/><circle cx="19" cy="12" r="3"/><path d="M9 12h6" stroke-dasharray="1 2"/>',
+  reviewLink: '<circle cx="5" cy="6" r="2.5"/><path d="m7 8 4 4m.5 3a5 5 0 0 1 8.5-4l2 2m0-4v4h-4m3 3a5 5 0 0 1-8.5 4l-2-2m0 4v-4h4"/>',
+  documentFlag: '<path d="M10 21H4V3h9l4 4v3m-4-7v5h4M7 8h3m-3 4h3m-3 4h3m3 6V12c3-3 5 3 8 0v6c-3 3-5-3-8 0"/>',
+  bookmarkQuestion: '<path d="M5 3h14v18l-7-4-7 4Z"/><path d="M9.7 8.3a2.3 2.3 0 1 1 3.9 1.7c-1 .8-1.6 1.2-1.6 2.2m0 2.3h.01"/>',
+  checklist: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m6.5 9 1.4 1.4 2.6-3M13 9h4.5m-11 7 1.4 1.4 2.6-3M13 16h4.5"/>',
+  cardsCheck: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 17H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v1m-6 9 2.5 2.5L18 12"/>',
+  linkAdd: '<path d="m12 12-4 4m1-5-4 4a4 4 0 0 0 6 6l4-4m-4-8 4-4a4 4 0 0 1 6 6l-4 4m3-13v5m-2.5-2.5h5"/>',
+  clockAdd: '<path d="M20 12a8 8 0 1 1-8-8m0 4v5l3 2m4-13v7m-3.5-3.5h7"/>',
   folder: '<path d="M3 7h7l2 2h9v11H3zM3 7V5h7l2 2h7v2"/>',
   pin: '<path d="M20 9c0 5-8 12-8 12S4 14 4 9a8 8 0 1 1 16 0Z"/><circle cx="12" cy="9" r="2.5"/>',
   note: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 12h8M8 16h6"/>',
@@ -36,6 +47,13 @@ const paths = {
 
 export function icon(name) {
   return '<svg class="outline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+(paths[name]||paths.note)+'</svg>';
+}
+
+export function labelWithIcon(element, name, label = element.textContent) {
+  element.classList.add('label-with-icon');
+  element.replaceChildren();
+  element.insertAdjacentHTML('afterbegin', icon(name));
+  element.append(document.createTextNode(label));
 }
 
 export const CARD_GROUPS = [

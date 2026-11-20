@@ -1,4 +1,5 @@
 import { mountGumshoeConnections } from './gumshoe-link-ui.mjs';
+import { labelWithIcon } from './icons.mjs';
 import { mountGumshoeVoice } from './gumshoe-voice-ui.mjs';
 import { canonicalURL } from './research-watches.mjs';
 import { renderGumshoeAnswer } from './gumshoe-answer.mjs';
@@ -21,6 +22,20 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   const panel = document.querySelector('#gumshoe-panel');
   const toggle = document.querySelector('#gumshoe-toggle');
   const find = selector => panel.querySelector(selector);
+  for (const [selector, name] of [
+    ['[data-gumshoe-mode=chat]', 'question'],
+    ['[data-open-investigation]', 'compass'],
+    ['[data-gumshoe-mode=investigate]', 'documentEdit'],
+    ['[data-gumshoe-mode=auto-board]', 'boardAdd'],
+    ['[data-gumshoe-mode=claims]', 'documentFlag'],
+    ['[data-open-claims]', 'documentFlag'],
+    ['[data-ready]', 'checklist'],
+    ['[data-saved-gumshoe-sources] > summary', 'linkAdd'],
+    ['[data-attach-saved-source]', 'linkAdd'],
+  ]) labelWithIcon(find(selector), name);
+  labelWithIcon(toggle, 'search');
+  panel.querySelector('[data-gumshoe-mode=investigate]').classList.remove('primary');
+  panel.querySelector('[data-gumshoe-mode=auto-board]').classList.add('primary');
   const status = find('.gumshoe-run-status [role=status]');
   const form = find('form');
   const question = find('[name=gumshoe-question]');
@@ -577,6 +592,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       if (!proposal.supported) row.append(element('p', 'Needs review · ' + proposal.reason, 'gumshoe-warning'),
         element('p', 'You can save this as an open hypothesis and review the evidence in Claims.'));
       const add = element('button', proposal.acceptedId ? 'Open in Claims' : context.claim ? 'Apply claim revision' : proposal.supported ? 'Add to Claims' : 'Save as open hypothesis', 'primary');
+      if (!proposal.acceptedId) labelWithIcon(add, context.claim ? 'cardsCheck' : proposal.supported ? 'documentFlag' : 'bookmarkQuestion');
       add.type = 'button';
       add.disabled = !!context.claim && !proposal.supported;
       add.onclick = () => {
@@ -637,6 +653,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     noteLabel.append(note, document.createTextNode('Save briefing to Notebook'));
     const preview = element('p', '', 'gumshoe-preview');
     const applyButton = element('button', 'Apply selected changes', 'primary');
+    labelWithIcon(applyButton, 'cardsCheck');
     const eligible = () => checks.filter(check => !check.disabled).concat(result.summary ? [note] : []);
     selectAll.onchange = () => {
       for (const check of eligible()) check.checked = selectAll.checked;
@@ -1013,6 +1030,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       ready.hidden = !['investigate', 'people'].includes(mode);
       if (mode === 'investigate') {
         const save = element('button', 'Save as job');
+        labelWithIcon(save, 'clockAdd');
         save.type = 'button';
         save.setAttribute('data-save-as-job', '');
         save.onclick = () => openJobs({
