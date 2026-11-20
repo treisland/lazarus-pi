@@ -1,7 +1,7 @@
 import { connectionEvidenceText, connectionModelInput, gumshoeConnectionContext } from './gumshoe-connections-board.mjs';
 import { labelWithIcon } from './icons.mjs';
 
-export function mountGumshoeConnections({ view, desktop, getContext, getProvider, includePrivate, isVisible, isBusy, apply, preview }) {
+export function mountGumshoeConnections({ view, desktop, getContext, getProvider, includePrivate, isVisible, isBusy, onReviewChanged, apply, preview }) {
   const find = selector => view.querySelector(selector);
   const generate = find('[data-analyze-links]'), cancel = find('[data-cancel-links]'), commit = find('[data-apply-links]');
   const results = find('[data-link-results]'), footer = find('[data-link-footer]'), status = find('[data-link-status]');
@@ -15,6 +15,7 @@ export function mountGumshoeConnections({ view, desktop, getContext, getProvider
     footer.hidden = true;
     status.textContent = '';
     preview([]);
+    onReviewChanged();
   }
   function refresh() {
     const context = getContext(), { origin, origins, candidates, privateExcluded } = gumshoeConnectionContext(context, mode, includePrivate());
@@ -43,6 +44,10 @@ export function mountGumshoeConnections({ view, desktop, getContext, getProvider
     const heading = document.createElement('h3');
     heading.textContent = mode === 'existing' ? 'Suggested revisions' : 'Suggested connections';
     results.replaceChildren(heading);
+    function updateApply() {
+      commit.disabled = !rows.some(item => item.chosen());
+      find('#gumshoe-link-apply-reason').textContent = commit.disabled ? 'Select a connection change to apply.' : '';
+    }
     for (const row of rows) {
       const item = document.createElement('article');
       item.className = 'gumshoe-draft gumshoe-link-proposal';
@@ -75,11 +80,12 @@ export function mountGumshoeConnections({ view, desktop, getContext, getProvider
         };
         item.append(action);
       }
-      choose.onchange = () => { commit.disabled = !rows.some(item => item.chosen()); };
+      choose.onchange = updateApply;
       results.append(item);
     }
     footer.hidden = !rows.length;
-    commit.disabled = true;
+    updateApply();
+    onReviewChanged();
     status.textContent = rows.length ? 'Review the evidence and select changes to apply.' : 'No supported changes found.';
   }
   generate.onclick = async () => {
@@ -135,7 +141,7 @@ export function mountGumshoeConnections({ view, desktop, getContext, getProvider
     } catch (error) { status.textContent = error.message; }
   };
   return {
-    refresh, busy: () => Boolean(pending),
+    refresh, hasReview: () => Boolean(review?.rows.length), busy: () => Boolean(pending),
     reset: () => {
       if (pending) void desktop.cancelGumshoe().catch(() => {});
       pending = undefined;

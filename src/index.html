@@ -66,7 +66,7 @@
 <div id="toast" class="toast hidden" role="status"></div>
 <dialog id="input-dialog" aria-labelledby="dialog-title"><form method="dialog"><h2 id="dialog-title"></h2><div id="dialog-fields"></div><div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button id="dialog-submit" value="ok" class="primary">Continue</button></div></form></dialog>
 <aside id="gumshoe-panel" hidden aria-label="Gumshoe assistant">
-  <header><h2>Gumshoe</h2><div class="gumshoe-actions"><button type="button" data-open-settings aria-label="Gumshoe settings" title="Gumshoe settings">⚙</button><button type="button" data-clear>New chat</button><button type="button" data-close-gumshoe aria-label="Close Gumshoe">×</button></div></header>
+  <header><h2>Gumshoe</h2><div class="gumshoe-actions"><button type="button" data-open-settings aria-label="Gumshoe settings" title="Gumshoe settings">⚙</button><details data-review-menu hidden><summary>Review drafts</summary><div class="gumshoe-review-menu"><button type="button" data-review-run="investigation">Investigation draft</button><button type="button" data-review-run="claims">Claim and hypothesis drafts</button><button type="button" data-review-run="connections">Connection suggestions</button></div></details><button type="button" data-open-gumshoe-jobs>Jobs</button><button type="button" data-widen aria-pressed="false">Widen</button><button type="button" data-clear>New chat</button><button type="button" data-close-gumshoe aria-label="Close Gumshoe">×</button></div></header>
   <dialog data-gumshoe-settings aria-labelledby="gumshoe-settings-title">
     <header><h3 id="gumshoe-settings-title">Gumshoe settings</h3><button type="button" data-close-settings>Done</button></header>
     <nav class="gumshoe-setting-tabs" aria-label="Settings sections"><button type="button" data-setting-tab="connections" aria-pressed="true">Connections</button><button type="button" data-setting-tab="research" aria-pressed="false">Research sources</button><button type="button" data-setting-tab="style" aria-pressed="false">Personality</button><button type="button" data-setting-tab="voice" aria-pressed="false">Voice</button><button type="button" data-setting-tab="appearance" aria-pressed="false">Appearance</button></nav>
@@ -124,13 +124,13 @@
   <section id="gumshoe-evidence-view" role="tabpanel" aria-labelledby="gumshoe-evidence-tab" hidden>
       <label>Context <select name="gumshoe-scope"><option value="selected">Attached evidence (or board selection)</option><option value="board">This board</option><option value="case">All case evidence</option></select></label>
       <label><input type="checkbox" name="gumshoe-private-context"> Include private evidence in wider scopes</label>
-    <p data-context></p><div data-source-drop><button type="button" data-attach-selection>Attach selected evidence</button><details data-saved-gumshoe-sources><summary>Add a saved source</summary><label>Find saved sources <input type="search" data-saved-source-search></label><label>Saved web links <select data-saved-source-picker></select></label><button type="button" data-attach-saved-source>Add source</button></details><small>Drop links or drag cards from the Evidence tray here.</small><div data-attachments-list aria-label="Attached sources"></div></div>
+    <p data-context></p><h3>Add evidence</h3><div data-source-drop><button type="button" data-attach-selection>Attach selected evidence</button><details data-saved-gumshoe-sources><summary>Saved sources</summary><label>Find saved sources <input type="search" data-saved-source-search></label><label>Saved web links <select data-saved-source-picker></select></label><button type="button" data-attach-saved-source>Add source</button></details><small>Drop links or drag cards from the Evidence tray here.</small><div data-attachments-list aria-label="Attached sources"></div></div>
     <div data-attachments>
-      <label>Public URLs <textarea name="gumshoe-urls" rows="2" maxlength="15000" placeholder="One link per line"></textarea></label>
+      <label>Paste public URLs <textarea name="gumshoe-urls" rows="2" maxlength="15000" placeholder="One link per line"></textarea></label>
       <label>Pasted notes <textarea name="gumshoe-notes" rows="3" maxlength="10000"></textarea></label>
       <div class="gumshoe-model-switch"><label>Link capture <select data-link-capture><option value="direct">Direct download</option></select></label><button type="button" data-connect-research>Set up research sources</button></div>
     </div>
-    <p data-evidence-disclosure></p>
+    <p data-evidence-disclosure></p><p data-evidence-health role="status"></p>
   </section>
   <section id="gumshoe-investigation-view" role="tabpanel" aria-labelledby="gumshoe-investigation-tab" hidden></section>
   <section id="gumshoe-connections-view" role="tabpanel" aria-labelledby="gumshoe-connections-tab" hidden>
@@ -144,10 +144,10 @@
     <button type="button" data-cancel-links hidden>Cancel</button>
     <p data-link-status role="status"></p>
     <section data-link-results aria-label="Suggested connections"></section>
-    <footer data-link-footer hidden><button type="button" data-apply-links class="primary">Apply selected</button></footer>
+    <footer data-link-footer hidden><p id="gumshoe-link-apply-reason"></p><button aria-describedby="gumshoe-link-apply-reason" type="button" data-apply-links class="primary">Apply selected</button></footer>
   </section>
   <section id="gumshoe-claims-view" role="tabpanel" aria-labelledby="gumshoe-claims-tab" hidden><div data-claim-results></div></section>
-  <div id="gumshoe-chat-view" role="tabpanel" aria-labelledby="gumshoe-chat-tab"><div class="gumshoe-transcript"><div data-conversation aria-label="Case conversation"></div><article data-pending class="gumshoe-answer" hidden><h3 data-pending-question></h3><p data-partial-warning hidden>Partial reply · Citations and findings have not been verified.</p><div data-stream-answer></div><button type="button" data-retry-chat hidden>Retry reply</button><span data-chat-wait class="gumshoe-wait" role="status" aria-label="Gumshoe is working"><i></i><i></i><i></i></span></article></div></div>
+  <div id="gumshoe-chat-view" role="tabpanel" aria-labelledby="gumshoe-chat-tab"><div class="gumshoe-transcript"><div data-conversation aria-label="Case conversation"></div><article data-pending class="gumshoe-answer" hidden><h3 data-pending-question></h3><p data-partial-warning hidden>Partial reply · Citations and findings have not been verified.</p><div data-stream-answer></div><div class="gumshoe-actions" data-retry-actions hidden><button type="button" data-retry-chat>Retry with a shorter answer</button><button type="button" data-retry-model>Switch model</button></div><span data-chat-wait class="gumshoe-wait" role="status" aria-label="Gumshoe is working"><i></i><i></i><i></i></span></article></div></div>
   <div data-gumshoe-work><section data-progress hidden aria-label="Investigation progress">
     <ol class="gumshoe-stages">
       <li data-stage="collect">Collect sources</li><li data-stage="draft">Draft findings</li><li data-stage="check">Check citations</li><li data-stage="organize">Organize board</li><li data-stage="prepare">Prepare board preview</li>
@@ -160,13 +160,14 @@
   <form>
     <div data-investigation-brief hidden><h3>Investigation brief</h3></div>
     <div data-claims-brief hidden><label>Claim to review <select name="gumshoe-claim-target"><option value="">Draft new claims</option></select></label></div>
-    <div class="gumshoe-actions"><span class="gumshoe-actions" data-quick-prompts><button type="button" data-preset="Summarize source">Summarize source</button><button type="button" data-preset="Compare sources">Compare sources</button><button type="button" data-preset="Draft timeline">Draft timeline</button></span><button type="button" data-find-people>Find people in evidence</button></div>
+    <details data-composer-examples><summary>Examples</summary><div class="gumshoe-actions"><span class="gumshoe-actions" data-quick-prompts><button type="button" data-preset="Summarize source">Summarize source</button><button type="button" data-preset="Compare sources">Compare sources</button><button type="button" data-preset="Draft timeline">Draft timeline</button></span><button type="button" data-find-people>Find people in evidence</button></div></details>
     <div class="gumshoe-model-switch" data-model-switch><label data-model-switch-label hidden>Model <select name="gumshoe-provider" aria-label="Gumshoe model"></select></label><button type="button" data-connect-model>Connect a model</button></div>
+    <div class="gumshoe-evidence-bar"><span data-attachment-summary></span><button type="button" data-edit-evidence>Add evidence</button><button type="button" data-quick-attach hidden></button></div>
     <label>Research question <textarea name="gumshoe-question" rows="2" required maxlength="6000" placeholder="What would you like to find out?"></textarea></label>
     <small data-context-estimate></small>
     <p data-continuing hidden>Continuing conversation</p><label data-previous-option hidden><input type="checkbox" name="gumshoe-include-previous"> Include previous exchange with the selected model and context</label>
-    <button type="button" data-edit-evidence>Manage evidence</button>
-    <div class="gumshoe-actions"><button type="submit" data-gumshoe-mode="chat">Ask Gumshoe</button><button type="button" data-open-investigation class="primary">Start investigation</button><button type="button" data-open-claims>Develop claims</button><button type="submit" data-gumshoe-mode="claims" class="primary" hidden>Draft claims</button><button type="submit" data-gumshoe-mode="investigate" class="primary" hidden>Build investigation draft</button><button type="submit" data-gumshoe-mode="auto-board" formnovalidate hidden>Generate board</button></div>
+
+    <div class="gumshoe-actions"><button type="submit" data-gumshoe-mode="chat" class="primary">Ask Gumshoe</button><details data-workflow-actions><summary>Research actions</summary><div class="gumshoe-actions"><button type="button" data-open-investigation>Start investigation</button><button type="button" data-open-claims>Develop claims</button></div></details><button type="submit" data-gumshoe-mode="claims" class="primary" hidden>Draft claims</button><button type="submit" data-gumshoe-mode="investigate" class="primary" hidden>Build investigation draft</button><button type="submit" data-gumshoe-mode="auto-board" formnovalidate hidden>Generate board</button></div>
   </form>
 </aside>
 <dialog id="gumshoe-jobs" aria-labelledby="gumshoe-jobs-title">

@@ -170,3 +170,14 @@
 #gumshoe-panel [data-saved-gumshoe-sources] { margin-block: 6px; }
 #gumshoe-panel [data-saved-gumshoe-sources] summary { cursor: pointer; font-weight: 600; }
 #gumshoe-panel [data-saved-gumshoe-sources] label { display: grid; gap: 4px; margin-block: 6px; }
+
+#gumshoe-panel.gumshoe-wide { width: min(780px, calc(100vw - 32px)); }
+.gumshoe-evidence-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gumshoe-evidence-bar > span { color: var(--muted); }
+.gumshoe-evidence-bar [data-quick-attach] { max-width: 100%; overflow-wrap: anywhere; }
+#gumshoe-panel #gumshoe-chat-view form { background: var(--surface); }
+#gumshoe-panel #gumshoe-chat-view .gumshoe-model-switch { font-size: .85em; }
+#gumshoe-panel #gumshoe-chat-view .gumshoe-model-switch select { max-width: min(100%, 26ch); }
+#gumshoe-panel [data-workflow-actions] .gumshoe-actions { justify-content: flex-start; }
+#gumshoe-panel [data-review-menu] { position: relative; }
+.gumshoe-review-menu { position: absolute; z-index: 1; inset-inline-start: 0; display: grid; width: max-content; gap: 4px; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }

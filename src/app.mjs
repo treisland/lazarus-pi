@@ -182,9 +182,16 @@ const gumshoe=setupGumshoe({
   validateProject(next);
   mutate(()=>{project=next;});
  },
- apply:({caseId,boardId},result,indices,saveBriefing,links)=>{
+ apply:({caseId,boardId,newBoard},result,indices,saveBriefing,links)=>{
   if(project.id!==caseId||activeBoardId!==boardId)throw Error('Return to the original case and board to apply this draft.');
-  const next=applyGumshoe(project,boardId,result,indices,links);
+  let base=project;
+  if(newBoard){
+   base=structuredClone(project);
+   const original=base.boards.find(board=>board.id===boardId);
+   boardId=uid();
+   base.boards.push({id:boardId,title:'Gumshoe investigation',kind:'evidence',folderId:original?.folderId??null,connectionDefaults:newBoardConnectionDefaults()});
+  }
+  const next=applyGumshoe(base,boardId,result,indices,links);
   const existingEvidence=new Set(project.evidence.map(item=>item.id));
   const newSources=new Set(next.evidence.filter(item=>item.type==='source'&&!existingEvidence.has(item.id)).map(item=>item.sourceId));
   if(saveBriefing){
@@ -193,6 +200,7 @@ const gumshoe=setupGumshoe({
    validateProject(next);
   }
   mutate(()=>{project=next;});
+  if(newBoard)switchBoard(boardId);
   queueLinkPreviews(next.sources.filter(source=>newSources.has(source.id)));
  },
 });
