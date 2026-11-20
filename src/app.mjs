@@ -1,3 +1,4 @@
+import {acceptGumshoeClaim} from './gumshoe-claims.mjs';
 import {setupGumshoe} from './gumshoe-ui.mjs';
 import {applyGumshoe} from './gumshoe-board.mjs';
 import {duplicateBoard} from './board-reuse.mjs';
@@ -116,6 +117,13 @@ const gumshoe=setupGumshoe({
  desktop:window.desktop,
  getContext:()=>({project,boardId:activeBoardId,selection,selectedKind}),
  openEvidence:id=>navigateEvidence(id),
+ acceptClaim:({caseId},proposal,sources)=>{
+  if(project.id!==caseId)throw Error('Return to the original case to accept this proposal.');
+  const accepted=acceptGumshoeClaim(project,proposal,sources);
+  mutate(()=>{project=accepted.project;});
+  return accepted.id;
+ },
+ openClaim:id=>{rememberLocation();mode='research';panel='claims';selection=[id];selectedKind='investigation-claim';renderAll();finishLocation();},
  saveNote:text=>{
   const next=structuredClone(project);
   const note=createNote(next,{title:'Gumshoe note',boardId:activeBoardId});

@@ -12,7 +12,7 @@ const presets = {
   'Draft timeline': 'Draft a timeline of supported events. Distinguish different meanings of dates.',
 };
 
-export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNote }) {
+export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNote, acceptClaim, openClaim }) {
   const panel = document.querySelector('#gumshoe-panel');
   const toggle = document.querySelector('#gumshoe-toggle');
   const find = selector => panel.querySelector(selector);
@@ -37,11 +37,15 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     if (className) node.className = className;
     return node;
   };
-  function investigationBrief(open) {
+  function investigationBrief(open, claims = false) {
     find('[data-investigation-brief]').hidden = !open;
-    find('[data-open-investigation]').hidden = open;
-    find('[data-back-chat]').hidden = !open;
-    find('[data-gumshoe-mode="chat"]').hidden = open;
+    find('[data-open-investigation]').hidden = open || claims;
+    find('[data-claims-brief]').hidden = !claims;
+    find('[data-open-claims]').hidden = open || claims;
+    find('[data-gumshoe-mode="claims"]').hidden = !claims;
+    find('[data-attachments]').hidden = claims;
+    find('[data-back-chat]').hidden = !open && !claims;
+    find('[data-gumshoe-mode="chat"]').hidden = open || claims;
     find('[data-gumshoe-mode="investigate"]').hidden = !open;
     find('[data-attachments]').open = open;
   }
@@ -50,6 +54,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     investigationBrief(true);
     find('[name=gumshoe-urls]').focus();
   };
+  find('[data-open-claims]').onclick = () => { if (!active) { investigationBrief(false, true); question.focus(); } };
   find('[data-back-chat]').onclick = () => investigationBrief(false);
   form.addEventListener('dragover', event => {
     if (!find('[data-investigation-brief]').hidden && [...event.dataTransfer.types].some(type => type === 'text/plain' || type === 'text/uri-list')) event.preventDefault();
@@ -235,19 +240,91 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
       list.append(answer);
     }
   }
+  function renderClaims(review) {
+    review.append(element('h3', 'Proposed claims and hypotheses'));
+    if (!result.claims.length) review.append(element('p', 'No claim proposals were returned for this evidence.'));
+    for (const proposal of result.claims) {
+      const row = element('article', '', 'gumshoe-draft');
+      row.append(element('small', proposal.kind === 'hypothesis' ? 'Open hypothesis' : 'Proposed claim'),
+        element('h3', proposal.title), element('p', proposal.rationale));
+      for (const [role, label] of [['supports', 'Supports'], ['contradicts', 'Contradicts'], ['context', 'Context']]) {
+        const links = proposal.links.filter(link => link.role === role);
+        if (!links.length) continue;
+        const group = element('section', '');
+        group.append(element('strong', label));
+        renderPassages(group, links, result.sources);
+        row.append(group);
+      }
+      if (proposal.gaps.length) {
+        const gaps = element('ul', '');
+        gaps.append(...proposal.gaps.map(gap => element('li', gap)));
+        row.append(element('strong', 'What to investigate next'), gaps);
+      }
+      if (!proposal.supported) row.append(element('p', 'Needs review · ' + proposal.reason, 'gumshoe-warning'));
+      const add = element('button', proposal.acceptedId ? 'Open in Claims' : 'Add to Claims', 'primary');
+      add.type = 'button';
+      add.disabled = !proposal.supported;
+      add.onclick = () => {
+        try {
+          if (proposal.acceptedId) {
+            openClaim(proposal.acceptedId);
+            panel.hidden = true;
+            toggle.setAttribute('aria-expanded', 'false');
+            return;
+          }
+          proposal.acceptedId = acceptClaim(resultContext, proposal, result.sources);
+          renderReview();
+          setStatus('Saved as open in Claims.');
+        } catch (failure) { error(failure.message); }
+      };
+      const linkedCards = proposal.links.map(link => ({ link, source: result.sources.find(source => source.id === link.sourceId) }))
+        .filter(({ source }) => source?.evidenceId);
+      if (linkedCards.length) {
+        const preview = element('details', '', 'gumshoe-claim-preview');
+        preview.append(element('summary', 'Preview board connections'));
+        for (const { link, source } of linkedCards) {
+          const connection = element('p', '');
+          const card = element('button', source.title);
+          card.type = 'button';
+          card.onclick = () => openEvidence(source.evidenceId).catch(failure => error(failure.message));
+          connection.append(card, document.createTextNode(' → ' + link.role + ' → ' + proposal.title));
+          preview.append(connection);
+        }
+        row.append(preview);
+      }
+      row.append(add);
+      review.append(row);
+    }
+  }
   function renderReview() {
     const review = find('[data-review]');
     review.replaceChildren();
     if (!result) return;
+    if (resultContext.mode === 'claims') { renderClaims(review); return; }
     review.append(element('h3', 'Draft ready to review'));
     const checks = [];
+    const selectAll = element('input', '');
+    selectAll.type = 'checkbox';
+    const selectLabel = element('label', '', 'gumshoe-select-all');
+    selectLabel.append(selectAll, document.createTextNode('Select all eligible changes'));
+    review.append(selectLabel);
     const note = element('input', '');
     note.type = 'checkbox';
     const noteLabel = element('label', '');
     noteLabel.append(note, document.createTextNode('Save briefing to Notebook'));
     const preview = element('p', '', 'gumshoe-preview');
     const applyButton = element('button', 'Apply selected changes', 'primary');
+    const eligible = () => checks.filter(check => !check.disabled).concat(result.summary ? [note] : []);
+    selectAll.onchange = () => {
+      for (const check of eligible()) check.checked = selectAll.checked;
+      updatePreview();
+    };
     function updatePreview() {
+      const available = eligible();
+      const checked = available.filter(check => check.checked).length;
+      selectAll.disabled = available.length === 0;
+      selectAll.checked = checked > 0 && checked === available.length;
+      selectAll.indeterminate = checked > 0 && checked < available.length;
       const selected = checks.filter(check => check.checked);
       const count = selected.length;
       applyButton.disabled = count === 0 && !note.checked;
@@ -292,6 +369,15 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
         result = null;
         find('[data-ready]').hidden = true;
         setStatus('Selected drafts saved to the case.');
+        const next = element('button', 'Develop claims from this evidence');
+        next.type = 'button';
+        next.onclick = () => {
+          find('[name=gumshoe-scope]').value = 'board';
+          investigationBrief(false, true);
+          refreshContext();
+          question.focus();
+        };
+        review.append(next);
       } catch (failure) { error(failure.message); }
     };
     note.onchange = updatePreview;
@@ -330,17 +416,17 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     const context = getContext();
     const selected = contextSources();
     const { sources } = selected;
-    const text = find('[name=gumshoe-notes]').value.trim();
+    const text = mode === 'claims' ? '' : find('[name=gumshoe-notes]').value.trim();
 
     let urls;
-    try { ({ urls } = requestLinks(selected)); }
+    try { ({ urls } = mode === 'claims' ? gumshoeRequestLinks('', selected.urls) : requestLinks(selected)); }
     catch (failure) { error(failure.message); return; }
     const signature = contextSignature(selected, urls);
     if (text) sources.push({ title: 'Pasted notes', text, private: true });
     if (!sources.length && !urls.length) { error('Select evidence, paste text, or add a link.'); return; }
     const brief = question.value.trim();
     const previous = history.at(-1);
-    const includePrevious = Boolean(previous) && (previousContext === signature || find('[name=gumshoe-include-previous]').checked);
+    const includePrevious = mode !== 'claims' && Boolean(previous) && (previousContext === signature || find('[name=gumshoe-include-previous]').checked);
     const prompt = includePrevious ? (brief + '\n\nPrevious exchange for context only:\n' + previous.question + '\n' + previous.result.summary).slice(0, 6000) : brief;
     find('[data-ready]').hidden = true;
     find('[name=gumshoe-include-previous]').checked = false;
@@ -378,15 +464,15 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
       renderHistory();
       refreshContext();
       result = response;
-      resultContext = { caseId: context.project.id, boardId: context.boardId };
+      resultContext = { caseId: context.project.id, boardId: context.boardId, mode };
       for (const step of panel.querySelectorAll('[data-stage]')) step.dataset.state = 'done';
       tiles.replaceChildren();
       delete find('[data-progress]').dataset.activeStage;
       const misses = response.failures.length ? ' · ' + response.failures.length + ' links unavailable' : '';
-      setStatus((mode === 'investigate' ? 'Draft ready to review' : mode === 'chat' ? '' : 'Answer ready') + misses);
+      setStatus((mode === 'investigate' ? 'Draft ready to review' : mode === 'chat' ? '' : 'Claims ready to review') + misses);
       const ready = find('[data-ready]');
-      ready.hidden = mode !== 'investigate';
-      if (mode === 'investigate') investigationBrief(false);
+      ready.hidden = mode === 'chat';
+      if (mode !== 'chat') investigationBrief(false);
       question.value = '';
       transcript.scrollTop = transcript.scrollHeight;
     } catch (failure) {

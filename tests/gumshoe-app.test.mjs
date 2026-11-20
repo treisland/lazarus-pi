@@ -31,6 +31,17 @@ const server = createServer(async (request, response) => {
       { kind: 'event', title: 'Acme update available', text: 'First available on November 10.', date: '2026-11-10', targetSourceId: null, citations: [{ sourceId: 'S1', quote }] },
       { kind: 'evidence', title: 'Unmatched claim', text: 'This should be blocked.', date: null, targetSourceId: null, citations: [{ sourceId: 'S1', quote: 'This passage does not exist.' }] },
     ] };
+  if (fields.claims) {
+    const input = JSON.parse(payload.messages.at(-1).content);
+    const source = input.sources[0];
+    response.end(JSON.stringify({ message: { content: JSON.stringify({
+      summary: 'A possible outcome', citations: [], claims: [{ title: 'Availability preceded discovery', kind: 'hypothesis',
+        rationale: 'Check the vendor chronology.', gaps: ['When was the incident discovered?'],
+        links: [{ sourceId: source.id, quote: source.text, role: 'supports' }],
+      }],
+    }) } }));
+    return;
+  }
   if (payload.stream) {
     chatPrompts.push(payload.messages.at(-1).content);
     response.setHeader('Content-Type', 'application/x-ndjson');
@@ -104,12 +115,30 @@ try {
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Draft ready to review', { timeout: 15000 });
   await panel.getByRole('button', { name: 'Review results' }).click();
   await expect(panel.getByRole('checkbox', { name: 'Unmatched claim' })).toBeDisabled();
-  await panel.getByRole('checkbox', { name: 'Acme update available' }).check();
-  await panel.getByRole('checkbox', { name: 'Save briefing to Notebook' }).check();
+  const selectAll = panel.getByRole('checkbox', { name: 'Select all eligible changes' });
+  await selectAll.check();
+  assert.equal(await panel.getByRole('checkbox', { name: 'Acme update available' }).isChecked(), true);
+  assert.equal(await panel.getByRole('checkbox', { name: 'Save briefing to Notebook' }).isChecked(), true);
+  assert.equal(await panel.getByRole('checkbox', { name: 'Unmatched claim' }).isChecked(), false);
+  await selectAll.uncheck();
+  assert.equal(await panel.getByRole('checkbox', { name: 'Acme update available' }).isChecked(), false);
+  await selectAll.check();
   await panel.getByRole('button', { name: 'Apply selected changes' }).click();
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Selected drafts saved to the case.');
   await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();
   await expect(page.locator('#cards-layer')).toContainText('Acme update available');
+  await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();
+  await panel.getByRole('button', { name: 'Develop claims from this evidence' }).click();
+  await panel.getByLabel('Research question').fill('What could explain this chronology?');
+  await panel.getByRole('button', { name: 'Draft claims' }).click();
+  await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Claims ready to review');
+  await panel.getByRole('button', { name: 'Review results' }).click();
+  await panel.getByRole('heading', { name: 'Availability preceded discovery' }).waitFor();
+  await panel.getByRole('button', { name: 'Add to Claims' }).click();
+  await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Saved as open in Claims.');
+  await panel.getByRole('button', { name: 'Open in Claims' }).click();
+  await expect(page.locator('#claims-panel')).toContainText('Availability preceded discovery');
+  await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z');
   await expect(page.locator('#cards-layer')).not.toContainText('Acme update available');
   assert.deepEqual(errors, []);

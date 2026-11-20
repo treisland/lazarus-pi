@@ -1,0 +1,34 @@
+import { validateProject } from './core.mjs';
+import { investigationClaim, claimEvidence, claimFollowUp } from './investigation-claims.mjs';
+
+export function acceptGumshoeClaim(project, proposal, sources) {
+  if (!proposal?.supported || !proposal.links.length) throw new Error('Review the supporting evidence first.');
+  const next = structuredClone(project);
+  const claim = investigationClaim(proposal.title);
+  claim.kind = proposal.kind;
+  claim.rationale = proposal.rationale;
+  claim.followUps = proposal.gaps.map(claimFollowUp);
+  for (const link of proposal.links) {
+    const source = sources.find(source => source.id === link.sourceId);
+    if (!source) throw new Error('A cited source is unavailable.');
+    if (source.evidenceId) {
+      const record = next.evidence.find(item => item.id === source.evidenceId);
+      if (!record || (record.text?.trim() || 'Case timeline record: ' + record.title).slice(0, 10000) !== source.text) {
+        throw new Error('The cited evidence changed. Develop the claim again.');
+      }
+      claim.evidence.push(claimEvidence({ evidenceId: record.id, role: link.role, explanation: link.quote }));
+    } else if (source.url) {
+      let record = next.sources.find(item => item.url === source.url && item.gumshoeVersion === source.version);
+      if (!record) {
+        record = { id: crypto.randomUUID(), kind: 'url', url: source.url, title: source.title, date: '', author: '',
+          description: 'Captured ' + source.capturedAt, gumshoeVersion: source.version };
+        next.sources.push(record);
+      }
+      claim.evidence.push(claimEvidence({ citation: { sourceId: record.id, locator: link.quote }, role: link.role }));
+    } else {
+      throw new Error('Add the cited material to the case before accepting this claim.');
+    }
+  }
+  (next.investigationClaims ??= []).push(claim);
+  return { project: validateProject(next), id: claim.id };
+}

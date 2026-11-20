@@ -87,6 +87,7 @@
   <section data-review aria-label="Review drafts"></section></div>
   <form>
     <div data-investigation-brief hidden><h3>Investigation brief</h3><p>Drop or paste links and text, or include evidence from the board.</p></div>
+    <div data-claims-brief hidden><h3>Develop claims</h3><p>Choose case evidence and ask what claims or alternative hypotheses it supports.</p></div>
     <div class="gumshoe-controls">
       <label>Context <select name="gumshoe-scope"><option value="selected">Selected evidence</option><option value="board">This board</option><option value="case">Entire case</option></select></label>
       <label>Model <select name="gumshoe-provider" aria-label="Investigation model"></select></label>
@@ -101,7 +102,7 @@
     <label>Research question <textarea name="gumshoe-question" rows="2" required maxlength="6000" placeholder="What would you like to find out?"></textarea></label>
     <p data-continuing hidden>Continuing conversation</p><label data-previous-option hidden><input type="checkbox" name="gumshoe-include-previous"> Include previous exchange with the selected model and context</label>
     <p data-disclosure></p>
-    <div class="gumshoe-actions"><button type="submit" data-gumshoe-mode="chat">Ask Gumshoe</button><button type="button" data-open-investigation class="primary">Start investigation</button><button type="button" data-back-chat hidden>Back to chat</button><button type="submit" data-gumshoe-mode="investigate" class="primary" hidden>Build investigation draft</button></div>
+    <div class="gumshoe-actions"><button type="submit" data-gumshoe-mode="chat">Ask Gumshoe</button><button type="button" data-open-investigation class="primary">Start investigation</button><button type="button" data-open-claims>Develop claims</button><button type="submit" data-gumshoe-mode="claims" class="primary" hidden>Draft claims</button><button type="button" data-back-chat hidden>Back to chat</button><button type="submit" data-gumshoe-mode="investigate" class="primary" hidden>Build investigation draft</button></div>
   </form>
 </aside>
 <script type="module" src="app.mjs"></script></body></html>
