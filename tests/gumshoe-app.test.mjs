@@ -89,6 +89,7 @@ try {
   assert.equal(await panel.locator('[data-progress]').isHidden(), true);
   await panel.locator('[data-pending]').waitFor({ state: 'hidden' });
   await expect(panel.locator('[data-conversation]')).toContainText('The advisory gives an availability date.');
+  assert.equal(await panel.getByRole('button', { name: 'Review results' }).isHidden(), true);
   await panel.getByText('Continuing conversation').waitFor();
   await panel.getByRole('button', { name: 'Explain the date' }).click();
   await panel.locator('[data-pending]').waitFor({ state: 'hidden' });
@@ -98,12 +99,15 @@ try {
   await panel.locator('[name=gumshoe-scope]').selectOption('selected');
   await panel.getByLabel('Research question').fill('When was the update available?');
   await panel.getByRole('button', { name: 'Start investigation' }).click();
+  await panel.getByRole('heading', { name: 'Investigation brief' }).waitFor();
+  await panel.getByRole('button', { name: 'Build investigation draft' }).click();
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Draft ready to review', { timeout: 15000 });
   await panel.getByRole('button', { name: 'Review results' }).click();
   await expect(panel.getByRole('checkbox', { name: 'Unmatched claim' })).toBeDisabled();
   await panel.getByRole('checkbox', { name: 'Acme update available' }).check();
+  await panel.getByRole('checkbox', { name: 'Save briefing to Notebook' }).check();
   await panel.getByRole('button', { name: 'Apply selected changes' }).click();
-  await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Selected drafts added to the board.');
+  await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Selected drafts saved to the case.');
   await page.getByRole('button', { name: 'Gumshoe', exact: true }).click();
   await expect(page.locator('#cards-layer')).toContainText('Acme update available');
   await page.keyboard.press('Control+z');

@@ -37,6 +37,37 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     if (className) node.className = className;
     return node;
   };
+  function investigationBrief(open) {
+    find('[data-investigation-brief]').hidden = !open;
+    find('[data-open-investigation]').hidden = open;
+    find('[data-back-chat]').hidden = !open;
+    find('[data-gumshoe-mode="chat"]').hidden = open;
+    find('[data-gumshoe-mode="investigate"]').hidden = !open;
+    find('[data-attachments]').open = open;
+  }
+  find('[data-open-investigation]').onclick = () => {
+    if (active) return;
+    investigationBrief(true);
+    find('[name=gumshoe-urls]').focus();
+  };
+  find('[data-back-chat]').onclick = () => investigationBrief(false);
+  form.addEventListener('dragover', event => {
+    if (!find('[data-investigation-brief]').hidden && [...event.dataTransfer.types].some(type => type === 'text/plain' || type === 'text/uri-list')) event.preventDefault();
+  });
+  form.addEventListener('drop', event => {
+    if (find('[data-investigation-brief]').hidden) return;
+    const links = event.dataTransfer.getData('text/uri-list').split(/\r?\n/).filter(line => line && !line.startsWith('#')).join('\n');
+    const text = event.dataTransfer.getData('text/plain').trim();
+    if (!links && !text) return;
+    event.preventDefault();
+    const isLink = links || /^https?:\/\/\S+$/i.test(text);
+    const field = find(isLink ? '[name=gumshoe-urls]' : '[name=gumshoe-notes]');
+    const value = [field.value, links || text].filter(Boolean).join('\n');
+    if (value.length > field.maxLength) { setStatus('The dropped context exceeds this field’s limit.'); return; }
+    field.value = value;
+    field.focus();
+    refreshContext();
+  });
   function setStatus(message) { status.textContent = message; }
   function error(message) { setStatus(message.replace(/^Error invoking remote method '[^']+': Error: /, '')); }
   const contextSources = () => gumshoeContext(getContext(), find('[name=gumshoe-scope]').value);
@@ -193,7 +224,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
             if (active) return;
             question.value = item.question;
             if (!find('[data-previous-option]').hidden) question.focus();
-            else run(item.action === 'timeline' ? 'investigate' : 'chat');
+            else if (item.action === 'timeline') { investigationBrief(true); question.focus(); }
+            else { investigationBrief(false); run('chat'); }
           };
           actions.append(follow);
         }
@@ -206,17 +238,21 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
   function renderReview() {
     const review = find('[data-review]');
     review.replaceChildren();
-    if (!result?.drafts.length) return;
+    if (!result) return;
     review.append(element('h3', 'Draft ready to review'));
     const checks = [];
+    const note = element('input', '');
+    note.type = 'checkbox';
+    const noteLabel = element('label', '');
+    noteLabel.append(note, document.createTextNode('Save briefing to Notebook'));
     const preview = element('p', '', 'gumshoe-preview');
     const applyButton = element('button', 'Apply selected changes', 'primary');
     function updatePreview() {
       const selected = checks.filter(check => check.checked);
       const count = selected.length;
-      applyButton.disabled = count === 0;
+      applyButton.disabled = count === 0 && !note.checked;
       if (!count) {
-        preview.textContent = 'Select a supported draft to preview placement.';
+        preview.textContent = note.checked ? 'The briefing will be saved to Notebook.' : 'Select what to add to the case.';
         return;
       }
       const { project } = getContext();
@@ -251,13 +287,15 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     applyButton.type = 'button';
     applyButton.onclick = () => {
       try {
-        apply(resultContext, result, checks.filter(check => check.checked).map(check => Number(check.value)));
+        apply(resultContext, result, checks.filter(check => check.checked).map(check => Number(check.value)), note.checked);
         review.replaceChildren();
         result = null;
         find('[data-ready]').hidden = true;
-        setStatus('Selected drafts added to the board.');
+        setStatus('Selected drafts saved to the case.');
       } catch (failure) { error(failure.message); }
     };
+    note.onchange = updatePreview;
+    if (result.summary) review.append(noteLabel);
     review.append(preview, applyButton);
     updatePreview();
   }
@@ -345,9 +383,10 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
       tiles.replaceChildren();
       delete find('[data-progress]').dataset.activeStage;
       const misses = response.failures.length ? ' · ' + response.failures.length + ' links unavailable' : '';
-      setStatus((response.drafts.length ? 'Draft ready to review' : mode === 'chat' ? '' : 'Answer ready') + misses);
+      setStatus((mode === 'investigate' ? 'Draft ready to review' : mode === 'chat' ? '' : 'Answer ready') + misses);
       const ready = find('[data-ready]');
-      ready.hidden = !response.drafts.length;
+      ready.hidden = mode !== 'investigate';
+      if (mode === 'investigate') investigationBrief(false);
       question.value = '';
       transcript.scrollTop = transcript.scrollHeight;
     } catch (failure) {
@@ -391,6 +430,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     if (active) desktop.cancelGumshoe().catch(() => {});
     active = result = resultContext = previousContext = null;
     form.reset();
+    investigationBrief(false);
     find('[data-pending]').hidden = true;
     find('[data-review]').replaceChildren();
     find('[data-log]').hidden = true;
