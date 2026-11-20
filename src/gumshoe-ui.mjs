@@ -35,7 +35,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   let modelLookup = 0, connectionTest = 0;
   const runButtons = [...panel.querySelectorAll('[data-gumshoe-mode]')];
   let connections = {}, active = null, result = null, resultContext = null;
-  let claimsResult = null;
+  let claimsResult = null, lastReviewTab = null;
   let history = [], historyCase = null, previousContext = null, visibleContext = null;
 
   const voice = mountGumshoeVoice({ panel, desktop, getContext, saveAudio: saveVoiceAudio });
@@ -194,13 +194,14 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   }
   function attachSource(id) {
     const source = savedLinks().find(item => item.id === id);
-    if (!source) { error('Select a saved public web link.'); return; }
+    if (!source) { error('Select a saved public web link.'); return false; }
     const manual = find('[name=gumshoe-urls]').value;
     try {
       gumshoeRequestLinks([...droppedUrls, ...attachedLinks().map(item => item.url), source.url, manual].join('\n'), []);
-    } catch (failure) { error(failure.message); return; }
+    } catch (failure) { error(failure.message); return false; }
     if (!attachedSourceIds.includes(id)) attachedSourceIds.push(id);
     refreshContext();
+    return true;
   }
   savedSourceSearch.oninput = renderSavedSources;
   attachSavedSource.onclick = () => attachSource(savedSourcePicker.value);
@@ -974,7 +975,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         for (const indicator of panel.querySelectorAll('[data-stage]')) indicator.dataset.state = 'done';
         delete find('[data-progress]').dataset.activeStage;
         if (!indices.length && !links.length) {
-          result = response; resultContext = completedContext; draftReady = true;
+          result = response; resultContext = completedContext; draftReady = true; lastReviewTab = 'investigation';
           draftStatus = 'No new cited evidence was ready to add. Review the draft for details.';
           find('[data-ready]').hidden = false;
         } else {
@@ -988,6 +989,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
             result = { ...response, drafts: response.drafts.filter((_, index) => !indices.includes(index)), connections: [] };
             resultContext = completedContext;
             draftReady = true;
+            lastReviewTab = 'investigation';
             find('[data-ready]').hidden = false;
           }
         }
@@ -995,9 +997,10 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         if (currentTab === operation.tab) question.value = '';
         return;
       }
-      if (draftRun) { result = response; resultContext = completedContext; draftReady = true; }
+      if (draftRun) { result = response; resultContext = completedContext; draftReady = true; lastReviewTab = 'investigation'; }
       if (mode === 'claims') {
         claimsResult = { response, context: completedContext };
+        lastReviewTab = 'claims';
         renderClaims();
         if (currentTab === 'claims') claimsView.scrollTop = 0;
       }
@@ -1078,7 +1081,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     voice.reset();
     if (active) desktop.cancelGumshoe().catch(() => {});
     panel.classList.remove('gumshoe-workflow-running');
-    active = result = resultContext = previousContext = claimsResult = null;
+    active = result = resultContext = previousContext = claimsResult = lastReviewTab = null;
     if (settingsDialog.open) settingsDialog.close();
     renderClaims();
     currentTab = undefined;
@@ -1207,5 +1210,37 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     switchTab('connections', true);
     find(existing ? '[data-link-mode=existing]' : '[data-link-mode=new]').click();
   }
-  return { reset, close, refreshContext, openConnections };
+  const pendingClaimReview = () => claimsResult?.response.claims.some(proposal => !proposal.acceptedId && (!claimsResult.context.claim || proposal.supported));
+  function openWorkflow(workflow) {
+    if (panel.hidden) toggle.click();
+    if (active) return;
+    if (workflow === 'review') {
+      if (pendingClaimReview() && (lastReviewTab === 'claims' || !draftReady || !result)) switchTab('claims', true);
+      else if (draftReady && result) {
+        switchTab('investigation', true);
+        find('[data-ready]').click();
+      }
+      return;
+    }
+    const { selectedKind, selection } = getContext();
+    if (selectedKind === 'source' && savedLinks().some(source => source.id === selection[0])) {
+      if (!attachSource(selection[0])) return;
+    }
+    if (workflow === 'generate') {
+      switchTab('investigation');
+      refreshConnections().then(() => run('auto-board')).catch(failure => error(failure.message));
+    } else if (workflow === 'claims') openClaimsBrief();
+    else {
+      switchTab('chat');
+      refreshContext();
+      question.focus();
+    }
+  }
+  return { reset, close, refreshContext, openConnections, openWorkflow,
+    hasReview: () => Boolean(draftReady && result || pendingClaimReview()), busy: () => Boolean(active),
+    hasEvidence: () => {
+      const context = contextSources();
+      try { return Boolean(context.sources.length || requestLinks(context).urls.length || find('[name=gumshoe-notes]').value.trim()); }
+      catch { return false; }
+    } };
 }

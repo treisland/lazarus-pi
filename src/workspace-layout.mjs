@@ -70,5 +70,14 @@ export function mountWorkspaceLayout({getContext,getCamera,setCamera,fitSelectio
  menu.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();showMenu(false);options.focus();}else if(['ArrowUp','ArrowDown','Home','End'].includes(e.key)){e.preventDefault();const items=[workspaceOption,selectionOption].filter(b=>!b.disabled),at=items.indexOf(document.activeElement);items[e.key==='Home'?0:e.key==='End'?items.length-1:(at+(e.key==='ArrowUp'?items.length-1:1))%items.length]?.focus();}};
  new MutationObserver(update).observe(document.querySelector('#save-status'),{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
  new MutationObserver(update).observe(body,{attributes:true,attributeFilter:['class']});
- apply();update();return {addButton:add,railAddButton:railAdd,enter,exit,update,showRight,showMedia,get isFocused(){return focused;}};
+ function resetLayout(){
+  if(focused)exit({restoreFocus:false});
+  preserve(()=>{
+   Object.assign(preferences,{leftCollapsed:true,rightCollapsed:true,leftWidth:190});
+   localStorage.removeItem('th-inspector-width');
+   document.documentElement.style.removeProperty('--inspector-width');
+   persist();apply();
+  });
+ }
+ apply();update();return {addButton:add,railAddButton:railAdd,enter,exit,update,showRight,showMedia,resetLayout,get isFocused(){return focused;}};
 }

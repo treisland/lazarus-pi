@@ -12,6 +12,8 @@ You can also select a web link in **Sources** or select a card on the board, the
 
 ## Generate an evidence board
 
+For a shortcut from **Sources**, select a saved public web link and choose **Research → Generate board**. Gumshoe attaches the link and runs against the current board. You can also search for **Generate board** in the command palette with **Ctrl+Shift+P**. Choose **Research → Review last Gumshoe run** to return to a draft or claim proposal that still needs review.
+
 Open **Investigation** after choosing your evidence or attaching sources. A research question can steer the results.
 
 | Action | What happens |

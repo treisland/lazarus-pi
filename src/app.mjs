@@ -1,3 +1,4 @@
+import {mountWorkspaceCommands} from './workspace-commands.mjs';
 import {applyGumshoeConnections} from './gumshoe-connections-board.mjs';
 import {mountGumshoeJobs} from './gumshoe-jobs-ui.mjs';
 import {acceptGumshoeClaim} from './gumshoe-claims.mjs';
@@ -2817,13 +2818,96 @@ const interfaceZoom=mountInterfaceZoom({
  },
  onError:error=>toast(error.message,true)
 });
+const command=(name,action,unavailable,shortcut)=>({name,action,unavailable,shortcut});
+const clickCommand=selector=>()=>$(selector)?.click();
+const boardRequired=()=>mode==='research'&&panel==='board'?'':'Open a board first.';
+const workspaceRequired=()=>mode==='story'?'Open a research workspace first.':'';
+const selectedBoardCards=()=>project.cards.filter(card=>card.boardId===activeBoardId&&selection.includes(card.id));
+const needsCard=()=>boardRequired()||(selectedBoardCards().length?'':'Select at least one card on this board.');
+const needsTwoCards=()=>boardRequired()||(selectedBoardCards().length===2?'':'Select two cards on this board.');
+const needsStory=()=>project.views.length?'':'Create a Story step first.';
+const researchBusy=()=>gumshoe.busy()?'Wait for the current Gumshoe run.':'';
+const hasSavedWebSource=()=>selectedKind==='source'&&project.sources.some(source=>source.id===selection[0]&&!source.privateNoteId&&!source.gumshoeJobPrivate&&/^https?:\/\//i.test(source.url||''));
+const needsResearchEvidence=()=>researchBusy()||(hasSavedWebSource()||gumshoe.hasEvidence()?'':'Select a card or saved web link, or attach evidence in Gumshoe.');
+const showHelp=(title,message)=>{
+ const dialog=document.createElement('dialog');
+ const heading=document.createElement('h2');heading.textContent=title;
+ const content=document.createElement('p');content.textContent=message;content.style.whiteSpace='pre-line';
+ const close=document.createElement('button');close.type='button';close.textContent='Close';close.onclick=()=>dialog.close();
+ dialog.setAttribute('aria-label',title);dialog.append(heading,content,close);
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
+};
+const connectSelection=()=>{
+ const [from,to]=selectedBoardCards();
+ run(()=>finishEntityConnection(inheritConnection(project,newConnection(activeBoardId,from.id,to.id))));
+};
+let workspaceCommands;
+const commandGroups={
+ Case:[
+  command('New investigation…',clickCommand('[data-file=new]')),
+  command('Open investigation…',clickCommand('[data-file=open]')),
+  command('Recent investigations',clickCommand('[data-file=case-desk]')),
+  command('Save project',clickCommand('[data-file=save]'),null,'Ctrl+S'),
+  command('Backup & share…',clickCommand('[data-file=export]')),
+  command('Import research bundle…',clickCommand('[data-file=import]'))
+ ],
+ Edit:[
+  command('Undo',clickCommand('#undo'),()=>history.past.length?'':'No changes to undo.','Ctrl+Z'),
+  command('Redo',clickCommand('#redo'),()=>history.future.length?'':'No changes to redo.','Ctrl+Shift+Z'),
+  command('Find in investigation…',()=>findInvestigation(),null,'Ctrl+K'),
+  command('Select all board cards',()=>{selection=filteredCards({scope:'board'}).map(card=>card.id);selectedKind='card';renderAll();},boardRequired),
+  command('Clear selection',()=>select(null),()=>selection.length?'':'Nothing is selected.')
+ ],
+ View:[
+  command('Toggle navigation',clickCommand('#toggle-navigation'),workspaceRequired),
+  command('Toggle Details',()=>{const restore=$('#restore-inspector');(restore.hidden?$('#toggle-inspector'):restore).click();},workspaceRequired),
+  command('Toggle Evidence tray',clickCommand('[aria-controls=evidence-tray]'),boardRequired),
+  command('Toggle minimap',clickCommand('#board-minimap > button'),boardRequired),
+  command('Reset workspace layout',()=>workspaceLayout.resetLayout(),workspaceRequired),
+  command('Reset interface zoom to 100%',()=>interfaceZoom.choose(100),null,'Ctrl+0'),
+  command('Toggle Focus mode',()=>workspaceLayout.isFocused?workspaceLayout.exit():workspaceLayout.enter(),()=>mode==='research'&&['board','list'].includes(panel)?'':'Open Boards or Evidence first.','Ctrl+Shift+F')
+ ],
+ Board:[
+  command('New board…',()=>run(newBoard)),
+  command('Duplicate current board…',()=>run(duplicateActiveBoard),boardRequired),
+  command('Add evidence…',()=>boardToolbar.addButton.click(),boardRequired),
+  command('Connect selected cards',connectSelection,needsTwoCards),
+  command('Arrange board…',clickCommand('#board-layout'),boardRequired),
+  command('Fit board',()=>fitBoard(),boardRequired),
+  command('Fit selection',()=>boardNavigation.fitSelection(),needsCard)
+ ],
+ Research:[
+  command('Ask Gumshoe',()=>gumshoe.openWorkflow('chat'),researchBusy),
+  command('Ask Gumshoe about this source',()=>gumshoe.openWorkflow('chat'),()=>researchBusy()||(hasSavedWebSource()?'':'Select a saved public web link.')),
+  command('Generate board',()=>gumshoe.openWorkflow('generate'),needsResearchEvidence),
+  command('Review connections',()=>gumshoe.openConnections(true),()=>needsCard()||researchBusy()),
+  command('Draft claims',()=>gumshoe.openWorkflow('claims'),researchBusy),
+  command('Open Jobs',clickCommand('#gumshoe-jobs-toggle')),
+  command('Review last Gumshoe run',()=>gumshoe.openWorkflow('review'),()=>researchBusy()||(gumshoe.hasReview()?'':'No Gumshoe draft or claim proposals are waiting.'))
+ ],
+ Story:[
+  command('Open Story editor',clickCommand('[data-mode=story]')),
+  command('Rehearse Story',()=>{if(mode!=='story')$('[data-mode=story]').click();if(!storyRehearsal)$('#toggle-story-rehearsal').click();},needsStory),
+  command('Present Story',clickCommand('#present'),needsStory),
+  command('Export audience story…',()=>run(exportAudienceStory),needsStory)
+ ],
+ Help:[
+  command('Command palette…',()=>workspaceCommands.openPalette(),null,'Ctrl+Shift+P'),
+  command('Keyboard shortcuts',()=>showHelp('Keyboard shortcuts','Ctrl+Shift+P  Command palette\nCtrl+K  Find in investigation\nCtrl+S  Save project\nCtrl+Z  Undo\nCtrl+Shift+Z  Redo\nCtrl+Shift+F  Toggle Focus mode')),
+  command('About Lazarus PI',()=>showHelp('About Lazarus PI','Visual investigations and storytelling · '+$('.sidebar-footer span:last-child').textContent)),
+  command('Open sample investigation',clickCommand('[data-file=sample]')),
+  command('Gumshoe guide',()=>run(()=>window.desktop.openResearchURL('https://github.com/treisland/lazarus-pi/blob/feature/workspace-command-menu/docs/gumshoe-milestones.md')))
+ ]
+};
+workspaceCommands=mountWorkspaceCommands({groups:commandGroups,viewMenu,helpMenu:$('#help-menu'),helpButton:$('#help-menu-button'),available:()=>hasWorkspace&&!deskOpen});
+
 const compactZoom=matchMedia('(max-width: 800px)');
 const zoomMenu=interfaceZoom.menu;
 function placeZoomMenu(){
  const hadFocus=zoomMenu.contains(document.activeElement);
  zoomMenu.open=false;
  if(compactZoom.matches)viewMenu.lastElementChild.prepend(zoomMenu);
- else viewMenu.before(zoomMenu);
+ else $('#workspace-commands').after(zoomMenu);
  if(hadFocus)(compactZoom.matches?viewMenu:zoomMenu).firstElementChild.focus();
 }
 compactZoom.addEventListener('change',placeZoomMenu);

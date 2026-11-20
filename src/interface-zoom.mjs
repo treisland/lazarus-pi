@@ -101,5 +101,5 @@ export function mountInterfaceZoom({apply,onError}){
  events.addEventListener('change',sync);
  sync();
  if(percent!==100)pending=apply(percent).catch(onError);
- return {menu,settings:settings.row};
+ return {menu,settings:settings.row,choose};
 }

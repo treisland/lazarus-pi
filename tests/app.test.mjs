@@ -52,6 +52,24 @@ try{
   await waitForZoom(100);
   await settings.getByRole('button',{name:'Cancel'}).click();
  });
+ await check('workspace commands and palette share keyboard actions',async()=>{
+  const bar=page.getByRole('navigation',{name:'Workspace commands'});
+  for(const label of ['Case','Edit','View','Board','Research','Story'])assert(await bar.getByText(label,{exact:true}).isVisible());
+  await page.keyboard.press('Control+Shift+p');
+  const palette=page.getByRole('dialog',{name:'Command palette'});
+  await palette.getByRole('searchbox').fill('toggle minimap');
+  await page.keyboard.press('ArrowDown');
+  assert(await palette.getByRole('button',{name:'Toggle minimap',exact:true}).evaluate(button=>button===document.activeElement));
+  await page.keyboard.press('Enter');
+  const minimap=page.locator('#board-minimap > button');
+  assert.equal(await minimap.getAttribute('aria-expanded'),'true');
+  await minimap.click();
+  await bar.getByText('Help',{exact:true}).click();
+  await page.getByRole('button',{name:'Keyboard shortcuts',exact:true}).click();
+  const shortcuts=page.getByRole('dialog',{name:'Keyboard shortcuts'});
+  assert.match(await shortcuts.innerText(),/Ctrl\+Shift\+P/);
+  await shortcuts.getByRole('button',{name:'Close'}).click();
+ });
  await check('save, rename, and autosave local project',async()=>{await page.keyboard.press('Control+s');await page.waitForFunction(()=>document.querySelector('#save-status').textContent==='Saved locally');const p=JSON.parse(await fs.readFile(path.join(projectDir,'project.json')));assert.equal(p.title,'The Harbor Archive');await page.locator('#project-title').click();await page.locator('#input-dialog input[name=title]').fill('Local alpha test');await page.locator('#dialog-submit').click();await page.waitForTimeout(1000);assert.equal(JSON.parse(await fs.readFile(path.join(projectDir,'project.json'))).title,'Local alpha test');});
  await check('collapse and expand section keeps connections',async()=>{await page.locator('[data-toggle-section]').first().click();assert.equal(await page.locator('.evidence-card').count(),3);await page.locator('[data-toggle-section]').first().click();assert.equal(await page.locator('.evidence-card').count(),5);});
  await check('sections support explicit membership, group dragging, resizing and undo',async()=>{
