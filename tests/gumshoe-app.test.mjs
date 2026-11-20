@@ -14,6 +14,7 @@ const expect = locator => ({
   not: { toContainText: value => locator.filter({ hasText: value }).waitFor({ state: 'detached' }) },
 });
 let failConnection = false;
+const chatPrompts = [];
 const quote = 'The update first became available on November 10, 2026.';
 const server = createServer(async (request, response) => {
   response.setHeader('Content-Type', 'application/json');
@@ -31,11 +32,12 @@ const server = createServer(async (request, response) => {
       { kind: 'evidence', title: 'Unmatched claim', text: 'This should be blocked.', date: null, targetSourceId: null, citations: [{ sourceId: 'S1', quote: 'This passage does not exist.' }] },
     ] };
   if (payload.stream) {
+    chatPrompts.push(payload.messages.at(-1).content);
     response.setHeader('Content-Type', 'application/x-ndjson');
     await new Promise(resolve => setTimeout(resolve, 350));
     response.write(JSON.stringify({ message: { content: '{"summary":"The advisory' }, done: false }) + '\n');
     await new Promise(resolve => setTimeout(resolve, 800));
-    const json = JSON.stringify({ ...value, drafts: [] });
+    const json = JSON.stringify({ ...value, drafts: [], followups: [{ label: 'Explain the date', question: 'What supports the date?', action: 'ask' }] });
     response.end(JSON.stringify({ message: { content: json.slice('{"summary":"The advisory'.length) }, done: true }) + '\n');
     return;
   }
@@ -87,6 +89,13 @@ try {
   assert.equal(await panel.locator('[data-progress]').isHidden(), true);
   await panel.locator('[data-pending]').waitFor({ state: 'hidden' });
   await expect(panel.locator('[data-conversation]')).toContainText('The advisory gives an availability date.');
+  await panel.getByText('Continuing conversation').waitFor();
+  await panel.getByRole('button', { name: 'Explain the date' }).click();
+  await panel.locator('[data-pending]').waitFor({ state: 'hidden' });
+  assert.match(chatPrompts[1], /Previous exchange for context only/);
+  await panel.locator('[name=gumshoe-scope]').selectOption('board');
+  await panel.locator('[data-previous-option]').waitFor();
+  await panel.locator('[name=gumshoe-scope]').selectOption('selected');
   await panel.getByLabel('Research question').fill('When was the update available?');
   await panel.getByRole('button', { name: 'Start investigation' }).click();
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Draft ready to review', { timeout: 15000 });

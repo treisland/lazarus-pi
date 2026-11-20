@@ -29,7 +29,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
   let modelLookup = 0, connectionTest = 0;
   const runButtons = [...panel.querySelectorAll('[data-gumshoe-mode]')];
   let connections = {}, active = null, result = null, resultContext = null;
-  let history = [], historyCase = null;
+  let history = [], historyCase = null, previousContext = null, visibleContext = null;
 
   const element = (tag, text, className) => {
     const node = document.createElement(tag);
@@ -41,6 +41,12 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
   function error(message) { setStatus(message.replace(/^Error invoking remote method '[^']+': Error: /, '')); }
   const contextSources = () => gumshoeContext(getContext(), find('[name=gumshoe-scope]').value);
   const requestLinks = context => gumshoeRequestLinks(find('[name=gumshoe-urls]').value, context.urls);
+  function contextSignature(context, urls) {
+    const model = connections[provider.value];
+    return JSON.stringify([provider.value, model?.model, model?.port, getContext().boardId,
+      find('[name=gumshoe-scope]').value, context.sources, urls, find('[name=gumshoe-notes]').value.trim(),
+      context.privateContext, find('[name=gumshoe-firecrawl]').checked]);
+  }
   function refreshContext() {
     if (panel.hidden) return;
     const context = contextSources();
@@ -51,6 +57,12 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     catch { /* Input validation runs when the user submits. */ }
     find('[data-preset="Compare sources"]').hidden = sources.length + links.length < 2;
     find('[data-preset="Summarize source"]').hidden = sources.length + links.length < 1;
+    const signature = contextSignature(context, links);
+    if (visibleContext !== signature) find('[name=gumshoe-include-previous]').checked = false;
+    visibleContext = signature;
+    const continuing = Boolean(history.length && previousContext === signature);
+    find('[data-continuing]').hidden = !continuing;
+    find('[data-previous-option]').hidden = !history.length || continuing;
     const option = provider.selectedOptions[0];
     const capture = find('[name=gumshoe-firecrawl]').checked ? 'Firecrawl Cloud receives the listed URLs.' : 'Links are fetched directly.';
     const model = provider.value === 'ollama' ? 'Ollama receives the included context. Local inference depends on your Ollama configuration.' : option ? option.textContent + ' receives the included context.' : 'Choose a model connection first.';
@@ -172,6 +184,21 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
         try { saveNote(turn.result.summary); setStatus('Saved to Notebook.'); }
         catch (failure) { error(failure.message); }
       };
+      if (turn === history.at(-1) && turn.result.followups?.length) {
+        const actions = element('div', '', 'gumshoe-actions gumshoe-followups');
+        for (const item of turn.result.followups) {
+          const follow = element('button', item.label);
+          follow.type = 'button';
+          follow.onclick = () => {
+            if (active) return;
+            question.value = item.question;
+            if (!find('[data-previous-option]').hidden) question.focus();
+            else run(item.action === 'timeline' ? 'investigate' : 'chat');
+          };
+          actions.append(follow);
+        }
+        answer.append(actions);
+      }
       answer.append(save);
       list.append(answer);
     }
@@ -266,14 +293,16 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     const selected = contextSources();
     const { sources } = selected;
     const text = find('[name=gumshoe-notes]').value.trim();
-    if (text) sources.push({ title: 'Pasted notes', text, private: true });
+
     let urls;
     try { ({ urls } = requestLinks(selected)); }
     catch (failure) { error(failure.message); return; }
+    const signature = contextSignature(selected, urls);
+    if (text) sources.push({ title: 'Pasted notes', text, private: true });
     if (!sources.length && !urls.length) { error('Select evidence, paste text, or add a link.'); return; }
     const brief = question.value.trim();
     const previous = history.at(-1);
-    const includePrevious = mode === 'chat' && Boolean(previous) && find('[name=gumshoe-include-previous]').checked;
+    const includePrevious = Boolean(previous) && (previousContext === signature || find('[name=gumshoe-include-previous]').checked);
     const prompt = includePrevious ? (brief + '\n\nPrevious exchange for context only:\n' + previous.question + '\n' + previous.result.summary).slice(0, 6000) : brief;
     find('[data-ready]').hidden = true;
     find('[name=gumshoe-include-previous]').checked = false;
@@ -300,14 +329,16 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     const started = performance.now();
     progress({ stage: 'collect', count: sources.length });
     try {
-      const response = await desktop.runGumshoe({ mode, provider: provider.value, question: prompt, urls, sources, includePrevious, privateContext: selected.privateContext, firecrawl: find('[name=gumshoe-firecrawl]').checked });
+      const response = await desktop.runGumshoe({ mode, provider: provider.value, question: prompt, urls, sources, privateContext: selected.privateContext || Boolean(includePrevious && previous.result.privateContext !== false), firecrawl: find('[name=gumshoe-firecrawl]').checked });
       if (active !== operation || getContext().project.id !== context.project.id) return;
       recordRun(mode, response.provider, 'Ready', started, response.sources.length, response.drafts.length);
-      history.push({ question: brief, result: { summary: response.summary, citations: response.citations, sources: response.sources.map(({ id, title, url, evidenceId, capturedAt }) => ({ id, title, url, evidenceId, capturedAt })) } });
+      previousContext = signature;
+      history.push({ question: brief, result: { summary: response.summary, privateContext: Boolean(response.privateContext), followups: response.followups, citations: response.citations, sources: response.sources.map(({ id, title, url, evidenceId, capturedAt }) => ({ id, title, url, evidenceId, capturedAt })) } });
       history = history.slice(-20);
       persistHistory();
       find('[data-pending]').hidden = true;
       renderHistory();
+      refreshContext();
       result = response;
       resultContext = { caseId: context.project.id, boardId: context.boardId };
       for (const step of panel.querySelectorAll('[data-stage]')) step.dataset.state = 'done';
@@ -358,7 +389,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
   }
   function reset() {
     if (active) desktop.cancelGumshoe().catch(() => {});
-    active = result = resultContext = null;
+    active = result = resultContext = previousContext = null;
     form.reset();
     find('[data-pending]').hidden = true;
     find('[data-review]').replaceChildren();
@@ -386,7 +417,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     question.focus();
   };
   find('[name=gumshoe-scope]').onchange = provider.onchange = find('[name=gumshoe-firecrawl]').onchange = refreshContext;
-  find('[name=gumshoe-urls]').oninput = refreshContext;
+  find('[name=gumshoe-urls]').oninput = find('[name=gumshoe-notes]').oninput = refreshContext;
   settingsProvider.onchange = refreshSettings;
   find('[data-save]').onclick = () => saveSettings(false).catch(failure => error(failure.message));
   find('[data-remove-key]').onclick = () => saveSettings(true).catch(failure => error(failure.message));
@@ -434,7 +465,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, saveNot
     else { panel.hidden = true; toggle.setAttribute('aria-expanded', 'false'); toggle.focus(); }
     event.stopPropagation();
   });
-  find('[data-clear]').onclick = () => { history = []; persistHistory(); renderHistory(); };
+  find('[data-clear]').onclick = () => { if (active) return; history = []; previousContext = null; persistHistory(); renderHistory(); refreshContext(); };
   function close() {
     reset();
     panel.hidden = true;

@@ -66,7 +66,7 @@
 <div id="toast" class="toast hidden" role="status"></div>
 <dialog id="input-dialog" aria-labelledby="dialog-title"><form method="dialog"><h2 id="dialog-title"></h2><div id="dialog-fields"></div><div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button id="dialog-submit" value="ok" class="primary">Continue</button></div></form></dialog>
 <aside id="gumshoe-panel" hidden aria-label="Gumshoe assistant">
-  <header><h2>Gumshoe</h2><button type="button" data-clear>Clear conversation</button></header>
+  <header><h2>Gumshoe</h2><button type="button" data-clear>New chat</button></header>
   <details class="gumshoe-settings">
     <summary>AI and research connections</summary>
     <label>Model Provider <select name="gumshoe-settings-provider"><option value="ollama">Ollama</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="firecrawl">Firecrawl</option></select></label>
@@ -98,7 +98,7 @@
       <label><input type="checkbox" name="gumshoe-firecrawl"> Capture links with Firecrawl Cloud</label>
     </details>
     <label>Research question <textarea name="gumshoe-question" rows="2" required maxlength="6000" placeholder="What would you like to find out?"></textarea></label>
-    <label><input type="checkbox" name="gumshoe-include-previous"> Send the previous question and answer with this chat</label>
+    <p data-continuing hidden>Continuing conversation</p><label data-previous-option hidden><input type="checkbox" name="gumshoe-include-previous"> Include previous exchange with the selected model and context</label>
     <p data-disclosure></p>
     <div class="gumshoe-actions"><button type="submit" data-gumshoe-mode="chat">Ask Gumshoe</button><button type="submit" data-gumshoe-mode="investigate" class="primary">Start investigation</button></div>
   </form>
