@@ -36,6 +36,24 @@ handle('evidence:import',async({project,items})=>{
 });
 const {linkPreview}=require('./link-preview.cjs');
 handle('evidence:link-preview',url=>linkPreview(url));
+const {captureSourcePage}=require('./source-capture.cjs');
+let sourceCapture;
+handle('source:capture', async ({token,url,discover,origin})=>{
+ if(sourceCapture)throw Error('Another source page is being fetched.');
+ if(typeof token!=='string'||token.length!==36||typeof url!=='string'||url.length>3000||
+    typeof discover!=='boolean'||(origin!==undefined&&(typeof origin!=='string'||new URL(origin).origin!==origin)))throw Error('Invalid source capture.');
+ const controller=new AbortController();
+ sourceCapture={token,controller};
+ try {
+  return await captureSourcePage(url,{signal:controller.signal,discover,origin,onExtract:()=>{if(editor&&!editor.isDestroyed())editor.webContents.send('source:capture-progress',{token});},decodeThumbnail:bytes=>{
+   const image=nativeImage.createFromBuffer(bytes);
+   if(image.isEmpty())return;
+   const data=image.resize({width:320,quality:'good'}).toJPEG(72);
+   if(data.length<=32000)return 'data:image/jpeg;base64,'+data.toString('base64');
+  }});
+ } finally {sourceCapture=null;}
+});
+handle('source:cancel-capture',token=>{if(sourceCapture?.token===token)sourceCapture.controller.abort();});
 const {prepareMedia}=require('./prepared-media.cjs');
 const {boundedRead,shutdownMediaRendering}=require('./presentation-media.cjs');
 const {audienceHTML,writeAudienceFile}=require('./audience-export.cjs');

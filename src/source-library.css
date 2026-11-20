@@ -7,3 +7,21 @@
 @media(max-width:1100px){.source-library-controls{flex-wrap:wrap}.source-library-controls input{flex-basis:100%}.source-list-view .source-tile-body{display:block}.source-list-view .source-tile-meta{margin:5px 0}}
 .source-library-tabs { display: flex; flex-wrap: wrap; gap: .35rem; padding-block: .5rem; }
 .source-library-tabs button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+.source-capture-status { display:flex; flex-wrap:wrap; align-items:center; gap:6px 9px; margin-top:8px; grid-column:1/-1; }
+.source-capture-status:empty { display:none; }
+.source-capture-status button { font-size:11px; padding:4px 8px; }
+.source-capture-status small { color:var(--muted); }
+.source-capture-badge, .source-crawl-pages [data-capture-state] { display:inline-flex; align-items:center; gap:6px; font-size:12px; }
+.source-capture-badge::before, .source-crawl-pages [data-capture-state]::before { content:'○'; color:var(--muted); }
+[data-capture-state=ready]::before { content:'✓' !important; color:var(--accent) !important; }
+[data-capture-state=failed]::before { content:'⚠' !important; color:#c88a36 !important; }
+:is([data-capture-state=fetching],[data-capture-state=extracting])::before { content:'' !important; width:12px; height:12px; border:2px solid var(--accent); border-inline-end-color:transparent; border-radius:50%; animation:source-capture-spin .8s linear infinite; }
+@keyframes source-capture-spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce) { :is([data-capture-state=fetching],[data-capture-state=extracting])::before { animation:none; } }
+.source-library dialog[aria-label="Source capture"] { width:min(660px,calc(100vw - 32px)); max-height:80vh; overflow:auto; }
+.source-capture-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+.source-crawl-pages { display:grid; gap:8px; padding:0; list-style:none; }
+.source-crawl-pages li { display:grid; gap:4px; padding:10px; border:1px solid var(--border); border-radius:7px; }
+.source-crawl-pages small, .source-crawl-pages label, .source-library dialog p { overflow-wrap:anywhere; }
+.source-crawl-pages input { margin-inline-end:8px; }

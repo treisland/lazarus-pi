@@ -9,6 +9,13 @@ export function publicLink(value) {
   }
 }
 
+export function savedWebContext(source, isPrivate = false) {
+  const current = publicLink(source?.url);
+  const capture = current && source?.webCaptures?.findLast(item => !item.requestedUrl || current === item.requestedUrl);
+  if (capture) return {title:capture.title,text:capture.text,projectSourceId:source.id,capturedAt:capture.capturedAt,
+    private:Boolean(isPrivate || source.gumshoeJobPrivate || source.privateNoteId)};
+}
+
 export function gumshoeContext({ project, boardId, selection, selectedKind }, scope, attachedIds = [], { includePrivate = false, explicitContext = false } = {}) {
   const placements = project.cards.filter(card => card.boardId === boardId);
   const evidenceIds = scope === 'case' ? [...project.evidence].reverse().map(item => item.id)
@@ -48,8 +55,13 @@ export function gumshoeContext({ project, boardId, selection, selectedKind }, sc
           saved.push({ title: source.title, text: (source.youtubeTranscript || capturedText).slice(0, 10000), projectSourceId: source.id, capturedAt, private: Boolean(item.private || privateSource) });
         }
       }
+      const capture = savedWebContext(source, item.private);
+      if (capture && !snapshots.has(source.id)) {
+        snapshots.add(source.id);
+        saved.push(capture);
+      }
       const url = publicLink(source.url);
-      if (url) urls.add(url);
+      if (url && !capture) urls.add(url);
       if (named) references.push([source.title, url, locator].filter(Boolean).join(' · '));
     }
     if (named) {

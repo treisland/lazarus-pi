@@ -30,7 +30,29 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
     capture.onmousedown=event=>{if(selectedText())event.preventDefault();};
   }
   try{
-    if(source.kind==='video'){const data=await desktop.readAsset(source.id);if(disposed)return cleanup;const video=element('video');video.controls=true;video.src=data;video.preload='metadata';if(initialRange?.start!==undefined)video.addEventListener('loadedmetadata',()=>video.currentTime=Math.min(initialRange.start,video.duration||initialRange.start),{once:true});body.append(video);button('Create video evidence',()=>onExcerpt({sourceId:source.id,type:'source',mediaKind:'video',text:source.description||'',locator:'Full video'}));cleanup=()=>{video.pause();video.removeAttribute('src');video.load();};}
+    if(source.webCaptures?.length){
+      const captures = source.webCaptures;
+      const text = element('p');
+      const info = element('p', '', 'muted');
+      const picker = element('select');
+      picker.setAttribute('aria-label', 'Captured version');
+      for (const capture of [...captures].reverse()) picker.add(new Option(new Date(capture.capturedAt).toLocaleString(), capture.version));
+      const initial = captures.find(item=>item.version===options.captureVersion || item.capturedAt===options.capturedAt)
+        || (options.highlightQuote && [...captures].reverse().find(item=>item.text.includes(options.highlightQuote))) || captures.at(-1);
+      picker.value = initial.version;
+      const show = () => {
+        const capture = captures.find(item=>item.version===picker.value);
+        info.textContent = 'Captured from ' + capture.url;
+        showPassage(text, capture.text, options.highlightQuote);
+      };
+      picker.onchange = show;
+      body.append(picker, info, text);
+      if (options.highlightQuote && !captures.some(capture=>capture.text.includes(options.highlightQuote))) {
+        body.prepend(element('p', 'Cited excerpt from an earlier capture'), element('blockquote', options.highlightQuote));
+      }
+      show();
+      button('Create evidence from selection',()=>excerpt());
+    }else if(source.kind==='video'){const data=await desktop.readAsset(source.id);if(disposed)return cleanup;const video=element('video');video.controls=true;video.src=data;video.preload='metadata';if(initialRange?.start!==undefined)video.addEventListener('loadedmetadata',()=>video.currentTime=Math.min(initialRange.start,video.duration||initialRange.start),{once:true});body.append(video);button('Create video evidence',()=>onExcerpt({sourceId:source.id,type:'source',mediaKind:'video',text:source.description||'',locator:'Full video'}));cleanup=()=>{video.pause();video.removeAttribute('src');video.load();};}
     else if(source.kind==='image'){
       const data=await desktop.readAsset(source.id);if(disposed)return cleanup;
       const image=element('img');image.src=data;image.alt=source.title;body.append(image);

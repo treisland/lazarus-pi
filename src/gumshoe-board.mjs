@@ -122,10 +122,10 @@ export function applyGumshoe(project, boardId, run, indices, links = []) {
         const source = run.sources.find(source => source.id === citation.sourceId);
         if (!source) throw new Error('The supporting source is unavailable.');
         if (source.projectSourceId) {
-          const stored = next.sources.find(item => item.id === source.projectSourceId && item.gumshoeVersion);
+          const stored = next.sources.find(item => item.id === source.projectSourceId && (item.gumshoeVersion || item.webCaptures?.some(capture => capture.version === source.version)));
           if (!stored) throw new Error('The cited capture is unavailable.');
           if (type === 'source' && stored.kind === 'url' && stored.url && !item.sourceId) item.sourceId = stored.id;
-          if (!item.citations.some(citation => citation.sourceId === stored.id)) item.citations.push({ sourceId: stored.id, locator: citation.quote });
+          if (!item.citations.some(citation => citation.sourceId === stored.id)) item.citations.push({ sourceId: stored.id, locator: citation.quote, ...(stored.webCaptures?.some(capture=>capture.version===source.version) ? {captureVersion:source.version} : {}) });
         } else if (source.url) {
           let record = next.sources.find(record => record.url === source.url && record.gumshoeVersion === source.version);
           if (!record) {

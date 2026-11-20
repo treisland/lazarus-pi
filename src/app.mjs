@@ -45,6 +45,7 @@ import {createCardAppearanceUI} from './card-appearance-ui.mjs';
 import {createMediaFitUI,disposeMediaFits,mediaSettings,fitNewImagePlacement} from './media-fit.mjs';
 import {initializeConnectionSettings,effectiveConnection,inheritConnection,overrideConnection,resetConnectionProperty,CONNECTION_FIELDS,boardConnectionDefaults,pickConnectionTarget,pinFill} from './connection-settings.mjs';
 import {connectionControls,newBoardConnectionDefaults} from './connection-ui.mjs';
+import {publicLink} from './gumshoe-context.mjs';
 import {mountSourceLibrary} from './source-library.mjs';
 import {createSourcePreviews} from './source-previews.mjs';
 import {createDossier} from './dossier.mjs';
@@ -151,7 +152,7 @@ const gumshoe=setupGumshoe({
  desktop:window.desktop,
  getContext:()=>({project,boardId:activeBoardId,selection,selectedKind}),
  openEvidence:id=>navigateEvidence(id),
- openProjectSource:id=>preview(id),
+ openProjectSource:(id,options)=>preview(id,options),
  acceptClaim:({caseId,claim},proposal,sources)=>{
   if(project.id!==caseId)throw Error('Return to the original case to accept this proposal.');
   const accepted=acceptGumshoeClaim(project,proposal,sources,claim);
@@ -1061,7 +1062,7 @@ function evidenceCitationLabel(citation){
  return citation.locator;
 }
 function openEvidenceCitation(citation){
- return preview(citation.sourceId,{locator:citation.locator,page:citation.page||1,range:citation.start!==undefined?{start:citation.start,end:citation.end}:null});
+ return preview(citation.sourceId,{locator:citation.locator,quote:citation.captureVersion?citation.locator:undefined,captureVersion:citation.captureVersion,page:citation.page||1,range:citation.start!==undefined?{start:citation.start,end:citation.end}:null});
 }
 function eventDateButton(event){return '<button type="button" class="event-date-chip" data-edit-event="'+event.id+'" title="Edit event date and time">'+esc(event.attributes.dateStart?eventDateText(event):'＋ Add date')+'</button>';}
 function eventCardDetails(event){
@@ -1071,7 +1072,7 @@ function eventCardDetails(event){
 }
 function openEventCitation(event){
  const cite=event?.citations[0];if(!cite)return;
- return preview(cite.sourceId,{locator:cite.locator,page:cite.page||1,range:cite.start!==undefined&&cite.end>cite.start?{start:cite.start,end:cite.end}:null});
+ return preview(cite.sourceId,{locator:cite.locator,quote:cite.captureVersion?cite.locator:undefined,captureVersion:cite.captureVersion,page:cite.page||1,range:cite.start!==undefined&&cite.end>cite.start?{start:cite.start,end:cite.end}:null});
 }
 function citationEditor(item){return '<div class="inspector-block"><h3>Source references <span>'+item.citations.length+'</span></h3>'+item.citations.map((c,i)=>'<div class="citation"><button class="citation-source" data-open-citation="'+c.sourceId+'" data-page="'+(c.page||1)+'"'+(c.start!==undefined?' data-start="'+c.start+'" data-end="'+c.end+'"':'')+'>'+esc(project.sources.find(s=>s.id===c.sourceId)?.title)+'</button><small>'+esc(c.locator)+(c.start!==undefined?' · '+citationTime(c.start)+'–'+citationTime(c.end):c.page&&!c.locator.toLowerCase().includes('page '+c.page)?' · Page '+c.page:'')+'</small><button data-remove-citation="'+i+'" aria-label="Remove citation">×</button></div>').join('')+'<button class="secondary wide" data-action="cite">＋ Attach citation</button></div>';}
 function renderInspector(){
@@ -1952,7 +1953,7 @@ async function replaceMedia(placementId){
 function refreshAudioHistory(){if(panel==='preview'&&selectedKind==='source'&&project.sources.find(s=>s.id===selection[0])?.kind==='audio')run(()=>preview(selection[0],{remember:false}));}
 const mediaViewer=mountMediaViewer({desktop:window.desktop,getSources:()=>project.sources});
 workspaceLayout=mountWorkspaceLayout({getContext:()=>({available:hasWorkspace&&!deskOpen&&mode==='research'&&['board','list'].includes(panel),board:mode==='research'&&panel==='board',hasSelection:selection.length>0,label:panel==='board'?project.boards.find(b=>b.id===activeBoardId)?.title:$('#panel-subtitle').textContent}),getCamera:()=>({...viewport}),setCamera:value=>{viewport={...value};transformWorld();},fitSelection:()=>boardNavigation?.fitSelection(),canFitSelection:()=>mode==='research'&&panel==='board'&&selectedKind==='card'&&filteredCards({scope:'board'}).some(c=>selection.includes(c.id)&&!project.sections.some(s=>s.id===c.sectionId&&s.collapsed)),connect:()=>$('#connect').click(),inspect:()=>{mediaViewer.hide();workspaceLayout.showRight();renderInspector();},onOriginShift:(dx,dy)=>boardNavigation?.shiftOrigin(dx,dy)});
-async function preview(id,{remember=true,page=1,range=null,viewer=false,locator='',quote=''}={}){
+async function preview(id,{remember=true,page=1,range=null,viewer=false,locator='',quote='',capturedAt,captureVersion}={}){
  mediaFitUI.stop();
  const source=project.sources.find(s=>s.id===id);if(!source)return;
  if(viewer&&viewerKind(source)){if((source.asset||source.linked)&&(!projectPath||dirty)&&!await persist())return;workspaceLayout?.showMedia();pauseBoardYouTube();await mediaViewer.show(source);return;}
@@ -1973,7 +1974,7 @@ async function preview(id,{remember=true,page=1,range=null,viewer=false,locator=
    if(excerpt.type==='audio')c.attributes={...c.attributes,audioStart:excerpt.start,audioEnd:excerpt.end};
    if(excerpt.type==='image')c.height=300;if(excerpt.mediaKind==='video'){c.attributes.mediaKind='video';c.width=360;c.height=330;}
    mutate(()=>addEvidence(project,c,activeBoardId));jumpCard(c.id);
- },page,range,controller.signal,{citationLocator:locator,highlightQuote:quote,onCreateStatement:passage=>investigations.createStatement({passage}),onCreateEvent:context=>run(()=>addTimelineEvent(context)),onTakeNote:context=>notesWorkspace.takeNote(context,source.title),onMediaViewer:viewerKind(source)?()=>preview(source.id,{viewer:true}):null,onAudioUpdate:value=>{if(project.id!==identity||project.sources.find(s=>s.id===id)!==source)return;const target=source;if(target)mutate(()=>target.audioResearch=value,{render:false});}});
+ },page,range,controller.signal,{citationLocator:locator,highlightQuote:quote,capturedAt,captureVersion,onCreateStatement:passage=>investigations.createStatement({passage}),onCreateEvent:context=>run(()=>addTimelineEvent(context)),onTakeNote:context=>notesWorkspace.takeNote(context,source.title),onMediaViewer:viewerKind(source)?()=>preview(source.id,{viewer:true}):null,onAudioUpdate:value=>{if(project.id!==identity||project.sources.find(s=>s.id===id)!==source)return;const target=source;if(target)mutate(()=>target.audioResearch=value,{render:false});}});
  if(current()){sourceCleanup=cleanup;mountSourceBacklinks(target,project,id,{onClaim:id=>researchWorkspaces.openClaim(id),onBulkClaim:openBulkClaimOnBoard,onCanonicalEvidence:id=>{panel='list';tagUI.filter.scope='project';select(id,'evidence');renderAll();},onEvidence:id=>{if(current())jumpCard(id);},onConnection:id=>{if(current())jumpConnection(id);}});}else cleanup();
 }
 
@@ -2660,14 +2661,30 @@ const cardMenu=setupCardMenu({triggers:[$('#add-evidence'),$('#empty-add'),works
 const investigations=mountInvestigationClaims({
  host:$('#claims-panel'),project:()=>project,mutate,form,run,
  openRelationship:id=>{rememberLocation();researchWorkspaces.openClaim(id);workspaceLayout.showRight();finishLocation();},
- openSource:(citation,quote)=>preview(citation.sourceId,{page:citation.page,range:citation.start===undefined?null:{start:citation.start,end:citation.end},locator:citation.locator,quote}),
+ openSource:(citation,quote)=>preview(citation.sourceId,{page:citation.page,range:citation.start===undefined?null:{start:citation.start,end:citation.end},locator:citation.locator,captureVersion:citation.captureVersion,quote:quote|| (citation.captureVersion?citation.locator:undefined)}),
  openEvidence:id=>{
   rememberLocation();if(personEvidence.focused())personEvidence.focus('');mode='research';panel='list';tagUI.filter.scope='project';
   selection=[id];selectedKind='evidence';workspaceLayout.showRight();renderAll();finishLocation();
  },
  openClaim:id=>{rememberLocation();mode='research';panel='claims';selection=[id];selectedKind='investigation-claim';renderAll();finishLocation();}
 });
-const sourceLibrary=mountSourceLibrary({host:$('#sources-panel'),getProject:()=>project,getSelected:()=>selectedKind==='source'?selection[0]:null,getGlobalSearch:()=>search,onSelect:id=>select(id,'source'),onPreview:source=>run(()=>preview(source.id,{viewer:!!viewerKind(source)})),onAdd:source=>run(()=>addSourceCard(source.id)),
+function saveSourceCapture(run, pages){
+ const root=project.sources.find(item=>item.id===run.id);
+ if(project.id!==run.caseId||!root||publicLink(root.url)!==run.url)throw Error('The starting source changed. Start a new capture.');
+ const next=clone(project);
+ for(const page of pages){
+  const capture=page.capture;
+  let source=next.sources.find(item=>page.root ? item.id===root.id : !item.privateNoteId&&Boolean(item.gumshoeJobPrivate)===Boolean(root.gumshoeJobPrivate)&&publicLink(item.url)===publicLink(capture.url));
+  if(!source){
+   source={id:uid(),kind:'url',title:capture.title,url:capture.url,description:'',author:'',date:'',...(root.gumshoeJobPrivate?{gumshoeJobPrivate:true}:{})};
+   next.sources.push(source);
+  }
+  source.webCaptures=[...(source.webCaptures||[]).filter(item=>item.version!==capture.version),capture].slice(-8);
+ }
+ validateProject(next);
+ mutate(()=>{project=next;});
+}
+const sourceLibrary=mountSourceLibrary({saveCapture:saveSourceCapture,host:$('#sources-panel'),getProject:()=>project,getSelected:()=>selectedKind==='source'?selection[0]:null,getGlobalSearch:()=>search,onSelect:id=>select(id,'source'),onPreview:source=>run(()=>preview(source.id,{viewer:!!viewerKind(source)})),onAdd:source=>run(()=>addSourceCard(source.id)),
  onBatch:files=>run(()=>importSourcesIntoIntake({files})),onReview:source=>mutate(()=>delete source.needsIntake),
  onRelink:source=>run(async()=>{await window.desktop.relinkSource(source.id);sourceLibrary.refresh(source.id);assetCache.delete(source.id);renderAll();}),onOpen:source=>run(()=>window.desktop.openSource(source.id)),previews:sourcePreviews,desktop:window.desktop});
 async function importSourcesIntoIntake({files,text=[]}){

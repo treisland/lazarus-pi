@@ -3,7 +3,7 @@ import { labelWithIcon } from './icons.mjs';
 import { mountGumshoeVoice } from './gumshoe-voice-ui.mjs';
 import { canonicalURL } from './research-watches.mjs';
 import { renderGumshoeAnswer } from './gumshoe-answer.mjs';
-import { gumshoeContext, gumshoeRequestLinks, publicLink } from './gumshoe-context.mjs';
+import { gumshoeContext, gumshoeRequestLinks, publicLink, savedWebContext } from './gumshoe-context.mjs';
 import { gumshoeAutoBoardSelection, gumshoeDraftNeedsPlacement, gumshoeDraftSize, gumshoePeopleMatches, gumshoePlacements } from './gumshoe-board.mjs';
 
 const stages = { collect: 'Collect sources', draft: 'Draft findings', check: 'Check citations', organize: 'Organize board', prepare: 'Prepare board preview' };
@@ -241,8 +241,10 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const source = savedLinks().find(item => item.id === id);
     if (!source) { error('Select a saved public web link.'); return false; }
     const manual = find('[name=gumshoe-urls]').value;
+    if (attachedSourceIds.length >= 9 && !attachedSourceIds.includes(id)) { error('Attach up to nine saved sources.'); return false; }
     try {
-      gumshoeRequestLinks([...droppedUrls, ...attachedLinks().map(item => item.url), source.url, manual].join('\n'), []);
+      const uncached = [...attachedLinks(), source].filter(item => !savedWebContext(item));
+      gumshoeRequestLinks([...droppedUrls, ...uncached.map(item => item.url), manual].join('\n'), []);
     } catch (failure) { error(failure.message); return false; }
     if (!attachedSourceIds.includes(id)) attachedSourceIds.push(id);
     refreshContext();
@@ -300,9 +302,17 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     setStatus(message.replace(/^Error invoking remote method '[^']+': Error: /, ''));
     status.scrollIntoView({ block: 'nearest' });
   }
-  const contextSources = () => gumshoeContext(getContext(), find('[name=gumshoe-scope]').value, attachedIds, { includePrivate: find('[name=gumshoe-private-context]').checked, explicitContext: true });
+  const contextSources = () => {
+    const context = gumshoeContext(getContext(), find('[name=gumshoe-scope]').value, attachedIds, { includePrivate: find('[name=gumshoe-private-context]').checked, explicitContext: true });
+    const attached = attachedLinks().map(source => savedWebContext(source)).filter(Boolean);
+    for (const saved of attached) if (!context.sources.some(source => source.projectSourceId === saved.projectSourceId)) context.sources.unshift(saved);
+    const cached = new Set(attachedLinks().filter(source => savedWebContext(source)).map(source => publicLink(source.url)));
+    context.urls = context.urls.filter(url => !cached.has(url));
+    context.privateContext ||= attached.some(source => source.private);
+    return context;
+  };
   const requestLinks = context => gumshoeRequestLinks(
-    [...droppedUrls, ...attachedLinks().map(source => source.url), find('[name=gumshoe-urls]').value].join('\n'), context.urls);
+    [...droppedUrls, ...attachedLinks().filter(source => !savedWebContext(source)).map(source => source.url), find('[name=gumshoe-urls]').value].join('\n'), context.urls);
   function renderAttachments() {
     const list = find('[data-attachments-list]');
     list.replaceChildren();
@@ -360,8 +370,10 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     try { ({ urls: links, omitted } = requestLinks(context)); }
     catch (failure) { linkError = failure.message; }
     const failed = links.filter(url => unavailableLinks.has(url));
+    const savedCount = sources.filter(source => source.projectSourceId && source.capturedAt).length;
     find('[data-evidence-health]').textContent = linkError || (
       sources.length + ' readable records · ' + links.length + ' URLs to fetch'
+      + (savedCount ? ' · ' + savedCount + ' saved captures' : '')
       + (omitted ? ' · ' + omitted + ' URLs exceed the per-run limit' : '')
       + (failed.length ? ' · Unavailable in last run: ' + failed.join(', ') : '')
     );
@@ -558,7 +570,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       if (source.url || source.projectSourceId) {
         const button = element('button', 'Open source');
         button.type = 'button';
-        button.onclick = () => (source.projectSourceId ? openProjectSource(source.projectSourceId) : desktop.openResearchURL(source.url)).catch(failure => error(failure.message));
+        button.onclick = () => (source.projectSourceId ? openProjectSource(source.projectSourceId, {quote: [...quotes.values()][0], capturedAt: source.capturedAt, captureVersion: source.version}) : desktop.openResearchURL(source.url)).catch(failure => error(failure.message));
         details.append(button);
       }
       container.append(details);
@@ -1059,7 +1071,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       recordRun(mode, response.provider, 'Ready', started, response.sources.length, response.drafts.length);
       if (mode === 'chat') {
         previousContext = signature;
-        history.push({ question: brief, result: { summary: response.summary, privateContext: Boolean(response.privateContext), followups: response.followups, citations: response.citations, sources: response.sources.map(({ id, title, url, evidenceId, projectSourceId, capturedAt }) => ({ id, title, url, evidenceId, projectSourceId, capturedAt })) } });
+        history.push({ question: brief, result: { summary: response.summary, privateContext: Boolean(response.privateContext), followups: response.followups, citations: response.citations, sources: response.sources.map(({ id, title, url, evidenceId, projectSourceId, capturedAt, version }) => ({ id, title, url, evidenceId, projectSourceId, capturedAt, version })) } });
         history = history.slice(-20);
         persistHistory();
         renderHistory();

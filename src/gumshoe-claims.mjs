@@ -22,9 +22,10 @@ export function acceptGumshoeClaim(project, proposal, sources, existing) {
       }
       claim.evidence.push(claimEvidence({ evidenceId: record.id, role: needsReview ? 'context' : link.role, explanation: link.quote }));
     } else if (source.projectSourceId) {
-      const capture = next.sources.find(item => item.id === source.projectSourceId && item.gumshoeVersion);
-      if (!capture?.description?.replace(/\s+/g, ' ').includes(link.quote.replace(/\s+/g, ' '))) throw new Error('The cited capture is unavailable.');
-      claim.evidence.push(claimEvidence({ citation: { sourceId: capture.id, locator: link.quote }, role: needsReview ? 'context' : link.role }));
+      const capture = next.sources.find(item => item.id === source.projectSourceId && (item.gumshoeVersion || item.webCaptures?.some(capture => capture.version === source.version)));
+      const snapshot = capture?.webCaptures?.find(item => item.version === source.version);
+      if (!(snapshot?.text || capture?.description)?.replace(/\s+/g, ' ').includes(link.quote.replace(/\s+/g, ' '))) throw new Error('The cited capture is unavailable.');
+      claim.evidence.push(claimEvidence({ citation: { sourceId: capture.id, locator: link.quote, ...(snapshot ? {captureVersion:snapshot.version} : {}) }, role: needsReview ? 'context' : link.role }));
     } else if (source.url) {
       let record = next.sources.find(item => item.url === source.url && item.gumshoeVersion === source.version);
       if (!record) {
