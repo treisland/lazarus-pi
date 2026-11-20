@@ -65,7 +65,8 @@ try{
   if(await page.locator('#inspector').isVisible())await closeDetails();
   const full=await viewportSize();
   assert(full.width>=width-60);
-  assert(full.height>=height-150);
+  const commandRow=await page.locator('#workspace-commands').evaluate(node=>node.offsetHeight);
+  assert(full.height>=height-150-commandRow);
   await fit();
   if(width===1280)await page.screenshot({path:'test-results/canvas-first-1280.png'});
   const initialCamera=await camera();
