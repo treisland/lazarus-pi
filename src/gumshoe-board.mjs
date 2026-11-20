@@ -47,6 +47,21 @@ export function gumshoeDraftNeedsPlacement(project, boardId, draft) {
   return !draft.targetEvidenceId && (!draft.personEvidenceId || !project.cards.some(card => card.evidenceId === draft.personEvidenceId && card.boardId === boardId));
 }
 
+export function hasRelationshipLabel(label, ...titles) {
+  const normalize = value => (value || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const text = normalize(label);
+  return !!text && !titles.some(title => normalize(title) === text);
+}
+
+export function gumshoeAutoBoardSelection(project, boardId, run) {
+  const indices = run.drafts.flatMap((draft, index) => draft.supported && draft.citations.length && !draft.targetEvidenceId ? [index] : []);
+  const refs = new Set(indices.map(index => run.drafts[index].ref));
+  const placed = new Set(project.cards.filter(card => card.boardId === boardId).map(card => card.evidenceId));
+  for (const source of run.sources) if (placed.has(source.evidenceId)) refs.add(source.id);
+  const links = (run.connections || []).filter(link => refs.has(link.from) && refs.has(link.to));
+  return { indices, links };
+}
+
 export function applyGumshoe(project, boardId, run, indices, links = []) {
   if (!project.boards.some(board => board.id === boardId)) throw new Error('The destination board is unavailable.');
   const next = structuredClone(project);

@@ -51,7 +51,7 @@ export function connectionModelInput({ origin, candidates }) {
   return {
     origin: connectionEvidenceText(origin) || connectionEvidenceText(candidates[0].origin),
     candidates: candidates.map(({ origin: from, card, edge }, index) => ({
-      ref: 'C' + (index + 1), text: connectionEvidenceText(card), origin: connectionEvidenceText(from || origin), ...(edge ? { existingLabel: edge.label, existingType: edge.relationshipType, existingNotes: edge.notes.slice(0, 500) } : {}),
+      ref: 'C' + (index + 1), title: card.title, originTitle: (from || origin)?.title, text: connectionEvidenceText(card), origin: connectionEvidenceText(from || origin), ...(edge ? { existingLabel: edge.label, existingType: edge.relationshipType, existingNotes: edge.notes.slice(0, 500) } : {}),
     })),
   };
 }

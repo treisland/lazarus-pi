@@ -57,6 +57,7 @@ const server = createServer(async (request, response) => {
   if (fields.connections) {
     response.end(JSON.stringify({ message: { content: JSON.stringify({
       cards: [{ ref: 'D3', type: 'question' }], connections: [
+        { from: 'D1', to: 'D3', label: 'Acme update available', reason: 'An endpoint name alone is not a relationship.' },
         { from: 'D1', to: 'D3', label: 'Raises question', reason: 'The date does not establish notification timing.' },
         { from: 'D1', to: 'D2', label: 'Invalid endpoint', reason: 'This should be filtered.' },
       ],
@@ -456,6 +457,16 @@ try {
   await unchanged.getByText(/No revision suggested/).waitFor();
   await unchanged.getByRole('combobox').selectOption('remove');
   assert.equal(await unchanged.getByRole('checkbox').isEnabled(), true);
+  await panel.getByRole('tab', { name: 'Investigation', exact: true }).click();
+  await panel.getByLabel('Research question').fill('');
+  await panel.getByRole('button', { name: 'Generate board' }).click();
+  await expect(panel.locator('.gumshoe-run-status [role=status]')).toContainText('2 evidence cards added · 1 connection added');
+  await expect(page.locator('#cards-layer')).toContainText('Acme update available');
+  await expect(page.locator('#connections-layer')).toContainText('Raises question');
+  assert.equal(await page.locator('#connections-layer').getByText('Acme update available', { exact: true }).count(), 0);
+  await panel.getByRole('button', { name: 'Close Gumshoe' }).click();
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('#cards-layer')).not.toContainText('Acme update available');
   await page.evaluate(() => window.flushProject());
   const { path: projectPath } = JSON.parse(await readFile(path.join(profile, 'last-draft.json'), 'utf8'));
   const savedProject = JSON.parse(await readFile(path.join(projectPath, 'project.json'), 'utf8'));

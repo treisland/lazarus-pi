@@ -3,7 +3,7 @@ import { mountGumshoeVoice } from './gumshoe-voice-ui.mjs';
 import { canonicalURL } from './research-watches.mjs';
 import { renderGumshoeAnswer } from './gumshoe-answer.mjs';
 import { gumshoeContext, gumshoeRequestLinks, publicLink } from './gumshoe-context.mjs';
-import { gumshoeDraftNeedsPlacement, gumshoeDraftSize, gumshoePeopleMatches, gumshoePlacements } from './gumshoe-board.mjs';
+import { gumshoeAutoBoardSelection, gumshoeDraftNeedsPlacement, gumshoeDraftSize, gumshoePeopleMatches, gumshoePlacements } from './gumshoe-board.mjs';
 
 const stages = { collect: 'Collect sources', draft: 'Draft findings', check: 'Check citations', organize: 'Organize board', prepare: 'Prepare board preview' };
 const providerNames = { ollama: 'Ollama', openai: 'OpenAI', anthropic: 'Anthropic' };
@@ -158,6 +158,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     find('[data-find-people]').closest('.gumshoe-actions').hidden = claims;
     find('[data-gumshoe-mode="chat"]').hidden = open || claims;
     find('[data-gumshoe-mode="investigate"]').hidden = !open;
+    find('[data-gumshoe-mode="auto-board"]').hidden = !open;
     question.required = !claims;
     question.placeholder = claims ? 'Optional question about the evidence' : 'What would you like to find out?';
   }
@@ -898,8 +899,10 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   }
   desktop.onGumshoeProgress(progress);
   async function run(mode) {
+    const autoBoard = mode === 'auto-board';
+    if (autoBoard) mode = 'investigate';
     if (active || linkUI.busy()) return;
-    if (!form.reportValidity()) return;
+    if (!autoBoard && !form.reportValidity()) return;
     if (!provider.value) { error('Save a connection in Gumshoe settings first.'); return; }
     const context = getContext();
     const claim = mode === 'claims' && context.project.investigationClaims?.find(item => item.id === claimTarget.value);
@@ -913,7 +916,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const signature = contextSignature(selected, urls);
     if (text) sources.push({ title: 'Pasted notes', text, private: true });
     if (!sources.length && !urls.length) { error(mode === 'claims' ? 'Choose case evidence with readable text or a source link before drafting claims.' : 'Select evidence, paste text, or add a link.'); return; }
-    const brief = question.value.trim() || (mode === 'claims' ? 'What claims or alternative hypotheses does this case evidence support?' : '');
+    const brief = question.value.trim() || (mode === 'claims' ? 'What claims or alternative hypotheses does this case evidence support?' : autoBoard
+      ? 'Build a board from this material. Create distinct cited cards for key people, events, evidence, and open questions, then connect the cards where the sources establish a specific relationship.' : '');
     const previous = history.at(-1);
     const includePrevious = mode === 'chat' && Boolean(previous) && (previousContext === signature || find('[name=gumshoe-include-previous]').checked);
     const prompt = claim ? ('Re-evaluate this existing claim and propose at most one revision if the included evidence warrants a change. Keep uncertainty explicit.\n' + JSON.stringify({ title: claim.title, kind: claim.kind, rationale: claim.rationale }) + '\n' + brief).slice(0, 6000) : includePrevious ? (brief + '\n\nPrevious exchange for context only:\n' + previous.question + '\n' + previous.result.summary).slice(0, 6000) : brief;
@@ -964,6 +968,33 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       find('[data-pending]').hidden = true;
       refreshContext();
       const completedContext = { caseId: context.project.id, boardId: context.boardId, mode, claim: claim ? structuredClone(claim) : null };
+      if (autoBoard) {
+        const projectBefore = getContext().project;
+        const { indices, links } = gumshoeAutoBoardSelection(projectBefore, completedContext.boardId, response);
+        for (const indicator of panel.querySelectorAll('[data-stage]')) indicator.dataset.state = 'done';
+        delete find('[data-progress]').dataset.activeStage;
+        if (!indices.length && !links.length) {
+          result = response; resultContext = completedContext; draftReady = true;
+          draftStatus = 'No new cited evidence was ready to add. Review the draft for details.';
+          find('[data-ready]').hidden = false;
+        } else {
+          apply(completedContext, response, indices, false, links);
+          const skipped = response.drafts.length - indices.length;
+          const addedLinks = getContext().project.connections.length - projectBefore.connections.length;
+          draftStatus = indices.length + (indices.length === 1 ? ' evidence card added · ' : ' evidence cards added · ')
+            + addedLinks + (addedLinks === 1 ? ' connection added' : ' connections added')
+            + (skipped ? ' · ' + skipped + ' drafts left for review' : '');
+          if (skipped) {
+            result = { ...response, drafts: response.drafts.filter((_, index) => !indices.includes(index)), connections: [] };
+            resultContext = completedContext;
+            draftReady = true;
+            find('[data-ready]').hidden = false;
+          }
+        }
+        setStatus(draftStatus);
+        if (currentTab === operation.tab) question.value = '';
+        return;
+      }
       if (draftRun) { result = response; resultContext = completedContext; draftReady = true; }
       if (mode === 'claims') {
         claimsResult = { response, context: completedContext };
