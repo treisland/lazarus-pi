@@ -120,12 +120,12 @@
   </div>
   <section id="gumshoe-investigation-view" role="tabpanel" aria-labelledby="gumshoe-investigation-tab" hidden></section>
   <section id="gumshoe-connections-view" role="tabpanel" aria-labelledby="gumshoe-connections-tab" hidden>
-    <div class="gumshoe-draft"><small>Selected card</small><h3 data-connection-card>Select an evidence card</h3></div>
+    <div class="gumshoe-draft"><small>Selection</small><h3 data-connection-card>Select evidence</h3></div>
     <div class="gumshoe-link-modes" role="group" aria-label="Connection mode">
       <button type="button" data-link-mode="new" aria-pressed="true">Find new links</button>
       <button type="button" data-link-mode="existing" aria-pressed="false">Re-evaluate existing</button>
     </div>
-    <p data-link-scope></p>
+    <p data-link-scope></p><label><input type="checkbox" data-link-private> Include other private evidence</label>
     <button type="button" data-analyze-links class="primary">Suggest connections</button>
     <button type="button" data-cancel-links hidden>Cancel</button>
     <p data-link-status role="status"></p>

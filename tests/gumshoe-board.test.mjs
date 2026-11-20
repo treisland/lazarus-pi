@@ -86,6 +86,10 @@ test('new Gumshoe connections exclude existing links and cannot overwrite one cr
   const context = { project, boardId, selectedKind: 'card', selection: [origin.id] };
   assert.deepEqual(gumshoeConnectionContext(context, 'new', false).candidates.map(item => item.card.id), [available.id]);
   assert.deepEqual(gumshoeConnectionContext(context, 'existing', false).candidates.map(item => item.edge.id), [edge.id]);
+  const multi = { ...context, selection: [origin.id, existing.id, available.id] };
+  assert.equal(gumshoeConnectionContext(multi, 'new', false).candidates.length, 2);
+  const linked = { ...context, selectedKind: 'connection', selection: [edge.id] };
+  assert.deepEqual(gumshoeConnectionContext(linked, 'existing', false).candidates.map(item => item.edge.id), [edge.id]);
   const proposal = { target: existing.id, label: 'New relationship', relationshipType: 'supports', reason: 'Verified text', quote: 'Cited passage' };
   assert.deepEqual(applyGumshoeConnections(project, boardId, origin.id, [proposal]).connections, [edge]);
   const revised = applyGumshoeConnections(project, boardId, origin.id, [{ ...proposal, existing: edge }]);

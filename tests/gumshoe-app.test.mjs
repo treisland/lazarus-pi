@@ -14,7 +14,7 @@ const expect = locator => ({
   toBeDisabled: async () => assert.equal(await locator.isDisabled(), true),
   not: { toContainText: value => locator.filter({ hasText: value }).waitFor({ state: 'detached' }) },
 });
-let failConnection = false;
+let failConnection = false, noLinkChanges = false;
 const chatPrompts = [];
 const quote = 'The update first became available on November 10, 2026.';
 const server = createServer(async (request, response) => {
@@ -26,6 +26,7 @@ const server = createServer(async (request, response) => {
   const payload = JSON.parse(Buffer.concat(chunks));
   const fields = payload.format.properties;
   if (fields.links) {
+    if (noLinkChanges) return response.end(JSON.stringify({message:{content:JSON.stringify({links:[]})}}));
     const { candidates } = JSON.parse(payload.messages.at(-1).content);
     const candidate = candidates.find(item => item.existingLabel === 'Related evidence') || candidates.find(item => item.text.length >= 8);
     const label = candidate.existingLabel ? 'Reviewed relationship' : 'Related evidence';
@@ -197,6 +198,7 @@ try {
   await panel.getByLabel('Research question').fill('When was the update available?');
   await panel.getByRole('button', { name: 'Ask Gumshoe' }).click();
   await panel.locator('[data-chat-wait]').waitFor();
+  assert.equal(await panel.locator('header h2').first().evaluate(node => getComputedStyle(node).animationName), 'gumshoe-workflow-pulse');
   await expect(panel.locator('[data-stream-answer]')).toHaveText('The advisory');
   assert.equal(await panel.locator('[data-progress]').isHidden(), true);
   await panel.locator('[data-pending]').waitFor({ state: 'hidden' });
@@ -271,6 +273,10 @@ try {
   const articlePreview = page.locator('#cards-layer .evidence-card.source').filter({ hasText: 'When were customers notified?' });
   await articlePreview.locator('.board-link-host').filter({ hasText: 'gumshoe-preview.example' }).waitFor({timeout:5000});
   await articlePreview.locator('[data-link-thumbnail]').waitFor({timeout:6000});
+  await page.evaluate(() => document.body.classList.add('dark'));
+  assert.equal(await articlePreview.locator('.board-citation').evaluate(node => getComputedStyle(node).color), 'rgb(237, 244, 239)');
+  assert.equal(await articlePreview.locator('.board-link-host').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(38, 56, 49)');
+  await page.evaluate(() => document.body.classList.remove('dark'));
   await page.waitForFunction(() => [...document.querySelectorAll('#cards-layer [data-link-thumbnail]')].some(image => image.naturalWidth > 0));
   const fitted = page.locator('#cards-layer .gumshoe-fitted-card').filter({ hasText: 'Acme update available' });
   const dimensions = await fitted.evaluate(card => {
@@ -326,21 +332,27 @@ try {
   await connectionView.getByRole('heading', { name: 'Eleanor Hayes' }).waitFor();
   await connectionView.getByRole('button', { name: 'Suggest connections' }).click();
   await connectionView.getByText(/Related evidence/).waitFor();
-  assert.equal(await connectionView.getByRole('checkbox').count(), 1);
+  assert.equal(await connectionView.locator('[data-link-results]').getByRole('checkbox').count(), 1);
   assert.equal(await page.locator('#gumshoe-links-preview line').count(), 1);
   await panel.getByRole('tab', { name: 'Chat', exact: true }).click();
   assert.equal(await page.locator('#gumshoe-links-preview line').count(), 0);
   await panel.getByRole('tab', { name: 'Connections', exact: true }).click();
-  await connectionView.getByRole('checkbox').check();
+  await connectionView.locator('[data-link-results] article').filter({hasText:'Related evidence'}).getByRole('checkbox').check();
   await connectionView.getByRole('button', { name: 'Apply selected' }).click();
   await connectionView.getByText('Saved 1 connection change.', { exact: true }).waitFor();
   await connectionView.getByRole('button', { name: 'Re-evaluate existing' }).click();
-  await connectionView.getByRole('button', { name: 'Suggest connections' }).click();
+  await connectionView.getByRole('button', { name: 'Review connections' }).click();
   await connectionView.getByText('Review the evidence and select changes to apply.', { exact: true }).waitFor({ timeout: 8000 });
   assert.match(await connectionView.locator('[data-link-results]').innerText(), /Related evidence → Reviewed relationship/);
-  await connectionView.getByRole('checkbox').check();
+  await connectionView.locator('[data-link-results] article').filter({hasText:'Related evidence'}).getByRole('checkbox').check();
   await connectionView.getByRole('button', { name: 'Apply selected' }).click();
   await connectionView.getByText('Saved 1 connection change.', { exact: true }).waitFor();
+  noLinkChanges = true;
+  await connectionView.getByRole('button', { name: 'Review connections' }).click();
+  const unchanged = connectionView.locator('[data-link-results] article').filter({hasText:'Reviewed relationship'});
+  await unchanged.getByText(/No revision suggested/).waitFor();
+  await unchanged.getByRole('combobox').selectOption('remove');
+  assert.equal(await unchanged.getByRole('checkbox').isEnabled(), true);
   await page.evaluate(() => window.flushProject());
   const { path: projectPath } = JSON.parse(await readFile(path.join(profile, 'last-draft.json'), 'utf8'));
   const savedProject = JSON.parse(await readFile(path.join(projectPath, 'project.json'), 'utf8'));

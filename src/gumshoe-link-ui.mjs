@@ -1,10 +1,12 @@
 import { connectionEvidenceText, connectionModelInput, gumshoeConnectionContext } from './gumshoe-connections-board.mjs';
 
-export function mountGumshoeConnections({ view, desktop, getContext, getProvider, includePrivate, isVisible, isBusy, apply, preview }) {
+export function mountGumshoeConnections({ view, desktop, getContext, getProvider, includePrivate, setIncludePrivate, isVisible, isBusy, apply, preview }) {
   const find = selector => view.querySelector(selector);
   const generate = find('[data-analyze-links]'), cancel = find('[data-cancel-links]'), commit = find('[data-apply-links]');
   const results = find('[data-link-results]'), footer = find('[data-link-footer]'), status = find('[data-link-status]');
+  const privateToggle = find('[data-link-private]');
   let mode = 'new', pending, review, contextKey;
+  privateToggle.onchange = () => { setIncludePrivate(privateToggle.checked); refresh(); };
   function clear() {
     review = undefined;
     results.replaceChildren();
@@ -13,16 +15,20 @@ export function mountGumshoeConnections({ view, desktop, getContext, getProvider
     preview([]);
   }
   function refresh() {
-    const context = getContext(), { origin, candidates } = gumshoeConnectionContext(context, mode, includePrivate());
-    const key = JSON.stringify([context.project.id, context.boardId, origin?.id, mode, getProvider(), includePrivate()]);
+    const context = getContext(), { origin, origins, candidates, privateExcluded } = gumshoeConnectionContext(context, mode, includePrivate());
+    const key = JSON.stringify([context.project.id, context.boardId, context.selectedKind, context.selection, origins.map(card => card.id), mode, getProvider(), includePrivate()]);
     if (contextKey !== key) { contextKey = key; clear(); }
-    find('[data-connection-card]').textContent = origin?.title || 'Select an evidence card';
-    find('[data-link-scope]').textContent = !origin ? 'Select one card on the board to get started.'
-      : candidates.length ? candidates.length + ' candidate' + (candidates.length === 1 ? '' : 's') + ' on this board · ' + (getProvider() || 'Choose a model in settings')
-      : mode === 'new' ? 'There are no unlinked candidates in this context.' : 'There are no direct, editable links for this card. Claim-backed links are reviewed in Claims.';
-    generate.disabled = !origin || !candidates.length || !getProvider() || Boolean(pending) || isBusy();
-    if (review) preview(isVisible() ? review.rows.filter(row => !row.existing).map(row => [review.origin, row.target]) : []);
-    return { context, origin, candidates };
+    privateToggle.checked = includePrivate();
+    find('[data-connection-card]').textContent = origins.length > 1 ? origins.length + ' evidence cards' : origin?.title || 'Select evidence';
+    find('[data-link-scope]').textContent = !origin ? 'Select cards on the board. Shift-click to add cards to the selection.'
+      : candidates.length ? candidates.length + ' candidate' + (candidates.length === 1 ? '' : 's') + (origins.length > 1 ? ' within the selection' : ' on this board')
+      : mode === 'new' ? 'There are no unlinked candidates in this context.' : 'No existing connections in this selection.';
+    if (privateExcluded) find('[data-link-scope]').textContent += ' Private candidates are hidden.';
+    generate.textContent = mode === 'existing' ? 'Review connections' : 'Suggest connections';
+    generate.disabled = !candidates.length || (mode === 'new' && !getProvider()) || Boolean(pending) || isBusy();
+    view.classList.toggle('gumshoe-review-running', Boolean(pending));
+    if (review) preview(isVisible() ? review.rows.filter(row => !row.existing).map(row => [row.origin, row.target]) : []);
+    return { context, origin, origins, candidates };
   }
   for (const button of view.querySelectorAll('[data-link-mode]')) button.onclick = () => {
     mode = button.dataset.linkMode;
@@ -38,21 +44,31 @@ export function mountGumshoeConnections({ view, desktop, getContext, getProvider
       item.className = 'gumshoe-draft gumshoe-link-proposal';
       const label = document.createElement('label'), choose = document.createElement('input');
       choose.type = 'checkbox';
+      choose.disabled = row.readonly || Boolean(row.existing && !row.action);
       label.append(choose, ' ', row.title);
       const detail = document.createElement('p');
-      detail.textContent = (row.existing ? (row.existing.label || 'Unlabeled') + ' → ' : '') + row.label + ' · ' + row.reason;
+      detail.textContent = !row.label ? (row.existing.label || 'Unlabeled') + ' · ' + row.reason : (row.existing ? (row.existing.label || 'Unlabeled') + ' → ' : '') + row.label + ' · ' + row.reason;
       const quote = document.createElement('blockquote');
       quote.textContent = row.quote;
       const relationship = document.createElement('small');
       relationship.className = 'gumshoe-link-relationship';
-      relationship.textContent = row.relationshipType.replace('-', ' ');
+      relationship.textContent = row.relationshipType?.replace('-', ' ') || '';
       item.append(label, relationship, detail, quote);
+      if (row.readonly) item.append('Edit this claim-linked or branched relationship on the board.');
       row.chosen = () => choose.checked;
-      if (row.existing) {
+      if (row.existing && !row.readonly) {
         const action = document.createElement('select');
         action.setAttribute('aria-label', 'Change for ' + row.title);
-        action.append(new Option('Revise link', 'revise'), new Option('Remove link', 'remove'));
-        action.onchange = () => { row.action = action.value; };
+        action.append(new Option('Keep current link', ''));
+        if (row.label) action.append(new Option('Revise link', 'revise'));
+        action.append(new Option('Remove link', 'remove'));
+        action.value = row.action || '';
+        action.onchange = () => {
+          row.action = action.value;
+          choose.disabled = !row.action;
+          if (choose.disabled) choose.checked = false;
+          choose.onchange();
+        };
         item.append(action);
       }
       choose.onchange = () => { commit.disabled = !rows.some(item => item.chosen()); };
@@ -65,7 +81,7 @@ export function mountGumshoeConnections({ view, desktop, getContext, getProvider
   generate.onclick = async () => {
     if (pending || isBusy()) return;
     const { context, origin, candidates } = refresh();
-    if (!origin || !candidates.length || !getProvider()) return;
+    if (!origin || !candidates.length || (mode === 'new' && !getProvider())) return;
     clear();
     const operation = { key: contextKey };
     pending = operation;
@@ -73,16 +89,29 @@ export function mountGumshoeConnections({ view, desktop, getContext, getProvider
     refresh();
     status.textContent = 'Reviewing evidence…';
     try {
-      const { links } = await desktop.runGumshoe({ mode: 'connections', provider: getProvider(), ...connectionModelInput({ origin, candidates }) });
+      const modelCandidates = candidates.filter(item => connectionEvidenceText(item.origin).trim() && connectionEvidenceText(item.card).trim().length >= 8);
+      let links = [], failure = '';
+      if (getProvider() && modelCandidates.length) {
+        try {
+          ({ links } = await desktop.runGumshoe({ mode: 'connections', provider: getProvider(), ...connectionModelInput({ origin, candidates: modelCandidates }) }));
+        } catch (error) {
+          failure = error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+        }
+      }
       if (pending !== operation || contextKey !== operation.key) return;
-      const rows = links.flatMap(link => {
-        const target = candidates[Number(link.ref.slice(1)) - 1];
-        return target ? [{ ...link, title: target.card.title, target: target.card.id, targetText: connectionEvidenceText(target.card), originText: connectionEvidenceText(origin), existing: target.edge && structuredClone(target.edge) }] : [];
+      const proposals = new Map(links.map(link => [modelCandidates[Number(link.ref.slice(1)) - 1], link]));
+      const rows = candidates.flatMap((item, index) => {
+        const { origin: from, card, edge, readonly } = item, link = proposals.get(item);
+        if (!edge && !link) return [];
+        return [{ ...link, ref: String(index), title: context.selection.length > 1 ? from.title + ' → ' + card.title : card.title,
+          origin: from.id, target: card.id, originText: connectionEvidenceText(from), targetText: connectionEvidenceText(card),
+          existing: edge && structuredClone(edge), readonly, action: edge && link ? 'revise' : '',
+          reason: link?.reason || 'No revision suggested.',
+        }];
       });
-      review = { caseId: context.project.id, boardId: context.boardId, origin: origin.id, rows };
+      review = { caseId: context.project.id, boardId: context.boardId, rows };
       render(review);
-    } catch (error) {
-      if (pending === operation && contextKey === operation.key) status.textContent = error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+      if (failure) status.textContent = failure;
     } finally {
       if (pending === operation) { pending = undefined; cancel.hidden = true; refresh(); }
     }

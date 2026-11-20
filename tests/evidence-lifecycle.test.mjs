@@ -4,9 +4,9 @@ import {sampleProject,card,addEvidence,deleteEvidence,removeCard,validateProject
 import {createNote,noteExcerpt,deleteNote,pinNoteToEvidence} from '../src/notes-model.mjs';
 import {evidenceUsage,sourceUsage,setEvidenceArchived} from '../src/evidence-lifecycle.mjs';
 import {newClaim,addClaim,placeClaim} from '../src/relationship-claims.mjs';
-test('unplaced evidence remains protected by notes, inline links, citations and research',()=>{
+test('unplaced evidence remains protected by notes, inline links and pins while citations retain their source',()=>{
  const p=sampleProject(),c=card('note',0,0);c.title='Unplaced';addEvidence(p,c,p.boards[0].id);const id=p.cards.at(-1).evidenceId;removeCard(p,c.id);assert.equal(evidenceUsage(p,id).unused,true);
- const n=createNote(p,{context:{evidenceId:id}});assert.equal(evidenceUsage(p,id).unused,false);n.links=[];n.text='Review [['+id+'|evidence]]';assert.equal(evidenceUsage(p,id).unused,false);n.text='';p.evidence.find(e=>e.id===id).citations=[{sourceId:p.sources[0].id,locator:'Page 1'}];assert.equal(evidenceUsage(p,id).unused,false);
+ const n=createNote(p,{context:{evidenceId:id}});assert.equal(evidenceUsage(p,id).unused,false);n.links=[];n.text='Review [['+id+'|evidence]]';assert.equal(evidenceUsage(p,id).unused,false);n.text='';p.evidence.find(e=>e.id===id).citations=[{sourceId:p.sources[0].id,locator:'Page 1'}];assert.equal(evidenceUsage(p,id).unused,true);assert(sourceUsage(p,p.sources[0].id).length);n.pinnedEvidenceIds=[id];assert.equal(evidenceUsage(p,id).unused,false);
 });
 test('delete everywhere detaches note links and pins while Undo restores canonical identities',()=>{
  const p=sampleProject(),id=p.evidence[0].id,n=createNote(p,{context:{evidenceId:id,sourceId:p.sources[0].id}});n.text='[['+id+'|Witness]]';pinNoteToEvidence(p,n.id,id,true);const h=new History();h.record(p);const sourceCount=p.sources.length;deleteEvidence(p,id);assert(!p.evidence.some(e=>e.id===id));assert.equal(n.links[0].evidenceId,undefined);assert.equal(n.pinnedEvidenceIds.length,0);assert.equal(n.text,'Witness (evidence deleted)');assert.equal(p.sources.length,sourceCount);validateProject(p);assert(h.undo(p).evidence.some(e=>e.id===id));

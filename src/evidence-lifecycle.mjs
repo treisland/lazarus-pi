@@ -4,11 +4,11 @@ const inlineReference=(text,id)=>typeof text==='string'&&[...text.matchAll(/\[\[
 export function evidenceUsage(p,id){
  const placements=p.cards.filter(c=>c.evidenceId===id),ids=new Set(placements.map(c=>c.id));
  const claims=(p.relationshipClaims||[]).filter(c=>c.fromEvidenceId===id||c.toEvidenceId===id||c.supportingEvidenceIds.includes(id)||c.contradictingEvidenceIds.includes(id));
- const notes=(p.notes||[]).filter(n=>n.links.some(l=>l.evidenceId===id)||inlineReference(n.text,id));
+ const notes=(p.notes||[]).filter(n=>n.links.some(l=>l.evidenceId===id)||n.pinnedEvidenceIds?.includes(id)||inlineReference(n.text,id));
  const linked=p.evidence.filter(e=>e.id!==id&&[...(e.attributes?.linkedEvidenceIds||[]),...(e.attributes?.associatedEntityIds||[]),...(e.attributes?.attachedAudioEvidenceIds||[]),...(e.attributes?.pinnedAudioEvidenceIds||[])].includes(id));
  const views=p.views.filter(v=>v.cardIds.some(id=>ids.has(id))),bookmarks=(p.bookmarks||[]).filter(b=>ids.has(b.cardId));
  const research=[...(p.research?.watches||[]),...(p.research?.findings||[])].filter(r=>r.evidenceId===id),e=p.evidence.find(e=>e.id===id);
- const reasons=[placements.length&&placements.length+' board placements',claims.length&&claims.length+' relationship claims',notes.length&&notes.length+' linked notes',linked.length&&linked.length+' evidence references',views.length&&views.length+' story views',bookmarks.length&&bookmarks.length+' bookmarks',research.length&&research.length+' research references',(inlineReference(p.notebook,id)&&!notes.length)&&'Notebook reference',(e?.sourceId||e?.citations?.length)&&'Source / citation provenance',e?.attributes?.noteId&&!e.attributes.noteOwnerDeleted&&'Notebook excerpt',e?.attributes?.associatedEntityIds?.length&&'Explicit entity associations'];
+ const reasons=[placements.length&&placements.length+' board placements',claims.length&&claims.length+' relationship claims',notes.length&&notes.length+' linked notes',linked.length&&linked.length+' evidence references',views.length&&views.length+' story views',bookmarks.length&&bookmarks.length+' bookmarks',research.length&&research.length+' research references',(inlineReference(p.notebook,id)&&!notes.length)&&'Notebook reference',e?.attributes?.noteId&&!e.attributes.noteOwnerDeleted&&'Notebook excerpt',e?.attributes?.associatedEntityIds?.length&&'Explicit entity associations'];
  const investigationClaims=(p.investigationClaims||[]).filter(claim=>claim.evidence.some(link=>link.evidenceId===id));
  const statements=p.evidence.filter(record=>record.type==='statement'&&record.attributes.statement.personId===id);
  if(investigationClaims.length)reasons.push(investigationClaims.length+' investigation claims');

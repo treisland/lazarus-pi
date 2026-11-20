@@ -96,6 +96,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   const linkUI = mountGumshoeConnections({
     view: views.get('connections'), desktop, getContext, getProvider: () => provider.value,
     includePrivate: () => find('[name=gumshoe-private-context]').checked,
+    setIncludePrivate: value => { find('[name=gumshoe-private-context]').checked = value; },
     isVisible: () => !panel.hidden && currentTab === 'connections',
     isBusy: () => Boolean(active), apply: applyConnections, preview: previewConnections,
   });
@@ -761,6 +762,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const firecrawl = find('[name=gumshoe-firecrawl]').checked;
     const operation = { mode, tab: currentTab };
     active = operation;
+    panel.classList.add('gumshoe-workflow-running');
     placeWork();
     find('[data-review]').hidden = !draftRun;
     find('[data-progress]').hidden = mode === 'chat';
@@ -836,6 +838,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     } finally {
       if (active === operation) {
         active = null;
+        panel.classList.remove('gumshoe-workflow-running');
         find('[data-cancel]').hidden = true;
         runButtons.forEach(button => button.disabled = false);
         if (currentTab !== operation.tab || draftRun && draftReady) placeWork();
@@ -868,6 +871,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   function reset() {
     voice.reset();
     if (active) desktop.cancelGumshoe().catch(() => {});
+    panel.classList.remove('gumshoe-workflow-running');
     active = result = resultContext = previousContext = claimsResult = null;
     if (settingsDialog.open) settingsDialog.close();
     renderClaims();
@@ -978,9 +982,10 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     panel.hidden = true;
     toggle.setAttribute('aria-expanded', 'false');
   }
-  function openConnections() {
+  function openConnections(existing = false) {
     if (panel.hidden) toggle.click();
     switchTab('connections', true);
+    find(existing ? '[data-link-mode=existing]' : '[data-link-mode=new]').click();
   }
   return { reset, close, refreshContext, openConnections };
 }

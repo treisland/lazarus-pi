@@ -15,3 +15,10 @@ body[data-workspace-theme] .source-thumbnail,body[data-workspace-theme] .youtube
 .interface-zoom :is(button,select) { min-height:32px; padding:4px 8px; }
 
 body[data-workspace-theme] .danger-text{color:var(--danger)}.evidence-card[data-neutral-treatment=dark] .entity-kind,.evidence-card[data-neutral-treatment=dark] .linked-evidence-count,.evidence-card[data-neutral-treatment=dark] .entity-profile small,.evidence-card[data-neutral-treatment=dark] .media-placeholder,.evidence-card[data-neutral-treatment=dark] .media-range{color:#b8b2a6}
+
+body.dark #cards-layer .board-citation, body.dark #cards-layer .board-link-host {
+ color:#edf4ef;background:#263831;border-radius:4px;padding:1px 4px;
+}
+#cards-layer .board-citation { font-weight:600; }
+#cards-layer .private-label + .board-citation { margin-inline-start:6px; }
+body.dark #cards-layer .private-label { color:#f7e2ad;background:#3e3320;border-radius:4px;padding:1px 4px; }

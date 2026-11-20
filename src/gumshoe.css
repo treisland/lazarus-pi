@@ -133,3 +133,18 @@
 #gumshoe-panel #gumshoe-chat-view { display: flex; flex-direction: column; overflow: hidden; }
 #gumshoe-panel :is(#gumshoe-investigation-view, #gumshoe-claims-view) form { max-height: none; overflow: visible; }
 .gumshoe-link-relationship { display: inline-block; color: var(--accent); text-transform: capitalize; }
+
+@keyframes gumshoe-workflow-pulse {
+  0%, 100% { opacity:.75; box-shadow:0 0 0 0 transparent; }
+  50% { opacity:1; box-shadow:0 0 0 3px var(--accent-soft); }
+}
+#gumshoe-panel.gumshoe-workflow-running > header h2,
+#gumshoe-panel .gumshoe-stages li[data-state=active],
+#gumshoe-panel .gumshoe-review-running [data-link-status] {
+  animation:gumshoe-workflow-pulse 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  #gumshoe-panel.gumshoe-workflow-running > header h2,
+  #gumshoe-panel .gumshoe-stages li[data-state=active],
+  #gumshoe-panel .gumshoe-review-running [data-link-status] { animation:none; }
+}
