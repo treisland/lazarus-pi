@@ -50,7 +50,7 @@ function makeMusic(context) {
   return source;
 }
 
-export function attachGumshoeBriefing({ answer, formatted, turn, footer, element, activate, renderSources }) {
+export function attachGumshoeBriefing({ answer, formatted, turn, footer, element, activate, renderSources, narration }) {
   const transcript = transcriptCards(formatted);
   if (!transcript.length) return;
   const followup = turn.result.followups?.[0]?.question;
@@ -82,9 +82,10 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
   const sourceSummary = element('summary', 'Sources for this answer');
   sources.append(sourceSummary);
   sources.hidden = !turn.result.citations.length;
-  let index = 0, spokenPart = 0, playing = false, ended = false, narrated = false, captions = false;
-  let musicEnabled = false, audioContext, music, utterance;
-  const synth = globalThis.speechSynthesis;
+  let index = 0, playing = false, ended = false, narrated = false, captions = false;
+  let musicEnabled = false, audioContext, music;
+  let generation = 0, audio, requestId, pending, cachedVoice;
+  const clips = new Map();
   const button = (text, action) => {
     const control = element('button', text);
     control.type = 'button';
@@ -119,13 +120,50 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     }
     sync();
   });
-  voice.disabled = !synth;
   const cc = button('CC', () => { captions = !captions; sync(); });
   cc.setAttribute('aria-label', 'Closed captions');
   const sound = button('Music', () => {
     musicEnabled = !musicEnabled;
     updateMusic();
     sync();
+  });
+  const expanded = element('dialog', '', 'watson-fullscreen');
+  expanded.setAttribute('aria-label', 'Watson briefing');
+  const fullscreen = button('Full screen', async () => {
+    if (expanded.open || document.fullscreenElement === region) {
+      await exitFullscreen();
+      return;
+    }
+    expanded.append(region);
+    expanded.showModal();
+    syncFullscreen();
+    fullscreen.focus();
+    try {
+      await region.requestFullscreen();
+      if (!expanded.open) await exitFullscreen();
+    } catch { /* The modal fills the app window. */ }
+  });
+  async function exitFullscreen() {
+    if (document.fullscreenElement === region) await document.exitFullscreen();
+    if (expanded.open) restoreInline();
+  }
+  function restoreInline() {
+    if (expanded.open) expanded.close();
+    answer.insertBefore(region, expanded);
+    syncFullscreen();
+    if (!region.hidden) fullscreen.focus();
+  }
+  function syncFullscreen() {
+    const full = expanded.open || document.fullscreenElement === region;
+    fullscreen.textContent = full ? 'Exit full screen' : 'Full screen';
+    fullscreen.setAttribute('aria-pressed', String(full));
+  }
+  expanded.addEventListener('cancel', event => {
+    event.preventDefault();
+    void exitFullscreen().catch(() => {});
+  });
+  region.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && expanded.open) restoreInline();
   });
   const read = button('Read full response', () => {
     close(false);
@@ -141,10 +179,11 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     timeline.append(segment);
     return segment;
   });
-  controls.append(prev, next, position, voice, play, cc, sound);
+  controls.append(prev, next, position, voice, play, cc, sound, fullscreen);
   region.append(stage, timeline, controls, status, sources, actions);
   footer.append(open);
   answer.insertBefore(region, footer);
+  answer.insertBefore(expanded, footer);
 
   function sync() {
     position.textContent = (index + 1) + ' / ' + cards.length;
@@ -180,16 +219,19 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
   }
 
   function pause() {
+    generation++;
     playing = false;
-    if (utterance) {
-      utterance = undefined;
-      synth.cancel();
+    audio?.pause();
+    if (requestId) {
+      void narration.cancel(requestId).catch(() => {});
+      requestId = undefined;
     }
     if (music) {
       music.stop();
       music.disconnect();
       music = undefined;
     }
+    status.textContent = '';
     sync();
   }
 
@@ -205,7 +247,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     const resume = playing;
     pause();
     index = part;
-    spokenPart = 0;
+    audio = undefined;
     ended = false;
     draw();
     if (resume) start();
@@ -214,34 +256,47 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
 
   function start() {
     if (playing) return;
-    const localVoice = synth?.getVoices().find(item => item.localService && item.lang.toLowerCase().startsWith('en'));
-    if (!localVoice) {
-      narrated = false;
-      status.textContent = 'No local English narration voice is available.';
-      sync();
-      return;
-    }
     activate(controller);
     status.textContent = '';
-    playing = true;
     sync();
-    updateMusic();
-    speak(localVoice);
+    const token = ++generation;
+    const isCurrent = () => token === generation && !region.hidden;
+    void narration.prepare(isCurrent, exitFullscreen, selectedVoice => {
+      if (cachedVoice !== selectedVoice) {
+        clips.clear();
+        audio = undefined;
+        cachedVoice = selectedVoice;
+      }
+      playing = true;
+      sync();
+      void speak(token, selectedVoice);
+    }).catch(error => fail(token, error));
   }
 
-  function speak(localVoice) {
-    const lines = [...sentences.segment(cards[index].text)].map(({ segment }) => segment.trim());
-    const current = new SpeechSynthesisUtterance(lines[spokenPart]);
-    current.voice = localVoice;
-    current.lang = localVoice.lang;
-    utterance = current;
-    caption.textContent = current.text;
-    sync();
-    current.onend = () => {
-      if (utterance !== current) return;
-      utterance = undefined;
-      spokenPart++;
-      if (spokenPart === lines.length) {
+  async function speak(token, selectedVoice) {
+    try {
+      const part = index;
+      let clip = clips.get(part);
+      if (!clip) {
+        status.textContent = 'Preparing ElevenLabs narration…';
+        await pending?.catch(() => {});
+        if (token !== generation) return;
+        const id = crypto.randomUUID();
+        requestId = id;
+        try {
+          pending = narration.generate(cards[part].text, selectedVoice, id);
+          clip = await pending;
+        } finally {
+          if (requestId === id) requestId = undefined;
+        }
+        if (token !== generation) return;
+        if (clips.size >= 12) clips.delete(clips.keys().next().value);
+        clips.set(part, clip);
+      }
+      audio ||= new Audio('data:audio/mpeg;base64,' + clip.audio);
+      audio.onended = () => {
+        if (token !== generation) return;
+        audio = undefined;
         if (index === cards.length - 1) {
           ended = true;
           pause();
@@ -250,24 +305,33 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
           return;
         }
         index++;
-        spokenPart = 0;
         draw();
-      }
-      speak(localVoice);
-    };
-    current.onerror = () => {
-      if (utterance !== current) return;
-      pause();
-      narrated = false;
-      caption.textContent = '';
-      status.textContent = 'Narration stopped. You can continue with the cards.';
+        void speak(token, selectedVoice);
+      };
+      audio.onerror = () => fail(token, new Error('The ElevenLabs audio could not play.'));
+      await audio.play();
+      if (token !== generation) return;
+      status.textContent = '';
+      caption.textContent = clip.text;
       sync();
-    };
-    synth.speak(current);
+      updateMusic();
+    } catch (error) { fail(token, error); }
+  }
+
+  function fail(token, error) {
+    if (token !== generation) return;
+    pause();
+    audio = undefined;
+    caption.textContent = '';
+    status.textContent = error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+    sync();
   }
 
   function close(restoreFocus = true) {
+    void exitFullscreen().catch(() => {});
     pause();
+    audio = undefined;
+    clips.clear();
     if (audioContext) {
       void audioContext.close().catch(() => {});
       audioContext = undefined;
@@ -282,7 +346,14 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     if (restoreFocus) open.focus();
   }
   sources.addEventListener('click', event => {
-    if (event.target.closest('summary, button')) pause();
+    const sourceButton = event.target.closest('button');
+    if (sourceButton || event.target.closest('summary')) pause();
+    if (sourceButton && expanded.open) {
+      event.stopPropagation();
+      void exitFullscreen().then(() => sourceButton.click()).catch(error => {
+        status.textContent = error.message;
+      });
+    }
   }, { capture: true });
   sources.addEventListener('toggle', () => {
     if (sources.open && sources.children.length === 1) renderSources(sources);

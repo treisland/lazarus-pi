@@ -90,22 +90,29 @@ handle('gumshoe:voice-generate',async input=>{
  const caseId=current?.id;
  if(!caseId||input?.caseId!==caseId)throw Error('Open the investigation first.');
  const controller=new AbortController();
- gumshoeVoiceRequest={id:input.requestId,controller};
+ const request={id:input.requestId,controller};
+ gumshoeVoiceRequest=request;
  try{
   const {key}=await gumshoeConnections.get('elevenlabs');
   controller.signal.throwIfAborted();
   const {bytes,text}=await (await import('./gumshoe-voice.mjs')).generateGumshoeSpeech(key,input,controller.signal);
   controller.signal.throwIfAborted();
   if(current?.id!==caseId)throw Error('The investigation changed.');
-  const token=crypto.randomUUID();
-  for(const [id,clip] of gumshoeClips)if(clip.caseId!==caseId)gumshoeClips.delete(id);
-  if(!input.preview&&gumshoeClips.size>=8)gumshoeClips.delete(gumshoeClips.keys().next().value);
-  if(!input.preview)gumshoeClips.set(token,{caseId,bytes,text});
-  return {token:input.preview?null:token,audio:bytes.toString('base64'),text};
- }finally{gumshoeVoiceRequest=null;}
+  let token=null;
+  if(!input.preview&&!input.transient){
+   token=crypto.randomUUID();
+   for(const [id,clip] of gumshoeClips)if(clip.caseId!==caseId)gumshoeClips.delete(id);
+   if(gumshoeClips.size>=8)gumshoeClips.delete(gumshoeClips.keys().next().value);
+   gumshoeClips.set(token,{caseId,bytes,text});
+  }
+  return {token,audio:bytes.toString('base64'),text};
+ }finally{if(gumshoeVoiceRequest===request)gumshoeVoiceRequest=null;}
 });
 handle('gumshoe:voice-cancel',id=>{
- if(typeof id==='string'&&gumshoeVoiceRequest?.id===id)gumshoeVoiceRequest.controller.abort();
+ if(typeof id==='string'&&gumshoeVoiceRequest?.id===id){
+  gumshoeVoiceRequest.controller.abort();
+  gumshoeVoiceRequest=null;
+ }
 });
 function gumshoeClip(token){
  const clip=gumshoeClips.get(token);

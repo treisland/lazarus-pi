@@ -54,15 +54,16 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   let claimsResult = null, lastReviewTab = null;
   let history = [], historyCase = null, previousContext = null, visibleContext = null;
 
-  const voice = mountGumshoeVoice({ panel, desktop, getContext, saveAudio: saveVoiceAudio });
   let activeBriefing;
+  const pauseBriefing = () => activeBriefing?.pause();
+  const voice = mountGumshoeVoice({ panel, desktop, getContext, saveAudio: saveVoiceAudio, pauseBriefing });
   function closeBriefing() {
     activeBriefing?.close(false);
     activeBriefing = undefined;
   }
   let autoplayLatest;
   const settingsDialog = find('[data-gumshoe-settings]');
-  find('[data-open-settings]').onclick = () => settingsDialog.showModal();
+  find('[data-open-settings]').onclick = () => { pauseBriefing(); settingsDialog.showModal(); };
   find('[data-connect-model]').onclick = () => {
     find('[data-setting-tab=connections]').click();
     settingsDialog.showModal();
@@ -659,7 +660,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       footer.append(save);
       answer.append(footer);
       attachGumshoeBriefing({
-        answer, formatted, turn, footer, element,
+        answer, formatted, turn, footer, element, narration: voice.briefingAudio,
         activate(briefing) {
           if (activeBriefing !== briefing) closeBriefing();
           activeBriefing = briefing;
@@ -667,7 +668,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         },
         renderSources: host => renderPassages(host, turn.result.citations, turn.result.sources),
       });
-      autoplayLatest = voice.attach(answer, turn, footer, () => activeBriefing?.pause());
+      autoplayLatest = voice.attach(answer, turn, footer, pauseBriefing);
       list.append(answer);
     }
   }

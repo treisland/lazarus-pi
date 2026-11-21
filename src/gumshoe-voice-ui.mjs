@@ -7,7 +7,7 @@ const samples = {
   formal: 'Both reports rely on a single advisory. Independent confirmation of the date is unavailable.',
 };
 
-export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
+export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio, pauseBriefing }) {
   const find = selector => panel.querySelector(selector);
   const preferences = { ...defaultStyle, enabled: false, autoplay: false, voice: '', cloudConsent: false };
   try { Object.assign(preferences, JSON.parse(localStorage.getItem(storageKey) || '{}')); } catch {}
@@ -130,6 +130,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
   };
   find('[data-voice-dismiss]').onclick = () => { clearConsent(); speak.focus(); };
   revoke.onclick = () => {
+    pauseBriefing();
     preferences.cloudConsent = false;
     preferences.autoplay = false;
     stop();
@@ -167,7 +168,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
     catch (error) { report(error); openVoiceSettings(); }
     finally { toggling = false; syncVoice(); }
   };
-  enabled.onchange = () => { preferences.enabled = enabled.checked; if (!enabled.checked) stop(); syncVoice(); persist(); };
+  enabled.onchange = () => { preferences.enabled = enabled.checked; if (!enabled.checked) { pauseBriefing(); stop(); } syncVoice(); persist(); };
   choice.onchange = () => {
     find('[data-voice-custom]').hidden = choice.value !== 'custom';
     if (choice.value === 'custom') { custom.focus(); return; }
@@ -182,7 +183,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
     const key = keyField.value.trim();
     if (!removeKey && !key) { status('Enter an ElevenLabs API key.'); return; }
     await desktop.saveGumshoeConnection({ provider: 'elevenlabs', key: key || undefined, removeKey });
-    if (removeKey) { preferences.autoplay = false; preferences.cloudConsent = false; stop(); persist(); }
+    if (removeKey) { pauseBriefing(); preferences.autoplay = false; preferences.cloudConsent = false; stop(); persist(); }
     keyField.value = '';
     voices = [];
     renderVoices();
@@ -209,6 +210,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
     void audio.play().catch(() => {});
   }
   find('[data-voice-preview]').onclick = async () => {
+    pauseBriefing();
     if (!preferences.voice) { status('Choose a voice before previewing.'); return; }
     const current = generation;
     status('Preparing sample…');
@@ -250,6 +252,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
       if (busy || requestId || !preferences.enabled) return;
       if (!preferences.voice) { openVoiceSettings(); return; }
       if (!preferences.cloudConsent) { requestConsent(() => void playAnswer()); return; }
+      beforePlayback?.();
       const current = generation;
       const id = crypto.randomUUID();
       busy = true;
@@ -286,5 +289,29 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
     stop();
     switchSection('connections');
   }
-  return { attach, style, reset, stop };
+  const briefingAudio = {
+    async prepare(isCurrent, beforeSetup, ready) {
+      if (!preferences.enabled || !preferences.voice || !(await desktop.gumshoeConnections()).elevenlabs?.hasKey) {
+        if (isCurrent()) {
+          await beforeSetup();
+          if (isCurrent()) openVoiceSettings();
+        }
+        return;
+      }
+      if (!isCurrent()) return;
+      if (preferences.cloudConsent) ready(preferences.voice);
+      else {
+        await beforeSetup();
+        if (isCurrent()) requestConsent(() => { if (isCurrent()) ready(preferences.voice); });
+      }
+    },
+    generate(text, voice, requestId) {
+      if (!preferences.enabled || !preferences.cloudConsent || voice !== preferences.voice) {
+        throw new Error('Enable and authorize the selected ElevenLabs voice to continue.');
+      }
+      return desktop.generateGumshoeVoice({ text, voice, requestId, caseId: getContext().project.id, transient: true });
+    },
+    cancel: id => desktop.cancelGumshoeVoice(id),
+  };
+  return { attach, style, reset, stop, briefingAudio };
 }

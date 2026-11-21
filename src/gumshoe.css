@@ -245,6 +245,43 @@
 .watson-status:empty { display: none; }
 .watson-sources { margin-block: 8px; }
 .watson-sources summary { cursor: pointer; }
+.watson-fullscreen {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #161b22;
+}
+.watson-fullscreen[open] .watson-briefing {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: clamp(12px, 4vw, 48px);
+  border: 0;
+  border-radius: 0;
+  min-height: 100%;
+  overflow: auto;
+}
+.watson-fullscreen[open] .watson-stage {
+  flex: 1 0 auto;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: clamp(12px, 4vw, 48px);
+}
+.watson-fullscreen[open] .watson-card {
+  box-sizing: border-box;
+  width: min(100%, 65rem);
+  padding: clamp(16px, 4vw, 52px);
+}
+.watson-fullscreen[open] .watson-frame p { font-size: clamp(1.5rem, 3.4vw, 3.5rem); }
+.watson-fullscreen[open] .watson-caption { max-width: min(100%, 65rem); font-size: clamp(1rem, 1.6vw, 1.4rem); }
 @keyframes watson-enter {
   from { opacity: 0; transform: translateX(8px); }
   to { opacity: 1; transform: translateX(0); }
