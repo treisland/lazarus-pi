@@ -6,7 +6,19 @@ import { canonicalURL, validPublicURL } from './research-watches.mjs';
 import { dueJobs, jobAnalysisRules, jobsState, newJob, nextJobRun, recordJobRun, recoverJobs } from './gumshoe-jobs-model.mjs';
 import { reviewJobCapture } from './gumshoe-jobs-review.mjs';
 
-const taskNames = { capture: 'Capture sources', changes: 'Watch for changes', evidence: 'Find new evidence', claims: 'Review open claims', web: 'Web crawl' };
+const taskNames = { capture: 'Capture sources', changes: 'Watch for changes', evidence: 'Find new evidence', claims: 'Review open claims', web: 'Search a website' };
+const taskHelp = {
+  capture: 'Save pages, feeds, or transcripts. No analysis model is needed.',
+  changes: 'Compare updated source text with the reviewed version and propose meaningful changes.',
+  evidence: 'Find material relevant to your goal and propose evidence or timeline updates.',
+  claims: 'Find passages that support, challenge, or qualify open claims.',
+  web: 'Discover matching pages on an approved domain. Choose whether to analyze them.',
+};
+const pendingCaptureCount = job => {
+  const pending = new Set(job.findings.filter(item => item.state === 'pending').map(item => item.captureKey));
+  return job.captures.filter(item => item.reviewed !== item.versions.at(-1).hash || pending.has(item.key)).length;
+};
+const needsAttention = job => ['failed', 'partial', 'interrupted'].includes(job.runs[0]?.status);
 const outputNames = { capture: 'Capture sources', evidence: 'Evidence and card updates', timeline: 'Timeline updates', claims: 'Claim review' };
 const past = { complete: 'Finished', partial: 'Partial check', failed: 'Needs attention', interrupted: 'Interrupted' };
 const resourceNames = { rss: 'RSS / Atom', url: 'Watched URL', text: 'Text or file excerpt', evidence: 'Case evidence' };
@@ -40,6 +52,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     return control;
   };
 
+  let jobFilter = 'all';
   const previewCache = new Map();
   const metadataQueue = [];
   let metadataActive = 0;
@@ -212,6 +225,10 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     setup.classList.toggle('watson-search-first', searchFirst);
     const title = field('text', job?.title || preset.title || ''); title.required = true; title.maxLength = 180;
     const task = select(Object.entries(taskNames), job?.task || preset.task || 'changes');
+    const taskGuidance = make('p', taskHelp[task.value]);
+    taskGuidance.className = 'watson-task-guidance';
+    taskGuidance.id = 'watson-task-guidance';
+    task.setAttribute('aria-describedby', taskGuidance.id);
     const goal = textarea(job?.goal || preset.goal); goal.required = true;
     const instructions = textarea(job?.instructions);
     const advanced = make('details'); advanced.append(make('summary', 'Advanced instructions'), label('Job instructions', instructions),
@@ -232,6 +249,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       output.set(id, check); outputGroup.append(label(text, check));
     }
     task.onchange = () => {
+      taskGuidance.textContent = taskHelp[task.value];
       const defaults = task.value === 'capture' ? ['capture'] : task.value === 'claims' ? ['claims'] : ['evidence', 'timeline'];
       for (const [id, check] of output) check.checked = defaults.includes(id);
       renderPrompt();
@@ -259,7 +277,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     schedule.onchange = showSchedule;
     showSchedule();
     const destination = select(getProject().boards.map(board => [board.id, board.title]), job?.destination || getBoard());
-    settings.append(label('Job name', title), label('Task type', task), label('Goal', goal), advanced, outputGroup,
+    settings.append(label('Job name', title), label('Task type', task), taskGuidance, label('Goal', goal), advanced, outputGroup,
       label('Model', provider), label('Schedule', schedule), interval, timeLabel, label('Destination board', destination));
     settings.append(make('p', 'Jobs run while this case is open. Intervals start after each run finishes. Daily and weekday jobs use local time.'));
     const resources = structuredClone(job?.resources || preset.resources || []);
@@ -551,21 +569,30 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
           Object.assign(saved, candidate, { id, captures, runs, findings, paused });
         }, true);
         else edit(project => jobsState(project).jobs.push(candidate));
+        jobFilter = 'all';
         selectedId = job?.id || candidate.id;
         showList();
       } catch (error) { status.textContent = error.message; }
     };
   }
 
-  function review(job) {
+  function review(job, confirmation = '') {
     view = 'review';
     heading.textContent = 'Review findings';
-    body.replaceChildren(button('Back to jobs', showList));
+    status.textContent = confirmation;
+    const reviewHeader = make('div');
+    reviewHeader.className = 'watson-review-header';
+    const context = make('div');
+    const count = pendingCaptureCount(job);
+    context.append(make('h3', job.title), make('p', count + (count === 1 ? ' source to review' : ' sources to review')));
+    body.replaceChildren(iconButton('Back to jobs', 'back', showList), reviewHeader);
+    reviewHeader.append(context);
     const captures = make('div');
     captures.className = 'watson-review-captures';
-    body.append(layoutSwitch(captures), captures);
+    reviewHeader.append(layoutSwitch(captures));
+    body.append(captures);
     const findings = job.findings.filter(item => item.state === 'pending');
-    if (!job.captures.some(item => item.reviewed !== item.versions.at(-1).hash) && !findings.length) body.append(make('p', 'Nothing waiting for review.'));
+    if (!count) body.append(make('p', 'Nothing waiting for review.'));
     for (const capture of job.captures) {
       const latest = capture.versions.at(-1);
       const pending = findings.filter(item => item.captureKey === capture.key);
@@ -575,22 +602,36 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       if (capture.url && !latest.private) panel.append(previewMedia(capture.url, data => {
         if (data.title) captureTitle.textContent = data.title;
       }));
-      panel.append(captureTitle, make('p', capture.versions.length + ' observed versions · ' + dateLabel(latest.at)));
-      if (capture.reportedDate) panel.append(make('p', 'Reported date: ' + capture.reportedDate));
-      if (capture.firstSeenAt) panel.append(make('p', 'First seen: ' + dateLabel(capture.firstSeenAt)));
-      if (capture.lastCapturedAt) panel.append(make('p', 'Last captured: ' + dateLabel(capture.lastCapturedAt)));
+      const versionCount = capture.versions.length;
+      const capturedAt = capture.lastCapturedAt || latest.at;
+      const metadata = make('p', [
+        versionCount + (versionCount === 1 ? ' saved version' : ' saved versions'),
+        'Last captured ' + dateLabel(capturedAt),
+        capture.firstSeenAt && capture.firstSeenAt !== capturedAt ? 'First seen ' + dateLabel(capture.firstSeenAt) : '',
+        capture.reportedDate ? 'Reported date ' + capture.reportedDate : '',
+      ].filter(Boolean).join(' · '));
+      metadata.className = 'watson-review-metadata';
+      panel.append(captureTitle, metadata);
+      if (!pending.length && latest.text) {
+        const excerpt = make('p', latest.text.length > 280 ? latest.text.slice(0, 277).trimEnd() + '…' : latest.text);
+        excerpt.className = 'watson-review-excerpt';
+        panel.append(excerpt);
+      }
       if (capture.url) {
-        panel.append(button('Open original', () => desktop.openResearchURL(capture.url)));
+        const sourceActions = make('div');
+        sourceActions.className = 'watson-review-actions';
+        sourceActions.append(iconButton('Open original', 'external', () => desktop.openResearchURL(capture.url)));
         if (!job.resources.some(item => ['url', 'rss'].includes(item.kind) && canonicalURL(item.capture === 'transcript' ? youtubeWatchURL(item.value) : item.value) === capture.key)) {
-          panel.append(button('Follow this source', () => {
+          sourceActions.append(iconButton('Follow this source', 'clockAdd', () => {
             updateJob(job.id, saved => {
               if (saved.startedAt) throw new Error('Wait for the current run before following this source.');
               if (saved.resources.length >= 20) throw new Error('This job already has twenty resources.');
               saved.resources.push({ id: crypto.randomUUID(), kind: 'url', title: capture.title, value: capture.url, capture: 'direct' });
             }, true);
-            review(selected());
+            review(selected(), 'Source added to the job.');
           }));
         }
+        panel.append(sourceActions);
       }
       const versions = make('details'); versions.append(make('summary', latest.transcript ? 'Observed transcript versions' : 'Observed versions'));
       for (const version of [...capture.versions].reverse()) {
@@ -607,7 +648,12 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
           if (!activeCapture || (finding && !activeFinding)) throw new Error('This proposal changed. Reopen the review.');
           reviewJobCapture(project, activeJob, activeCapture, finding?.hash || latest.hash, { action, targetId, finding: activeFinding });
         });
-        review(selected());
+        const confirmed = { capture: latest.transcript ? 'Transcript saved.' : 'Source saved to Sources.',
+          attach: 'Citation attached to evidence.', evidence: 'Evidence card created.', timeline: 'Timeline updated.',
+          claims: 'Context added to claim.', update: 'Evidence card updated.', person: 'Person created.',
+          organization: 'Organization created.', dismiss: finding ? 'Proposal dismissed.' : 'Source marked reviewed.' };
+        review(selected(), confirmed[action]);
+        body.querySelector('button')?.focus();
       }
       async function chooseTarget(finding) {
         const result = await form('Attach to existing evidence', [{
@@ -626,12 +672,30 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
         if (finding.action === 'timeline') row.append(make('p', 'Date · ' + (finding.previousDate || 'Unknown') + ' → ' + finding.date));
         if (finding.action === 'update') row.append(make('p', 'Current · ' + finding.previous), make('p', 'Proposed · ' + finding.proposedText));
         const action = { attach: 'Attach source', evidence: 'Create evidence card', timeline: 'Update timeline', claims: 'Add context to claim', update: 'Apply card update' }[finding.action];
-        row.append(button(action, () => decide(finding.action, finding, finding.target), true), button('Choose another card', () => chooseTarget(finding)),
-          button(target?.type === 'person' ? 'Create separate ' + (target.attributes?.entityKind === 'organization' ? 'organization' : 'person') : 'Create separate evidence', () => decide(target?.type === 'person' ? target.attributes?.entityKind === 'organization' ? 'organization' : 'person' : 'evidence', finding)), button('Dismiss', () => decide('dismiss', finding)));
+        row.className = 'watson-review-proposal';
+        const actions = make('div');
+        actions.className = 'watson-review-actions';
+        const applyProposal = iconButton(action, 'check', () => decide(finding.action, finding, finding.target));
+        applyProposal.classList.add('primary');
+        const alternatives = make('details');
+        const alternativeLabel = make('summary');
+        labelWithIcon(alternativeLabel, 'more', 'More actions');
+        alternatives.append(alternativeLabel, button('Attach to a different card', () => chooseTarget(finding)),
+          button(target?.type === 'person' ? 'Create separate ' + (target.attributes?.entityKind === 'organization' ? 'organization' : 'person') : 'Create separate evidence',
+            () => decide(target?.type === 'person' ? target.attributes?.entityKind === 'organization' ? 'organization' : 'person' : 'evidence', finding)));
+        actions.append(applyProposal, button('Dismiss proposal', () => decide('dismiss', finding)), alternatives);
+        row.append(actions);
         panel.append(row);
       }
-      if (!pending.length) panel.append(button(latest.transcript ? 'Save transcript' : 'Save source', () => decide('capture')), button('Attach to existing evidence', () => chooseTarget()),
-        button('Create evidence card', () => decide('evidence')), button('Mark reviewed', () => decide('dismiss')));
+      if (!pending.length) {
+        const actions = make('div');
+        actions.className = 'watson-review-actions';
+        const saveCopy = iconButton(latest.transcript ? 'Save transcript' : 'Save to Sources', 'bookmark', () => decide('capture'));
+        saveCopy.classList.add('primary');
+        actions.append(saveCopy, iconButton('Attach to existing evidence', 'linkAdd', () => chooseTarget()),
+          button('Create evidence card', () => decide('evidence')), button('Mark reviewed', () => decide('dismiss')));
+        panel.append(actions);
+      }
       captures.append(panel);
     }
   }
@@ -644,38 +708,84 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
   function render() {
     heading.textContent = 'Watson Jobs';
     status.textContent = progress;
-    body.replaceChildren(button('New job', () => editor(), true), button('Search the web', () => editor(null, {
-      task: 'web', output: ['capture'],
-    })));
+    const toolbar = make('div');
+    toolbar.className = 'watson-jobs-toolbar';
+    toolbar.append(iconButton('Search the web', 'search', () => editor(null, { task: 'web', output: ['capture'] })),
+      iconButton('New job', 'plus', () => editor()));
+    toolbar.lastElementChild.classList.add('primary');
+    body.replaceChildren(toolbar);
     const jobs = current();
-    if (!selected()) selectedId = jobs[0]?.id || null;
-    if (!jobs.length) body.append(make('p', 'Create a job to capture sources or monitor changes while this case is open.'));
-    const list = make('div'); list.className = 'gumshoe-job-list';
-    for (const job of jobs) {
+    if (!jobs.length) { body.append(make('p', 'Create a job to capture sources or monitor changes while this case is open.')); return; }
+
+    const filters = [
+      ['all', 'All jobs', jobs],
+      ['review', 'Needs review', jobs.filter(job => pendingCaptureCount(job))],
+      ['attention', 'Needs attention', jobs.filter(needsAttention)],
+      ['paused', 'Paused', jobs.filter(job => job.paused && job.schedule.kind !== 'manual')],
+    ];
+    const controls = make('div');
+    controls.className = 'watson-job-filters';
+    controls.setAttribute('role', 'group');
+    controls.setAttribute('aria-label', 'Filter jobs');
+    for (const [key, label, matching] of filters) {
+      const control = button(label + ' (' + matching.length + ')', () => {
+        jobFilter = key;
+        render();
+        body.querySelector('[aria-pressed="true"]')?.focus();
+      });
+      control.setAttribute('aria-pressed', String(jobFilter === key));
+      controls.append(control);
+    }
+    body.append(controls);
+    const visible = filters.find(([key]) => key === jobFilter)[2];
+    if (!visible.some(job => job.id === selectedId)) selectedId = visible[0]?.id || null;
+    if (!visible.length) { body.append(make('p', 'No jobs in this view.')); return; }
+
+    const list = make('div');
+    list.className = 'gumshoe-job-list';
+    for (const job of visible) {
       const row = make('article');
+      row.classList.toggle('is-selected', selectedId === job.id);
       const last = job.runs[0];
-      const runButton = button(job.startedAt ? 'Running…' : 'Run now', () => run(job, true), true);
+      const count = pendingCaptureCount(job);
+      const name = make('div');
+      const selectJob = button(job.title, () => { selectedId = job.id; render(); body.querySelector('.is-selected .watson-job-name button')?.focus(); });
+      selectJob.setAttribute('aria-current', String(selectedId === job.id));
+      name.className = 'watson-job-name';
+      name.append(selectJob, make('small', taskNames[job.task]));
+      const outcome = make('div');
+      outcome.className = 'watson-job-outcome';
+      outcome.dataset.attention = String(needsAttention(job));
+      outcome.append(make('strong', job.startedAt ? 'Running' : last ? past[last.status] : 'Has not run'));
+      if (last && !job.startedAt) outcome.append(make('small', dateLabel(last.at)));
+      const schedule = make('div');
+      schedule.className = 'watson-job-schedule';
+      schedule.append(make('strong', job.schedule.kind === 'manual' ? 'On demand' : job.paused ? 'Paused' : 'Next run'));
+      if (!job.paused && job.schedule.kind !== 'manual' && job.nextRunAt) schedule.append(make('small', dateLabel(job.nextRunAt)));
+      const actions = make('div');
+      actions.className = 'watson-job-actions';
+      const runButton = iconButton(job.startedAt ? 'Running…' : 'Run now', 'play', () => run(job, true));
       runButton.disabled = Boolean(active);
-      if (jobs.length > 1) runButton.setAttribute('aria-label', 'Run now · ' + job.title);
-      row.append(button(job.title, () => { selectedId = job.id; render(); }),
-        make('p', last ? past[last.status] + ' · ' + dateLabel(last.at) + ' · ' + last.summary : 'Has not run'),
-        make('p', job.startedAt ? 'Running' : job.schedule.kind === 'manual' ? 'Manual schedule · Runs on demand' : job.paused ? 'Paused' : 'Next run · ' + dateLabel(job.nextRunAt)),
-        runButton, button('Review findings', () => { selectedId = job.id; review(job); }));
+      if (jobs.length > 1) runButton.setAttribute('aria-label', (job.startedAt ? 'Running · ' : 'Run now · ') + job.title);
+      const reviewButton = iconButton(count ? 'Review ' + count : 'Review findings', 'checklist', () => { selectedId = job.id; review(job); });
+      if (count) reviewButton.classList.add('primary');
+      reviewButton.disabled = !count;
+      actions.append(reviewButton, runButton);
+      row.append(name, outcome, schedule, actions);
       list.append(row);
     }
     body.append(list);
     const job = selected();
-    if (!job) return;
     const detail = make('section'); detail.className = 'gumshoe-job-detail';
     detail.append(make('h3', job.title), make('p', job.goal), ...(job.schedule.kind === 'interval' ? [make('p', 'Every ' + job.schedule.every + ' ' + (job.schedule.every === 1 ? job.schedule.unit.slice(0, -1) : job.schedule.unit))] : []), button('Edit job', () => editor(job)),
-      button(job.paused ? 'Resume' : 'Pause', () => {
+      ...(job.schedule.kind === 'manual' ? [] : [button(job.paused ? 'Resume schedule' : 'Pause schedule', () => {
         updateJob(job.id, saved => { saved.paused = !saved.paused; saved.nextRunAt = nextJobRun(saved.schedule); }, true);
         render();
-      }));
+      })]));
     if (job.provider && job.task !== 'capture' && job.output.some(kind => kind !== 'capture') && job.captures.length) {
-      const reanalyze = button('Run and reanalyze', () => run(job, true, true));
+      const reanalyze = button('Check sources and reanalyze', () => run(job, true, true));
       reanalyze.disabled = Boolean(active);
-      detail.append(reanalyze, make('p', 'Send captured text to the saved model even when the source is unchanged.'));
+      detail.append(reanalyze, make('p', 'Check sources again and send their text to the saved model even when it is unchanged.'));
     }
     if (job.startedAt) {
       const live = make('ol');
@@ -718,7 +828,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const url = youtubeWatchURL(source.url);
     if (!url) return;
     const existing = current().find(job => job.resources.some(item => item.capture === 'transcript' && youtubeWatchURL(item.value) === url));
-    if (existing) { selectedId = existing.id; open(); return; }
+    if (existing) { jobFilter = 'all'; selectedId = existing.id; open(); return; }
     open({ title: ('Watch transcript · ' + source.title).slice(0, 180), task: 'capture', output: ['capture'],
       goal: 'Capture the video transcript when captions become available and watch for changes.',
       schedule: { kind: 'interval', every: 1, unit: 'hours' },
@@ -727,6 +837,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
   function reset() {
     generation++;
     selectedId = null;
+    jobFilter = 'all';
     if (active) desktop.cancelGumshoe().catch(() => {});
     active = null;
     if (dialog.open) dialog.close();

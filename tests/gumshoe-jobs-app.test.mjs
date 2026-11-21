@@ -22,6 +22,7 @@ try {
   await jobs.getByRole('button', { name: 'New job' }).click();
   await jobs.getByLabel('Job name').fill('Read a supplied note');
   await jobs.getByLabel('Task type').selectOption('capture');
+  await jobs.getByText('Save pages, feeds, or transcripts. No analysis model is needed.').waitFor();
   await jobs.getByLabel(/^Schedule/).selectOption('interval');
   await jobs.getByLabel(/^Every$/).fill('2');
   await jobs.getByLabel('Time unit').selectOption('hours');
@@ -35,18 +36,23 @@ try {
   await jobs.getByRole('button', { name: 'Save job' }).click();
   await jobs.getByText('Every 2 hours', { exact: true }).waitFor();
   await jobs.locator('.gumshoe-job-list').getByRole('button', { name: 'Run now' }).click();
-  await jobs.locator('.gumshoe-job-list').getByText(/1 source version ready to review/).waitFor();
+  await jobs.locator('.gumshoe-job-detail').getByText(/1 source version ready to review/).waitFor();
   await jobs.locator('.gumshoe-job-detail').getByText('Manual run started', { exact: true }).waitFor();
   await jobs.locator('.gumshoe-job-detail').getByText('Checking resource 1 of 1 · Depot note', { exact: true }).waitFor();
-  await jobs.getByRole('button', { name: 'Review findings' }).click();
+  await jobs.getByRole('button', { name: 'Needs review (1)', exact: true }).click();
+  assert.equal(await jobs.getByRole('button', { name: 'Needs review (1)', exact: true }).getAttribute('aria-pressed'), 'true');
+  await jobs.getByRole('button', { name: 'Review 1', exact: true }).click();
   await jobs.getByRole('heading', { name: 'Depot note' }).waitFor();
   await jobs.getByRole('button', { name: 'Attach to existing evidence' }).click();
   await fields.getByLabel('Evidence card').selectOption({ index: 0 });
   await fields.getByRole('button', { name: 'Attach source' }).click();
   await jobs.getByText('Nothing waiting for review.').waitFor();
+  await jobs.getByText('Citation attached to evidence.', { exact: true }).waitFor();
   await jobs.getByRole('button', { name: 'Back to jobs' }).click();
+  await jobs.getByText('No jobs in this view.', { exact: true }).waitFor();
+  await jobs.getByRole('button', { name: 'All jobs (1)', exact: true }).click();
   await jobs.locator('.gumshoe-job-list').getByRole('button', { name: 'Run now' }).click();
-  await jobs.locator('.gumshoe-job-list').getByText(/repeated captures skipped/).waitFor();
+  await jobs.locator('.gumshoe-job-detail').getByText(/repeated captures skipped/).waitFor();
   await page.evaluate(() => window.desktop.saveGumshoeConnection({ provider: 'firecrawl', key: 'fixture-key' }));
   await app.evaluate(({ ipcMain, nativeImage }) => {
     ipcMain.removeHandler('evidence:link-preview');
@@ -131,8 +137,8 @@ try {
   await jobs.getByText('YouTube transcript · Firecrawl', { exact: true }).waitFor();
   await jobs.getByRole('button', { name: 'Save job' }).click();
   await jobs.getByRole('button', { name: 'Run now · Watch transcript · Vendor video', exact: true }).click();
-  await jobs.locator('.gumshoe-job-list').getByText(/Transcript ready/).waitFor();
-  await jobs.locator('.gumshoe-job-list article').filter({ hasText: 'Watch transcript · Vendor video' }).getByRole('button', { name: 'Review findings' }).click();
+  await jobs.locator('.gumshoe-job-detail').getByText(/Transcript ready/).waitFor();
+  await jobs.locator('.gumshoe-job-list article').filter({ hasText: 'Watch transcript · Vendor video' }).getByRole('button', { name: 'Review 1', exact: true }).click();
   await jobs.getByRole('button', { name: 'Save transcript' }).click();
   await jobs.getByText('Nothing waiting for review.').waitFor();
   await jobs.getByRole('button', { name: 'Close', exact: true }).click();
