@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-alpha.15 — 2026-11-20
+
+- Preview Brave Web, Brave News, and Firecrawl Web results with freshness filters. Browse in List or Grid with publisher and YouTube previews. Save a result to Sources or add it to a job.
+- Save approved-domain searches as monitors, see capture outcomes, and retry failed captures on subsequent runs. Use the schedule controls to manage recurring jobs and archive jobs you no longer need.
+- Filter Jobs by review status, see the latest run at a glance, and expand issues or logs when needed. Review captures and proposals with clearer next actions.
+- Explain when unchanged sources skip model analysis and let users explicitly check sources and reanalyze.
+
 ## 1.0.0-alpha.14 — 2026-11-20
 
 - Rename Gumshoe to Watson and add contextual **Ask Watson** actions for saved web sources, evidence, notes, and claims. Chat shows attachments and the destination model before sending.
