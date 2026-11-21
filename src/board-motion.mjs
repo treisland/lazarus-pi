@@ -22,8 +22,11 @@ export function mountBoardMotion({host,world,getCamera,setCamera,isReduced}){
   const distance=Math.hypot(next.x-current.x,next.y-current.y);
   if(isReduced()||(!crossBoard&&distance<1&&Math.abs(next.zoom-current.zoom)<.001))return;
   sliding=!crossBoard&&(interpolate||distance<Math.max(host.clientWidth,host.clientHeight)*1.25&&Math.abs(Math.log(next.zoom/current.zoom))<.55);
+  const zooming=Math.abs(next.zoom-current.zoom)>=.001;
   animation=sliding
-   ?world.animate([{transform:transform(current)},{transform:transform(next)}],{duration:200,easing:'ease-out'})
+   ?world.animate([{transform:transform(current)},{transform:transform(next)}],{
+    duration:zooming?300:200,easing:zooming?'ease-in-out':'ease-out',
+   })
    :world.animate([{opacity:0},{opacity:1}],{duration:150,easing:'ease-out'});
   animation.onfinish=()=>{animation=null;};
  }
