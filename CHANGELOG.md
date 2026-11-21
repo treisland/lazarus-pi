@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.16 — 2026-11-20
+
+- Turn Watson answers into fullscreen briefings with an animated opening, findings, and closing. Show cited source exhibits, add optional ElevenLabs narration, and save briefings within the investigation.
+- Preview evidence with **P**, fit the board with **Shift+F**, and browse linked evidence with the keyboard. Camera jumps highlight the destination and respect reduced motion.
+- Use **Fit connected cards** to frame direct links, then **Return view** to restore the previous camera. Find sections across boards in the command palette, revisit recent locations through Jump history, and use the board breadcrumb to frame a section or board.
+
 ## 1.0.0-alpha.15 — 2026-11-20
 
 - Preview Brave Web, Brave News, and Firecrawl Web results with freshness filters. Browse in List or Grid with publisher and YouTube previews. Save a result to Sources or add it to a job.
