@@ -44,6 +44,13 @@ Permission stays on this device across cases and restarts. Use **Revoke ElevenLa
 
 You can also select a web link in **Sources** or select a card on the board, then click **Attach selected evidence** in Watson. Use the Evidence tab to review the selected scope, attached sources, and what the configured provider receives.
 
+## Extract cited evidence from a source
+
+1. Open a saved source preview and choose **Extract evidence with Watson**. Use the capture version or PDF page controls first to choose the text to extract from. Extraction supports saved web versions, saved Research captures and transcripts, local text files, and the text of the current PDF page.
+2. In **Source context**, check the snapshot and **Model**. Expand **View text Watson will receive** to inspect the exact text, up to the first 10,000 characters. The request uses this text. The source URL is kept for local attribution, and Watson does not fetch the page or include other case material. Choose **Extract evidence** to send the request.
+3. Review **Quotes**, **People**, **Locations**, and **Events**. Each proposal shows the cited passage. Events without an explicitly supported date stay undated. Select the rows to add, and use **Link to existing evidence** when an eligible matching person or location already exists.
+4. Choose **Add to Evidence**. Check **Place on current board** to place the evidence on the board as part of the same operation. One Undo reverses the applied selection.
+
 ## Generate an evidence board
 
 For a shortcut from **Sources**, select a saved public web link and choose **Research → Generate board**. Watson attaches the link and prepares a board preview. You can also search for **Generate board** in the command palette with **Ctrl+Shift+P**. Choose **Research → Review last Watson run** to return to a draft or claim proposal that still needs review.

@@ -1,4 +1,4 @@
-import {boardControl,openEvidencePlacement} from './startup-helper.mjs';
+import {boardControl,openEvidencePlacement,waitForBoardMotion} from './startup-helper.mjs';
 import {revealInspector} from './inspector-helper.mjs';
 import {inspectorAction,inspectorTab,clickSourceAction,connectionStyle} from './inspector-helper.mjs';
 import {enterInvestigation} from './startup-helper.mjs';
@@ -110,7 +110,7 @@ try{
  await (await boardControl(page,'[aria-label="Edit folder Reviewed archive"]','navigation')).click();await page.locator('select[name=operation]').selectOption('delete');await submit();p=await save();assert(!p.folders.some(f=>f.id===folder.id));assert.equal(p.folders.find(f=>f.title==='Nested records').parentId,null);assert.equal(p.boards.find(b=>b.id===board.id).folderId,null);
  });
  await check('drag-to-connect and manual bends persist on the active board',async()=>{
- await (await boardControl(page, '[data-panel=list]', "navigation")).click();await openEvidencePlacement(page,personId);await page.locator('#fit').click();p=await save();const count=p.connections.length,other=p.cards[2].id;
+ await (await boardControl(page, '[data-panel=list]', "navigation")).click();await openEvidencePlacement(page,personId);await page.locator('#fit').click();await waitForBoardMotion(page);p=await save();const count=p.connections.length,other=p.cards[2].id;
  const from=await page.locator('[data-pin-card="'+personId+'"][data-pin=right]').boundingBox(),to=await page.locator('[data-pin-card="'+other+'"][data-pin=left]').boundingBox();
  await page.mouse.move(from.x+6,from.y+6);await page.mouse.down();await page.mouse.move(to.x+6,to.y+6,{steps:6});await page.mouse.up();
  await boardControl(page,'#inspector','dossier');await page.waitForSelector('[data-field=fromAnchor]');await connectionStyle(page,'elbow');await (await boardControl(page, '[data-action=bend]', "dossier")).click();await page.locator('input[name=x]').fill('600');await page.locator('input[name=y]').fill('350');await submit();p=await save();assert.equal(p.connections.length,count+1);assert.deepEqual(p.connections.at(-1).bend,{x:600,y:350});assert.equal(p.connections.at(-1).style,'elbow');

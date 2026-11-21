@@ -21,6 +21,13 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
   const status=element('p','','muted');status.setAttribute('role','status');container.append(status);
   const button=(title,fn)=>{const b=element('button',title);b.type='button';b.onclick=()=>Promise.resolve().then(()=>{if(!disposed)return fn();}).catch(e=>{if(!disposed)status.textContent=e.message;});controls.append(b);return b;};
   if(options.onAsk)button('Ask Watson',options.onAsk).dataset.watsonAction='';
+  let extractionSnapshot;
+  const extract=options.onExtract&&source.kind!=='audio' ? button('Extract evidence with Watson',()=>options.onExtract(extractionSnapshot)) : null;
+  if(extract){extract.disabled=true;extract.dataset.watsonAction='';extract.title='Open readable text to extract evidence';}
+  const setExtraction=(text,details={})=>{
+    extractionSnapshot=text?.trim()?{text,...details}:null;
+    if(extract)extract.disabled=!extractionSnapshot;
+  };
   if(options.onMediaViewer)button('Open media viewer',options.onMediaViewer);
   let currentPage=1,transcript='';
   if(options.onCreateEvent)button('Create event from citation',()=>{const player=body.querySelector('audio,video'),start=player&&Number.isFinite(player.currentTime)?player.currentTime:initialRange?.start;return options.onCreateEvent({sourceId:source.id,locator:options.citationLocator&&(!body.querySelector('canvas')||currentPage===initialPage)?options.citationLocator:source.kind==='document'&&body.querySelector('canvas')?'Page '+currentPage:start!==undefined?'Time '+start.toFixed(2)+' seconds':selectedText()?'Selected passage':'Original source',...(source.kind==='document'?{page:currentPage}:{}),...(start!==undefined?{start,end:Math.max(start,initialRange?.end||start)}:{})});});
@@ -37,6 +44,8 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
       const text=element('pre','','document-text');
       body.append(text);
       showPassage(text,savedText,options.highlightQuote);
+      setExtraction(savedText,{locator:source.youtubeTranscript?'Saved transcript':'Saved research capture',captureVersion:source.gumshoeVersion,transcript:Boolean(source.youtubeTranscript),
+        captureKind:source.gumshoeCaptureKind,capturedAt:source.gumshoeCaptureAt});
       const provenance={excerpt:'Search excerpt',headline:'Headline only'}[source.gumshoeCaptureKind];
       context.textContent=[source.gumshoeCaptureAt ? 'Captured '+new Date(source.gumshoeCaptureAt).toLocaleString() : 'Saved research capture',provenance].filter(Boolean).join(' · ');
       if(options.onShowInSources)button('Show in Sources',options.onShowInSources);
@@ -61,6 +70,7 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
         const capture = captures.find(item=>item.version===picker.value);
         info.textContent = 'Captured from ' + capture.url;
         showPassage(text, capture.text, options.highlightQuote);
+        setExtraction(capture.text,{locator:'Saved web capture',captureVersion:capture.version,capturedAt:capture.capturedAt});
       };
       picker.onchange = show;
       body.append(picker, info, text);
@@ -75,11 +85,11 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
       const image=element('img');image.src=data;image.alt=source.title;body.append(image);
       button('Create image evidence',()=>onExcerpt({sourceId:source.id,type:'image',text:source.description||'',locator:'Full image'}));
     }else if(source.kind==='audio'){
-      cleanup=await mountAudioResearch({body,controls,status,source,desktop,onExcerpt,initialRange,signal,onCreateStatement:options.onCreateStatement,onUpdate:options.onAudioUpdate});
+      cleanup=await mountAudioResearch({body,controls,status,source,desktop,onExcerpt,initialRange,signal,onCreateStatement:options.onCreateStatement,onUpdate:options.onAudioUpdate,onExtract:options.onExtract});
     }else if(source.kind==='document'&&(source.asset||source.linked)){
       const data=await desktop.readDocument(source.id);if(disposed)return cleanup;
       if(data.format==='text'){
-        const text=element('pre','','document-text');body.append(text);showPassage(text,data.text,options.highlightQuote);button('Create cited excerpt from selection',excerpt);
+        const text=element('pre','','document-text');body.append(text);showPassage(text,data.text,options.highlightQuote);setExtraction(data.text,{locator:'Text document'});button('Create cited excerpt from selection',excerpt);
       }else{
         status.textContent='Loading local PDF renderer…';
         const pdfjs=await import('../node_modules/pdfjs-dist/build/pdf.mjs');
@@ -96,6 +106,7 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
         let generation=0,renderTask;
         async function show(pageNumber){
           if(disposed)return;
+          setExtraction(null);
           const token=++generation;renderTask?.cancel();currentPage=pageNumber;
           const page=await pdf.getPage(pageNumber);if(disposed||token!==generation)return;
           const base=page.getViewport({scale:1});const scale=Math.min(1.4,1100/base.width,Math.sqrt(2000000/(base.width*base.height)));const viewport=page.getViewport({scale});
@@ -104,6 +115,7 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
           await renderTask.promise;if(disposed||token!==generation)return;
           const content=await page.getTextContent();if(disposed||token!==generation)return;
           transcript=content.items.map(item=>item.str+(item.hasEOL?'\n':' ')).join('');showPassage(text,transcript,pageNumber===initialPage?options.highlightQuote:'');
+          setExtraction(transcript,{locator:'PDF page '+pageNumber,page:pageNumber});
           count.textContent='Page '+pageNumber+' of '+pdf.numPages;previous.disabled=pageNumber<=1;next.disabled=pageNumber>=pdf.numPages;status.textContent='Select text below the page to create a cited excerpt.';
         }
         previous.onclick=()=>show(Math.max(1,currentPage-1)).catch(e=>{if(!disposed&&e.name!=='RenderingCancelledException')status.textContent=e.message;});

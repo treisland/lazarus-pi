@@ -57,7 +57,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   const modelStatus = find('[data-model-status]');
   let modelLookup = 0, connectionTest = 0;
   const runButtons = [...panel.querySelectorAll('[data-gumshoe-mode]')];
-  let connections = {}, active = null, result = null, resultContext = null;
+  let connections = {}, active = null, result = null, resultContext = null, extraction = null;
   let claimsResult = null, lastReviewTab = null;
   let history = [], historyCase = null, previousContext = null, visibleContext = null;
 
@@ -1135,6 +1135,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   desktop.onGumshoeProgress(progress);
   async function run(mode, { concise = false } = {}) {
     if (!enabled()) return;
+    if (extraction) { error('Wait for the current source extraction to finish.'); return; }
     const autoBoard = mode === 'auto-board';
     if (autoBoard) mode = 'investigate';
     if (active || linkUI.busy()) return;
@@ -1301,6 +1302,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     catch { /* Chat remains available for this session if storage is full. */ }
   }
   function reset() {
+    void cancelSourceExtraction();
     library.reset();
     voice.reset();
     if (active) desktop.cancelGumshoe().catch(() => {});
@@ -1513,9 +1515,40 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     document.body.toggleAttribute('data-watson-disabled', !value);
     toggle.hidden = !value;
     if (!value) {
+      void cancelSourceExtraction();
       if (active || linkUI.busy()) void desktop.cancelGumshoe().catch(() => {});
       hidePanel();
     }
+  }
+  async function listExtractionModels() {
+    if (!enabled()) return [];
+    const saved = await desktop.gumshoeConnections();
+    const preferred = provider.value || localStorage.getItem(activeModelKey);
+    return Object.entries(providerNames).flatMap(([name, label]) => {
+      const model = saved[name]?.model;
+      return model && (name === 'ollama' || saved[name].hasKey)
+        ? [{ provider: name, model, label: label + ' · ' + model }] : [];
+    }).sort((left, right) => Number(right.provider === preferred) - Number(left.provider === preferred));
+  }
+  async function extractSource(input) {
+    if (!enabled()) throw new Error('Enable Watson in Settings to extract source items.');
+    if (active || linkUI.busy() || extraction) throw new Error('Wait for the current Watson run to finish.');
+    const operation = { cancelled: false, id: crypto.randomUUID() };
+    extraction = operation;
+    try {
+      const result = await desktop.extractGumshoeSource(input, operation.id);
+      if (operation.cancelled) throw new Error('Source extraction cancelled.');
+      return result;
+    } catch (error) {
+      throw new Error(error.message.replace(/^Error invoking remote method '[^']+': Error: /, ''));
+    } finally {
+      if (extraction === operation) extraction = null;
+    }
+  }
+  async function cancelSourceExtraction() {
+    if (!extraction || extraction.cancelled) return;
+    extraction.cancelled = true;
+    await desktop.cancelGumshoeSourceExtraction(extraction.id).catch(() => {});
   }
   function suspendForResearch() {
     const caseId = getContext().project.id;
@@ -1530,7 +1563,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     };
   }
   return { reset, close, refreshContext, openConnections, openWorkflow, askContext, askCapture, openSettings, openResearchSettings, enabled, setEnabled, suspendForResearch,
-    hasReview: () => Boolean(draftReady && result || pendingClaimReview()), busy: () => Boolean(active),
+    listExtractionModels, extractSource, cancelSourceExtraction,
+    hasReview: () => Boolean(draftReady && result || pendingClaimReview()), busy: () => Boolean(active || extraction),
     hasEvidence: () => {
       const context = contextSources();
       try { return Boolean(context.sources.length || requestLinks(context).urls.length || find('[name=gumshoe-notes]').value.trim()); }

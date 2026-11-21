@@ -1,6 +1,6 @@
 import {timestamp,parseTranscript,waveformPeaks,MAX_WAVEFORM_SECONDS} from './audio-model.mjs';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
-export async function mountAudioResearch({body,controls,status,source,desktop,onExcerpt,initialRange,signal,onCreateStatement,onUpdate=()=>{}}){
+export async function mountAudioResearch({body,controls,status,source,desktop,onExcerpt,initialRange,signal,onCreateStatement,onUpdate=()=>{},onExtract}){
  if(signal?.aborted)return ()=>{};
  let disposed=false,context,transcriptTimer;const state=structuredClone(source.audioResearch||{markers:[]});state.markers||=[];
  const save=()=>{if(!disposed)onUpdate(structuredClone(state));};
@@ -27,6 +27,11 @@ export async function mountAudioResearch({body,controls,status,source,desktop,on
  text.oninput=()=>{clearTimeout(transcriptTimer);transcriptTimer=setTimeout(saveText,350);};text.onblur=saveText;
  button('Import transcript (TXT / SRT / VTT)',async()=>{const imported=await desktop.importTranscript(source.id);if(!imported||disposed)return;state.transcript=parseTranscript(imported.text,imported.name);text.value=state.transcript.text;save();renderCues();status.textContent='Transcript saved with this source. Timestamp buttons play matching ranges.';},transcriptActions);
  button('Create quote from transcript selection',()=>{const selected=text.value.slice(text.selectionStart,text.selectionEnd).trim();if(!selected)throw Error('Select transcript text first.');if(selected.length>20000)throw Error('Choose an excerpt under 20,000 characters.');if(!saveText())return;const r=range();onExcerpt({sourceId:source.id,text:selected,locator:'Transcript '+timestamp(r.start)+'–'+timestamp(r.end),...r});},transcriptActions);renderCues();
+ if(onExtract)button('Extract evidence with Watson',()=>{
+  if(!saveText())return;
+  if(!state.transcript?.text.trim())throw Error('Import or paste a transcript first.');
+  onExtract({text:state.transcript.text,locator:'Saved audio transcript',private:true});
+ },transcriptActions).dataset.watsonAction='';
  let peaks=null;function draw(){const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#247665';if(!peaks)return;for(let i=0;i<peaks.length;i++){const h=Math.max(1,peaks[i]*130);ctx.fillRect(i*canvas.width/peaks.length,(150-h)/2,Math.max(1,canvas.width/peaks.length-1),h);}ctx.fillStyle='#b65343';ctx.fillRect(audio.currentTime/audio.duration*canvas.width,0,2,150);}
  canvas.onclick=e=>{if(!Number.isFinite(audio.duration))return;const r=canvas.getBoundingClientRect();audio.currentTime=Math.max(0,Math.min(audio.duration,(e.clientX-r.left)/r.width*audio.duration));draw();};
  audio.ontimeupdate=()=>{seek.value=audio.currentTime;position.textContent=timestamp(audio.currentTime)+' / '+timestamp(audio.duration);if(playEnd!==null&&audio.currentTime>=playEnd){audio.pause();playEnd=null;}draw();};

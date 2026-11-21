@@ -80,6 +80,7 @@ const profile=process.env.TH_TEST_USERDATA||path.join(app.getPath('appData'),'Tr
 app.setPath('userData',profile);
 const gumshoeConnections=require('./gumshoe-connections.cjs').gumshoeConnections(profile,require('electron').safeStorage);
 let gumshoeJob,gumshoeJobKind;
+let sourceExtractionRequestId;
 const gumshoeClips=new Map();
 let gumshoeVoiceRequest;
 handle('gumshoe:voice-list',async()=>{
@@ -160,6 +161,29 @@ handle('gumshoe:test',async provider=>{
 });
 handle('gumshoe:cancel',()=>{if(gumshoeJobKind==='assistant')gumshoeJob?.abort();});
 handle('gumshoe:jobs-cancel',()=>{if(gumshoeJobKind==='research')gumshoeJob?.abort();});
+handle('gumshoe:extract-source-cancel',requestId=>{
+ if(gumshoeJobKind==='source-extraction'&&sourceExtractionRequestId===requestId)gumshoeJob?.abort();
+});
+handle('gumshoe:extract-source',async (input,requestId)=>{
+ const caseId=current?.id;
+ if(!caseId)throw Error('Open an investigation before extracting source items.');
+ if(typeof requestId!=='string'||!/^[a-f0-9-]{36}$/.test(requestId))throw Error('Invalid source extraction request.');
+ if(gumshoeJob)throw Error('Wait for the current Watson or Research run to finish.');
+ const controller=new AbortController();gumshoeJob=controller;gumshoeJobKind='source-extraction';
+ sourceExtractionRequestId=requestId;
+ try{
+  const {extractSourceItems}=await import('./gumshoe-source-extraction.mjs');
+  const result=await extractSourceItems(input,gumshoeConnections,controller.signal);
+  if(current?.id!==caseId)throw Error('The investigation changed.');
+  return result;
+ }catch(error){
+  if(controller.signal.aborted)throw Error('Source extraction cancelled.');
+  if(current?.id!==caseId)throw Error('The investigation changed.');
+  const {GumshoeModelError}=await import('./gumshoe-model.mjs');
+  if(error instanceof GumshoeModelError)throw Error(error.message);
+  throw Error('Watson could not extract items. Check the selected model and source text, then try again.');
+ }finally{gumshoeJob=gumshoeJobKind=sourceExtractionRequestId=null;}
+});
 handle('gumshoe:search-preview',async input=>{
  try {
   return await (await import('./gumshoe-search.mjs')).searchWatson(input,gumshoeConnections,AbortSignal.timeout(20000));
@@ -366,7 +390,7 @@ handle('project:import',async()=>{let file=process.env.TH_TEST_BUNDLE;if(!file){
 let caseOpening=false;async function caseOperation(fn){if(caseOpening)throw Error('Finish the current Case Desk action first.');caseOpening=true;try{return await fn();}finally{caseOpening=false;}}
 handle('case:choose-project',async()=>caseOperation(async()=>{const dir=await chooseDirectory('Open a Lazarus PI project folder');return dir?openProjectDirectory(dir,{bounded:true}):null;}));
 handle('case:choose-project-file',async()=>caseOperation(async()=>{const selected=await dialog.showOpenDialog(editor,{title:'Select project.json inside an investigation folder',properties:['openFile'],filters:[{name:'Lazarus PI project.json',extensions:['json']}]});if(selected.canceled)return null;const file=selected.filePaths[0];if(path.basename(file).toLowerCase()!=='project.json')throw Error('Choose project.json inside an investigation folder. Add images, PDFs and videos through Add evidence.');return openProjectDirectory(path.dirname(file),{bounded:true});}));
-handle('case:window-mode',desk=>{if(typeof desk!=='boolean')throw Error('Invalid window mode.');const min=desk?[760,600]:[1050,700];editor.setMinimumSize(...min);const [width,height]=editor.getSize();if(width<min[0]||height<min[1])editor.setSize(Math.max(width,min[0]),Math.max(height,min[1]));return true;});
+handle('case:window-mode',desk=>{if(typeof desk!=='boolean')throw Error('Invalid window mode.');if(desk&&gumshoeJobKind==='source-extraction')gumshoeJob?.abort();const min=desk?[760,600]:[1050,700];editor.setMinimumSize(...min);const [width,height]=editor.getSize();if(width<min[0]||height<min[1])editor.setSize(Math.max(width,min[0]),Math.max(height,min[1]));return true;});
 handle('case:state',()=>caseDesk.state(readDeskProject));
 handle('case:remember',async options=>{if(!current||!store.dir)return null;return caseDesk.remember(current,store.dir,{workspace:options?.workspace,thumbnail:options?.thumbnail,isDraft:drafts.isManaged()});});
 handle('case:preference',value=>caseDesk.preference(value));

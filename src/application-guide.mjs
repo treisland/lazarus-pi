@@ -167,6 +167,7 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
   const nextSteps = section('Choose a workflow', 'For a question about specific evidence, use Chat. When you want to make changes to the case, choose a workflow below.');
   const paths = element('ul');
   paths.append(
+    element('li', 'In a source preview, Extract evidence with Watson finds quotes, people, locations, and events for you to review before adding cited evidence.'),
     element('li', 'Investigation previews evidence cards, timeline changes, or a new board.'),
     element('li', 'Connections proposes or reviews links between selected cards.'),
     element('li', 'Claims drafts evidence-backed claims or open hypotheses.'),

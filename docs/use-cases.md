@@ -10,6 +10,8 @@ Use the fictional Harbor Archive to practice these workflows. At Case Desk, sele
 
 The result is a finding you can verify from the board and a source you can reuse across the case. [Source Library](source-library.md) · [Evidence dossier](evidence-dossier.md)
 
+For a saved capture, transcript, local text file, or PDF page, choose **Extract evidence with Watson** in the preview to propose quotes, people, locations, and events. Check the text and selected model before running extraction, then review the cited passages and choose which proposals to add to **Evidence**. [Extract cited evidence](gumshoe-milestones.md#extract-cited-evidence-from-a-source)
+
 ## Reconstruct an event or compare accounts
 
 1. In **Boards**, add people, events, and other evidence. Date the events when the source supports a date.

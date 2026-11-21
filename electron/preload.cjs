@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('desktop',Object.freeze({
  cancelGumshoeJob:()=>ipcRenderer.invoke('gumshoe:jobs-cancel'),
  onGumshoeJobProgress:callback=>ipcRenderer.on('gumshoe:jobs-progress',(_event,status)=>callback(status)),
  runGumshoe:input=>ipcRenderer.invoke('gumshoe:run',input),
+ extractGumshoeSource:(input,requestId)=>ipcRenderer.invoke('gumshoe:extract-source',input,requestId),
+ cancelGumshoeSourceExtraction:requestId=>ipcRenderer.invoke('gumshoe:extract-source-cancel',requestId),
  cancelGumshoe:()=>ipcRenderer.invoke('gumshoe:cancel'),
  onGumshoeProgress:fn=>{
   const listener=(_event,progress)=>fn(progress);
