@@ -140,4 +140,23 @@ try{
  assert.deepEqual((await save()).sections,beforeFitSave.sections);
  console.log('PASS section palette search disambiguates boards, focuses a collapsed section and supports Back and Forward');
 
+ const historyButton=page.getByRole('button',{name:'Jump history',exact:true}),historyMenu=page.locator('#history-menu');
+ await historyButton.click();
+ const currentLocation=historyMenu.locator('[aria-current="location"]');
+ assert.match(await currentLocation.textContent(),/Dock interviews.*Other board/);
+ await page.keyboard.press('End');
+ assert(await historyMenu.locator('button').last().evaluate(node=>node===document.activeElement));
+ await page.keyboard.press('Escape');
+ assert(await historyMenu.isHidden());
+ assert(await historyButton.evaluate(node=>node===document.activeElement));
+ await historyButton.click();
+ await historyMenu.getByRole('button',{name:/Dock bookmark/}).click();
+ assert(await historyMenu.isHidden());
+ assert.equal(await camera(),'translate(60px, 80px) scale(0.8)');
+ await historyButton.click();
+ await historyMenu.getByRole('button',{name:/Dock interviews.*Other board/}).click();
+ assert(await remoteHeading.isVisible());
+ assert.deepEqual(errors,[]);
+ console.log('PASS jump history names bookmarks and sections, supports keyboard dismissal and restores non-adjacent views');
+
 }catch(error){console.log('RENDERER',errors);await page.screenshot({path:'test-results/board-actions-failure.png'});throw error;}finally{await app.close();}

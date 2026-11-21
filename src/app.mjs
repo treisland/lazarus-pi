@@ -297,19 +297,36 @@ function form(title,fields,submit='Continue',validate){
 let sourceCleanup=null,sourceAbort=null,sourceLocation=null;
 function context(){return {boardId:activeBoardId,panel,mode,selection:[...selection],selectedKind,viewport:{...viewport},viewIndex,step,sourceLocation:panel==='preview'?sourceLocation:null,search,searchValue:$('#search').value,filters:clone(tagUI.filter),evidenceScroll:panel==='list'?$('#list-panel').scrollTop:0};}
 function rememberLocation(){
- const c=context();if(navigationIndex<0){navigation=[c];navigationIndex=0;}else navigation[navigationIndex]=c;
+ const c={...context(),bookmarkId:navigation[navigationIndex]?.bookmarkId};if(navigationIndex<0){navigation=[c];navigationIndex=0;}else navigation[navigationIndex]=c;
  navigation=navigation.slice(0,navigationIndex+1);navigation.push(null);navigationIndex++;
 }
-function finishLocation(){if(navigationIndex>=0)navigation[navigationIndex]=context();updateNavigationButtons();}
+function finishLocation(bookmarkId){if(navigationIndex>=0)navigation[navigationIndex]={...context(),bookmarkId};updateNavigationButtons();}
 function updateNavigationButtons(){
  $('#history-back').disabled=navigationIndex<=0;
  $('#history-forward').disabled=navigationIndex>=navigation.length-1;
+ const button=$('#history-menu-button'),menu=$('#history-menu');
+ button.disabled=navigation.length<2;
+ if(button.disabled&&menu.matches(':popover-open'))menu.hidePopover();
+}
+function historyTitle(state){
+ const id=state.selection[0];
+ if(state.mode==='story')return project.views[state.viewIndex]?.title||'Story';
+ if(state.panel==='board'){
+  const bookmark=project.bookmarks?.find(item=>item.id===state.bookmarkId&&item.boardId===state.boardId);
+  if(bookmark)return bookmark.title;
+  if(state.selectedKind==='section')return project.sections.find(item=>item.id===id)?.title||'Board view';
+  if(state.selectedKind==='card')return resolvedCard(project,id)?.title||'Board view';
+  if(state.selectedKind==='connection')return project.connections.find(item=>item.id===id)?.label||'Connection';
+  return 'Board view';
+ }
+ if(state.panel==='preview')return project.sources.find(item=>item.id===id)?.title||'Source preview';
+ return ({list:'Evidence',sources:'Sources',notebook:'Notebook',claims:'Claims',relationships:'Relationships',timeline:'Timeline',research:'Research'})[state.panel]||'Investigation';
 }
 function restoreLocation(delta){
  let next=navigationIndex+delta;
  while(next>=0&&next<navigation.length&&!project.boards.some(board=>board.id===navigation[next]?.boardId))next+=delta;
  if(next<0||next>=navigation.length)return;
- navigation[navigationIndex]=context();navigationIndex=next;const state=navigation[next];if(!state)return;
+ navigation[navigationIndex]={...context(),bookmarkId:navigation[navigationIndex]?.bookmarkId};navigationIndex=next;const state=navigation[next];if(!state)return;
  activeBoardId=state.boardId;panel=state.panel;mode=state.mode;selection=[...state.selection];selectedKind=state.selectedKind;viewport={...state.viewport};
  viewIndex=state.viewIndex;step=state.step;search=state.search;$('#search').value=state.searchValue;
  Object.assign(tagUI.filter,state.filters);
@@ -2246,7 +2263,7 @@ function jumpBookmark(b){
  activeBoardId=b.boardId;mode='research';panel='board';selection=b.cardId?[b.cardId]:[];selectedKind='card';
  const c=project.cards.find(c=>c.id===b.cardId),section=project.sections.find(s=>s.id===c?.sectionId);
  if(section?.collapsed)mutate(()=>section.collapsed=false,{render:false});
- renderAll();boardMotion.move(b.viewport,{crossBoard});markBoardDestination(b.cardId);finishLocation();
+ renderAll();boardMotion.move(b.viewport,{crossBoard});markBoardDestination(b.cardId);finishLocation(b.id);
 }
 const bookmarksUI=mountBookmarks({host:bookmarkHost,getProject:()=>project,getLocation:()=>({boardId:activeBoardId,viewport:{...viewport},cardId:selectedKind==='card'?selection[0]||null:null}),onChange:fn=>mutate(fn),onNavigate:jumpBookmark,ask:(title,value,done)=>run(async()=>{const r=await form(title,[{name:'title',label:'Bookmark name',value,required:true}]);if(r?.title.trim())done(r.title);})});
 const folderHost=$('#folder-nav');
@@ -2773,6 +2790,46 @@ for(const [id,name,label] of [
  node.innerHTML=icon(name)+(label?'<span>'+label+'</span>':'');
  if(node.hasAttribute('aria-label'))node.title=node.getAttribute('aria-label');
 }
+const historyMenu=$('#history-menu'),historyMenuButton=$('#history-menu-button');
+historyMenu.addEventListener('beforetoggle',event=>{
+ if(event.newState!=='open')return;
+ const start=Math.max(0,navigationIndex-6),end=Math.min(navigation.length,navigationIndex+7);
+ const boards=new Map(project.boards.map(board=>[board.id,board.title]));
+ const entries=navigation.slice(start,end).flatMap((saved,offset)=>{
+  const index=start+offset,current=index===navigationIndex;
+  const state=current?{...context(),bookmarkId:saved?.bookmarkId}:saved;
+  if(!state||!boards.has(state.boardId))return [];
+  const button=document.createElement('button');
+  button.type='button';
+  const title=document.createElement('span');title.textContent=historyTitle(state);
+  const detail=document.createElement('small');
+  detail.textContent=boards.get(state.boardId)+(current?' · Current location':'');
+  if(current)button.setAttribute('aria-current','location');
+  button.append(title,detail);
+  button.onclick=()=>{
+   historyMenu.hidePopover();
+   if(!current)restoreLocation(index-navigationIndex);
+   historyMenuButton.focus({preventScroll:true});
+  };
+  return [button];
+ });
+ historyMenu.replaceChildren(...entries.reverse());
+ const anchor=historyMenuButton.getBoundingClientRect();
+ historyMenu.style.top=anchor.bottom+4+'px';
+ historyMenu.style.left=Math.max(8,Math.min(anchor.left,innerWidth-288))+'px';
+ entries.find(button=>button.hasAttribute('aria-current'))?.setAttribute('autofocus','');
+});
+historyMenu.addEventListener('keydown',event=>{
+ if(event.key==='Escape'){
+  event.preventDefault();event.stopPropagation();historyMenu.hidePopover();historyMenuButton.focus();return;
+ }
+ if(!['ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
+ event.preventDefault();event.stopPropagation();
+ const buttons=[...historyMenu.querySelectorAll('button')],index=buttons.indexOf(document.activeElement);
+ const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:
+  (index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
+ buttons[next]?.focus();
+});
 workspaceLayout.addButton.innerHTML=icon('plus')+'<span>Add evidence</span>';
 const cardMenu=setupCardMenu({triggers:[$('#add-evidence'),$('#empty-add'),workspaceLayout.addButton,workspaceLayout.railAddButton,boardToolbar.addButton],onChoose:(type,placement)=>run(()=>addCard(type,placement)),reuse:addMenuReuse});
 const investigations=mountInvestigationClaims({askWatson:askWatsonAboutClaim,
