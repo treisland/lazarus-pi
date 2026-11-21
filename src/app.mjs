@@ -310,7 +310,7 @@ const gumshoe=setupGumshoe({
   mutate(()=>{project=next;});
  },
  apply:({caseId,boardId,newBoard},result,indices,saveBriefing,links)=>{
-  if(project.id!==caseId||activeBoardId!==boardId)throw Error('Return to the original case and board to apply this draft.');
+  if(deskOpen||!gumshoe.enabled()||project.id!==caseId||activeBoardId!==boardId)throw Error('Return to the original case and board to apply this draft.');
   let base=project;
   if(newBoard){
    base=structuredClone(project);
@@ -329,6 +329,7 @@ const gumshoe=setupGumshoe({
   mutate(()=>{project=next;});
   if(newBoard)switchBoard(boardId);
   queueLinkPreviews(next.sources.filter(source=>newSources.has(source.id)));
+  return boardId;
  },
 });
 function requireExtractionSource(snapshot,{place=false}={}){

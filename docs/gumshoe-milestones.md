@@ -94,6 +94,13 @@ Open **Investigation** after choosing your evidence or attaching sources. A rese
 
 Generated evidence cards start private and generated links start unverified. Open the cited passages when reviewing the result. One **Undo** reverses the applied changes. **Review drafts** in the Watson header opens pending investigation, claim, or connection results from the current session.
 
+### Resolve a blocked investigation draft
+
+1. In **Review results**, expand **Review blocked draft** and read the reason under **Needs review**. Edit the **Draft title** or **Draft text** as needed. Use **Find text in sources** to locate an excerpt anywhere in the available captures, then choose a **Source passage** and read it before confirming.
+2. For an event, use **Save as** to choose **New timeline event** or an eligible existing event. Set **Event date** and **Date certainty** from the selected passage. A new event can have an unknown date. Updating an existing event requires a complete date from an independent source passage.
+3. Choose **Save reviewed draft** to make it eligible to apply. When the evidence remains inconclusive, choose **Save as Open question** to queue a question without an event date or timeline update. Choose **Dismiss draft** to remove it and any proposed connections that depend on it.
+4. Select the changes to apply and choose **Apply selected changes**. The other drafts stay in the review queue for the current run.
+
 ## Review connection labels
 
 Watson proposes short directional labels. For a link from Zeus to Hercules, **Father of** makes the relationship clear when the evidence supports it. Watson drops suggestions that only repeat an endpoint card’s title.

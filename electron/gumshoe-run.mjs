@@ -1,6 +1,7 @@
 import { hasRelationshipLabel } from '../src/gumshoe-board.mjs';
 import { relationshipTypes } from '../src/gumshoe-connections-board.mjs';
 import { styleInstructions } from '../src/gumshoe-voice-model.mjs';
+import { sourceDateMatch } from '../src/watson-source-dates.mjs';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
@@ -43,7 +44,7 @@ const requestSchema = z.object({
   question: z.string().trim().min(1).max(6000),
   mode: z.enum(['chat', 'investigate', 'claims', 'people']),
   urls: z.array(z.string().url().max(3000)).max(5),
-  sources: z.array(z.object({ title: z.string().max(200), text: z.string().max(10000), evidenceId: z.string().max(100).optional(), projectSourceId: z.string().max(200).optional(), capturedAt: z.string().max(80).optional(), eventDate: z.string().max(10).optional(), references: z.string().max(600).optional(), private: z.boolean().optional() })).max(5010),
+  sources: z.array(z.object({ title: z.string().max(200), text: z.string().max(10000), evidenceId: z.string().max(100).optional(), projectSourceId: z.string().max(200).optional(), capturedAt: z.string().max(80).optional(), version: z.string().regex(/^[a-f0-9]{64}$/).optional(), eventDate: z.string().max(10).optional(), references: z.string().max(600).optional(), private: z.boolean().optional() })).max(5010),
   firecrawl: z.boolean(),
   includePrevious: z.boolean().optional(),
   style: z.object({ personality: z.string().max(30), tone: z.string().max(30) }).optional(),
@@ -151,7 +152,7 @@ export async function investigate(raw, connections, signal, progress) {
   const capturedAt = new Date().toISOString();
   const captured = sources.map((source, index) => ({
     ...source, id: `S${index + 1}`, capturedAt: source.capturedAt || capturedAt,
-    version: createHash('sha256').update(source.text).digest('hex'),
+    version: source.projectSourceId && source.version || createHash('sha256').update(source.text).digest('hex'),
   }));
   const context = captured.map(({ id, title, text, eventDate, references }) => ({ id, title, text, eventDate, references }));
   const model = (step, options) => {
@@ -174,13 +175,21 @@ export async function investigate(raw, connections, signal, progress) {
   });
   progress('check', { count: (result.drafts || []).length });
   const byId = new Map(captured.map(source => [source.id, normalized(source.text)]));
-  const matches = citation => Boolean(byId.get(citation.sourceId)?.includes(normalized(citation.quote)));
+  const matches = citation => {
+    const quote = normalized(citation.quote);
+    return Boolean(quote && byId.get(citation.sourceId)?.includes(quote));
+  };
   const drafts = (result.drafts || []).map(item => {
     const target = captured.find(source => source.id === item.targetSourceId && source.eventDate !== undefined && source.evidenceId);
-    const targetMatches = !item.targetSourceId || (target && item.kind === 'event' && item.date && item.citations.some(citation => citation.sourceId !== target.id));
     const dateMatches = !item.date || (/^\d{4}-\d{2}-\d{2}$/.test(item.date) && Number.isFinite(Date.parse(item.date)) && new Date(item.date).toISOString().slice(0, 10) === item.date);
+    const citations = item.citations.filter(matches);
+    const reviewIssues = [];
+    if (citations.length !== item.citations.length) reviewIssues.push({ code: 'unmatched-citation', message: 'One or more cited passages could not be matched to the saved source text.' });
+    if (!dateMatches) reviewIssues.push({ code: 'invalid-date', message: 'The proposed date is incomplete or invalid.' });
+    if (item.targetSourceId && (!target || item.kind !== 'event')) reviewIssues.push({ code: 'unavailable-target', message: 'The proposed timeline event is unavailable.' });
+    else if (target && (!item.date || !citations.some(citation => citation.sourceId !== target.id))) reviewIssues.push({ code: 'missing-independent-source', message: 'A timeline update needs a date and an independent supporting passage.' });
     return { ...item, targetEvidenceId: target?.evidenceId, previousDate: target?.eventDate,
-      citations: item.citations.filter(matches), matched: Boolean(targetMatches && dateMatches && item.citations.every(matches)) };
+      citations, matched: !reviewIssues.length, reviewIssues };
   });
   const claims = (result.claims || []).map(item => ({ ...item, matched: item.links.every(matches), links: item.links.filter(matches) }));
   const reviews = new Map();
@@ -192,8 +201,19 @@ export async function investigate(raw, connections, signal, progress) {
     });
     for (const review of verdict.reviews) reviews.set(review.index, review);
   }
-  const checked = drafts.map((item, index) => ({ ...item, ref: 'D' + (index + 1),
-    ...(request.mode === 'people' ? { cardType: 'person', personDraft: true } : {}), supported: item.matched && reviews.get(index)?.supported === true, reason: !item.matched ? 'A citation, date, or timeline reference could not be verified against the source.' : reviews.get(index)?.reason || 'The reviewer did not confirm this draft.' }));
+  const checked = drafts.map((item, index) => {
+    const review = reviews.get(index);
+    const supported = item.matched && review?.supported === true;
+    const reviewIssues = [...item.reviewIssues];
+    if (!supported && item.date && !reviewIssues.some(issue => issue.code === 'invalid-date') &&
+      !item.citations.some(citation => sourceDateMatch(citation.quote, item.date))) {
+      reviewIssues.push({ code: 'unsupported-date', message: 'Confirm the proposed date against an exact supporting passage before applying.' });
+    }
+    if (!supported && !reviewIssues.length) reviewIssues.push({ code: 'reviewer-needs-review', message: review?.reason || 'The reviewer did not confirm this draft.' });
+    return { ...item, ref: 'D' + (index + 1), supported, reviewIssues,
+      ...(request.mode === 'people' ? { cardType: 'person', personDraft: true } : {}),
+      reason: reviewIssues[0]?.message || review?.reason || 'The reviewer confirmed this draft.' };
+  });
   let proposedConnections = [], planningFailed = false;
   if (request.mode === 'investigate' && checked.some(item => item.supported)) {
     const eligible = checked.filter(item => item.supported);

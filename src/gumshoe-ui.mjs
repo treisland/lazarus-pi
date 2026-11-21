@@ -7,6 +7,8 @@ import { attachGumshoeBriefing } from './gumshoe-briefing.mjs';
 import { mountBriefingLibrary } from './gumshoe-briefings-ui.mjs';
 import { mountGumshoeSoundtrack } from './gumshoe-soundtrack-ui.mjs';
 import { mountBriefingDownloads } from './watson-briefing-downloads.mjs';
+import { renderWatsonDraftReview } from './watson-draft-review-ui.mjs';
+import { resolveWatsonDraft, watsonDraftPassages } from './watson-draft-review.mjs';
 import { linkPreviewThumbnail } from './source-previews.mjs';
 import { gumshoeContext, gumshoeRequestLinks, publicLink, savedWebContext } from './gumshoe-context.mjs';
 import { mountResearchProviderSettings } from './research-provider-settings.mjs';
@@ -947,12 +949,17 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       review.append(row);
     }
   }
-  function renderReview() {
+  function renderReview(previous) {
     const review = find('[data-review]');
     review.replaceChildren();
     if (!result) return;
 
-    review.append(element('h3', 'Draft ready to review'));
+    const reviewTitle = element('h3', 'Draft ready to review');
+    review.append(reviewTitle);
+    const reviewNotice = element('p', previous?.message || '');
+    reviewNotice.setAttribute('role', 'status');
+    reviewNotice.hidden = !previous?.message;
+    review.append(reviewNotice);
     if (result.summary) review.append(element('p', result.summary));
     const checks = [];
     const proposedLinks = [];
@@ -967,6 +974,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     review.append(selectLabel);
     const note = element('input', '');
     note.type = 'checkbox';
+    note.checked = Boolean(previous?.note);
     const noteLabel = element('label', '');
     noteLabel.append(note, document.createTextNode('Save briefing to Notebook'));
     const preview = element('p', '', 'gumshoe-preview');
@@ -977,6 +985,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     applyButton.setAttribute('aria-describedby', preview.id);
     const destination = element('select', '');
     destination.append(new Option('Create new board', 'new'), new Option('Add to current board', 'current'));
+    if (previous?.destination) destination.value = previous.destination;
     if (resultContext.autoBoard) {
       const destinationLabel = element('label', 'Destination');
       destinationLabel.append(destination);
@@ -987,7 +996,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       const boardId = resultContext.autoBoard && destination.value === 'new' ? '' : resultContext.boardId;
       return { project, boardId };
     };
-    const eligible = () => checks.filter(check => !check.disabled).concat(result.summary ? [note] : []);
+    const includeNote = result.summary && !result.briefingSaved;
+    const eligible = () => checks.filter(check => !check.disabled).concat(includeNote ? [note] : []);
     selectAll.onchange = () => {
       for (const check of eligible()) check.checked = selectAll.checked;
       updatePreview();
@@ -1038,20 +1048,72 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       const check = element('input', '');
       check.type = 'checkbox';
       check.value = index;
+      check.dataset.draftRef = draft.ref;
       const target = draft.targetEvidenceId && getContext().project.evidence.find(item => item.id === draft.targetEvidenceId);
       const privateConflict = target && result.privateContext && !target.private;
       check.disabled = !draft.supported || privateConflict;
+      check.checked = !check.disabled && Boolean(previous?.selected.has(draft.ref));
       check.onchange = updatePreview;
       checks.push(check);
       label.append(check, document.createTextNode(draft.title));
       const kind = draft.targetEvidenceId ? 'Timeline correction' : draft.kind === 'event' ? 'New timeline event' : 'New evidence';
       row.append(element('small', kind), label, element('p', draft.date ? (draft.targetEvidenceId ? (draft.previousDate || 'Date unknown') + ' → ' : '') + draft.date + ' · ' + draft.text : draft.text));
       if (privateConflict) row.append(element('p', 'Private context cannot update a public event. Run again with public sources or use a private event.', 'gumshoe-warning'));
-      if (!draft.supported) row.append(element('p', 'Needs review · ' + draft.reason, 'gumshoe-warning'));
-      if (draft.citations.length) renderPassages(row, draft.citations, result.sources);
+      if (!draft.supported) {
+        const run = result;
+        const context = resultContext;
+        const currentProject = () => {
+          const { project, boardId } = getContext();
+          if (!review.contains(row) || result !== run || resultContext !== context || run.drafts[index] !== draft
+            || project.id !== context.caseId || boardId !== context.boardId) {
+            throw Error('Return to the original case and board to review this draft.');
+          }
+          return project;
+        };
+        const rerender = (message, selectedRef) => {
+          const state = reviewState(message);
+          if (selectedRef) state.selected.add(selectedRef);
+          renderReview(state);
+          const selected = [...review.querySelectorAll('[data-draft-ref]')].find(input => input.dataset.draftRef === selectedRef);
+          const focus = selected || review.querySelector('h3');
+          if (!selected) focus.tabIndex = -1;
+          focus.focus({ preventScroll: true });
+        };
+        const resolve = (action, fields) => {
+          const resolved = resolveWatsonDraft(currentProject(), run, index, { ...fields, action });
+          run.drafts[index] = resolved.draft;
+          run.sources = resolved.sources;
+          rerender(action === 'question' ? 'Open question ready to add.' : 'Reviewed draft ready to add.', draft.ref);
+        };
+        const project = getContext().project;
+        const sameCase = project.id === context.caseId;
+        const targets = !sameCase || draft.kind !== 'event' ? [] : project.evidence
+          .filter(item => item.type === 'event' && (!run.privateContext || item.private))
+          .map(item => ({ id: item.id, title: item.title, date: item.attributes?.dateStart || '' }));
+        row.append(renderWatsonDraftReview({ element, draft, reason: draft.reason,
+          passages: sameCase ? watsonDraftPassages(project, run, index) : [], targets,
+          findPassages: query => watsonDraftPassages(currentProject(), run, index, query),
+          onSave: fields => resolve('confirm', fields), onQuestion: fields => resolve('question', fields),
+          onDismiss() {
+            currentProject();
+            run.drafts.splice(index, 1);
+            run.connections = (run.connections || []).filter(link => link.from !== draft.ref && link.to !== draft.ref);
+            rerender('Draft dismissed.');
+          },
+        }));
+      } else if (draft.humanReview) {
+        row.append(element('p', draft.humanReview === 'open-question' ? 'Open question · Ready to add' : 'Reviewed · Ready to add'));
+      }
       if (draft.personDraft || draft.cardType === 'person') {
         const { project } = getContext();
-        const matches = gumshoePeopleMatches(project, draft);
+        const privateEvidence = result.privateContext || draft.citations.some(citation => {
+          const source = result.sources.find(item => item.id === citation.sourceId);
+          const stored = project.sources.find(item => item.id === source?.projectSourceId);
+          return source?.private || stored?.gumshoeJobPrivate || stored?.privateNoteId
+            || project.evidence.some(item => item.id === source?.evidenceId && item.private);
+        });
+        const allMatches = gumshoePeopleMatches(project, draft);
+        const matches = privateEvidence ? allMatches.filter(person => person.private) : allMatches;
         const selector = element('select', '');
         selector.setAttribute('aria-label', 'Action for ' + draft.title);
         if (matches.length > 1) selector.append(new Option('Choose a matching person or create a separate record', ''));
@@ -1060,7 +1122,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
           const placed = project.cards.some(card => card.boardId === resultContext.boardId && card.evidenceId === person.id);
           selector.append(new Option((placed ? 'Attach evidence to ' : 'Place existing person · ') + person.title, person.id));
         }
-        selector.value = draft.personEvidenceId || (draft.personChoice === 'new' ? 'new' : matches.length === 1 ? matches[0].id : matches.length > 1 ? '' : 'new');
+        selector.value = matches.some(person => person.id === draft.personEvidenceId) ? draft.personEvidenceId
+          : draft.personChoice === 'new' ? 'new' : matches.length === 1 ? matches[0].id : matches.length > 1 ? '' : 'new';
         const role = element('input', '');
         role.placeholder = 'Optional role in this investigation';
         role.setAttribute('aria-label', 'Role for ' + draft.title);
@@ -1075,11 +1138,12 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
           role.disabled = Boolean(draft.personEvidenceId);
         };
         if (matches.length > 1) row.append(element('p', 'Choose which Person record to use, or create a new card.', 'gumshoe-warning'));
+        if (matches.length < allMatches.length) row.append(element('p', 'Private context can only be added to a private Person record.', 'gumshoe-warning'));
         selector.onchange = () => { update(); updatePreview(); };
         update();
         row.append(selector, role);
         if (draft.aliases?.length) row.append(element('p', 'Aliases · ' + draft.aliases.join(', ')));
-      } else if (draft.kind !== 'event') {
+      } else if (draft.kind !== 'event' && draft.humanReview !== 'open-question') {
         const type = element('select', '');
         type.setAttribute('aria-label', 'Card type for ' + draft.title);
         type.append(...cardTypes.map(value => new Option(value[0].toUpperCase() + value.slice(1), value)));
@@ -1103,6 +1167,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         const name = element('input', '');
         name.maxLength = 80;
         name.value = link.label;
+        const savedLink = previous?.links.get(link);
+        if (savedLink) { name.value = savedLink.label; check.checked = savedLink.checked; }
         name.setAttribute('aria-label', 'Connection label');
         row.append(label, name, element('p', link.reason));
         graph.append(row);
@@ -1113,9 +1179,42 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       review.append(graph);
     }
     applyButton.type = 'button';
+    function reviewState(message) {
+      return { message, destination: destination.value, note: note.checked,
+        selected: new Set(checks.filter(check => check.checked && !check.disabled).map(check => check.dataset.draftRef)),
+        links: new Map(proposedLinks.map(({ link, check, name }) => [link, { label: name.value, checked: check.checked }])) };
+    }
+    function appendClaimsAction() {
+      const next = element('button', 'Develop claims from this evidence');
+      next.type = 'button';
+      next.onclick = () => {
+        switchTab('claims');
+        refreshContext();
+        question.focus();
+      };
+      review.append(next);
+    }
     applyButton.onclick = () => {
       try {
-        apply({ ...resultContext, newBoard: resultContext.autoBoard && destination.value === 'new' }, result, checks.filter(check => check.checked).map(check => Number(check.value)), note.checked, proposedLinks.filter(item => item.check.checked).map(({ link, name }) => ({ ...link, label: name.value.trim() || link.label })));
+        if (review.firstElementChild !== reviewTitle || !result) throw Error('Open the current review queue before applying drafts.');
+        const indices = checks.filter(check => check.checked && !check.disabled).map(check => Number(check.value));
+        const savedRefs = new Set(indices.map(index => result.drafts[index].ref));
+        const newBoard = resultContext.autoBoard && destination.value === 'new';
+        const boardId = apply({ ...resultContext, newBoard }, result, indices, note.checked, proposedLinks.filter(item => item.check.checked).map(({ link, name }) => ({ ...link, label: name.value.trim() || link.label })));
+        if (result.drafts.some(draft => !savedRefs.has(draft.ref))) {
+          const state = reviewState('Selected drafts saved. Remaining drafts are available below.');
+          result.drafts = result.drafts.filter(draft => !savedRefs.has(draft.ref));
+          result.connections = (result.connections || []).filter(link => !savedRefs.has(link.from) && !savedRefs.has(link.to)
+            && !state.links.get(link)?.checked);
+          result.briefingSaved ||= note.checked;
+          state.note = false;
+          if (newBoard && boardId) resultContext = { ...resultContext, boardId, autoBoard: false };
+          draftStatus = 'Selected drafts saved to the case.';
+          renderReview(state);
+          appendClaimsAction();
+          setStatus(draftStatus);
+          return;
+        }
         review.replaceChildren();
         result = null;
         draftReady = false;
@@ -1123,19 +1222,11 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         draftStatus = 'Selected drafts saved to the case.';
         find('[data-ready]').hidden = true;
         setStatus('Selected drafts saved to the case.');
-        const next = element('button', 'Develop claims from this evidence');
-        next.type = 'button';
-        next.onclick = () => {
-
-          switchTab('claims');
-          refreshContext();
-          question.focus();
-        };
-        review.append(next);
+        appendClaimsAction();
       } catch (failure) { error(failure.message); }
     };
     note.onchange = updatePreview;
-    if (result.summary) review.append(noteLabel);
+    if (includeNote) review.append(noteLabel);
     review.append(map, preview, applyButton);
     function selectCitedDrafts() {
       const { project, boardId } = previewProject();
@@ -1145,7 +1236,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       updatePreview();
     }
     destination.onchange = selectCitedDrafts;
-    if (resultContext.autoBoard) selectCitedDrafts();
+    if (resultContext.autoBoard && !previous) selectCitedDrafts();
     else updatePreview();
   }
   function renderBoardMap(host, cards, links) {

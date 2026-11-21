@@ -178,7 +178,10 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
     element('li', 'Connections proposes or reviews links between selected cards.'),
     element('li', 'Claims drafts evidence-backed claims or open hypotheses.'),
   );
-  nextSteps.append(paths, element('p', 'Use Review drafts to check citations and apply only the changes you choose.'));
+  nextSteps.append(paths,
+    element('p', 'Use Review drafts to check citations and apply only the changes you choose. Drafts you leave unselected stay in the current review queue.'),
+    element('p', 'For a blocked investigation draft, open Review blocked draft. Select an exact source passage and correct the draft, or choose Save as Open question or Dismiss draft.'),
+  );
   const briefings = section('Create a briefing', 'Choose Play briefing for a quick walkthrough of an answer. Choose Generate briefing to have the selected model draft slides and separate narration from the question, answer, and cited excerpts.');
   briefings.append(
     element('p', 'Review the draft and its citations. The opening cover shows the title and optional subtitle. Use Full screen to present it and CC to control captions during narration. Save briefing stores it in the case’s Briefings tab.'),

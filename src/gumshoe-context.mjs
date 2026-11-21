@@ -15,6 +15,7 @@ export function savedWebContext(source, isPrivate = false) {
   const current = publicLink(source?.url);
   const capture = current && source?.webCaptures?.findLast(item => !item.requestedUrl || current === item.requestedUrl);
   if (capture) return {title:capture.title,text:capture.text,projectSourceId:source.id,capturedAt:capture.capturedAt,
+    ...(/^[a-f0-9]{64}$/.test(capture.version) ? { version: capture.version } : {}),
     references:('Captured '+capture.capturedAt+' from '+capture.url).slice(0,600),
     private:Boolean(isPrivate || source.gumshoeJobPrivate || source.privateNoteId)};
 }
@@ -58,6 +59,7 @@ export function gumshoeContext({ project, boardId, selection, selectedKind }, sc
           snapshots.add(source.id);
           const references = { excerpt: 'Search excerpt · Article text unavailable', headline: 'Headline only · Article text unavailable' }[source.gumshoeCaptureKind];
           saved.push({ title: source.title, text: text.slice(0, 10000), projectSourceId: source.id, capturedAt,
+            ...(/^[a-f0-9]{64}$/.test(source.gumshoeVersion) ? { version: source.gumshoeVersion } : {}),
             ...(references ? { references } : {}), private: Boolean(item.private || privateSource) });
         }
       }

@@ -689,7 +689,8 @@ try {
   await panel.getByRole('button', { name: 'Review results' }).click();
   const personAction = panel.getByLabel('Action for Eleanor Hayes');
   await personAction.waitFor();
-  assert.match(await personAction.locator('option:checked').textContent(), /Attach evidence to Eleanor Hayes|Place existing person/);
+  assert.equal(await personAction.inputValue(), 'new');
+  await panel.getByText('Private context can only be added to a private Person record.', { exact: true }).waitFor();
   await panel.getByRole('checkbox', { name: 'Eleanor Hayes', exact: true }).check();
   await panel.getByRole('button', { name: 'Apply selected changes' }).click();
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Selected drafts saved to the case.');
