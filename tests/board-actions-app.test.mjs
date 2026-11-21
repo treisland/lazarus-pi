@@ -4,7 +4,10 @@ import fs from 'node:fs/promises';import os from 'node:os';import path from 'nod
 import {blankProject,card,addEvidence,reuseEvidence,captureView} from '../src/core.mjs';import {newConnection} from '../src/connectors.mjs';import {enterInvestigation} from './startup-helper.mjs';import {revealInspector} from './inspector-helper.mjs';import {mediaFixtures} from './media-fixtures.mjs';
 const require=createRequire(import.meta.url),root=await fs.mkdtemp(path.join(os.tmpdir(),'th-board-actions-')),dir=path.join(root,'project');await fs.mkdir(path.join(dir,'assets'),{recursive:true});const files=await mediaFixtures(path.join(dir,'assets')),p=blankProject('Direct board actions'),board=p.boards[0].id,source={id:crypto.randomUUID(),title:'Original photograph',kind:'image',asset:'assets/image.png',url:''};p.sources.push(source);
 p.boards[0].connectionLegend=[{name:'Supports',color:'#247665',style:'clean'}];
-const a=card('image',80,100);a.title='Warehouse photograph';a.color='#f2e0ae';a.width=380;a.height=330;a.sourceId=source.id;a.text='Original description';a.citations=[{sourceId:source.id,locator:'Original photograph'}];addEvidence(p,a,board);const b=card('note',260,190);b.title='Witness account';b.color='#c7ddeb';b.height=330;b.text='An account from the dock';addEvidence(p,b,board);const c=card('note',800,130);c.title='Station record';addEvidence(p,c,board);const other={id:crypto.randomUUID(),title:'Other board',folderId:null};p.boards.push(other);reuseEvidence(p,p.cards[0].evidenceId,other.id);const link=newConnection(board,a.id,c.id);link.label='supports';link.fromDetail={x:.2,y:.4};p.connections.push(link);p.cards[0].mediaFit={mode:'fill',x:.1,y:.7};p.views.push({id:crypto.randomUUID(),boardId:board,chapterId:p.chapters[0].id,title:'Saved stack',cardIds:[a.id,b.id,c.id],notes:'',reveal:false});captureView(p,p.views[0]);p.bookmarks=[{id:crypto.randomUUID(),title:'Dock bookmark',boardId:board,viewport:{x:60,y:80,zoom:.8},cardId:b.id}];await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(p));
+const a=card('image',80,100);a.title='Warehouse photograph';a.color='#f2e0ae';a.width=380;a.height=330;a.sourceId=source.id;a.text='Original description';a.citations=[{sourceId:source.id,locator:'Original photograph'}];addEvidence(p,a,board);const b=card('note',260,190);b.title='Witness account';b.color='#c7ddeb';b.height=330;b.text='An account from the dock';addEvidence(p,b,board);const c=card('note',800,130);c.title='Station record';addEvidence(p,c,board);const other={id:crypto.randomUUID(),title:'Other board',folderId:null};p.boards.push(other);reuseEvidence(p,p.cards[0].evidenceId,other.id);const link=newConnection(board,a.id,c.id);link.label='supports';link.fromDetail={x:.2,y:.4};p.connections.push(link);p.cards[0].mediaFit={mode:'fill',x:.1,y:.7};p.views.push({id:crypto.randomUUID(),boardId:board,chapterId:p.chapters[0].id,title:'Saved stack',cardIds:[a.id,b.id,c.id],notes:'',reveal:false});captureView(p,p.views[0]);p.bookmarks=[{id:crypto.randomUUID(),title:'Dock bookmark',boardId:board,viewport:{x:60,y:80,zoom:.8},cardId:b.id}];const localSection={id:crypto.randomUUID(),boardId:board,title:'Dock interviews',x:1100,y:300,width:500,height:300,collapsed:false};
+const remoteSection={...localSection,id:crypto.randomUUID(),boardId:other.id,collapsed:true};
+p.sections.push(localSection,remoteSection);
+await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(p));
 const env={...process.env,TH_TEST_DIR:dir,TH_TEST_USERDATA:path.join(root,'profile')};delete env.ELECTRON_RUN_AS_NODE;const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||require('electron'),args:process.env.TH_PACKAGED_EXE?[]:['.'],env,cwd:process.cwd()}),page=await app.firstWindow(),errors=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
 const node=id=>page.locator('[data-card="'+id+'"]'),menu=page.locator('#board-context-menu'),inline=page.locator('#board-inline-editor'),save=async()=>{await page.evaluate(()=>window.flushProject());return JSON.parse(await fs.readFile(path.join(dir,'project.json'),'utf8'));};
 const select=async(id,multi=false)=>{await node(id).focus();await page.keyboard.press(multi?'Shift+Enter':'Enter');};const context=async id=>{await node(id).focus();await page.keyboard.press('Shift+F10');await menu.waitFor({state:'visible'});};const action=async(group,name)=>{if(group)await menu.getByRole('menuitem',{name:group,exact:true}).click();await menu.getByRole('menuitem',{name,exact:true}).click();};
@@ -118,5 +121,23 @@ try{
  assert.notEqual(await camera(),beforeFit);
  console.log('PASS fitting connected cards frames direct links, preserves unrelated cards and layout, and restores the camera');
 
+
+ const previousCamera=await camera();
+ await page.keyboard.press('Control+Shift+p');
+ await palette.getByRole('searchbox').fill('dock interviews');
+ assert.equal(await palette.getByRole('button',{name:/Dock interviews/}).count(),2);
+ await palette.getByRole('searchbox').fill('other board dock interviews');
+ await page.keyboard.press('Enter');
+ const remoteHeading=page.locator('[data-select-section="'+remoteSection.id+'"]');
+ assert(await remoteHeading.evaluate(node=>node===document.activeElement&&node.getAttribute('aria-pressed')==='true'));
+ assert(await page.locator('[data-section="'+remoteSection.id+'"]').evaluate(node=>node.classList.contains('collapsed')&&node.getBoundingClientRect().width>0));
+ assert.notEqual(await camera(),previousCamera);
+ await page.keyboard.press('Alt+ArrowLeft');
+ assert.equal(await camera(),previousCamera);
+ assert.equal(await remoteHeading.count(),0);
+ await page.keyboard.press('Alt+ArrowRight');
+ assert(await remoteHeading.isVisible());
+ assert.deepEqual((await save()).sections,beforeFitSave.sections);
+ console.log('PASS section palette search disambiguates boards, focuses a collapsed section and supports Back and Forward');
 
 }catch(error){console.log('RENDERER',errors);await page.screenshot({path:'test-results/board-actions-failure.png'});throw error;}finally{await app.close();}

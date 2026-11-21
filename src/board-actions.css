@@ -51,12 +51,12 @@ body[data-workspace-theme] #viewport .evidence-card .pin[data-pin]:before{displa
 .board-inspection small { color: var(--muted); overflow-wrap: anywhere; }
 .board-inspection-content button { display: block; width: 100%; margin-top: 6px; text-align: start; }
 .board-inspection button:focus-visible, #cards-layer [data-card]:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
-#cards-layer .board-destination { outline: 3px solid var(--accent); outline-offset: 3px; }
+#cards-layer .board-destination, #sections-layer .board-destination { outline: 3px solid var(--accent); outline-offset: 3px; }
 .board-destination-path, .board-fit-path { fill: none; stroke: var(--accent); stroke-width: 4; vector-effect: non-scaling-stroke; pointer-events: none; }
 #cards-layer .board-fit-card { outline: 3px solid var(--accent); outline-offset: 3px; }
 @keyframes board-inspection-in { from { opacity: 0; } to { opacity: 1; } }
 @media (forced-colors: active) {
- #cards-layer .board-destination { outline-color: Highlight; }
+ #cards-layer .board-destination, #sections-layer .board-destination { outline-color: Highlight; }
  .board-destination-path, .board-fit-path { stroke: Highlight; }
  #cards-layer .board-fit-card { outline-color: Highlight; }
 }

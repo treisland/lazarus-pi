@@ -34,7 +34,7 @@ import {mountTimeline} from './timeline-ui.mjs';
 import {applyClaimBranches, connectionClaimIds, planClaimBranches, renameConnectionClaims, CLAIM_CERTAINTIES, updateClaim,removeClaim,newClaim,addClaim} from './relationship-claims.mjs';
 import {mountBoardActions} from './board-actions-ui.mjs';
 import {mountBoardNavigation} from './board-navigation.mjs';
-import {stackedCards,mediaReplacementImpact,replaceEvidenceMedia} from './board-actions-model.mjs';
+import {fitCamera,stackedCards,mediaReplacementImpact,replaceEvidenceMedia} from './board-actions-model.mjs';
 import {mountWorkspaceAppearance} from './workspace-appearance-ui.mjs';
 import {mountInterfaceZoom} from './interface-zoom.mjs';
 import {applyWorkspaceCardTreatment} from './workspace-appearance.mjs';
@@ -2222,6 +2222,24 @@ function takeCanonicalNote(evidenceId){const e=project.evidence.find(e=>e.id===e
 function confirmDeleteEvidence(id){if(id&&confirm(deletionSummary(project,id)))mutate(()=>{deleteEvidence(project,id);selection=[];voiceNotes.close();});}
 function noteForEvidence(id){const c=resolvedCard(project,id);if(!c)return;const source=project.sources.find(s=>s.id===c.sourceId),citation=c.citations.find(ci=>ci.sourceId===source?.id),player=$('[data-card="'+id+'"] audio, [data-card="'+id+'"] video');notesWorkspace.takeNote({evidenceId:c.evidenceId,...(source?{sourceId:source.id}:{}),...(citation?.page?{page:citation.page}:{}),...(Number.isFinite(player?.currentTime)?{start:player.currentTime}:Number.isFinite(citation?.start)?{start:citation.start,end:citation.end}:{})},c.title,c.boardId);}
 const bookmarkHost=document.createElement('div');bookmarkHost.id='bookmark-nav';$('#section-nav').after(bookmarkHost);
+function jumpSection(id,{focusHeading=false}={}){
+ const section=project.sections.find(item=>item.id===id);
+ if(!section)return;
+ rememberLocation();
+ const crossBoard=mode!=='research'||panel!=='board'||activeBoardId!==section.boardId;
+ activeBoardId=section.boardId;mode='research';panel='board';
+ bulkBranchIds=[];bulkClaimId='';selection=[id];selectedKind='section';
+ renderAll();
+ const bounds=section.collapsed?{...section,width:Math.min(section.width,300),height:68}:section;
+ const host=$('#viewport'),next=fitCamera([bounds],host.clientWidth,host.clientHeight);
+ if(next){
+  boardMotion.move(next,{crossBoard});
+  if(zoomControlsFrame)renderBoard();
+ }
+ markBoardDestination(id);
+ if(focusHeading)$('[data-select-section="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});
+ finishLocation();
+}
 function jumpBookmark(b){
  rememberLocation();
  const crossBoard=mode!=='research'||panel!=='board'||activeBoardId!==b.boardId;
@@ -2295,7 +2313,11 @@ document.addEventListener('click',e=>run(async()=>{
  if(b.dataset.relink){await persist();const r=await window.desktop.relinkSource(b.dataset.relink);if(r){assetCache.delete(b.dataset.relink);sourceLibrary.refresh(b.dataset.relink);renderInspector();toast('Linked source updated.');}return;}
  if(b.dataset.openSource){await persist();await window.desktop.openSource(b.dataset.openSource);return;}
  if(b.dataset.sourceCard){await addSourceCard(b.dataset.sourceCard,$('#source-board-destination')?.value||activeBoardId);return;}
- if(b.dataset.jump){if((e.ctrlKey||e.metaKey)&&panel==='board'&&mode==='research'){toggleBulkItem(b);return;}rememberLocation();const s=project.sections.find(s=>s.id===b.dataset.jump);mode='research';panel='board';select(s.id,'section');renderAll();const r=$('#viewport').getBoundingClientRect();viewport.x=r.width/2-(s.x+s.width/2)*viewport.zoom;viewport.y=r.height/2-(s.y+s.height/2)*viewport.zoom;transformWorld();return;}
+ if(b.dataset.jump){
+  if((e.ctrlKey||e.metaKey)&&panel==='board'&&mode==='research')toggleBulkItem(b);
+  else jumpSection(b.dataset.jump);
+  return;
+ }
  if(b.dataset.renameChapter){const ch=project.chapters.find(c=>c.id===b.dataset.renameChapter);const r=await form('Rename chapter',[{name:'title',label:'Chapter title',value:ch.title,required:true}]);if(r)mutate(()=>ch.title=r.title);return;}
  if(b.dataset.removeCitation!==undefined){const s=selected();mutate(()=>s.citations.splice(Number(b.dataset.removeCitation),1));return;}
  const action=b.dataset.action?.replace(/^inline-/,'');
@@ -2844,7 +2866,7 @@ function markBoardDestination(id){
  clearTimeout(destinationTimer);
  destinationMarker?.remove();
  $$('.board-destination').forEach(node=>node.classList.remove('board-destination'));
- const node=id?boardCardNode(id):null;
+ const node=id?(boardCardNode(id)||$('#sections-layer [data-section="'+CSS.escape(id)+'"]')):null;
  if(node)node.classList.add('board-destination');
  else{
   destinationMarker=document.createElement('span');
@@ -3280,10 +3302,16 @@ const commandGroups={
   command('Watson guide',()=>run(()=>window.desktop.openResearchURL('https://github.com/treisland/lazarus-pi/blob/feature/workspace-command-menu/docs/gumshoe-milestones.md')))
  ]
 };
-workspaceCommands=mountWorkspaceCommands({groups:commandGroups,paletteItems:()=>[
+workspaceCommands=mountWorkspaceCommands({groups:commandGroups,paletteItems:()=>{
+ const boards=new Map(project.boards.map(board=>[board.id,board.title]));
+ return [
  ...project.boards.map(board=>({...command(board.title,()=>switchBoard(board.id)),group:'Boards'})),
- ...(project.bookmarks||[]).map(bookmark=>({...command(bookmark.title,()=>jumpBookmark(bookmark)),group:'Bookmarks'}))
- ],viewMenu,helpMenu:$('#help-menu'),helpButton:$('#help-menu-button'),available:()=>hasWorkspace&&!deskOpen});
+ ...(project.bookmarks||[]).map(bookmark=>({...command(bookmark.title,()=>jumpBookmark(bookmark)),group:'Bookmarks'})),
+ ...project.sections.map(section=>({
+  ...command(section.title+' · '+boards.get(section.boardId),()=>jumpSection(section.id,{focusHeading:true})),group:'Sections'
+ }))
+ ];
+ },viewMenu,helpMenu:$('#help-menu'),helpButton:$('#help-menu-button'),available:()=>hasWorkspace&&!deskOpen});
 
 const compactZoom=matchMedia('(max-width: 800px)');
 const zoomMenu=interfaceZoom.menu;
