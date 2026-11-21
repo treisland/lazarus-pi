@@ -1,12 +1,12 @@
 import {fitCamera} from './board-actions-model.mjs';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
-export function mountBoardNavigation({host,getItems,getSelection,getCamera,setCamera,getContext,onJump,onReturn}){
+export function mountBoardNavigation({host,getItems,getSelection,getCamera,setCamera,moveCamera,getContext,onJump,onReturn}){
  let previous=null,fittedSelection=null,frame=0,lastContext='',open=localStorage.getItem('th-board-minimap')==='true',autoCollapsed=false,gesture=null;
  const fit=el('button','Fit selection'),back=el('button','Return view');fit.id='fit-selection';fit.setAttribute('aria-keyshortcuts','F');fit.title='Fit selected cards (F)';back.id='return-board-view';back.title='Return to the camera before focus';host.querySelector('.zoom-controls').prepend(fit,back);
  const map=el('aside');map.id='board-minimap';map.setAttribute('aria-label','Board overview');const toggle=el('button','▧ Board overview');toggle.setAttribute('aria-expanded',String(open));const body=el('div'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 220 150');svg.setAttribute('role','group');svg.setAttribute('tabindex','0');svg.setAttribute('aria-label','Board minimap. Click to focus; drag the viewport rectangle to pan. Arrow keys pan the board; Fit board and Fit selection frame evidence.');body.append(svg);map.append(toggle,body);host.append(map);
  function applyOpen(){body.hidden=!open;toggle.setAttribute('aria-expanded',String(open));host.classList.toggle('minimap-open',open);schedule();}toggle.onclick=()=>{open=!open;autoCollapsed=false;localStorage.setItem('th-board-minimap',String(open));applyOpen();};
  function syncContext(){const context=getContext();if(context!==lastContext){previous=fittedSelection=null;lastContext=context;itemsDirty=shapesDirty=true;}}
- function fitItems(ids,{toggle=false,extraBounds=[],applyCamera=setCamera}={}){
+ function fitItems(ids,{toggle=false,extraBounds=[]}={}){
   syncContext();
   const items=getItems().filter(item=>ids.has(item.id));
   const key=items.map(item=>item.id).sort().join(',');
@@ -18,7 +18,7 @@ export function mountBoardNavigation({host,getItems,getSelection,getCamera,setCa
   if(toggle)previous??={...current};
   else if(changed)previous={...current};
   fittedSelection=key;
-  if(changed)applyCamera(next);
+  if(changed)moveCamera(next);
   schedule();
  }
  function fitSelection(options){fitItems(new Set(getSelection()),options);}
@@ -27,7 +27,7 @@ export function mountBoardNavigation({host,getItems,getSelection,getCamera,setCa
   if(!previous)return;
   const next=previous;
   previous=fittedSelection=null;
-  setCamera(next);onReturn();schedule();
+  moveCamera(next);onReturn();schedule();
  }
  fit.onclick=()=>fitSelection();back.onclick=returnView;
  let geometry=null,cachedItems=[],itemsDirty=true,shapesDirty=true,viewportRect=null;

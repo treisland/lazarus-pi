@@ -34,9 +34,24 @@ const latest = {
   ...earlier, hash: 'latest-capture-hash', at: '2025-11-21T12:00:00.000Z',
   text: 'The hearing now takes place on December 3.',
 };
+const otherJobNotice = {
+  ...earlier, hash: 'other-job-capture-hash', at: '2025-11-22T12:00:00.000Z', private: false,
+  text: 'The public notice lists a separate hearing on December 10.',
+};
 for (const capture of [earlier, latest]) {
   recordJobRun(job, { captures: [capture], checked: 1, errors: [] }, Date.parse(capture.at));
 }
+recordJobRun(analysis, { captures: [otherJobNotice], checked: 1, errors: [] }, Date.parse(otherJobNotice.at));
+const unrelated = newJob({
+  title: 'Unselected notice', goal: 'Track a separate hearing.', task: 'capture', output: ['capture'], schedule: { kind: 'manual' },
+  resources: [{ kind: 'text', title: 'Unselected notice', value: 'Track a separate hearing.' }],
+});
+jobsState(project).jobs.push(unrelated);
+const unselectedNotice = {
+  ...otherJobNotice, hash: 'unselected-capture-hash', at: '2025-11-23T12:00:00.000Z',
+  text: 'The unselected job captured a separate version.',
+};
+recordJobRun(unrelated, { captures: [unselectedNotice], checked: 1, errors: [] }, Date.parse(unselectedNotice.at));
 
 let app;
 try {
@@ -64,14 +79,30 @@ try {
   await page.waitForFunction(() => !document.body.classList.contains('case-desk-open'));
   await page.locator('[data-panel=research-hub]').click();
   const workspace = page.locator('#gumshoe-jobs');
-  await workspace.getByRole('button', { name: 'Review', exact: true }).click();
+  const panel = page.locator('#gumshoe-panel');
+  const attached = panel.locator('[data-composer-attachments]');
+  await workspace.getByRole('checkbox', { name: 'Select Council notice for review', exact: true }).check();
+  await workspace.getByRole('checkbox', { name: 'Select Analyze council notice for review', exact: true }).check();
+  await workspace.getByRole('button', { name: 'Review 2 selected jobs', exact: true }).click();
   const detail = workspace.locator('[data-capture-key]');
-  await detail.getByLabel('Captured version').selectOption({ index: 1 });
+  const scope = workspace.getByLabel('Filter by job');
+  assert.equal(await scope.locator('option:checked').innerText(), 'Selected jobs (2)');
+  const rowsForCapture = workspace.locator('.research-capture-list').getByRole('button', { name: /Permit notice/ });
+  assert.equal(await rowsForCapture.count(), 2);
+  await rowsForCapture.filter({ hasText: 'Analyze council notice' }).click();
+  await workspace.getByText('More actions', { exact: true }).click();
+  await workspace.getByRole('button', { name: 'Ask Watson', exact: true }).click();
+  await attached.getByText('Permit notice', { exact: true }).waitFor();
+  assert.match(await attached.innerText(), /2025-11-22.*other-job-capture-hash/);
+  await panel.getByRole('button', { name: 'Close Watson' }).click();
+
+  await rowsForCapture.filter({ hasText: 'Council notice', hasNotText: 'Analyze council notice' }).click();
+  const versions = detail.getByLabel('Captured version');
+  await versions.selectOption({ index: 1 });
+  const selectedVersion = await versions.inputValue();
   await workspace.getByText('More actions', { exact: true }).click();
   await workspace.getByRole('button', { name: 'Ask Watson', exact: true }).click();
 
-  const panel = page.locator('#gumshoe-panel');
-  const attached = panel.locator('[data-composer-attachments]');
   await attached.getByText('Permit notice', { exact: true }).waitFor();
   assert.match(await attached.innerText(), /Private.*2025-11-20.*earlier-capture-hash/);
   assert.equal(await app.evaluate(() => globalThis.researchWatsonRequests.length), 0);
@@ -87,6 +118,8 @@ try {
   assert.equal(request.privateContext, true);
   assert.deepEqual(request.urls, []);
   await panel.getByRole('button', { name: 'Close Watson' }).click();
+  assert.equal(await scope.locator('option:checked').innerText(), 'Selected jobs (2)');
+  assert.equal(await versions.inputValue(), selectedVersion);
 
   const commands = page.getByRole('navigation', { name: 'Workspace commands' });
   await commands.getByText('Case', { exact: true }).click();

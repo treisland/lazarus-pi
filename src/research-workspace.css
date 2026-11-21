@@ -118,6 +118,35 @@ body.research-hub-open :is(#breadcrumb, #panel-subtitle, #evidence-header-option
   scrollbar-gutter: stable;
 }
 .research-queue .watson-job-filters { margin-block: 0; }
+.research-job-multi,
+.research-job-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.research-job-multi[hidden], .research-job-multi > [hidden] { display: none; }
+.research-job-multi label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.research-job-multi input {
+  order: -1;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.watson-job-name:has(.research-job-checkbox) {
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 7px;
+}
+.watson-job-name .research-job-checkbox {
+  grid-row: 1 / 3;
+  align-self: start;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
 .research-queue .watson-jobs-toolbar { margin-block: 0; }
 .research-queue .research-queue-filters {
   display: grid;

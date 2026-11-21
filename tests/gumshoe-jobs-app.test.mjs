@@ -179,15 +179,14 @@ try {
   await transcriptJob.getByRole('button', { name: /Resume schedule for/ }).waitFor();
   await transcriptJob.getByRole('button', { name: /Resume schedule for/ }).click();
   await transcriptJob.getByRole('button', { name: /Pause schedule for/ }).waitFor();
-  await transcriptJob.locator('summary').click();
-  await transcriptJob.getByRole('button', { name: 'Archive job' }).click();
+  const archiveTranscriptJob = jobs.locator('.gumshoe-job-detail').getByRole('button', { name: 'Archive job' });
+  await archiveTranscriptJob.click();
   await jobs.getByRole('button', { name: 'Archived (1)', exact: true }).waitFor();
   assert.equal(await transcriptJob.getByRole('button', { name: /Run now/ }).count(), 0);
   await transcriptJob.locator('summary').click();
   await transcriptJob.getByRole('button', { name: 'Restore job' }).click();
   await transcriptJob.getByRole('button', { name: /Resume schedule for/ }).waitFor();
-  await transcriptJob.locator('summary').click();
-  await transcriptJob.getByRole('button', { name: 'Archive job' }).click();
+  await archiveTranscriptJob.click();
   await transcriptJob.locator('summary').click();
   page.once('dialog', dialog => dialog.dismiss());
   await transcriptJob.getByRole('button', { name: 'Delete permanently' }).click();

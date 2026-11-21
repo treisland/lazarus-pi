@@ -45,6 +45,7 @@ function runFixture(job, captures, at) {
 
 const county = addCaptureJob('County notices', true);
 const council = addCaptureJob('Council hearings', false);
+const appeals = addCaptureJob('Permit appeals', false);
 runFixture(county, [
   capture(county, 1, register, previousPassage, oldDate),
   capture(county, 2, 'Earlier permit notice', 'This first run had a separate permit notice.', oldDate),
@@ -57,8 +58,12 @@ runFixture(county, [
 ], latestDate);
 runFixture(council, [
   capture(council, 1, 'Register cited in the hearing', 'The council referred to the same URL in its hearing.', latestDate),
-  ...Array.from({ length: 15 }, (_, index) =>
-    capture(council, index + 100, 'Council record ' + (index + 1), 'Council record awaiting review.', latestDate)),
+  ...Array.from({ length: 14 }, (_, index) =>
+    capture(council, index + 100, index ? 'Council record ' + (index + 1) : 'County filing 3',
+      'Council record awaiting review.', latestDate)),
+], latestDate);
+runFixture(appeals, [
+  capture(appeals, 999, 'Appeal hearing notice', 'The permit appeal has a separate hearing.', latestDate),
 ], latestDate);
 county.nextRunAt = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
 
@@ -107,6 +112,38 @@ try {
 
   await hub.getByRole('button', { name: 'Back to jobs' }).click();
   const job = hub.locator('.gumshoe-job-list article').filter({ hasText: 'County notices' });
+  const countyCheck = hub.getByRole('checkbox', { name: 'Select County notices for review' });
+  const councilCheck = hub.getByRole('checkbox', { name: 'Select Council hearings for review' });
+  const appealsCheck = hub.getByRole('checkbox', { name: 'Select Permit appeals for review' });
+  await hub.getByRole('button', { name: 'Council hearings', exact: true }).click();
+  await countyCheck.check();
+  await councilCheck.check();
+  await hub.getByRole('button', { name: 'Review 2 selected jobs', exact: true }).click();
+  assert.equal(await queue.getByRole('button').count(), 34);
+  assert.equal(await queue.getByRole('button', { name: /Appeal hearing notice/ }).count(), 0);
+  await queue.getByRole('button', { name: /County filing 3 Council hearings/ }).click();
+  await detail.getByText('Council record awaiting review.').first().waitFor();
+  await queue.getByRole('button', { name: /County filing 3 County notices/ }).click();
+  await detail.getByText('County filing awaiting review.').first().waitFor();
+  await jobFilter.selectOption({ label: 'All jobs' });
+  assert.equal(await queue.getByRole('button').count(), 35);
+  await jobFilter.selectOption({ label: 'Selected jobs (2)' });
+  assert.equal(await queue.getByRole('button').count(), 34);
+  await hub.getByRole('button', { name: 'Back to jobs' }).click();
+  await hub.locator('.gumshoe-job-detail').getByRole('heading', { name: 'Council hearings', exact: true }).waitFor();
+  assert.equal(await countyCheck.isChecked(), true);
+  assert.equal(await councilCheck.isChecked(), true);
+  assert.equal(await appealsCheck.isChecked(), false);
+  await hub.getByRole('button', { name: 'Clear selection' }).click();
+  assert.equal(await countyCheck.isChecked(), false);
+  assert.equal(await councilCheck.isChecked(), false);
+  const allCheck = hub.getByRole('checkbox', { name: 'Select all visible jobs with findings' });
+  await allCheck.check();
+  assert.equal(await appealsCheck.isChecked(), true);
+  await allCheck.uncheck();
+  assert.equal(await appealsCheck.isChecked(), false);
+
+  await job.getByRole('button', { name: 'County notices', exact: true }).click();
   const latest = hub.locator('.watson-latest-run').getByRole('button', { name: 'Review latest run (18)', exact: true });
   await latest.click();
   assert.equal(await jobFilter.inputValue(), county.id);
@@ -140,6 +177,23 @@ try {
   assert.equal(await queue.getByRole('button').count(), 17);
   await hub.getByRole('button', { name: 'Back to jobs' }).click();
   await hub.locator('.gumshoe-job-detail').getByRole('heading', { name: 'County notices', exact: true }).waitFor();
+  await hub.getByRole('button', { name: 'Permit appeals', exact: true }).click();
+  const archive = hub.locator('.gumshoe-job-detail').getByRole('button', { name: 'Archive job', exact: true });
+  let warning;
+  page.once('dialog', async dialog => {
+    warning = dialog.message();
+    await dialog.dismiss();
+  });
+  await archive.click();
+  assert.match(warning, /1 source is awaiting review/);
+  await appealsCheck.waitFor();
+  page.once('dialog', dialog => dialog.accept());
+  await archive.click();
+  const archivedJob = hub.locator('.gumshoe-job-list article').filter({ hasText: 'Permit appeals' });
+  await archivedJob.getByRole('button', { name: 'Review 1', exact: true }).waitFor();
+  await archivedJob.locator('summary').click();
+  await archivedJob.getByRole('button', { name: 'Restore job', exact: true }).click();
+  await appealsCheck.waitFor();
   await page.evaluate(() => window.flushProject());
   const saved = JSON.parse(await readFile(file, 'utf8'));
   const savedRegister = saved.sources.filter(source => source.title === register);
@@ -147,7 +201,7 @@ try {
   assert.match(savedRegister[0].description, /December 3/);
   assert.equal(saved.sources.length, 1, 'Mark reviewed should not save a source');
   assert.deepEqual(errors, []);
-  console.log('PASS Research workspace handles a 35-source queue, versions, one preview, filtered review, save and advance');
+  console.log('PASS Research workspace handles 35 sources, multi-job and run filters, version review, save and advance, and visible archive');
 } finally {
   await app?.close();
   await rm(root, { recursive: true, force: true });

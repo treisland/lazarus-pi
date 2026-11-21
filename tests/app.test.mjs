@@ -80,6 +80,11 @@ try{
   await view.locator(':scope > summary').click();
   assert.equal(await view.getByRole('button',{name:'Dark mode',exact:true}).getAttribute('aria-pressed'),'false');
   assert(await view.getByRole('button',{name:'Reduce motion',exact:true}).isVisible());
+  const viewFont = locator => locator.evaluate(node => getComputedStyle(node).fontSize);
+  const commandFont = await viewFont(view.getByRole('button',{name:'Toggle navigation',exact:true}));
+  for(const name of ['Dark mode','Appearance…','Reduce motion']){
+   assert.equal(await viewFont(view.getByRole('button',{name,exact:true})),commandFont);
+  }
   await view.getByRole('button',{name:'Appearance…',exact:true}).click();
   const settings=page.locator('#workspace-appearance-dialog');
   assert.equal(await settings.getByRole('combobox',{name:'Interface zoom',exact:true}).inputValue(),'125');

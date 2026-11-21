@@ -53,6 +53,10 @@ export async function boardControl(page, selector, surface) {
  return page.locator(selector);
 }
 
+export async function waitForBoardMotion(page) {
+ await page.waitForFunction(()=>document.querySelector('#world').getAnimations().length===0);
+}
+
 export async function openEvidencePlacement(page,cardId){
  await page.locator('[data-board-appearance="'+cardId+'"] [data-select-evidence]').click();
  const placement=page.locator('#inspector [data-jump-card="'+cardId+'"]');

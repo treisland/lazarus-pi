@@ -14,7 +14,9 @@ From **Case → Settings…**, choose **Research provider settings…**. Select 
 
 ## Run and manage jobs
 
-In **Research → Jobs**, select a job to see its latest outcome, issues, and earlier runs. Use **Run now** for a manual check. Scheduled jobs can be paused and resumed from the list. An archived job keeps its history and findings. Restore it from **Archived** before using it again. Permanent deletion is available in that filter and removes job history and findings. Sources and evidence already saved to the case remain available.
+In **Research → Jobs**, select a job to see its latest outcome, issues, and earlier runs. Use **Run now** for a manual check. Scheduled jobs can be paused and resumed from the list.
+
+Use **Archive job** beside **Edit job** in the selected job’s details. Confirm the archive if findings are still pending. The job keeps its history and findings. In the **Archived** filter, use the job’s **More actions** menu to choose **Restore job** or **Delete permanently**. Permanent deletion removes the job’s history and findings. Sources and evidence already saved to the case remain available.
 
 Capture jobs collect pages, feeds, and text. For model-assisted work, open **Edit job → Analyze with Watson**, choose the outputs, and select a model. The selected model receives the captured material and included case context. Clear **Enable Watson AI** in **Case → Settings…** to turn Watson off. Jobs configured to use an AI model wait until Watson is enabled again. [Job setup and run details](gumshoe-jobs.md)
 
@@ -24,3 +26,7 @@ Capture jobs collect pages, feeds, and text. For model-assisted work, open **Edi
 2. Select a source. Check **What changed**, or **Captured excerpt** for a first capture. Use **Captured version** to switch snapshots and **Read captured text** to inspect the selected snapshot in full. Use the job and run filters to narrow the pending queue.
 3. **Save to Sources** keeps the chosen snapshot in the case. **Mark reviewed** acknowledges the latest capture. A source stays in the queue while it has pending proposals. **More actions → Attach to existing evidence** adds a citation. Check Watson’s cited passage before choosing the proposed edit or **Dismiss proposal**.
 4. With Watson enabled, use **More actions → Ask Watson** to stage the selected version. Check the destination model and remove any unwanted attachments in Watson before sending. [Watson usage guide](gumshoe-milestones.md)
+
+### Review several jobs together
+
+In **Research → Jobs**, check the boxes beside jobs with findings. **Select all visible jobs with findings** adds the jobs shown by the current Jobs filter. Choose **Review 2 selected jobs**, or the equivalent for your selection, to open one queue. **Filter by job** shows **Selected jobs (2)** and lets you switch to a single job or **All jobs**. Use **Back to jobs** to return with the still-pending selections checked. **Clear selection** clears the checked jobs.

@@ -13,9 +13,17 @@
 }
 #workspace-commands>details:not([open])>.workspace-command-list{display:none}
 #help-menu{min-width:225px}
+.workspace-command,
+#workspace-view-menu > .workspace-command-list > :is(#theme, #appearance-settings, #motion) {
+ font-size:12px;
+}
+#workspace-view-menu > .workspace-command-list > :is(#theme, #appearance-settings, #motion) {
+ min-height:0;
+ padding:7px 8px;
+}
 .workspace-command{
  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 12px;width:100%;padding:7px 8px;
- text-align:left;font-size:12px;border:0;background:transparent;
+ text-align:left;border:0;background:transparent;
 }
 .workspace-command kbd{color:var(--muted)}
 .workspace-command[aria-disabled=true]{color:var(--muted);cursor:default}
