@@ -219,11 +219,56 @@
   padding: 10px;
   margin-block: 10px;
 }
+#gumshoe-panel .watson-briefing button {
+  color: #f7ecda;
+  background: #262c33;
+  border-color: #666b73;
+}
+#gumshoe-panel .watson-briefing button:hover:not(:disabled) { background: #363e47; }
 .watson-stage {
   background: radial-gradient(ellipse at top right, #60462e, #20242b 72%);
   border-radius: 6px;
   padding: 12px;
 }
+.watson-composition { display: grid; gap: 14px; align-items: start; width: 100%; }
+.watson-exhibit {
+  min-width: 0;
+  background: #181d23;
+  border: 1px solid #66605a;
+  border-radius: 6px;
+  padding: clamp(10px, 1.8vw, 24px);
+  overflow-wrap: anywhere;
+}
+.watson-exhibit-image {
+  display: block;
+  width: 100%;
+  max-height: min(48vh, 560px);
+  object-fit: contain;
+  background: #101215;
+  border-radius: 4px;
+}
+.watson-exhibit-footer, .watson-exhibit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.watson-exhibit-footer { margin-block: 6px; }
+.watson-exhibit-row { justify-content: flex-start; padding-block: 4px; }
+.watson-excerpt {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-inline-start: 3px solid #eab265;
+  max-height: 15rem;
+  overflow: auto;
+}
+.watson-excerpt:where(blockquote) { font: 1.05rem/1.5 Georgia, serif; }
+.watson-excerpt:where(pre) { background: #101215; counter-reset: lines; }
+.watson-code-line { display: block; counter-increment: lines; min-height: 1lh; }
+.watson-code-line::before { content: counter(lines); display: inline-block; width: 3ch; color: #a5abb4; user-select: none; }
+.watson-code-token { color: #fbc47a; }
+.watson-source-reference { margin-top: 10px; }
 .watson-card {
   background: #fbefdb;
   color: #201b16;
@@ -235,6 +280,7 @@
 }
 .watson-frame { animation: watson-enter 220ms ease-out both; }
 .watson-frame p { font: 600 1.25rem/1.35 Georgia, serif; margin: 8px 0 0; }
+.watson-frame p.watson-context { font: 400 1rem/1.5 Georgia, serif; }
 .watson-label { font-size: .73rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .watson-caption { background: #101215; color: #fff; text-align: center; padding: 6px; margin: 8px 0 0; }
 .watson-controls, .watson-timeline { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-block: 5px; }
@@ -242,6 +288,8 @@
 #gumshoe-panel .watson-timeline button { min-height: 26px; padding: 0; border-color: #777c84; }
 #gumshoe-panel .watson-timeline button[aria-current=true],
 #gumshoe-panel .watson-controls button[aria-pressed=true] { background: #fbc47a; color: #211406; border-color: #fbc47a; }
+#gumshoe-panel .watson-timeline button[aria-current=true]:hover,
+#gumshoe-panel .watson-controls button[aria-pressed=true]:hover:not(:disabled) { background: #ffdbab; }
 .watson-status:empty { display: none; }
 .watson-sources { margin-block: 8px; }
 .watson-sources summary { cursor: pointer; }
@@ -265,23 +313,29 @@
   padding: clamp(12px, 4vw, 48px);
   border: 0;
   border-radius: 0;
-  min-height: 100%;
-  overflow: auto;
+  height: 100%;
+  overflow: hidden;
 }
 .watson-fullscreen[open] .watson-stage {
-  flex: 1 0 auto;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  padding: clamp(12px, 4vw, 48px);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(12px, 3vw, 40px);
 }
-.watson-fullscreen[open] .watson-card {
-  box-sizing: border-box;
-  width: min(100%, 65rem);
-  padding: clamp(16px, 4vw, 52px);
+.watson-fullscreen[open] .watson-dock { flex: 0 0 auto; }
+.watson-fullscreen[open] .watson-composition {
+  max-width: 96rem;
+  margin-inline: auto;
 }
-.watson-fullscreen[open] .watson-frame p { font-size: clamp(1.5rem, 3.4vw, 3.5rem); }
-.watson-fullscreen[open] .watson-caption { max-width: min(100%, 65rem); font-size: clamp(1rem, 1.6vw, 1.4rem); }
+.watson-fullscreen[open] .watson-card { padding: clamp(16px, 3vw, 40px); }
+.watson-fullscreen[open] .watson-frame p { font-size: clamp(1.5rem, 2.7vw, 3rem); }
+.watson-fullscreen[open] .watson-frame p.watson-context { font-size: clamp(1rem, 1.45vw, 1.4rem); }
+.watson-fullscreen[open] .watson-caption { font-size: clamp(1rem, 1.35vw, 1.3rem); max-height: 18vh; overflow: auto; }
+@media (min-width: 820px) {
+  .watson-fullscreen[open] .watson-composition:has(.watson-exhibit:not([hidden])) {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  }
+}
 @keyframes watson-enter {
   from { opacity: 0; transform: translateX(8px); }
   to { opacity: 1; transform: translateX(0); }

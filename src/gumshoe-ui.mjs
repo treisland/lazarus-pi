@@ -584,6 +584,30 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     refreshContext();
     setConnectionStatus('ready', removeKey ? 'Key removed.' : 'Connection saved.');
   }
+  function openBriefingSource(source, quote) {
+    if (source.projectSourceId) return openProjectSource(source.projectSourceId, { quote, capturedAt: source.capturedAt, captureVersion: source.version });
+    if (source.url) return desktop.openResearchURL(source.url);
+    if (source.evidenceId) return openEvidence(source.evidenceId);
+  }
+  function briefingSources(sources) {
+    const { project } = getContext();
+    const records = new Map(project.sources.map(source => [source.id, source]));
+    const evidence = new Map(project.evidence.map(item => [item.id, item]));
+    return sources.map(source => {
+      const record = records.get(source.projectSourceId || evidence.get(source.evidenceId)?.sourceId);
+      const capture = record?.webCaptures?.find(item => (source.version && item.version === source.version)
+        || (source.capturedAt && item.capturedAt === source.capturedAt));
+      const image = record?.kind === 'image' && (record.asset || record.linked)
+        ? { key: 'image:' + (record.asset || record.linked), load: () => desktop.readAsset(record.id) }
+        : capture?.thumbnail ? { key: 'image:' + capture.thumbnail, load: async () => capture.thumbnail } : null;
+      let fileName = record?.fileName;
+      if (!fileName && source.url) {
+        try { fileName = new URL(source.url).pathname.split('/').at(-1); } catch {}
+      }
+      return { ...source, image, fileName, open: quote => image && record.kind === 'image'
+        ? openProjectSource(record.id, {}) : openBriefingSource(source, quote) };
+    });
+  }
   function renderPassages(container, citations, sources) {
     const byId = new Map(sources.map(source => [source.id, source]));
     const groups = new Map();
@@ -615,7 +639,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       if (source.url || source.projectSourceId) {
         const button = element('button', 'Open source');
         button.type = 'button';
-        button.onclick = () => (source.projectSourceId ? openProjectSource(source.projectSourceId, {quote: [...quotes.values()][0], capturedAt: source.capturedAt, captureVersion: source.version}) : desktop.openResearchURL(source.url)).catch(failure => error(failure.message));
+        button.onclick = () => openBriefingSource(source, [...quotes.values()][0]).catch(failure => error(failure.message));
         details.append(button);
       }
       container.append(details);
@@ -661,6 +685,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       answer.append(footer);
       attachGumshoeBriefing({
         answer, formatted, turn, footer, element, narration: voice.briefingAudio,
+        getSources: () => briefingSources(turn.result.sources),
         activate(briefing) {
           if (activeBriefing !== briefing) closeBriefing();
           activeBriefing = briefing;

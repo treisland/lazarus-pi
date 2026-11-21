@@ -105,7 +105,7 @@ let app;
 try {
   app = await electron.launch({ executablePath: process.env.TH_PACKAGED_EXE || require('electron'), args: process.env.TH_PACKAGED_EXE ? [] : ['.'], env });
   const synthesized = execFileSync(require('../electron/presentation-media.cjs').ffmpegPath(), [
-    '-nostdin', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=400:duration=0.3', '-f', 'mp3', 'pipe:1',
+    '-nostdin', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=400:duration=0.8', '-f', 'mp3', 'pipe:1',
   ]);
   const exportPath = path.join(profile, 'briefing.mp3');
   await app.evaluate(({ dialog }, fixture) => {
@@ -277,6 +277,9 @@ try {
   await briefingPlayer.locator('.gumshoe-citation > summary').click();
   await briefingPlayer.getByText(quote, { exact: true }).waitFor();
   await briefingPlayer.getByRole('button', { name: 'Next question', exact: true }).click();
+  await briefingPlayer.getByRole('button', { name: 'Review evidence' }).click();
+  await briefingPlayer.locator('.watson-exhibit-index button').first().click();
+  await briefingPlayer.getByRole('complementary', { name: 'Source exhibit' }).getByText(quote, { exact: true }).waitFor();
   await briefingPlayer.getByRole('button', { name: 'Replay', exact: true }).click();
   await briefingPlayer.getByText('Case briefing', { exact: true }).waitFor();
   await briefingPlayer.getByRole('button', { name: 'Full screen', exact: true }).click();
@@ -291,7 +294,15 @@ try {
   assert.equal(await app.evaluate(() => global.voiceFixture.requests.length), beforeBriefing);
   await briefingPlayer.getByRole('button', { name: 'Closed captions' }).click();
   await speechPermission.getByRole('button', { name: 'Allow ElevenLabs' }).click();
-  await briefingPlayer.locator('.watson-caption').filter({ hasText: 'The advisory gives an availability date.' }).waitFor();
+  try {
+    await briefingPlayer.locator('.watson-caption').filter({ hasText: 'The advisory gives an availability date.' }).waitFor({ timeout: 5000 });
+  } catch (error) {
+    throw new Error(JSON.stringify({
+      briefing: await briefingPlayer.innerText(),
+      requests: await app.evaluate(() => global.voiceFixture.requests),
+      rendererErrors: errors,
+    }), { cause: error });
+  }
   const briefingRequests = await app.evaluate((_, index) => global.voiceFixture.requests.slice(index, index + 2), beforeBriefing);
   assert.deepEqual(briefingRequests, ['When was the update available?', 'The advisory gives an availability date.']);
   const briefingVoices = await app.evaluate((_, index) => global.voiceFixture.voices.slice(index, index + 2), beforeBriefing);

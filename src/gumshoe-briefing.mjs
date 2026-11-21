@@ -1,4 +1,7 @@
+import { planBriefingEvidence } from './gumshoe-briefing-evidence.mjs';
+
 const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+const marker = /\s*\[S\d+(?:\s*,\s*S\d+)*\]/gi;
 
 function transcriptCards(formatted) {
   const cards = [];
@@ -8,7 +11,8 @@ function transcriptCards(formatted) {
       : block.matches('ul, ol') ? [...block.children].map(entry => entry.textContent)
       : [...block.childNodes].map(node => node.nodeName === 'BR' ? ' ' : node.textContent).join('').split(/\n+/);
     for (const entry of entries) {
-      const text = entry.trim().replace(/\s+/g, ' ');
+      const text = entry.trim().replace(/\s+/g, ' ')
+        .replace(/([.!?]) (\[S\d+(?:,\s*S\d+)*\])(?=\s|$)/gi, ' $2$1');
       if (!text) continue;
       let card = '';
       for (const { segment } of sentences.segment(text)) {
@@ -50,7 +54,7 @@ function makeMusic(context) {
   return source;
 }
 
-export function attachGumshoeBriefing({ answer, formatted, turn, footer, element, activate, renderSources, narration }) {
+export function attachGumshoeBriefing({ answer, formatted, turn, footer, element, activate, renderSources, narration, getSources }) {
   const transcript = transcriptCards(formatted);
   if (!transcript.length) return;
   const followup = turn.result.followups?.[0]?.question;
@@ -68,9 +72,14 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
   const stage = element('div', '', 'watson-stage');
   const card = element('div', '', 'watson-card');
   card.setAttribute('aria-live', 'polite');
+  const composition = element('div', '', 'watson-composition');
+  const exhibitPanel = element('aside', '', 'watson-exhibit');
+  exhibitPanel.setAttribute('aria-label', 'Source exhibit');
+  exhibitPanel.hidden = true;
+  composition.append(card, exhibitPanel);
   const caption = element('p', '', 'watson-caption');
   caption.hidden = true;
-  stage.append(card, caption);
+  stage.append(composition);
   const timeline = element('div', '', 'watson-timeline');
   timeline.setAttribute('role', 'group');
   timeline.setAttribute('aria-label', 'Briefing timeline');
@@ -85,6 +94,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
   let index = 0, playing = false, ended = false, narrated = false, captions = false;
   let musicEnabled = false, audioContext, music;
   let generation = 0, audio, requestId, pending, cachedVoice;
+  let plan, activeExhibit, activeDetail, activeTitle, original;
   const clips = new Map();
   const button = (text, action) => {
     const control = element('button', text);
@@ -95,6 +105,8 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
   const open = button('Play briefing', () => {
     if (!region.hidden) { close(); return; }
     activate(controller);
+    plan = planBriefingEvidence(cards.map(item => item.text), turn.result.citations, getSources());
+    drawExhibitIndex();
     region.hidden = false;
     open.setAttribute('aria-expanded', 'true');
     open.textContent = 'Close briefing';
@@ -172,7 +184,16 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
   });
   const replay = button('Replay', () => { seek(0); if (narrated) start(); });
   const actions = element('div', '', 'watson-controls');
-  actions.append(read, replay);
+  const review = button('Review evidence', () => {
+    pause();
+    exhibitIndex.hidden = !exhibitIndex.hidden;
+    review.setAttribute('aria-expanded', String(!exhibitIndex.hidden));
+    if (!exhibitIndex.hidden) exhibitIndex.querySelector('button')?.focus();
+  });
+  review.setAttribute('aria-expanded', 'false');
+  const exhibitIndex = element('div', '', 'watson-exhibit-index');
+  exhibitIndex.hidden = true;
+  actions.append(read, replay, review);
   const segments = cards.map(({ label }, part) => {
     const segment = button('', () => seek(part));
     segment.setAttribute('aria-label', part === 0 || part === cards.length - 1 ? label : 'Finding ' + part);
@@ -180,7 +201,10 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     return segment;
   });
   controls.append(prev, next, position, voice, play, cc, sound, fullscreen);
-  region.append(stage, timeline, controls, status, sources, actions);
+  const dock = element('div', '', 'watson-dock');
+  dock.append(caption, timeline, controls, status);
+  stage.append(actions, exhibitIndex, sources);
+  region.append(stage, dock);
   footer.append(open);
   answer.insertBefore(region, footer);
   answer.insertBefore(expanded, footer);
@@ -190,6 +214,11 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     prev.disabled = index === 0;
     next.disabled = index === cards.length - 1;
     actions.hidden = index !== cards.length - 1;
+    review.hidden = !plan?.exhibits.length;
+    if (actions.hidden) {
+      exhibitIndex.hidden = true;
+      review.setAttribute('aria-expanded', 'false');
+    }
     voice.setAttribute('aria-pressed', String(narrated));
     cc.setAttribute('aria-pressed', String(captions));
     cc.disabled = !narrated;
@@ -236,11 +265,104 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
   }
 
   function draw() {
+    stage.scrollTop = 0;
     const frame = element('div', '', 'watson-frame');
-    frame.append(element('span', cards[index].label, 'watson-label'), element('p', cards[index].text));
+    const text = cards[index].text.replace(marker, '').trim();
+    const [lead, ...rest] = [...sentences.segment(text)].map(({ segment }) => segment.trim());
+    frame.append(element('span', cards[index].label, 'watson-label'), element('p', lead || text));
+    if (rest.length) frame.append(element('p', rest.join(' '), 'watson-context'));
+    const reference = plan?.references[index];
+    if (reference && canOpen(reference.source)) {
+      const link = button(reference.source.title, () => viewOriginal(reference.source, reference.quote));
+      link.className = 'watson-source-reference';
+      frame.append(link);
+    }
     card.replaceChildren(frame);
+    drawExhibit(plan?.assignments[index]);
     caption.textContent = '';
     sync();
+  }
+
+  function drawExhibitIndex() {
+    exhibitIndex.hidden = true;
+    review.setAttribute('aria-expanded', 'false');
+    exhibitIndex.replaceChildren();
+    for (const exhibit of plan.exhibits) {
+      const row = element('div', '', 'watson-exhibit-row');
+      row.append(button(exhibit.source.title, () => {
+        pause();
+        drawExhibit(exhibit);
+        composition.scrollIntoView({ block: 'nearest' });
+      }), element('small', exhibit.kind === 'image' ? 'Image' : exhibit.kind === 'code' ? 'Code excerpt' : 'Quote'));
+      for (const moment of exhibit.moments) row.append(button('Finding ' + moment, () => seek(moment)));
+      exhibitIndex.append(row);
+    }
+  }
+
+  function canOpen(source) {
+    return source.image || source.projectSourceId || source.url || source.evidenceId;
+  }
+
+  async function viewOriginal(source, quote) {
+    pause();
+    try {
+      await exitFullscreen();
+      await source.open(quote);
+    } catch (error) { status.textContent = error.message; }
+  }
+
+  function drawExhibit(entry) {
+    const exhibit = entry?.exhibit || entry;
+    exhibitPanel.hidden = !exhibit;
+    if (!exhibit) {
+      exhibitPanel.replaceChildren();
+      activeExhibit = undefined;
+      return;
+    }
+    if (activeExhibit !== exhibit) {
+      activeExhibit = exhibit;
+      activeTitle = element('strong');
+      activeDetail = element(exhibit.kind === 'code' ? 'pre' : 'blockquote', '', 'watson-excerpt');
+      original = button('View original');
+      const footer = element('div', '', 'watson-exhibit-footer');
+      footer.append(activeTitle, original);
+      exhibitPanel.replaceChildren(footer, activeDetail);
+      if (exhibit.kind === 'image') {
+        const img = element('img', '', 'watson-exhibit-image');
+        const unavailable = () => {
+          if (img.parentNode === exhibitPanel) img.replaceWith(element('small', 'Image preview unavailable.'));
+        };
+        img.alt = exhibit.source.title;
+        img.onerror = unavailable;
+        exhibitPanel.prepend(img);
+        void exhibit.source.image.load().then(url => {
+          if (activeExhibit !== exhibit || img.parentNode !== exhibitPanel) return;
+          if (typeof url === 'string' && /^data:image\/(?:png|jpeg|gif|webp|bmp|avif);base64,/i.test(url)) img.src = url;
+          else unavailable();
+        }).catch(unavailable);
+      }
+    }
+    const { source, quote } = entry;
+    activeTitle.textContent = exhibit.kind === 'code' && source.fileName ? source.fileName : source.title;
+    if (exhibit.kind === 'code') {
+      const code = element('code');
+      for (const line of quote.split(/\r?\n/)) {
+        const row = element('span', '', 'watson-code-line');
+        const tokens = line.split(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b(?:const|let|var|function|class|return|def|import|from|export|if|else|for|while|true|false|null)\b)/g);
+        tokens.forEach((token, part) => row.append(part % 2 ? element('span', token, 'watson-code-token') : document.createTextNode(token)));
+        code.append(row);
+      }
+      activeDetail.replaceChildren(code);
+    } else if (activeDetail.textContent !== quote) {
+      activeDetail.textContent = quote;
+      if (exhibit.kind === 'image' && !matchMedia('(prefers-reduced-motion: reduce)').matches
+        && !document.body.classList.contains('reduced')) {
+        activeDetail.getAnimations().forEach(animation => animation.cancel());
+        activeDetail.animate([{ backgroundColor: '#6c4a28' }, { backgroundColor: 'transparent' }], { duration: 450 });
+      }
+    }
+    original.hidden = !canOpen(source);
+    original.onclick = () => viewOriginal(source, quote);
   }
 
   function seek(part) {
@@ -340,6 +462,8 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     status.textContent = '';
     sources.open = false;
     sources.replaceChildren(sourceSummary);
+    drawExhibit();
+    exhibitIndex.replaceChildren();
     region.hidden = true;
     open.textContent = 'Play briefing';
     open.setAttribute('aria-expanded', 'false');
