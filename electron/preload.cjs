@@ -1,10 +1,14 @@
 const {contextBridge,ipcRenderer,webUtils}=require('electron');
 contextBridge.exposeInMainWorld('desktop',Object.freeze({
  gumshoeVoiceList:()=>ipcRenderer.invoke('gumshoe:voice-list'),
+ getWatsonSoundtrack:()=>ipcRenderer.invoke('watson:soundtrack-get'),
+ chooseWatsonSoundtrack:()=>ipcRenderer.invoke('watson:soundtrack-choose'),
+ removeWatsonSoundtrack:()=>ipcRenderer.invoke('watson:soundtrack-remove'),
  generateGumshoeVoice:input=>ipcRenderer.invoke('gumshoe:voice-generate',input),
  cancelGumshoeVoice:id=>ipcRenderer.invoke('gumshoe:voice-cancel',id),
  saveGumshoeVoice:input=>ipcRenderer.invoke('gumshoe:voice-save',input),
  exportGumshoeVoice:token=>ipcRenderer.invoke('gumshoe:voice-export',token),
+ exportWatsonBriefing:input=>ipcRenderer.invoke('watson:briefing-export',input),
  gumshoeConnections:()=>ipcRenderer.invoke('gumshoe:connections'),
  saveGumshoeConnection:input=>ipcRenderer.invoke('gumshoe:save',input),
  gumshoeModels:port=>ipcRenderer.invoke('gumshoe:models',port),

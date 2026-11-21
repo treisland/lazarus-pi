@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -118,10 +118,17 @@ delete env.ELECTRON_RUN_AS_NODE;
 let app;
 try {
   app = await electron.launch({ executablePath: process.env.TH_PACKAGED_EXE || require('electron'), args: process.env.TH_PACKAGED_EXE ? [] : ['.'], env });
-  const synthesized = execFileSync(require('../electron/presentation-media.cjs').ffmpegPath(), [
-    '-nostdin', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=400:duration=0.8', '-f', 'mp3', 'pipe:1',
+  const ffmpeg = require('../electron/presentation-media.cjs').ffmpegPath();
+  const mp3 = (frequency, duration) => execFileSync(ffmpeg, [
+    '-nostdin', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=' + frequency + ':duration=' + duration, '-f', 'mp3', 'pipe:1',
   ]);
+  const synthesized = mp3(400, 0.8);
+  const soundtrackBytes = mp3(650, 1.8);
+  const soundtrackFiles = ['First local soundtrack.mp3', 'Replacement local soundtrack.mp3'].map(name => path.join(profile, name));
+  await writeFile(soundtrackFiles[0], mp3(250, 1.8));
+  await writeFile(soundtrackFiles[1], soundtrackBytes);
   const exportPath = path.join(profile, 'briefing.mp3');
+  const briefingDownloads = Object.fromEntries(['html', 'mp3', 'vtt'].map(ext => [ext, path.join(profile, 'availability-briefing.' + ext)]));
   await app.evaluate(({ dialog }, fixture) => {
     const original = global.fetch;
     global.voiceFixture = { requests: [], voices: [], chat: [] };
@@ -291,8 +298,9 @@ try {
   const briefingPlayer = voiceAnswer.getByRole('region', { name: 'Watson briefing' });
   await briefingPlayer.getByText('Case briefing', { exact: true }).waitFor();
   const frame = briefingPlayer.locator('.watson-frame');
-  await frame.locator('.watson-opening-takeaway').getByText('The advisory gives an availability date.').waitFor();
+  await frame.getByRole('heading', { name: 'When was the update available?', exact: true }).waitFor();
   assert.equal(await frame.getAttribute('data-scene'), 'opening');
+  await briefingPlayer.getByRole('button', { name: 'Start briefing', exact: true }).press('Enter');
   await briefingPlayer.getByRole('button', { name: 'Next', exact: true }).click();
   await briefingPlayer.getByText('The advisory gives an availability date.', { exact: true }).waitFor();
   assert.equal(await frame.getAttribute('data-scene'), 'finding');
@@ -359,25 +367,170 @@ try {
   await voiceAnswer.getByRole('button', { name: 'Generate draft', exact: true }).click();
   const generated = voiceAnswer.getByRole('region', { name: 'Watson briefing' });
   await generated.getByText('Availability overview', { exact: true }).waitFor();
+  await generated.getByRole('button', { name: 'Start briefing', exact: true }).click();
   await generated.getByRole('button', { name: 'Next', exact: true }).click();
   await generated.getByText(quote, { exact: true }).waitFor();
   await generated.getByRole('button', { name: 'Save briefing', exact: true }).click();
+  const saveBriefing = page.getByRole('dialog', { name: 'Save briefing', exact: true });
+  await saveBriefing.getByLabel('Briefing title', { exact: true }).waitFor();
+  await saveBriefing.getByLabel('Briefing subtitle (optional)', { exact: true }).fill('Prepared for the evidence review');
+  await saveBriefing.getByRole('button', { name: 'Save to case', exact: true }).click();
   const library = panel.getByRole('tabpanel', { name: 'Briefings' });
-  await library.getByRole('heading', { name: 'When was the update available?' }).waitFor();
+  await library.getByRole('heading', { name: 'When was the update available?', level: 3 }).waitFor();
   await library.getByRole('button', { name: 'Rename', exact: true }).click();
   await library.getByLabel('Briefing title').fill('Availability briefing');
   await library.getByRole('button', { name: 'Save title' }).click();
-  await library.getByRole('heading', { name: 'Availability briefing', exact: true }).waitFor();
+  await library.getByRole('heading', { name: 'Availability briefing', level: 3, exact: true }).waitFor();
   await library.getByRole('button', { name: 'Duplicate', exact: true }).click();
-  await library.getByRole('heading', { name: 'Availability briefing (copy)', exact: true }).waitFor();
+  await library.getByRole('heading', { name: 'Availability briefing (copy)', level: 3, exact: true }).waitFor();
   page.once('dialog', dialog => dialog.accept());
   await library.getByRole('button', { name: 'Delete', exact: true }).click();
-  await library.getByRole('heading', { name: 'Availability briefing', exact: true }).waitFor();
+  await library.getByRole('heading', { name: 'Availability briefing', level: 3, exact: true }).waitFor();
+  await app.evaluate(({ dialog }, tracks) => {
+    let index = 0;
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [tracks[Math.min(index++, tracks.length - 1)]] });
+  }, soundtrackFiles);
+  await panel.getByRole('button', { name: 'Watson settings', exact: true }).click();
+  const soundtrackSettings = panel.locator('[data-gumshoe-settings]');
+  await soundtrackSettings.getByRole('button', { name: 'Soundtrack', exact: true }).click();
+  const chooseSoundtrack = soundtrackSettings.getByRole('button', { name: /Choose local audio/i });
+  await chooseSoundtrack.click();
+  await soundtrackSettings.getByText(/First local soundtrack/).first().waitFor();
+  await soundtrackSettings.getByRole('button', { name: 'Preview soundtrack', exact: true }).click();
+  const previewSound = page.locator('[data-watson-soundtrack-preview]');
+  await previewSound.waitFor({ state: 'attached' });
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-watson-soundtrack-preview]')].some(audio => !audio.paused && audio.readyState >= 1));
+  await soundtrackSettings.getByRole('button', { name: 'Stop preview', exact: true }).click();
+  assert.equal(await previewSound.evaluate(audio => audio.paused), true);
+  await chooseSoundtrack.click();
+  await soundtrackSettings.getByText(/Replacement local soundtrack/).first().waitFor();
+  await soundtrackSettings.getByRole('checkbox', { name: 'Loop soundtrack', exact: true }).check();
+  for (const control of ['Master volume', 'Narration volume', 'Music volume']) {
+    const slider = soundtrackSettings.getByRole('slider', { name: control, exact: true });
+    await slider.press('End');
+    assert.equal(await slider.inputValue(), await slider.getAttribute('max'));
+  }
+  await soundtrackSettings.getByRole('button', { name: 'Done', exact: true }).click();
   await panel.getByRole('tab', { name: 'Chat', exact: true }).click();
   await panel.getByRole('tab', { name: 'Briefings', exact: true }).click();
-  await library.getByRole('button', { name: 'Next', exact: true }).click();
-  await library.getByRole('region', { name: 'Watson briefing' })
-    .getByText('Availability date confirmed', { exact: true }).waitFor();
+  const savedPlayer = library.getByRole('region', { name: 'Watson briefing' });
+  await savedPlayer.getByRole('button', { name: 'Full screen', exact: true }).press('Enter');
+  await savedPlayer.getByRole('heading', { name: 'Availability briefing', exact: true }).waitFor();
+  await savedPlayer.getByText('Prepared for the evidence review', { exact: true }).waitFor();
+  const captionLane = savedPlayer.locator('.watson-caption-slot');
+  const laneBounds = await captionLane.boundingBox();
+  assert.ok(laneBounds && laneBounds.height > 0);
+  await savedPlayer.getByRole('button', { name: 'Start briefing', exact: true }).press('Enter');
+  await savedPlayer.getByText('Availability overview', { exact: true }).waitFor();
+  await savedPlayer.getByRole('button', { name: 'Next', exact: true }).press('Enter');
+  await savedPlayer.getByText('Availability date confirmed', { exact: true }).waitFor();
+  const findingLane = await captionLane.boundingBox();
+  assert.ok(findingLane && findingLane.height === laneBounds.height && findingLane.y === laneBounds.y);
+  await savedPlayer.getByRole('button', { name: 'Music', exact: true }).click();
+  const soundtrackPlayer = page.locator('[data-watson-soundtrack-player]');
+  await page.waitForFunction(() => {
+    const audio = document.querySelector('[data-watson-soundtrack-player]');
+    return audio && audio.readyState >= 1 && !audio.paused && audio.loop && audio.volume === 1;
+  });
+  await savedPlayer.getByRole('button', { name: 'Voice', exact: true }).click();
+  await savedPlayer.getByRole('button', { name: 'Closed captions', exact: true }).click();
+  await savedPlayer.locator('.watson-caption').filter({ hasText: /\S/ }).waitFor();
+  await page.waitForFunction(() => {
+    const audio = document.querySelector('[data-watson-soundtrack-player]');
+    return audio && !audio.paused && Math.abs(audio.volume - 0.32) < 0.025;
+  });
+  await savedPlayer.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('[data-watson-soundtrack-player]').paused);
+  await savedPlayer.getByRole('button', { name: 'Play narration', exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector('[data-watson-soundtrack-player]').paused);
+  await page.keyboard.press('Escape');
+  await savedPlayer.getByRole('button', { name: 'Full screen', exact: true }).waitFor();
+  await panel.getByRole('tab', { name: 'Chat', exact: true }).click();
+  assert.equal(await soundtrackPlayer.evaluate(audio => audio.paused), true);
+  console.log('PASS Briefing cover, keyboard fullscreen, stable captions, and local soundtrack mix');
+  await panel.getByRole('tab', { name: 'Briefings', exact: true }).click();
+  await app.evaluate(({ dialog }, files) => {
+    const showMessageBox = dialog.showMessageBox;
+    globalThis.soundtrackExportPrompts = [];
+    dialog.showMessageBox = async (window, options) => {
+      if (options?.message !== 'Include the shared soundtrack in this private HTML file?') {
+        return showMessageBox.call(dialog, window, options);
+      }
+      globalThis.soundtrackExportPrompts.push({ name: options.detail, defaultId: options.defaultId });
+      return { response: 1 };
+    };
+    dialog.showSaveDialog = async (_, options) => {
+      const ext = options.filters[0].extensions[0];
+      return { canceled: false, filePath: files[ext] };
+    };
+  }, briefingDownloads);
+  const downloads = savedPlayer.locator('.watson-briefing-downloads');
+  const openDownloads = () => downloads.locator('summary').click();
+  const download = name => downloads.getByRole('button', { name, exact: true });
+  const downloaded = () => downloads.getByRole('status').filter({ hasText: 'Briefing download saved.' }).waitFor();
+  await openDownloads();
+  assert.equal(await download('Download narration (MP3)').isDisabled(), true);
+  assert.equal(await download('Download captions (WebVTT)').isDisabled(), true);
+  const includeSoundtrack = downloads.getByRole('checkbox', { name: 'Include imported soundtrack in HTML', exact: true });
+  assert.equal(await includeSoundtrack.isChecked(), false);
+  await download('Download offline briefing (HTML)').click();
+  await downloaded();
+  const offlineHTML = await readFile(briefingDownloads.html, 'utf8');
+  assert.match(offlineHTML, /Availability briefing/);
+  assert.match(offlineHTML, /Prepared for the evidence review/);
+  assert.ok(offlineHTML.includes(quote));
+  assert.equal(offlineHTML.includes(soundtrackBytes.toString('base64')), false);
+  assert.doesNotMatch(offlineHTML, /Optional local soundtrack|Replacement local soundtrack/);
+  await app.evaluate(async ({ BrowserWindow }, file) => {
+    const viewer = new BrowserWindow({ show: false, webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, partition: 'briefing-export-fixture' } });
+    globalThis.offlineBriefingViewer = viewer;
+    globalThis.offlineBriefingRequests = [];
+    viewer.webContents.session.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (request, proceed) => {
+      globalThis.offlineBriefingRequests.push(request.url);
+      proceed({ cancel: true });
+    });
+    await Promise.race([
+      viewer.loadFile(file),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Offline briefing did not load')), 10000)),
+    ]);
+  }, briefingDownloads.html);
+  const offline = app.windows().find(window => window !== page);
+  await offline.getByRole('heading', { name: 'Availability briefing', exact: true }).waitFor();
+  await offline.getByText(quote, { exact: true }).first().waitFor();
+  assert.equal(await offline.evaluate(() => typeof window.desktop), 'undefined');
+  assert.deepEqual(await app.evaluate(() => globalThis.offlineBriefingRequests), []);
+  await app.evaluate(() => globalThis.offlineBriefingViewer.destroy());
+  console.log('PASS Briefing HTML opens offline without importing the soundtrack by default');
+  await includeSoundtrack.check();
+  await download('Download offline briefing (HTML)').click();
+  await downloaded();
+  assert.equal((await readFile(briefingDownloads.html, 'utf8')).includes(soundtrackBytes.toString('base64')), true);
+  assert.equal(await includeSoundtrack.isChecked(), false);
+  assert.deepEqual(await app.evaluate(() => globalThis.soundtrackExportPrompts), [{
+    name: 'Replacement local soundtrack.mp3', defaultId: 0,
+  }]);
+  await openDownloads();
+
+  await savedPlayer.getByRole('button', { name: 'Voice', exact: true }).click();
+  await savedPlayer.getByRole('button', { name: 'Replay narration', exact: true }).waitFor();
+  await openDownloads();
+  await download('Download narration (MP3)').click({ trial: true });
+  assert.equal(await download('Download captions (WebVTT)').isEnabled(), true);
+  await download('Download narration (MP3)').click();
+  await downloaded();
+  const narrationFile = await readFile(briefingDownloads.mp3);
+  assert.ok(narrationFile.length > synthesized.length);
+  assert.notDeepEqual(narrationFile, soundtrackBytes);
+  execFileSync(ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-i', briefingDownloads.mp3, '-f', 'null', '-']);
+  await download('Download captions (WebVTT)').click();
+  await downloaded();
+  const vtt = await readFile(briefingDownloads.vtt, 'utf8');
+  assert.match(vtt, /^WEBVTT/);
+  assert.match(vtt, /The advisory says the update became available on November tenth\./);
+  const cueTime = stamp => stamp.split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0);
+  const cues = [...vtt.matchAll(/(\d\d:\d\d:\d\d\.\d{3}) --> (\d\d:\d\d:\d\d\.\d{3})/g)];
+  assert.ok(cues.length > 1 && cues.every(([, start, end], index) => cueTime(end) > cueTime(start)
+    && (!index || cueTime(start) >= cueTime(cues[index - 1][2]))));
   await panel.getByRole('tab', { name: 'Chat', exact: true }).click();
   await panel.getByText('Continuing conversation').waitFor();
   await panel.getByRole('button', { name: 'Explain the date' }).click();
@@ -668,9 +821,30 @@ try {
   await speak.click();
   assert.equal(await speak.getAttribute('aria-checked'),'false');
   assert(await spokenReply.evaluate(audio=>audio.paused));
+  await panel.getByRole('button', { name: 'Close Watson', exact: true }).click();
+  await page.locator('#file-menu-button').click();
+  await page.locator('[data-file=case-desk]').click();
+  await page.waitForFunction(() => document.body.classList.contains('case-desk-open'));
+  await page.locator('[data-case-action=new]').click();
+  const newCase = page.locator('#input-dialog');
+  await newCase.getByLabel('Investigation name', { exact: true }).fill('Soundtrack isolation fixture');
+  await newCase.getByRole('button', { name: 'Create investigation', exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('#project-title').textContent === 'Soundtrack isolation fixture'
+    && !document.body.classList.contains('case-desk-open'));
+  await page.locator('#gumshoe-toggle').click();
+  await panel.getByRole('tab', { name: 'Briefings', exact: true }).click();
+  assert.equal(await library.getByRole('button', { name: 'Availability briefing', exact: true }).count(), 0);
+  assert.equal(await soundtrackPlayer.evaluate(audio => audio.paused), true);
+  await panel.getByRole('button', { name: 'Watson settings', exact: true }).click();
+  await soundtrackSettings.getByRole('button', { name: 'Soundtrack', exact: true }).click();
+  await soundtrackSettings.getByText(/Replacement local soundtrack/).first().waitFor();
+  await soundtrackSettings.getByRole('button', { name: 'Done', exact: true }).click();
   assert.deepEqual(errors, []);
-  console.log('PASS Watson Ollama connection, staged run, citations, draft application, and Undo');
+  console.log('PASS Watson Ollama flows, saved briefing cover and fullscreen captions, soundtrack preview and mix, and case isolation');
 } finally {
+  await app?.evaluate(() => {
+    if (globalThis.offlineBriefingViewer && !globalThis.offlineBriefingViewer.isDestroyed()) globalThis.offlineBriefingViewer.destroy();
+  }).catch(() => {});
   await app?.close();
   server.closeAllConnections();
   await new Promise(resolve => server.close(resolve));

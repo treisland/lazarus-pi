@@ -4,7 +4,7 @@ Open **Research** in the case sidebar to find sources, schedule checks, and revi
 
 ## Set up search
 
-From **Case → Settings…**, choose **Research provider settings…**. Select **Brave Search** or **Firecrawl**, enter its API key, and select **Save key**. If you start in **Research → Search**, **Set up a search provider** opens the same settings. Brave offers Web and News. Firecrawl offers Web and supports a past-hour filter. A one-time search can span multiple sites. Monitoring a query requires an approved domain. The selected provider receives the query and any configured domain.
+From **Case → Settings…**, choose **Research provider settings…**. Select **Brave Search** or **Firecrawl**, enter its API key, and select **Save key**. If you start in **Research → Search**, **Set up a search provider** opens the same settings. Brave offers Web and News. Firecrawl offers Web and supports a past-hour filter. Both one-time searches and monitors can search the public web or be limited to a domain. The selected provider receives the query and any configured domain.
 
 ## Search and monitor
 
@@ -12,7 +12,7 @@ From **Case → Settings…**, choose **Research provider settings…**. Select 
 2. Select **Save to Sources** to keep the result link in the case. In the result’s **More actions** menu, select **Add to an existing job…** to use the URL in a saved job or **Include in new job** to start a capture job from selected results.
 3. Choose **Monitor this search** to rerun the query on a schedule. Optionally enter a domain, check the interval, and choose **Save job**. The case must be open for scheduled checks to run.
 
-Open **Recent searches** to revisit up to 20 searches stored with the case. Choose **View results** to revisit a saved result list, **Run again** to refresh it, or **Save as job** to set up a monitor. Leave the domain blank to search the public web.
+After saving a job, return to **Research → Search** to see the results you were working with. Open **Recent searches** to revisit up to 20 searches stored with the case. Choose **View results** to revisit a saved result list, **Run again** to refresh it, or **Save as job** to set up a monitor. If an older entry has no saved results, run it again once.
 
 ## Run and manage jobs
 

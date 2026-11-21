@@ -5,6 +5,8 @@ import { canonicalURL } from './research-watches.mjs';
 import { renderGumshoeAnswer } from './gumshoe-answer.mjs';
 import { attachGumshoeBriefing } from './gumshoe-briefing.mjs';
 import { mountBriefingLibrary } from './gumshoe-briefings-ui.mjs';
+import { mountGumshoeSoundtrack } from './gumshoe-soundtrack-ui.mjs';
+import { mountBriefingDownloads } from './watson-briefing-downloads.mjs';
 import { linkPreviewThumbnail } from './source-previews.mjs';
 import { gumshoeContext, gumshoeRequestLinks, publicLink, savedWebContext } from './gumshoe-context.mjs';
 import { mountResearchProviderSettings } from './research-provider-settings.mjs';
@@ -70,7 +72,9 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     briefingRequest?.cancel();
   }
   const pauseBriefing = () => activeBriefing?.pause();
-  const voice = mountGumshoeVoice({ panel, desktop, getContext, saveAudio: saveVoiceAudio, pauseBriefing });
+  const soundtrack = mountGumshoeSoundtrack({ panel, desktop });
+  const voice = mountGumshoeVoice({ panel, desktop, getContext, saveAudio: saveVoiceAudio, pauseBriefing,
+    applyNarrationVolume: soundtrack.applyNarrationVolume });
   function closeBriefing() {
     activeBriefing?.close(false);
     activeBriefing = undefined;
@@ -711,9 +715,10 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       const footer = element('footer','','gumshoe-answer-footer');
       footer.append(save);
       answer.append(footer);
+      const getSources = () => briefingSources(turn.result.sources);
       const briefingOptions = {
-        answer, formatted, turn, footer, element, narration: voice.briefingAudio,
-        getSources: () => briefingSources(turn.result.sources),
+        answer, formatted, turn, footer, element, narration: voice.briefingAudio, soundtrack, getSources,
+        downloadControl: player => mountBriefingDownloads({ desktop, getProject: () => getContext().project, turn, getSources, ...player }),
         activate: activateBriefing,
         renderSources: host => renderPassages(host, turn.result.citations, turn.result.sources),
         async onSave(input) {
@@ -843,11 +848,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       formatted.append(element('summary', 'Full response'), transcript);
       const footer = element('footer', '', 'gumshoe-answer-footer');
       answer.append(footer, formatted);
-      const turn = { question: saved.question, result: { citations: saved.citations } };
-      return attachGumshoeBriefing({
-        answer, formatted, footer, turn, element, narration: voice.briefingAudio, savedCards: saved.cards,
-        activate: activateBriefing,
-        getSources: () => saved.sources.map(source => ({
+      const turn = { question: saved.question, result: { summary: saved.summary, citations: saved.citations, privateContext: saved.privateContext } };
+      const getSources = () => saved.sources.map(source => ({
           ...source,
           image: source.image && { ...source.image, async load() {
             if (source.image.thumbnail) return source.image.thumbnail;
@@ -856,7 +858,11 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
           } },
           open: quote => source.image?.sourceId && getContext().project.sources.some(item => item.id === source.image.sourceId)
             ? openProjectSource(source.image.sourceId, {}) : openBriefingSource(source, quote),
-        })),
+        }));
+      return attachGumshoeBriefing({
+        answer, formatted, footer, turn, element, narration: voice.briefingAudio, soundtrack, savedCards: saved.cards,
+        presentationTitle: saved.title, presentationSubtitle: saved.subtitle, activate: activateBriefing, getSources,
+        downloadControl: player => mountBriefingDownloads({ desktop, getProject: () => getContext().project, turn, getSources, ...player }),
         renderSources: host => renderPassages(host, saved.citations, saved.sources),
       });
     },
@@ -1550,6 +1556,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     selectConversation(chat.id);
   }
   function reset() {
+    soundtrack.stopPreview();
+    cancelBriefingRequest();
     void cancelSourceExtraction();
     library.reset();
     voice.reset();
@@ -1600,6 +1608,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     refreshContext();
   }
   function hidePanel() {
+    soundtrack.stopPreview();
     cancelBriefingRequest();
     closeBriefing();
     voice.stop(); panel.hidden = true; toggle.setAttribute('aria-expanded', 'false'); previewConnections([]);

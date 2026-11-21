@@ -21,6 +21,16 @@ export function mountBriefingLibrary({ host, element, getProject, update, mountP
   grid.append(list, detail);
   host.append(header, status, grid);
 
+  function metadataField(label, value, maxLength, required = false) {
+    const field = element('label', label);
+    const input = element('input');
+    input.required = required;
+    input.maxLength = maxLength;
+    input.value = value;
+    field.append(input);
+    return { field, input };
+  }
+
   function render(force = false) {
     if (host.hidden) return;
     const records = getProject().briefings || empty;
@@ -67,21 +77,18 @@ export function mountBriefingLibrary({ host, element, getProject, update, mountP
     actions.append(rename, duplicate, remove);
     const form = element('form', '', 'watson-rename-form');
     form.hidden = true;
-    const field = element('label', 'Briefing title');
-    const name = element('input');
-    name.required = true;
-    name.maxLength = 200;
-    name.value = selected.title;
-    field.append(name);
+    const { field, input: name } = metadataField('Briefing title', selected.title, 200, true);
+    const subtitle = metadataField('Briefing subtitle (optional)', selected.subtitle || '', 300);
     const submit = element('button', 'Save title');
     submit.type = 'submit';
-    form.append(field, submit, button('Cancel', () => { form.hidden = true; rename.focus(); }));
+    form.append(field, subtitle.field, submit, button('Cancel', () => { form.hidden = true; rename.focus(); }));
     form.onsubmit = event => {
       event.preventDefault();
       const value = name.value.trim();
       if (!value) { status.textContent = 'Enter a briefing title.'; name.focus(); return; }
-      if (value === selected.title) { form.hidden = true; rename.focus(); return; }
-      const refreshed = { ...selected, title: value, updatedAt: new Date().toISOString() };
+      const nextSubtitle = subtitle.input.value.trim();
+      if (value === selected.title && nextSubtitle === (selected.subtitle || '')) { form.hidden = true; rename.focus(); return; }
+      const refreshed = { ...selected, title: value, subtitle: nextSubtitle, updatedAt: new Date().toISOString() };
       void change(records.map(item => item === selected ? refreshed : item), selected.id, 'Briefing renamed.');
     };
     const preview = element('article', '', 'watson-library-preview');
@@ -113,11 +120,46 @@ export function mountBriefingLibrary({ host, element, getProject, update, mountP
     }
   }
 
+  let saveDialog;
+  function requestMetadata(input) {
+    return new Promise(resolve => {
+      const dialog = element('dialog', '', 'watson-briefing-save-dialog');
+      dialog.setAttribute('aria-label', 'Save briefing');
+      const form = element('form');
+      const title = metadataField('Briefing title', input.turn.question.trim().slice(0, 200) || 'Watson briefing', 200, true);
+      const subtitle = metadataField('Briefing subtitle (optional)', '', 300);
+      const submit = element('button', 'Save to case');
+      submit.type = 'submit';
+      let metadata;
+      form.append(title.field, subtitle.field, button('Cancel', () => dialog.close()), submit);
+      form.onsubmit = event => {
+        event.preventDefault();
+        const value = title.input.value.trim();
+        if (!value) { title.input.value = ''; title.input.reportValidity(); return; }
+        metadata = { title: value, subtitle: subtitle.input.value.trim() };
+        dialog.close();
+      };
+      dialog.addEventListener('close', () => {
+        dialog.remove();
+        saveDialog = undefined;
+        resolve(metadata);
+      }, { once: true });
+      dialog.append(element('h2', 'Save briefing'), form);
+      document.body.append(dialog);
+      saveDialog = dialog;
+      dialog.showModal();
+      title.input.focus();
+    });
+  }
+
   async function save(input) {
     const project = getProject();
-    const records = project.briefings || empty;
+    if (saveDialog?.open) return;
+    const metadata = await requestMetadata(input);
+    if (!metadata || getProject().id !== project.id) return;
+    const records = getProject().briefings || empty;
     if (records.length >= maxBriefings) throw Error('This case has reached the saved briefing limit.');
-    const briefing = createSavedBriefing(input);
+    const briefing = createSavedBriefing({ ...input, ...metadata });
     await update(project.id, [...records, briefing]);
     if (getProject().id === project.id) {
       selectedId = briefing.id;
@@ -127,6 +169,7 @@ export function mountBriefingLibrary({ host, element, getProject, update, mountP
   }
 
   function reset() {
+    if (saveDialog?.open) saveDialog.close();
     controller?.close(false);
     controller = undefined;
     renderedRecords = undefined;

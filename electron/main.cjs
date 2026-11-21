@@ -78,10 +78,20 @@ const store=new Store();let editor,audience,current,lastAudience,quitting=false,
 // Keep existing Case Desk data, drafts and linked-source permissions after the rename.
 const profile=process.env.TH_TEST_USERDATA||path.join(app.getPath('appData'),'True Holmes');
 app.setPath('userData',profile);
+const watsonSoundtrack=require('./watson-soundtrack.cjs').watsonSoundtrack(profile);
+handle('watson:soundtrack-get',()=>watsonSoundtrack.get());
+handle('watson:soundtrack-choose',async()=>{
+ const result=await dialog.showOpenDialog(editor,{title:'Choose a briefing soundtrack',properties:['openFile'],filters:[{name:'MP3 audio',extensions:['mp3']}]});
+ return result.canceled||!result.filePaths[0]?null:watsonSoundtrack.set(result.filePaths[0]);
+});
+handle('watson:soundtrack-remove',()=>watsonSoundtrack.remove());
 const gumshoeConnections=require('./gumshoe-connections.cjs').gumshoeConnections(profile,require('electron').safeStorage);
 let gumshoeJob,gumshoeJobKind;
 let sourceExtractionRequestId;
 const gumshoeClips=new Map();
+const gumshoeBriefingClips=new Map();
+let briefingClipBytes=0,briefingExport=null,briefingExportEpoch=0;
+function clearBriefingClips(){gumshoeBriefingClips.clear();briefingClipBytes=0;}
 let gumshoeVoiceRequest;
 handle('gumshoe:voice-list',async()=>{
  const {key}=await gumshoeConnections.get('elevenlabs');
@@ -90,6 +100,7 @@ handle('gumshoe:voice-list',async()=>{
 handle('gumshoe:voice-generate',async input=>{
  if(gumshoeVoiceRequest)throw Error('Wait for the current voice request.');
  const caseId=current?.id;
+ const caseDirectory=store.dir,caseEpoch=briefingExportEpoch;
  if(!caseId||input?.caseId!==caseId)throw Error('Open the investigation first.');
  const controller=new AbortController();
  const request={id:input.requestId,controller};
@@ -101,7 +112,24 @@ handle('gumshoe:voice-generate',async input=>{
   controller.signal.throwIfAborted();
   if(current?.id!==caseId)throw Error('The investigation changed.');
   let token=null;
-  if(!input.preview&&!input.transient){
+  if(!input.preview&&input.transient&&input.briefing===true){
+   if(caseDirectory!==store.dir||caseEpoch!==briefingExportEpoch)throw Error('The investigation changed.');
+   const {maxBriefingClips,maxBriefingClipBytes}=await import('./watson-briefing-export.mjs');
+   controller.signal.throwIfAborted();
+   if(current?.id!==caseId||caseDirectory!==store.dir||caseEpoch!==briefingExportEpoch)throw Error('The investigation changed.');
+   for(const [id,clip] of gumshoeBriefingClips){
+    if(clip.caseId!==caseId||clip.caseDirectory!==caseDirectory||clip.caseEpoch!==caseEpoch){
+     briefingClipBytes-=clip.bytes.length;gumshoeBriefingClips.delete(id);
+    }
+   }
+   while(gumshoeBriefingClips.size&&(gumshoeBriefingClips.size>=maxBriefingClips||briefingClipBytes+bytes.length>maxBriefingClipBytes)){
+    const id=gumshoeBriefingClips.keys().next().value;
+    briefingClipBytes-=gumshoeBriefingClips.get(id).bytes.length;gumshoeBriefingClips.delete(id);
+   }
+   token=crypto.randomUUID();
+   gumshoeBriefingClips.set(token,{caseId,caseDirectory,caseEpoch,voice:input.voice,bytes,text});
+   briefingClipBytes+=bytes.length;
+  }else if(!input.preview&&!input.transient){
    token=crypto.randomUUID();
    for(const [id,clip] of gumshoeClips)if(clip.caseId!==caseId)gumshoeClips.delete(id);
    if(gumshoeClips.size>=8)gumshoeClips.delete(gumshoeClips.keys().next().value);
@@ -128,6 +156,58 @@ handle('gumshoe:voice-export',async token=>{
  if(gumshoeClip(token)!==clip)throw Error('The investigation changed.');
  await atomicWrite(result.filePath,clip.bytes);
  return true;
+});
+handle('watson:briefing-export',async raw=>{
+ if(briefingExport)throw Error('Wait for the current briefing download.');
+ const controller=new AbortController();
+ briefingExport=controller;
+ let signal=controller.signal;
+ const caseEpoch=briefingExportEpoch,caseDirectory=store.dir;
+ try{
+  const {readBriefingExportRequest,briefingSaveOptions,requireBriefingExtension,verifyNarrationClips,
+   prepareBriefingAudio,offlineBriefingHTML}=await import('./watson-briefing-export.mjs');
+  const input=readBriefingExportRequest(raw);
+  const assertCase=()=>{
+   signal.throwIfAborted();
+   if(current?.id!==input.caseId||store.dir!==caseDirectory||briefingExportEpoch!==caseEpoch)throw Error('The investigation changed.');
+  };
+  assertCase();
+  const clips=input.voiceTokens?.map(token=>{
+   const clip=gumshoeBriefingClips.get(token);
+   if(!clip||clip.caseId!==input.caseId||clip.caseDirectory!==caseDirectory||clip.caseEpoch!==caseEpoch){
+    throw Error('Narration is no longer ready. Play the complete briefing again.');
+   }
+   return clip;
+  });
+  if(clips)verifyNarrationClips(input.briefing,clips);
+  let soundtrackURL;
+  if(input.includeSoundtrack){
+   const music=await watsonSoundtrack.get();
+   assertCase();
+   if(!music)throw Error('Choose a soundtrack in Watson settings before including it.');
+   const consent=await dialog.showMessageBox(editor,{type:'question',message:'Include the shared soundtrack in this private HTML file?',
+    detail:music.name,buttons:['Cancel','Include soundtrack'],defaultId:0,cancelId:0});
+   if(consent.response!==1)return null;
+   soundtrackURL=music.url;
+   assertCase();
+  }
+  const target=await dialog.showSaveDialog(editor,briefingSaveOptions(input.briefing,input.format));
+  if(target.canceled||!target.filePath)return null;
+  assertCase();
+  signal=AbortSignal.any([controller.signal,AbortSignal.timeout(90000)]);
+  const destination=requireBriefingExtension(target.filePath,input.format);
+  const narration=clips?await prepareBriefingAudio(input.briefing,clips,{signal,mp3:input.format!=='vtt'}):null;
+  const soundtrack=soundtrackURL?await watsonSoundtrack.readForExport(soundtrackURL):null;
+  const bytes=input.format==='vtt'?narration.captions:input.format==='mp3'?narration.audio:offlineBriefingHTML(input.briefing,narration,soundtrack);
+  assertCase();
+  await writeAudienceFile(destination,bytes,signal,0o600);
+  return {path:destination};
+ }catch(error){
+  if(signal.aborted)throw Error('Briefing download cancelled.');
+  throw error;
+ }finally{
+  if(briefingExport===controller)briefingExport=null;
+ }
 });
 handle('gumshoe:voice-save',async ({token,project})=>{
  const clip=gumshoeClip(token);
@@ -248,7 +328,7 @@ function secureWindow(file,preload,options={}){
 function handle(name,fn){ipcMain.handle(name,async(event,...args)=>{
  if(cleanupBusy&&!['media:cleanup-purge','source:read','source:info'].includes(name))throw Error('Finish media cleanup before changing the project.');
  if(!editor||event.sender.id!==editor.webContents.id||event.senderFrame!==editor.webContents.mainFrame)throw Error('Operation not permitted.');
- let operation;try{operation=Promise.resolve().then(()=>fn(...args));if(['audience:prepare','audience:show','audience:export'].includes(name))presentationOperations.add(operation);return await operation;}catch(e){throw Error(e.message||'Operation failed.');}finally{if(operation)presentationOperations.delete(operation);}
+ let operation;try{operation=Promise.resolve().then(()=>fn(...args));if(['audience:prepare','audience:show','audience:export','watson:briefing-export'].includes(name))presentationOperations.add(operation);return await operation;}catch(e){throw Error(e.message||'Operation failed.');}finally{if(operation)presentationOperations.delete(operation);}
 });}
 async function chooseDirectory(title){if(legacyFileAutomation())return process.env.TH_TEST_DIR;const r=await dialog.showOpenDialog(editor,{title,properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];}
 async function setupProject(p,dir){
@@ -406,7 +486,7 @@ handle('project:import',async()=>{let file=process.env.TH_TEST_BUNDLE;if(!file){
 let caseOpening=false;async function caseOperation(fn){if(caseOpening)throw Error('Finish the current Case Desk action first.');caseOpening=true;try{return await fn();}finally{caseOpening=false;}}
 handle('case:choose-project',async()=>caseOperation(async()=>{const dir=await chooseDirectory('Open a Lazarus PI project folder');return dir?openProjectDirectory(dir,{bounded:true}):null;}));
 handle('case:choose-project-file',async()=>caseOperation(async()=>{const selected=await dialog.showOpenDialog(editor,{title:'Select project.json inside an investigation folder',properties:['openFile'],filters:[{name:'Lazarus PI project.json',extensions:['json']}]});if(selected.canceled)return null;const file=selected.filePaths[0];if(path.basename(file).toLowerCase()!=='project.json')throw Error('Choose project.json inside an investigation folder. Add images, PDFs and videos through Add evidence.');return openProjectDirectory(path.dirname(file),{bounded:true});}));
-handle('case:window-mode',desk=>{if(typeof desk!=='boolean')throw Error('Invalid window mode.');if(desk&&gumshoeJobKind==='source-extraction')gumshoeJob?.abort();const min=desk?[760,600]:[1050,700];editor.setMinimumSize(...min);const [width,height]=editor.getSize();if(width<min[0]||height<min[1])editor.setSize(Math.max(width,min[0]),Math.max(height,min[1]));return true;});
+handle('case:window-mode',desk=>{if(typeof desk!=='boolean')throw Error('Invalid window mode.');briefingExportEpoch++;briefingExport?.abort();clearBriefingClips();if(desk&&gumshoeJobKind==='source-extraction')gumshoeJob?.abort();const min=desk?[760,600]:[1050,700];editor.setMinimumSize(...min);const [width,height]=editor.getSize();if(width<min[0]||height<min[1])editor.setSize(Math.max(width,min[0]),Math.max(height,min[1]));return true;});
 handle('case:state',()=>caseDesk.state(readDeskProject));
 handle('case:remember',async options=>{if(!current||!store.dir)return null;return caseDesk.remember(current,store.dir,{workspace:options?.workspace,thumbnail:options?.thumbnail,isDraft:drafts.isManaged()});});
 handle('case:preference',value=>caseDesk.preference(value));
@@ -442,7 +522,7 @@ handle('app:interface-zoom',percent=>{
 ipcMain.on('audience:ready',event=>{if(audience&&event.sender.id===audience.webContents.id&&lastAudience)event.sender.send('audience:view',lastAudience);});
 ipcMain.on('audience:command',(event,value)=>{if(audience&&event.sender.id===audience.webContents.id&&['next','previous','close','cutout'].includes(value)){if(value==='close')audience.close();else editor?.webContents.send('audience:command',value);}});
 app.whenReady().then(async()=>{
- protocol.handle('holmes-media',async request=>{try{const url=new URL(request.url),entry=localMediaTokens.get(url.pathname.slice(1));if(url.hostname!=='asset'||!entry||current?.id!==entry.projectId)return new Response(null,{status:403});const source=current.sources.find(s=>s.id===entry.sourceId&&s.kind==='video');if(!source)return new Response(null,{status:404});const file=await sourcePath(source),ext=path.extname(file).toLowerCase(),type={'.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime'}[ext];if(!type)return new Response(null,{status:415});return await mediaResponse(request,file,type);}catch{return new Response(null,{status:404});}});
+ protocol.handle('holmes-media',async request=>{try{const url=new URL(request.url);if(url.hostname==='watson-soundtrack')return await watsonSoundtrack.stream(request,url.pathname.slice(1));const entry=localMediaTokens.get(url.pathname.slice(1));if(url.hostname!=='asset'||!entry||current?.id!==entry.projectId)return new Response(null,{status:403});const source=current.sources.find(s=>s.id===entry.sourceId&&s.kind==='video');if(!source)return new Response(null,{status:404});const file=await sourcePath(source),ext=path.extname(file).toLowerCase(),type={'.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime'}[ext];if(!type)return new Response(null,{status:415});return await mediaResponse(request,file,type);}catch{return new Response(null,{status:404});}});
  // Identify only the explicitly requested YouTube embed; never send a local file path.
  const {session}=require('electron');
  session.defaultSession.webRequest.onBeforeSendHeaders({urls:['https://www.youtube-nocookie.com/embed/*']},(details,callback)=>{
@@ -459,7 +539,7 @@ app.whenReady().then(async()=>{
  editor.on('page-title-updated',event=>{event.preventDefault();editor.setTitle('Lazarus PI · '+app.getVersion());});
  editor.on('close',event=>{
  event.preventDefault();if(quitting||closePending)return;closePending=true;
- editor.webContents.executeJavaScript('window.flushProject ? window.flushProject() : Promise.resolve(true)').then(async ok=>{if(!ok){closePending=false;return;}quitting=true;recordingGrant=null;audienceRequest++;previewPreparation?.abort();audiencePreparation?.abort();audienceExportController?.abort();await shutdownMediaRendering();await Promise.allSettled([...presentationOperations]);await store.release();audience?.destroy();editor.destroy();}).catch(()=>{closePending=false;quitting=false;dialog.showMessageBox(editor,{type:'error',message:'Unable to finish saving. Keep this window open and try again.'});});
+ editor.webContents.executeJavaScript('window.flushProject ? window.flushProject() : Promise.resolve(true)').then(async ok=>{if(!ok){closePending=false;return;}quitting=true;recordingGrant=null;audienceRequest++;previewPreparation?.abort();audiencePreparation?.abort();audienceExportController?.abort();briefingExport?.abort();clearBriefingClips();await shutdownMediaRendering();await Promise.allSettled([...presentationOperations]);await store.release();audience?.destroy();editor.destroy();}).catch(()=>{closePending=false;quitting=false;dialog.showMessageBox(editor,{type:'error',message:'Unable to finish saving. Keep this window open and try again.'});});
  });
 });
 app.on('window-all-closed',()=>app.quit());

@@ -11,6 +11,7 @@ export function validateBriefings(project, identities) {
   for (const briefing of project.briefings) {
     const valid = briefing?.version === 1 && validId(briefing.id) && !identities.has(briefing.id)
       && text(briefing.title, 200) && briefing.title.trim() && date(briefing.createdAt) && date(briefing.updatedAt)
+      && optional(briefing.subtitle, 300)
       && text(briefing.question, 6000) && text(briefing.summary, 5000) && typeof briefing.privateContext === 'boolean'
       && Array.isArray(briefing.cards) && briefing.cards.length >= 3 && briefing.cards.length <= 5002
       && briefing.cards.every(card => labels.has(card?.label) && text(card.text, 6000)
@@ -34,11 +35,12 @@ export function validateBriefings(project, identities) {
   }
 }
 
-export function createSavedBriefing({ turn, cards, sources }) {
+export function createSavedBriefing({ turn, cards, sources, title, subtitle }) {
   const citations = turn.result.citations.filter(citation => sources.some(source => source.id === citation.sourceId));
   const now = new Date().toISOString();
   return {
-    version: 1, id: crypto.randomUUID(), title: turn.question.trim().slice(0, 200) || 'Watson briefing',
+    version: 1, id: crypto.randomUUID(), title: title || turn.question.trim().slice(0, 200) || 'Watson briefing',
+    ...(subtitle === undefined ? {} : { subtitle }),
     createdAt: now, updatedAt: now, question: turn.question, summary: turn.result.summary,
     privateContext: Boolean(turn.result.privateContext), cards: structuredClone(cards),
     citations: structuredClone(citations),

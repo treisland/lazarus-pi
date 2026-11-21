@@ -1,4 +1,5 @@
 import { planBriefingEvidence } from './gumshoe-briefing-evidence.mjs';
+import { briefingCaptionCues } from './watson-caption-cues.mjs';
 
 const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' });
 const marker = /\s*\[S\d+(?:\s*,\s*S\d+)*\]/gi;
@@ -34,27 +35,10 @@ function transcriptCards(formatted) {
   return cards;
 }
 
-// A quiet instrumental bed, generated locally from a repeating four-note motif.
-function makeMusic(context) {
-  const buffer = context.createBuffer(1, context.sampleRate * 8, context.sampleRate);
-  const samples = buffer.getChannelData(0);
-  [130.81, 196, 164.81, 146.83, 130.81, 196, 164.81, 98].forEach((frequency, beat) => {
-    for (let index = 0; index < context.sampleRate; index++) {
-      const time = index / context.sampleRate;
-      const envelope = Math.min(time * 12, 1) * (1 - time) ** 2;
-      samples[beat * context.sampleRate + index] = envelope * 0.045 *
-        (Math.sin(2 * Math.PI * frequency * time) + 0.25 * Math.sin(4 * Math.PI * frequency * time));
-    }
-  });
-  const source = context.createBufferSource();
-  source.buffer = buffer;
-  source.loop = true;
-  source.connect(context.destination);
-  source.start();
-  return source;
-}
-
-export function attachGumshoeBriefing({ answer, formatted, turn, footer, element, activate, renderSources, narration, getSources, savedCards, onSave, openLabel = 'Play briefing' }) {
+export function attachGumshoeBriefing({
+  answer, formatted, turn, footer, element, activate, renderSources, narration, getSources, soundtrack,
+  savedCards, onSave, presentationTitle, presentationSubtitle, downloadControl, openLabel = 'Play briefing',
+}) {
   const transcript = savedCards ? [] : transcriptCards(formatted);
   if (!savedCards && !transcript.length) return;
   const followup = turn.result.followups?.[0]?.question;
@@ -66,6 +50,11 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     ...transcript.map(text => ({ label: 'Watson findings', text })),
     { label: followup ? 'Next question' : 'End of briefing', text: closing },
   ];
+  const coverText = cards[0].text.replace(marker, '').trim();
+  const coverTitle = presentationTitle?.trim() || coverText || 'Watson briefing';
+  const coverSubtitle = presentationSubtitle === undefined
+    ? (coverTitle === coverText ? cards[0].context : coverText)
+    : presentationSubtitle.trim();
   const region = element('section', '', 'watson-briefing');
   region.setAttribute('aria-label', 'Watson briefing');
   region.hidden = true;
@@ -87,18 +76,29 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
   timeline.setAttribute('role', 'group');
   timeline.setAttribute('aria-label', 'Briefing timeline');
   const controls = element('div', '', 'watson-controls');
-  const position = element('span');
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', 'Briefing playback');
+  const transport = element('div', '', 'watson-control-group watson-transport');
+  const options = element('div', '', 'watson-control-group watson-options');
+  const position = element('span', '', 'watson-position');
   const status = element('p', '', 'watson-status');
   status.setAttribute('role', 'status');
   const sources = element('details', '', 'watson-sources');
   const sourceSummary = element('summary', 'Sources for this answer');
   sources.append(sourceSummary);
   sources.hidden = !turn.result.citations.length;
-  let index = 0, playing = false, ended = false, narrated = false, captions = false;
-  let musicEnabled = false, audioContext, music;
+  let index = 0, cover = true, playing = false, ended = false, narrated = false, captions = false;
+  let musicEnabled = false;
+  const mix = soundtrack?.createSession(message => {
+    musicEnabled = false;
+    updateMusic();
+    sync();
+    status.textContent = message;
+  });
   let generation = 0, audio, requestId, pending, cachedVoice;
   let plan, activeExhibit, activeDetail, activeTitle, original;
   const clips = new Map();
+  const voiceTokens = new Map();
   const button = (text, action) => {
     const control = element('button', text);
     control.type = 'button';
@@ -114,7 +114,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     region.hidden = false;
     open.setAttribute('aria-expanded', 'true');
     open.textContent = 'Close briefing';
-    seek(0);
+    seek(0, true);
     card.focus();
   });
   open.dataset.playBriefing = '';
@@ -128,9 +128,9 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     }
   });
   const prev = button('Previous', () => seek(index - 1));
-  const next = button('Next', () => seek(index + 1));
+  const next = button('Next', () => seek(cover ? 0 : index + 1));
   const voice = button('Voice', () => {
-    if (narrated) { pause(); narrated = false; }
+    if (narrated) { pause(); narrated = false; updateMusic(); }
     else {
       narrated = true;
       start();
@@ -184,9 +184,16 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     const full = expanded.open || document.fullscreenElement === region;
     fullscreen.textContent = full ? 'Exit full screen' : 'Full screen';
     fullscreen.setAttribute('aria-pressed', String(full));
+    sync();
   }
   expanded.addEventListener('cancel', event => {
     event.preventDefault();
+    void exitFullscreen().catch(() => {});
+  });
+  expanded.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
     void exitFullscreen().catch(() => {});
   });
   region.addEventListener('fullscreenchange', () => {
@@ -199,6 +206,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     formatted.focus();
   });
   const replay = button('Replay', () => { seek(0); if (narrated) start(); });
+  read.className = 'watson-primary';
   const actions = element('div', '', 'watson-controls watson-closing-actions');
   const review = button('Review evidence', () => {
     pause();
@@ -213,10 +221,34 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
   const segments = cards.map(({ label }, part) => {
     const segment = button('', () => seek(part));
     segment.setAttribute('aria-label', part === 0 || part === cards.length - 1 ? label : 'Finding ' + part);
+    segment.onkeydown = event => {
+      const target = ({
+        ArrowLeft: part - 1,
+        ArrowRight: part + 1,
+        Home: 0,
+        End: cards.length - 1,
+      })[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      if (!segments[target]) return;
+      seek(target);
+      segments[target].focus({ preventScroll: true });
+    };
     timeline.append(segment);
     return segment;
   });
-  controls.append(prev, next, position, voice, play, cc, sound, fullscreen, save);
+  transport.append(prev, play, next, position);
+  options.append(voice, cc, sound, save);
+  const downloads = downloadControl?.({
+    cards,
+    getVoiceTokens: () => voiceTokens.size === cards.length ? cards.map((_, part) => voiceTokens.get(part)) : undefined,
+    getTitle: () => coverTitle,
+    getSubtitle: () => coverSubtitle,
+    pause, exitFullscreen,
+  });
+  if (downloads) options.append(downloads);
+  options.append(fullscreen);
+  controls.append(transport, options);
   const dock = element('div', '', 'watson-dock');
   dock.append(captionSlot, timeline, controls);
   stage.append(status, actions, exhibitIndex, sources);
@@ -226,7 +258,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
   answer.insertBefore(expanded, footer);
 
   function sync() {
-    position.textContent = (index + 1) + ' / ' + cards.length;
+    position.textContent = cover ? 'Cover' : (index + 1) + ' / ' + cards.length;
     prev.disabled = index === 0;
     next.disabled = index === cards.length - 1;
     actions.hidden = index !== cards.length - 1;
@@ -238,30 +270,19 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     voice.setAttribute('aria-pressed', String(narrated));
     cc.setAttribute('aria-pressed', String(captions));
     cc.disabled = !narrated;
-    captionSlot.hidden = !(captions && narrated);
+    captionSlot.hidden = !(expanded.open || (captions && narrated));
     caption.hidden = !(captions && narrated && caption.textContent);
     sound.setAttribute('aria-pressed', String(musicEnabled));
     play.hidden = !narrated;
     play.textContent = playing ? 'Pause' : ended ? 'Replay narration' : 'Play narration';
-    segments.forEach((segment, part) => segment.setAttribute('aria-current', String(part === index)));
+    segments.forEach((segment, part) => {
+      segment.setAttribute('aria-current', String(!cover && part === index));
+      segment.tabIndex = part === index ? 0 : -1;
+    });
   }
 
   function updateMusic() {
-    if (musicEnabled && (!narrated || playing) && !ended) {
-      if (music) return;
-      try {
-        audioContext ||= new AudioContext();
-        music = makeMusic(audioContext);
-        void audioContext.resume().catch(() => {});
-      } catch {
-        musicEnabled = false;
-        status.textContent = 'Music is unavailable.';
-      }
-    } else if (music) {
-      music.stop();
-      music.disconnect();
-      music = undefined;
-    }
+    mix?.update({ enabled: musicEnabled, playing: !region.hidden && !cover && !ended && (narrated ? playing : index !== cards.length - 1) });
   }
 
   function pause() {
@@ -272,11 +293,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
       void narration.cancel(requestId).catch(() => {});
       requestId = undefined;
     }
-    if (music) {
-      music.stop();
-      music.disconnect();
-      music = undefined;
-    }
+    mix?.update({ enabled: musicEnabled, playing: false });
     status.textContent = '';
     sync();
   }
@@ -284,31 +301,43 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
   function draw(direction = 'forward') {
     stage.scrollTop = 0;
     const frame = element('div', '', 'watson-frame');
-    frame.dataset.scene = index === 0 ? 'opening' : index === cards.length - 1 ? 'closing' : 'finding';
+    frame.dataset.scene = cover ? 'opening' : index === cards.length - 1 ? 'closing' : 'finding';
     frame.dataset.direction = direction;
     const text = cards[index].text.replace(marker, '').trim();
-    const [lead, ...rest] = cards[index].context === undefined
+    const [lead, ...rest] = index !== 0 && cards[index].context === undefined
       ? [...sentences.segment(text)].map(({ segment }) => segment.trim())
       : [text, ...[cards[index].context].filter(Boolean)];
-    frame.append(element('span', cards[index].label, 'watson-label'), element('p', lead || text));
-    if (rest.length) frame.append(element('p', rest.join(' '), 'watson-context'));
-    if (index === 0) {
-      const firstFinding = cards[1].text.replace(marker, '').trim();
-      const takeaway = sentences.segment(firstFinding).containing(0)?.segment.trim();
-      if (takeaway && takeaway.length <= 155 && takeaway !== lead) {
-        const preview = element('div', '', 'watson-opening-takeaway');
-        preview.append(element('span', 'First finding', 'watson-label'), element('p', takeaway));
-        frame.append(preview);
+    if (cards[index].label !== 'End of briefing') frame.append(element('span', cards[index].label, 'watson-label'));
+    region.dataset.scene = frame.dataset.scene;
+    if (cover) {
+      frame.append(element('h1', coverTitle, 'watson-cover-title'));
+      if (coverSubtitle && coverSubtitle !== coverTitle) frame.append(element('p', coverSubtitle, 'watson-cover-subtitle'));
+      const begin = button('Start briefing', () => {
+        seek(0);
+        if (narrated) start();
+        card.focus();
+      });
+      begin.className = 'watson-start-briefing';
+      frame.append(begin);
+    } else {
+      if (frame.dataset.scene === 'closing') {
+        frame.append(element('h2', 'End of briefing', 'watson-end-title'));
       }
+      frame.append(element('p', lead || text, 'watson-scene-text'));
+      if (rest.length) frame.append(element('p', rest.join(' '), 'watson-context'));
     }
     const reference = plan?.references[index];
-    if (reference && canOpen(reference.source)) {
+    if (!cover && reference && canOpen(reference.source)) {
       const link = button(reference.source.title, () => viewOriginal(reference.source, reference.quote));
       link.className = 'watson-source-reference';
       frame.append(link);
     }
     card.replaceChildren(frame);
-    drawExhibit(plan?.assignments[index]);
+    drawExhibit(cover ? undefined : plan?.assignments[index]);
+    const current = segments[index];
+    if (current.offsetLeft < timeline.scrollLeft || current.offsetLeft + current.offsetWidth > timeline.scrollLeft + timeline.clientWidth) {
+      timeline.scrollLeft = current.offsetLeft - (timeline.clientWidth - current.offsetWidth) / 2;
+    }
     caption.textContent = '';
     sync();
   }
@@ -344,6 +373,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
   function drawExhibit(entry) {
     const exhibit = entry?.exhibit || entry;
     exhibitPanel.hidden = !exhibit;
+    composition.dataset.exhibit = exhibit?.kind || '';
     if (!exhibit) {
       exhibitPanel.replaceChildren();
       activeExhibit = undefined;
@@ -356,7 +386,8 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
       original = button('View original');
       const footer = element('div', '', 'watson-exhibit-footer watson-exhibit-enter');
       footer.append(activeTitle, original);
-      exhibitPanel.replaceChildren(footer, activeDetail);
+      const label = exhibit.kind === 'quote' ? 'Cited passage' : exhibit.kind === 'code' ? 'Code excerpt' : 'Source image';
+      exhibitPanel.replaceChildren(element('p', label, 'watson-label watson-exhibit-label'), activeDetail, footer);
       if (exhibit.kind === 'image') {
         const img = element('img', '', 'watson-exhibit-image watson-exhibit-enter');
         const unavailable = () => {
@@ -364,7 +395,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
         };
         img.alt = exhibit.source.title;
         img.onerror = unavailable;
-        exhibitPanel.prepend(img);
+        activeDetail.before(img);
         void exhibit.source.image.load().then(url => {
           if (activeExhibit !== exhibit || img.parentNode !== exhibitPanel) return;
           if (typeof url === 'string' && /^data:image\/(?:png|jpeg|gif|webp|bmp|avif);base64,/i.test(url)) img.src = url;
@@ -391,12 +422,14 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     original.onclick = () => viewOriginal(source, quote);
   }
 
-  function seek(part) {
+  function seek(part, showCover = false) {
     const resume = playing;
     const direction = part < index ? 'backward' : 'forward';
     pause();
     index = part;
+    cover = showCover;
     audio = undefined;
+    mix?.setNarration(null);
     ended = false;
     draw(direction);
     if (resume) start();
@@ -405,6 +438,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
 
   function start() {
     if (playing) return;
+    if (cover) seek(0);
     activate(controller);
     status.textContent = '';
     sync();
@@ -413,10 +447,13 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     void narration.prepare(isCurrent, exitFullscreen, selectedVoice => {
       if (cachedVoice !== selectedVoice) {
         clips.clear();
+        voiceTokens.clear();
         audio = undefined;
+        mix?.setNarration(null);
         cachedVoice = selectedVoice;
       }
       playing = true;
+      updateMusic();
       sync();
       void speak(token, selectedVoice);
     }).catch(error => fail(token, error));
@@ -441,11 +478,35 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
         if (token !== generation) return;
         if (clips.size >= 12) clips.delete(clips.keys().next().value);
         clips.set(part, clip);
+        if (clip.token) voiceTokens.set(part, clip.token);
       }
-      audio ||= new Audio('data:audio/mpeg;base64,' + clip.audio);
+      if (!audio) {
+        audio = new Audio('data:audio/mpeg;base64,' + clip.audio);
+        mix?.setNarration(audio);
+      }
+      const clipAudio = audio;
+      let cues = [];
+      function updateCaption() {
+        if (token !== generation) return;
+        const time = clipAudio.currentTime;
+        const cue = cues.find(item => time >= item.start && time < item.end);
+        const text = cue?.text || '';
+        if (text !== caption.textContent) {
+          caption.textContent = text;
+          caption.hidden = !(captions && narrated && text);
+        }
+      }
+      function resetCues() {
+        cues = briefingCaptionCues(clip.text, clipAudio.duration);
+        updateCaption();
+      }
+      audio.ondurationchange = resetCues;
+      audio.ontimeupdate = updateCaption;
+      resetCues();
       audio.onended = () => {
         if (token !== generation) return;
         audio = undefined;
+        mix?.setNarration(null);
         if (index === cards.length - 1) {
           ended = true;
           pause();
@@ -461,7 +522,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
       await audio.play();
       if (token !== generation) return;
       status.textContent = '';
-      caption.textContent = clip.text;
+      resetCues();
       sync();
       updateMusic();
     } catch (error) { fail(token, error); }
@@ -471,6 +532,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     if (token !== generation) return;
     pause();
     audio = undefined;
+    mix?.setNarration(null);
     caption.textContent = '';
     status.textContent = error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
     sync();
@@ -481,10 +543,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     pause();
     audio = undefined;
     clips.clear();
-    if (audioContext) {
-      void audioContext.close().catch(() => {});
-      audioContext = undefined;
-    }
+    mix?.close();
     musicEnabled = false;
     status.textContent = '';
     sources.open = false;

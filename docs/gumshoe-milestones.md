@@ -42,6 +42,24 @@ If this device has chat history from an earlier version of Lazarus PI, **Import 
 
 Choose **Generate briefing** on a Watson answer and review the selected model before choosing **Generate draft**. Watson sends the question, answer, and cited excerpts in a second request to structure the slides and write separate narration. Review the draft against its original citations before choosing **Save briefing**. **Play briefing** gives you a quick walkthrough from the existing answer.
 
+The opening cover shows the briefing title and optional subtitle. Choose **Full screen** to present it, then **Start briefing** to advance into the findings. Turn on **Voice** for narration and use **CC** to show or hide its captions. **Save briefing** stores the title, subtitle, and briefing in the case. Reopen it from the **Briefings** tab.
+
+### Set the soundtrack
+
+Open **Watson settings → Soundtrack**. Set **Soundtrack source** to **Built-in instrumental**, **Local audio file**, or **Silence**. For a local track, choose **Choose local audio…** and select an MP3 up to 25 MB. **Preview soundtrack** lets you check the track before playback. **Loop soundtrack**, **Master volume**, **Narration volume**, and **Music volume** apply to Watson briefings on this device. The music plays more quietly during narration. Use **Music** in the individual briefing to turn its soundtrack on or off.
+
+### Download a briefing
+
+Use **Download** in the briefing player to write a separate file outside the case.
+
+| Format | When it is available |
+| --- | --- |
+| **Download offline briefing (HTML)** | Available before narration is ready. It includes narration and caption downloads when the complete narration is ready. |
+| **Download narration (MP3)** | Play the whole briefing with **Voice** enabled and the same voice throughout. The file contains the narration. |
+| **Download captions (WebVTT)** | Also requires complete narration. The file contains timed captions for that narration. |
+
+Narration downloads support up to 32 slides and 10 minutes of audio. If the narration clips are no longer available, play the complete briefing again. To include your imported MP3 in the HTML, select **Include imported soundtrack in HTML** and confirm **Include soundtrack**. The file may include private case material. Check the slides and citations before sharing.
+
 ## Speak replies
 
 **Play answer** plays one reply. Turn on **Speak replies** beside **Ask Watson** to generate and play audio when new Chat replies finish. It starts off. Configure the ElevenLabs key and voice under **Watson → Settings → Voice**. On first use, **Allow ElevenLabs** appears inline. Watson sends the reply text to ElevenLabs Cloud for speech generation, and that text can include case details.

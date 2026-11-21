@@ -7,7 +7,7 @@ const samples = {
   formal: 'Both reports rely on a single advisory. Independent confirmation of the date is unavailable.',
 };
 
-export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio, pauseBriefing }) {
+export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio, pauseBriefing, applyNarrationVolume = () => {} }) {
   const find = selector => panel.querySelector(selector);
   const preferences = { ...defaultStyle, enabled: false, autoplay: false, voice: '', cloudConsent: false };
   try { Object.assign(preferences, JSON.parse(localStorage.getItem(storageKey) || '{}')); } catch {}
@@ -213,6 +213,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio, pause
     const audio = node('audio');
     audio.controls = true;
     audio.src = 'data:audio/mpeg;base64,' + clip.audio;
+    applyNarrationVolume(audio);
     host.replaceChildren(audio);
     player = audio;
     void audio.play().catch(() => {});
@@ -318,7 +319,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio, pause
       if (!preferences.enabled || !preferences.cloudConsent || voice !== preferences.voice) {
         throw new Error('Enable and authorize the selected ElevenLabs voice to continue.');
       }
-      return desktop.generateGumshoeVoice({ text, voice, requestId, caseId: getContext().project.id, transient: true });
+      return desktop.generateGumshoeVoice({ text, voice, requestId, caseId: getContext().project.id, transient: true, briefing: true });
     },
     cancel: id => desktop.cancelGumshoeVoice(id),
   };

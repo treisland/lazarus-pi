@@ -152,7 +152,7 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
 
   const watsonGuide = dialog('watson-guide', 'Getting started with Watson');
   const setup = section('Connect a model', 'Watson works with the case material you choose. Start with local Ollama or a cloud connection to OpenAI or Anthropic.');
-  setup.append(element('p', 'In Watson settings, choose a provider and model. For Ollama, start the local server and refresh installed models. For a cloud provider, enter your API key. Select Save connection, then Test connection.'));
+  setup.append(element('p', 'In Watson settings, choose a provider and model. For Ollama, start the local server and select Refresh installed models to discover available models. For a cloud provider, enter your API key. Select Save connection, then Test connection.'));
   setup.append(button('Open Watson settings…', openWatsonSettings, true));
 
   const firstQuestion = section('Ask your first question', 'Open the fictional Harbor Archive sample from Case Desk for a case you can practice on.');
@@ -164,7 +164,7 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
   );
   firstQuestion.append(recipe);
 
-  const conversations = section('Revisit a chat', 'In Ask Watson, open Chat history to search the current case’s active or archived chats. Start a New chat to keep a separate conversation.');
+  const conversations = section('Revisit a chat', 'Open the Chat History tab to search the current case’s active or archived chats. Hover over an icon or focus it with the keyboard to see its label. Choose New chat to start a separate conversation.');
   conversations.append(
     element('p', 'Open a saved chat to read its earlier answers and citations. Check the current context before sending your next question.'),
     element('p', 'Use the chat’s menu to rename it, archive it, or delete it. You can restore an archived chat. Deleting a chat leaves any sources, notes, and evidence you saved to the case.'),
@@ -179,7 +179,13 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
     element('li', 'Claims drafts evidence-backed claims or open hypotheses.'),
   );
   nextSteps.append(paths, element('p', 'Use Review drafts to check citations and apply only the changes you choose.'));
-  watsonGuide.append(setup, firstQuestion, conversations, nextSteps);
+  const briefings = section('Create a briefing', 'Choose Play briefing for a quick walkthrough of an answer. Choose Generate briefing to have the selected model draft slides and separate narration from the question, answer, and cited excerpts.');
+  briefings.append(
+    element('p', 'Review the draft and its citations. The opening cover shows the title and optional subtitle. Use Full screen to present it and CC to control captions during narration. Save briefing stores it in the case’s Briefings tab.'),
+    element('p', 'In Watson settings, open Soundtrack for the built-in track, a local MP3 up to 25 MB, or silence. Master, Narration, and Music volume apply on this device. Use Music in a briefing to turn the track on.'),
+    element('p', 'Use Download to save a separate HTML file. Play the whole briefing with the same voice to enable narration MP3 and WebVTT captions. To include an imported MP3 in the HTML, select Include global soundtrack in HTML and confirm.'),
+  );
+  watsonGuide.append(setup, firstQuestion, conversations, briefings, nextSteps);
   const showWatsonGuide = () => { if (!watsonGuide.open) watsonGuide.showModal(); };
 
   const useCases = dialog('application-use-cases', 'Use cases');

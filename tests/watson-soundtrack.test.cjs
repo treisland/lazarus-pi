@@ -1,0 +1,42 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { tmpdir } = require('node:os');
+const { watsonSoundtrack } = require('../electron/watson-soundtrack.cjs');
+
+test('a shared soundtrack is replaced atomically and streams only from its current token', async t => {
+  const directory = await fs.mkdtemp(path.join(tmpdir(), 'watson-soundtrack-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const original = path.join(directory, 'original.mp3');
+  const replacement = path.join(directory, 'replacement.mp3');
+  const malformed = path.join(directory, 'invalid.mp3');
+  const tooLarge = path.join(directory, 'large.mp3');
+  const bytes = Buffer.from([255, 251, 144, 100, 1, 2, 3, 4]);
+  await fs.writeFile(original, bytes);
+  await fs.writeFile(replacement, bytes);
+  await fs.writeFile(malformed, 'This is not audio.');
+  await fs.writeFile(tooLarge, '');
+  await fs.truncate(tooLarge, 25 * 1024 * 1024 + 1);
+
+  const store = watsonSoundtrack(directory);
+  assert.equal(await store.get(), null);
+  const first = await store.set(original);
+  await assert.rejects(store.set(malformed), /readable MP3/);
+  await assert.rejects(store.set(tooLarge), /25 MB/);
+  assert.deepEqual(await store.get(), first);
+  const second = await store.set(replacement);
+  assert.notEqual(first.url, second.url);
+  assert.deepEqual(await watsonSoundtrack(directory).get(), second);
+  await assert.rejects(store.readForExport(first.url), /soundtrack changed/);
+  assert.deepEqual(await store.readForExport(second.url), bytes);
+  const old = await store.stream(new Request(first.url), new URL(first.url).pathname.slice(1));
+  assert.equal(old.status, 404);
+  const current = await store.stream(new Request(second.url, { headers: { Range: 'bytes=2-4' } }), new URL(second.url).pathname.slice(1));
+  assert.equal(current.status, 206);
+  assert.deepEqual(Buffer.from(await current.arrayBuffer()), bytes.subarray(2, 5));
+  await store.remove();
+  assert.equal(await store.get(), null);
+  await assert.rejects(store.readForExport(second.url), /Choose a soundtrack/);
+  assert.deepEqual((await fs.readdir(directory)).filter(name => name.startsWith('watson-soundtrack')), []);
+});
