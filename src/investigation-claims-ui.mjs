@@ -343,7 +343,9 @@ export function mountInvestigationClaims({host, project, mutate, form, run, open
       }));
     if (hypothesis(claim)) header.append(button('Attach', () => editLink(claim), true));
     container.append(el('h2', claim.title), header);
-    container.append(button('Ask Watson',()=>askWatson(claim)));
+    const ask = button('Ask Watson',()=>askWatson(claim));
+    ask.dataset.watsonAction = '';
+    container.append(ask);
     if (claim.rationale) container.append(el('p', claim.rationale, 'statement-words'));
     claim.citations.forEach(citation => {
       const row = el('div', '', 'investigation-actions');

@@ -53,6 +53,8 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio, pause
   const consent = find('[data-voice-consent]');
   const allow = find('[data-voice-allow]');
   const revoke = find('[data-voice-revoke]');
+  const settings = find('[data-gumshoe-settings]');
+  const settingsConsent = find('[data-settings-voice-consent]');
   const choice = find('[data-voice-choice]'), custom = find('[data-voice-id]');
   function renderVoices() {
     choice.replaceChildren(new Option('Choose a voice', ''), ...voices.map(voice => new Option(voice.name, voice.id)), new Option('Custom voice ID…', 'custom'));
@@ -87,7 +89,10 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio, pause
     };
   }
   function pausePreview() { find('[data-voice-preview-player] audio')?.pause(); }
-  find('[data-gumshoe-settings]').addEventListener('close', pausePreview);
+  settings.addEventListener('close', () => {
+    pausePreview();
+    if (!settingsConsent.hidden) clearConsent();
+  });
   function pausePlayer() {
     player?.pause();
     player = null;
@@ -110,17 +115,19 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio, pause
   function clearConsent() {
     afterConsent = undefined;
     consent.hidden = true;
+    settingsConsent.hidden = true;
   }
   function requestConsent(action, inSettings = false) {
     afterConsent = action;
     if (inSettings) {
-      const dialog = find('[data-gumshoe-settings]');
-      if (dialog.open) dialog.close();
+      settingsConsent.hidden = false;
+      find('[data-settings-voice-allow]').focus();
+      return;
     }
     consent.hidden = false;
     allow.focus();
   }
-  allow.onclick = () => {
+  allow.onclick = find('[data-settings-voice-allow]').onclick = () => {
     const action = afterConsent;
     clearConsent();
     preferences.cloudConsent = true;
@@ -129,6 +136,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio, pause
     action?.();
   };
   find('[data-voice-dismiss]').onclick = () => { clearConsent(); speak.focus(); };
+  find('[data-settings-voice-dismiss]').onclick = () => { clearConsent(); auto.checked = preferences.autoplay; auto.focus(); };
   revoke.onclick = () => {
     pauseBriefing();
     preferences.cloudConsent = false;
@@ -210,6 +218,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio, pause
     void audio.play().catch(() => {});
   }
   find('[data-voice-preview]').onclick = async () => {
+    if (document.body.classList.contains('case-desk-open')) { status('Open an investigation to preview the voice.'); return; }
     pauseBriefing();
     if (!preferences.voice) { status('Choose a voice before previewing.'); return; }
     const current = generation;

@@ -63,6 +63,16 @@ test('audience image permission is explicit and private evidence always wins',()
  const p=sampleProject(),e=evidenceFor(p,p.cards[0].id);e.type='image';e.audienceImage=true;assert.equal(audienceProjection(p,p.views[0].id).cards[0].imageApproved,true);e.private=true;assert(!audienceProjection(p,p.views[0].id).cards.some(c=>c.id===p.cards[0].id));
 });
 
+test('audience excludes cards derived from a private job capture even when the card was previously public',()=>{
+ const project=sampleProject(),view=project.views[0],placement=project.cards.find(item=>view.cardIds.includes(item.id));
+ const record=evidenceFor(project,placement.id),source=project.sources[0];
+ source.gumshoeJobPrivate=true;
+ record.sourceId=source.id;
+ record.text='Private capture fixture text';
+ record.private=false;
+ assert(!audienceProjection(project,view.id).cards.some(item=>item.id===placement.id));
+});
+
 test('placement records cannot override private evidence content',()=>{const p=sampleProject();p.cards[0].private=false;assert.throws(()=>validateProject(p),/Placement contains/);});
 test('saved views reject duplicate layout entries and invalid ranges',()=>{const p=sampleProject();p.views[0].layout[1]=p.views[0].layout[0];assert.throws(()=>validateProject(p));const q=sampleProject();q.evidence[0].attributes={dateStart:'2026-11-18',dateEnd:'2026-11-17'};assert.throws(()=>validateProject(q));});
 

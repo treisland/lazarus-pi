@@ -18,6 +18,7 @@
   box-shadow: var(--shadow);
 }
 #bulk-selection-tools span { padding-inline: 7px; }
+#viewport:has(#board-breadcrumb:not([hidden])) #bulk-selection-tools { top: 52px; }
 #bulk-selection-tools span:empty { display: none; }
 #bulk-selection-tools[hidden], #bulk-selection-tools [hidden],
 .bulk-relationship-dialog [hidden] { display: none; }

@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { _electron as electron } from 'playwright';
+import { blankProject, validateProject } from '../src/core.mjs';
+import { jobsState, newJob, recordJobRun } from '../src/gumshoe-jobs-model.mjs';
+
+const require = createRequire(import.meta.url);
+const root = await mkdtemp(join(tmpdir(), 'research-watson-test-'));
+const directory = join(root, 'case');
+const env = { ...process.env, TH_TEST_USERDATA: join(root, 'profile'), TH_TEST_DIR: directory };
+delete env.ELECTRON_RUN_AS_NODE;
+delete env.TH_TEST_GUIDED_FILES;
+
+const project = blankProject('Exact capture review');
+const job = newJob({
+  title: 'Council notice', goal: 'Track changes to the hearing date.', task: 'capture', output: ['capture'], schedule: { kind: 'manual' },
+  resources: [{ kind: 'text', title: 'Council notice', value: 'Check the hearing date.' }],
+});
+jobsState(project).jobs.push(job);
+const analysis = newJob({
+  title: 'Analyze council notice', goal: 'Identify changes that need review.', task: 'evidence',
+  provider: 'ollama', model: 'fixture', output: ['capture', 'evidence'], schedule: { kind: 'manual' },
+  resources: [{ kind: 'text', title: 'Council notice', value: 'Check the hearing date.' }],
+});
+jobsState(project).jobs.push(analysis);
+const earlier = {
+  title: 'Permit notice', url: 'https://example.com/notice', hash: 'earlier-capture-hash',
+  private: true, at: '2025-11-20T12:00:00.000Z', text: 'The first hearing was planned for November 26.',
+};
+const latest = {
+  ...earlier, hash: 'latest-capture-hash', at: '2025-11-21T12:00:00.000Z',
+  text: 'The hearing now takes place on December 3.',
+};
+for (const capture of [earlier, latest]) {
+  recordJobRun(job, { captures: [capture], checked: 1, errors: [] }, Date.parse(capture.at));
+}
+
+let app;
+try {
+  await mkdir(directory);
+  await writeFile(join(directory, 'project.json'), JSON.stringify(validateProject(project)));
+  app = await electron.launch({
+    executablePath: process.env.TH_PACKAGED_EXE || require('electron'),
+    args: process.env.TH_PACKAGED_EXE ? [] : ['.'],
+    env,
+  });
+  await app.evaluate(({ ipcMain }) => {
+    globalThis.researchWatsonRequests = [];
+    ipcMain.removeHandler('gumshoe:connections');
+    ipcMain.handle('gumshoe:connections', () => ({ ollama: { provider: 'ollama', model: 'fixture', port: 11434 } }));
+    ipcMain.removeHandler('gumshoe:run');
+    ipcMain.handle('gumshoe:run', (_, request) => {
+      globalThis.researchWatsonRequests.push(request);
+      throw new Error('Test fixture intercepted the requested model run.');
+    });
+  });
+  const page = await app.firstWindow();
+  page.setDefaultTimeout(10000);
+  await page.waitForSelector('html[data-startup-state=ready]');
+  await page.locator('[data-case-action=open]').click();
+  await page.waitForFunction(() => !document.body.classList.contains('case-desk-open'));
+  await page.locator('[data-panel=research-hub]').click();
+  const workspace = page.locator('#gumshoe-jobs');
+  await workspace.getByRole('button', { name: 'Review', exact: true }).click();
+  const detail = workspace.locator('[data-capture-key]');
+  await detail.getByLabel('Captured version').selectOption({ index: 1 });
+  await workspace.getByText('More actions', { exact: true }).click();
+  await workspace.getByRole('button', { name: 'Ask Watson', exact: true }).click();
+
+  const panel = page.locator('#gumshoe-panel');
+  const attached = panel.locator('[data-composer-attachments]');
+  await attached.getByText('Permit notice', { exact: true }).waitFor();
+  assert.match(await attached.innerText(), /Private.*2025-11-20.*earlier-capture-hash/);
+  assert.equal(await app.evaluate(() => globalThis.researchWatsonRequests.length), 0);
+  await panel.getByLabel('Research question').fill('What did this version say?');
+  await panel.getByRole('button', { name: 'Ask Watson', exact: true }).click();
+  await panel.getByText(/Test fixture intercepted/).waitFor();
+  const [request] = await app.evaluate(() => globalThis.researchWatsonRequests);
+  assert.equal(request.sources.length, 1);
+  assert.equal(request.sources[0].text, earlier.text);
+  assert.equal(request.sources[0].capturedAt, earlier.at);
+  assert.equal(request.sources[0].private, true);
+  assert.match(request.sources[0].references, /earlier-capture-hash/);
+  assert.equal(request.privateContext, true);
+  assert.deepEqual(request.urls, []);
+  await panel.getByRole('button', { name: 'Close Watson' }).click();
+
+  const commands = page.getByRole('navigation', { name: 'Workspace commands' });
+  await commands.getByText('Case', { exact: true }).click();
+  await commands.getByRole('button', { name: 'Settings…', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await settings.getByRole('checkbox', { name: 'Enable Watson AI' }).uncheck();
+  await settings.getByRole('button', { name: 'Close', exact: true }).click();
+  assert.equal(await page.locator('#gumshoe-toggle').isVisible(), false);
+  assert.equal(await workspace.getByRole('button', { name: 'Ask Watson', exact: true, includeHidden: true }).count(), 0);
+  await workspace.getByRole('button', { name: 'Save to Sources' }).waitFor();
+  await workspace.getByRole('button', { name: 'Jobs', exact: true }).click();
+  const rows = workspace.locator('.gumshoe-job-list article');
+  const captureJob = rows.filter({ has: page.getByRole('button', { name: 'Council notice', exact: true }) });
+  const analysisJob = rows.filter({ has: page.getByRole('button', { name: 'Analyze council notice', exact: true }) });
+  assert.equal(await captureJob.getByRole('button', { name: 'Run now' }).isEnabled(), true);
+  assert.equal(await analysisJob.getByRole('button', { name: 'Run now' }).isDisabled(), true);
+  await captureJob.getByRole('button', { name: 'Run now' }).click();
+  await workspace.getByText('Earlier runs (2)', { exact: true }).waitFor();
+  assert.equal(await captureJob.getByText('Finished', { exact: true }).isVisible(), true);
+  assert.equal(await app.evaluate(() => globalThis.researchWatsonRequests.length), 1);
+  console.log('PASS Research stages the exact capture with provenance and keeps capture-only Jobs available without Watson');
+} finally {
+  await app?.close();
+  await rm(root, { recursive: true, force: true });
+}

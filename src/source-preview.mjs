@@ -19,7 +19,7 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
   const controls=element('div',undefined,'reader-actions');container.append(controls);
   const status=element('p','','muted');status.setAttribute('role','status');container.append(status);
   const button=(title,fn)=>{const b=element('button',title);b.type='button';b.onclick=()=>Promise.resolve().then(()=>{if(!disposed)return fn();}).catch(e=>{if(!disposed)status.textContent=e.message;});controls.append(b);return b;};
-  if(options.onAsk)button('Ask Watson',options.onAsk);
+  if(options.onAsk)button('Ask Watson',options.onAsk).dataset.watsonAction='';
   if(options.onMediaViewer)button('Open media viewer',options.onMediaViewer);
   let currentPage=1,transcript='';
   if(options.onCreateEvent)button('Create event from citation',()=>{const player=body.querySelector('audio,video'),start=player&&Number.isFinite(player.currentTime)?player.currentTime:initialRange?.start;return options.onCreateEvent({sourceId:source.id,locator:options.citationLocator&&(!body.querySelector('canvas')||currentPage===initialPage)?options.citationLocator:source.kind==='document'&&body.querySelector('canvas')?'Page '+currentPage:start!==undefined?'Time '+start.toFixed(2)+' seconds':selectedText()?'Selected passage':'Original source',...(source.kind==='document'?{page:currentPage}:{}),...(start!==undefined?{start,end:Math.max(start,initialRange?.end||start)}:{})});});

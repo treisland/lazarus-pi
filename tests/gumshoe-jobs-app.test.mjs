@@ -14,10 +14,11 @@ let app;
 try {
   app = await electron.launch({ executablePath: process.env.TH_PACKAGED_EXE || require('electron'), args: process.env.TH_PACKAGED_EXE ? [] : ['.'], env });
   const page = await app.firstWindow();
+  page.setDefaultTimeout(12000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await enterInvestigation(page);
-  await page.getByRole('button', { name: 'Jobs', exact: true }).click();
+  await page.locator('[data-panel=research-hub]').click();
   const jobs = page.locator('#gumshoe-jobs');
   await jobs.getByRole('button', { name: 'New job' }).click();
   await jobs.getByLabel('Job name').fill('Read a supplied note');
@@ -50,14 +51,13 @@ try {
   await jobs.getByRole('button', { name: 'Attach to existing evidence' }).click();
   await fields.getByLabel('Evidence card').selectOption({ index: 0 });
   await fields.getByRole('button', { name: 'Attach source' }).click();
-  await jobs.getByText('Nothing waiting for review.').waitFor();
+  await jobs.getByText(/^Nothing waiting for review/).waitFor();
   await jobs.getByText('Citation attached to evidence.', { exact: true }).waitFor();
   await jobs.getByRole('button', { name: 'Back to jobs' }).click();
   await jobs.getByText('No jobs in this view.', { exact: true }).waitFor();
   await jobs.getByRole('button', { name: 'All jobs (1)', exact: true }).click();
   await jobs.locator('.gumshoe-job-list').getByRole('button', { name: 'Run now' }).click();
   await jobs.locator('.gumshoe-job-detail').getByText(/repeated captures skipped/).waitFor();
-  await page.evaluate(() => window.desktop.saveGumshoeConnection({ provider: 'firecrawl', key: 'fixture-key' }));
   await app.evaluate(({ ipcMain, nativeImage }) => {
     ipcMain.removeHandler('evidence:link-preview');
     ipcMain.handle('evidence:link-preview', (_event, url) => url === 'https://example.com/notice' ? {
@@ -75,10 +75,23 @@ try {
     };
   });
   await jobs.getByRole('button', { name: 'Search the web' }).click();
-  await jobs.getByLabel(/^Search provider/).selectOption('firecrawl');
   await jobs.getByLabel('Search query').fill('announcements');
+  assert.equal(await jobs.getByRole('button', { name: 'Search now' }).isDisabled(), true);
+  await jobs.getByRole('button', { name: 'Set up a search provider' }).click();
+  const providers = page.getByRole('dialog', { name: 'Research providers' });
+  await providers.getByRole('combobox').selectOption('firecrawl');
+  await providers.getByLabel('API key').fill('fixture-key');
+  await providers.getByRole('button', { name: 'Save key' }).click();
+  await providers.getByText(/API key saved/).waitFor();
+  await providers.getByRole('button', { name: 'Done' }).click();
+  assert.equal(await jobs.getByLabel('Search query').inputValue(), 'announcements');
+  await jobs.getByLabel(/^Search provider/).selectOption('firecrawl');
   await jobs.getByLabel('Time window').selectOption('hour');
   await jobs.getByRole('button', { name: 'Search now' }).click();
+  await jobs.getByRole('button', { name: 'Official county permit notice', exact: true }).waitFor();
+  await jobs.getByRole('button', { name: 'Jobs', exact: true }).click();
+  await jobs.getByRole('button', { name: 'Search', exact: true }).click();
+  assert.equal(await jobs.getByLabel('Search query').inputValue(), 'announcements');
   await jobs.getByRole('button', { name: 'Official county permit notice', exact: true }).waitFor();
   assert.equal(await jobs.getByLabel('Job name').isVisible(), false);
   await jobs.getByRole('button', { name: 'Grid', exact: true }).click();
@@ -96,16 +109,22 @@ try {
   await resultRow.getByRole('button', { name: 'View source' }).waitFor();
   const more = resultRow.locator('summary');
   await more.click();
-  await resultRow.getByRole('button', { name: 'Add to this job' }).click();
+  await resultRow.getByRole('button', { name: 'Add to an existing job…' }).click();
+  await fields.getByRole('combobox').selectOption({ label: 'Read a supplied note' });
+  await fields.getByRole('button', { name: 'Add to job' }).click();
+  await jobs.getByText('Source added to Read a supplied note.', { exact: true }).waitFor();
+  await more.click();
+  await resultRow.getByRole('button', { name: 'Include in new job' }).click();
   await jobs.getByText('1 source selected for job').waitFor();
   await resultRow.getByRole('button', { name: /Remove .* from job/ }).click();
   assert.equal(await jobs.getByText('1 source selected for job').isVisible(), false);
   await more.click();
-  await resultRow.getByRole('button', { name: 'Add to this job' }).click();
+  await resultRow.getByRole('button', { name: 'Include in new job' }).click();
   await jobs.getByLabel('Approved domain').fill('example.com');
   await jobs.getByRole('button', { name: 'Search now' }).click();
   await jobs.getByRole('button', { name: 'Monitor this search' }).click();
   assert.equal(await jobs.getByLabel(/^Schedule/).inputValue(), 'interval');
+  await jobs.getByLabel('Job name').fill('announcements');
   await jobs.getByRole('button', { name: 'Save job' }).click();
   await jobs.getByRole('button', { name: 'announcements', exact: true }).waitFor();
   await jobs.getByRole('button', { name: 'Edit job', exact: true }).click();
@@ -113,7 +132,7 @@ try {
   const sectionOrder = await jobs.locator('.gumshoe-job-editor').evaluate(form => [...form.children].map(section => section.querySelector('summary, h3')?.textContent));
   assert.deepEqual(sectionOrder.slice(0, 3), ['Web search', 'Job settings', 'Watched sources']);
   assert.equal(await jobs.locator('.watson-job-analysis select').first().isVisible(), false);
-  await jobs.getByText('Outputs and model', { exact: true }).click();
+  await jobs.getByText('Analyze with Watson', { exact: true }).click();
   await jobs.locator('.watson-job-analysis select').first().waitFor();
   await jobs.getByRole('button', { name: 'Cancel', exact: true }).click();
 
@@ -134,7 +153,7 @@ try {
       return original(url, options);
     };
   });
-  await jobs.getByRole('button', { name: 'Close', exact: true }).click();
+  await jobs.locator('[data-close-jobs]').click();
   await page.evaluate(() => {
     const viewport = document.querySelector('#viewport');
     viewport.focus();
@@ -153,7 +172,7 @@ try {
   await jobs.locator('.gumshoe-job-detail').getByText(/Transcript ready/).waitFor();
   await jobs.locator('.gumshoe-job-list article').filter({ hasText: 'Watch transcript · Vendor video' }).getByRole('button', { name: 'Review 1', exact: true }).click();
   await jobs.getByRole('button', { name: 'Save transcript' }).click();
-  await jobs.getByText('Nothing waiting for review.').waitFor();
+  await jobs.getByText(/^Nothing waiting for review/).waitFor();
   await jobs.getByRole('button', { name: 'Back to jobs' }).click();
   const transcriptJob = jobs.locator('.gumshoe-job-list article').filter({ hasText: 'Watch transcript · Vendor video' });
   await transcriptJob.getByRole('button', { name: /Pause schedule for/ }).click();
@@ -176,12 +195,13 @@ try {
   page.once('dialog', dialog => dialog.accept());
   await transcriptJob.getByRole('button', { name: 'Delete permanently' }).click();
   await jobs.getByText('Job deleted.', { exact: true }).waitFor();
-  await jobs.getByRole('button', { name: 'Close', exact: true }).click();
+  await jobs.locator('[data-close-jobs]').click();
   await page.evaluate(() => window.flushProject());
   const { path: projectPath } = JSON.parse(await readFile(path.join(profile, 'last-draft.json'), 'utf8'));
   const saved = JSON.parse(await readFile(path.join(projectPath, 'project.json'), 'utf8'));
   assert.equal(saved.gumshoeJobs.jobs.some(job => job.title === 'Watch transcript · Vendor video'), false);
   const monitor = saved.gumshoeJobs.jobs.find(job => job.title === 'announcements');
+  assert.equal(saved.gumshoeJobs.jobs.find(job => job.title === 'Read a supplied note').resources[1].value, 'https://example.com/notice');
   assert.deepEqual(monitor.discovery, { backend: 'firecrawl', query: 'announcements', domain: 'example.com', limit: 10, mode: 'web', freshness: 'hour' });
   assert.deepEqual(monitor.output, ['capture']);
   assert.equal(monitor.resources[0].title, 'Official county permit notice');

@@ -99,6 +99,7 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,saveStatu
  const excerpt=editor.querySelector('#note-to-card');
  const askNote=el('button','Ask Watson about this note'), askSelection=el('button','Ask Watson about selection');
  askNote.type=askSelection.type='button';
+ askNote.dataset.watsonAction=askSelection.dataset.watsonAction='';
  askNote.onclick=()=>onAsk(current(),current().text,false);
  askSelection.onclick=()=>onAsk(current(),textarea.value.slice(textarea.selectionStart,textarea.selectionEnd),true);
  excerpt.after(askNote,askSelection);

@@ -157,10 +157,10 @@
 #gumshoe-panel .gumshoe-tabs { grid-template-columns: repeat(6, minmax(0, auto)); }
 
 #gumshoe-panel .gumshoe-setting-tabs { flex-wrap:wrap; }
-#gumshoe-panel :is([data-provider-status-list], [data-research-provider-list]) { list-style:none; padding:0; margin:0 0 12px; display:grid; gap:4px; }
-#gumshoe-panel :is([data-provider-status-list], [data-research-provider-list]) li { display:flex; align-items:center; gap:8px; overflow-wrap:anywhere; }
-#gumshoe-panel :is([data-provider-status-list], [data-research-provider-list]) button { min-width:84px; text-align:left; }
-#gumshoe-panel :is([data-provider-status-list], [data-research-provider-list]) [aria-pressed=true] { background:var(--accent-soft); color:var(--accent); }
+#gumshoe-panel [data-provider-status-list] { list-style:none; padding:0; margin:0 0 12px; display:grid; gap:4px; }
+#gumshoe-panel [data-provider-status-list] li { display:flex; align-items:center; gap:8px; overflow-wrap:anywhere; }
+#gumshoe-panel [data-provider-status-list] button { min-width:84px; text-align:left; }
+#gumshoe-panel [data-provider-status-list] [aria-pressed=true] { background:var(--accent-soft); color:var(--accent); }
 #gumshoe-panel .gumshoe-model-switch select { margin-top:3px; padding:5px 8px; }
 #gumshoe-panel [data-partial-warning] { color:var(--text); border-inline-start:3px solid #be812a; padding-inline-start:8px; }
 

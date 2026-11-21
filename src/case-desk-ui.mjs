@@ -5,11 +5,19 @@ function glyph(name){const svg=document.createElementNS(NS,'svg');svg.setAttribu
 const safePNG=value=>typeof value==='string'&&value.length<=8*1024*1024&&/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
 const dateLabel=value=>{if(!value)return 'Date unavailable';const d=new Date(value);return Number.isFinite(d.getTime())?d.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}):'Date unavailable';};
 
-export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleThumbnail}){
+export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleThumbnail,onTour,onUseCases,onSettings}){
  let visible=false,state={recents:[],drafts:[],reopenLast:false},query='',busy=false,refreshToken=0,message='',messageError=false;
  host.classList.add('case-desk');host.setAttribute('aria-label','Case Desk');host.tabIndex=-1;
  const banner=node('div',undefined,'case-desk-brandbar'),brand=node('div',undefined,'case-desk-brand');
- const mark=node('span',undefined,'case-desk-brand-mark');mark.setAttribute('aria-hidden','true');brand.append(mark,node('span','Lazarus PI'));const appearance=node('button','Appearance','case-desk-appearance');appearance.type='button';appearance.setAttribute('aria-label','Workspace appearance');appearance.onclick=()=>document.dispatchEvent(new Event('open-workspace-appearance'));banner.append(brand,appearance,node('span','LOCAL RESEARCH WORKSPACE','case-desk-local'));
+ function shortcut(label,action,className='case-desk-button compact'){
+  const control=node('button',label,className);control.type='button';control.onclick=action;return control;
+ }
+ const mark=node('span',undefined,'case-desk-brand-mark');mark.setAttribute('aria-hidden','true');brand.append(mark,node('span','Lazarus PI'));
+ const links=node('nav',undefined,'case-desk-links');links.setAttribute('aria-label','Getting started');
+ const appearance=shortcut('Appearance',()=>document.dispatchEvent(new Event('open-workspace-appearance')),'case-desk-appearance');
+ appearance.setAttribute('aria-label','Workspace appearance');
+ links.append(shortcut('Feature tour',onTour),shortcut('Use cases',onUseCases),appearance,shortcut('Settings',onSettings));
+ banner.append(brand,links);
  const main=node('div',undefined,'case-desk-main'),header=node('header',undefined,'case-desk-heading'),heading=node('div');heading.append(node('h1','Case Desk'),node('p','Pick up a thread. Start something new.'));
  const actions=node('div',undefined,'case-desk-main-actions');header.append(heading,actions);
  const status=node('p',undefined,'case-desk-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.hidden=true;
@@ -112,12 +120,15 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
   const focused=host.contains(document.activeElement)?document.activeElement?.dataset.focusKey:null;
   actions.replaceChildren(button('New investigation','new',undefined,'case-desk-button primary','plus'),button('Open investigation…','open',undefined,'case-desk-button outline','folder'),button('Import bundle…','import',undefined,'case-desk-button outline','folder'));
   const current=getCurrent();if(current?.title){const currentButton=button('Return to '+current.title,'current',undefined,'case-desk-current');currentButton.title=current.path||'Current unsaved investigation';actions.append(currentButton);}
-  checkbox.checked=!!state.reopenLast;renderDraftSummary();
+  checkbox.checked=!!state.reopenLast;
+  hideCovers.checked=localStorage.getItem('th-case-cover-images')==='off';
+  renderDraftSummary();
   hero.replaceChildren();const recents=Array.isArray(state.recents)?state.recents:[],last=recents.find(r=>r.id===state.lastId)||recents[0],featured=node('article',undefined,'case-desk-featured');
   if(last){
    const copy=node('div',undefined,'case-desk-featured-copy');copy.append(node('p','CONTINUE INVESTIGATING','case-desk-eyebrow'),node('h2',last.title||'Untitled investigation'),node('p','Pick up where you left off. Your evidence and saved workspace are waiting.','case-desk-featured-description'),node('p',(last.available===false?'Project folder is missing or unavailable.':'Last opened '+dateLabel(last.lastOpenedAt))+(last.workspace?.mode==='story'?' · Story workspace':last.workspace?.panel==='timeline'?' · Timeline':' · Research workspace'),'case-desk-date'),button(last.available===false?'Locate investigation':'Resume investigation',last.available===false?'locate':'resume',{id:last.id},'case-desk-button primary','arrow'));featured.append(copy,thumbnail(last.customCover?last.thumbnail:null,last.title||'Untitled investigation','case-desk-featured-thumbnail',last.customCover));
   }else{
-   featured.classList.add('first-launch');const copy=node('div',undefined,'case-desk-featured-copy');copy.append(node('p','YOUR NEXT INVESTIGATION','case-desk-eyebrow'),node('h2','Start with a question.'),node('p','Collect sources, connect the details, and build a story you can share. Everything begins with your first piece of evidence.','case-desk-featured-description'),button('Create an investigation','new',undefined,'case-desk-button primary','arrow'));featured.append(copy);
+   featured.classList.add('first-launch');const copy=node('div',undefined,'case-desk-featured-copy');
+   copy.append(node('h2','Welcome to Lazarus PI'),node('p','Collect sources, connect the details, and build a story you can share. Take the guided tour to see where each part of an investigation happens.','case-desk-featured-description'),shortcut('Start guided tour',onTour,'case-desk-button primary'));featured.append(copy);
   }
   const sample=node('article',undefined,'case-desk-sample');sample.append(node('p','A PLACE TO EXPLORE','case-desk-eyebrow'),node('h2','Explore a sample case'));
   if(safePNG(sampleThumbnail))sample.append(thumbnail(sampleThumbnail,'The Harbor Archive','case-desk-sample-thumbnail'));else sample.append(node('div','The Harbor Archive','case-desk-sample-title'));
@@ -129,7 +140,12 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
  async function show(next,text){visible=true;host.hidden=false;document.body.classList.add('case-desk-open');if(next){state=next;setMessage(text??next.message??'',!!(text||next.message));render();}else{render();await refresh(text);}if(!visible)return;const preferred=host.querySelector('[data-case-action=resume]')||host.querySelector('[data-case-action=new]');preferred?.focus();}
  function hide(){visible=false;refreshToken++;host.hidden=true;document.body.classList.remove('case-desk-open');}
  search.addEventListener('input',()=>{query=search.value;renderRecents();});
- checkbox.addEventListener('change',async()=>{if(busy)return;const value=checkbox.checked;setBusy(true);try{await desktop.caseDeskPreference(value);await refresh();setMessage('');}catch(error){checkbox.checked=!!state.reopenLast;setMessage(error.message||'Launch preference could not be saved.',true);}finally{setBusy(false);if(visible)checkbox.focus();}});
+ async function setReopenLast(value){
+  await desktop.caseDeskPreference(value);
+  state.reopenLast=value;
+  checkbox.checked=value;
+ }
+ checkbox.addEventListener('change',async()=>{if(busy)return;setBusy(true);try{await setReopenLast(checkbox.checked);setMessage('');}catch(error){checkbox.checked=!!state.reopenLast;setMessage(error.message||'Launch preference could not be saved.',true);}finally{setBusy(false);if(visible)checkbox.focus();}});
  const choose=node('button','Choose a file…','case-desk-button outline compact');choose.type='button';choose.dataset.caseChooseFile='';choose.addEventListener('click',()=>fileInput.click());dropzone.append(choose);fileInput.addEventListener('change',()=>{const file=fileInput.files?.[0];fileInput.value='';if(file)dispatch('drop',{file});});
  let dragDepth=0;
  dropzone.addEventListener('dragenter',e=>{if(!e.dataTransfer?.types?.includes('Files'))return;e.preventDefault();dragDepth++;dropzone.classList.add('drag-over');});
@@ -137,5 +153,5 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
  dropzone.addEventListener('dragleave',e=>{e.preventDefault();if(--dragDepth<=0){dragDepth=0;dropzone.classList.remove('drag-over');}});
  dropzone.addEventListener('drop',e=>{e.preventDefault();dragDepth=0;dropzone.classList.remove('drag-over');const files=e.dataTransfer?.files;if(files?.length>1){setMessage('Open one project folder, project.json file or .lpbundle bundle at a time.',true);return;}const file=files?.[0];if(!file){setMessage('Drop a local project folder, project.json file or .lpbundle bundle. Website links cannot open a project.',true);return;}dispatch('drop',{file});});
  document.addEventListener('keydown',e=>{if(!visible||host.hidden||document.querySelector('dialog[open]'))return;e.stopPropagation();if((e.ctrlKey||e.metaKey)&&['n','o','s'].includes(e.key.toLowerCase())){e.preventDefault();if(e.key.toLowerCase()==='n')dispatch('new');else if(e.key.toLowerCase()==='o')dispatch('open');else setMessage('Return to an investigation to save changes.');}if(e.key==='Escape'){e.preventDefault();if(query){query='';search.value='';renderRecents();search.focus();}else if(getCurrent()?.title)dispatch('current');}},true);
- return {show,hide,refresh,setMessage};
+ return {show,hide,refresh,setMessage,setReopenLast,get reopenLast(){return !!state.reopenLast;},setHideCovers(value){hideCovers.checked=value;hideCovers.onchange();}};
 }

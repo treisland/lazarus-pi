@@ -26,7 +26,7 @@ function gumshoeConnections(profile, safeStorage) {
     const update = pending.then(async () => {
       const records = await read();
       let secret = input.removeKey ? undefined : records[settings.provider]?.secret;
-      if (key && settings.provider !== 'ollama') {
+      if (!input.removeKey && key && settings.provider !== 'ollama') {
         if (!await safeStorage.isAsyncEncryptionAvailable()) throw new Error('Secure key storage is unavailable.');
         secret = (await safeStorage.encryptStringAsync(key)).toString('base64');
       }
@@ -41,7 +41,9 @@ function gumshoeConnections(profile, safeStorage) {
   async function get(provider) {
     if (!['ollama', 'openai', 'anthropic', 'firecrawl', 'brave', 'elevenlabs'].includes(provider)) throw new Error('Select a connection.');
     const record = (await read())[provider];
-    if (!record) throw new Error('Save this connection in Watson settings first.');
+    if (!record) throw new Error(['brave', 'firecrawl'].includes(provider)
+      ? 'Save this key in Research provider settings first.'
+      : 'Save this connection in Watson settings first.');
     const key = record.secret
       ? (await safeStorage.decryptStringAsync(Buffer.from(record.secret, 'base64'))).result : undefined;
     return { settings: record.settings, key };

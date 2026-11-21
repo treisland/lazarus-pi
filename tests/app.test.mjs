@@ -90,6 +90,40 @@ try{
   await waitForZoom(100);
   await settings.getByRole('button',{name:'Cancel'}).click();
  });
+ await check('editor Settings and Help dialogs return focus to their menus',async()=>{
+  const caseMenu=page.locator('#workspace-commands summary').getByText('Case',{exact:true});
+  await caseMenu.click();
+  await page.getByRole('button',{name:'Settings…',exact:true}).click();
+  const settings=page.getByRole('dialog',{name:'Settings',exact:true});
+  await settings.getByRole('button',{name:'Reset workspace layout'}).waitFor();
+  await settings.getByRole('button',{name:'Appearance and interface zoom…'}).click();
+  await page.getByRole('dialog',{name:'Workspace appearance'}).getByRole('button',{name:'Cancel'}).click();
+  await page.keyboard.press('Escape');
+  assert.equal(await caseMenu.evaluate(node=>node===document.activeElement),true);
+  const help=page.locator('#help-menu-button');
+  await help.click();
+  await page.getByRole('button',{name:'Use cases',exact:true}).click();
+  await page.getByRole('dialog',{name:'Use cases'}).getByRole('heading',{name:'Collect sources'}).waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await help.evaluate(node=>node===document.activeElement),true);
+ });
+ await check('Watson guide opens offline from Help and the assistant',async()=>{
+  const guide=page.getByRole('dialog',{name:'Getting started with Watson'});
+  await page.locator('#help-menu-button').click();
+  await page.getByRole('button',{name:'Watson guide',exact:true}).click();
+  await guide.getByRole('heading',{name:'Ask your first question'}).waitFor();
+  await guide.getByRole('button',{name:'Open Watson settings…'}).click();
+  const settings=page.getByRole('dialog',{name:'Watson settings'});
+  await settings.getByRole('button',{name:'Done'}).click();
+  await guide.getByRole('button',{name:'Close'}).click();
+  await page.locator('#gumshoe-toggle').click();
+  const guideButton=page.locator('#watson-guide-button');
+  await guideButton.click();
+  await guide.getByRole('heading',{name:'Choose a workflow'}).waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await guideButton.evaluate(node=>node===document.activeElement),true);
+  await page.getByRole('button',{name:'Close Watson',exact:true}).click();
+ });
  await check('workspace commands and palette share keyboard actions',async()=>{
   assert(await menuHasOwnLeftAlignedRow());
   const bar=page.getByRole('navigation',{name:'Workspace commands'});

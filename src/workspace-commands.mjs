@@ -47,8 +47,11 @@ export function mountWorkspaceCommands({ groups, paletteItems=()=>[], viewMenu, 
   button.addEventListener('focus',update);
   button.addEventListener('click',()=>{
    if(update())return;
+   const trigger=button.closest('.workspace-command-menu')?.firstElementChild||
+    (helpMenu.contains(button)?helpButton:null);
    closeMenus();
    if(palette.open)palette.close();
+   trigger?.focus();
    command.action();
   });
   update();

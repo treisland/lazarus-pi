@@ -4,14 +4,23 @@ import { addEvidence, card } from './core.mjs';
 import { eventAttributes } from './timeline-events.mjs';
 import { claimEvidence } from './investigation-claims.mjs';
 import { gumshoePlacements } from './gumshoe-board.mjs';
+import { reviewedJobVersion } from './gumshoe-jobs-model.mjs';
 
-export function reviewJobCapture(project, job, capture, hash, { action, targetId, finding } = {}) {
-  const version = capture.versions.find(item => item.hash === hash);
+export function reviewJobCapture(project, job, capture, hash, { action, targetId, finding, versionAt } = {}) {
+  const version = capture.versions.findLast(item => item.hash === hash && (versionAt === undefined || item.at === versionAt));
   if (!version) throw new Error('This capture is unavailable.');
-  if (finding && !version.text.includes(finding.quote)) throw new Error('The cited excerpt cannot be verified.');
+  if (finding && (finding.captureKey !== capture.key || finding.hash !== version.hash || !finding.quote.trim()
+    || (finding.captureAt !== undefined && finding.captureAt !== version.at)
+    || !version.text.includes(finding.quote))) throw new Error('The cited excerpt cannot be verified.');
+  const advancesBaseline = capture.versions.indexOf(version) >= capture.versions.indexOf(reviewedJobVersion(capture));
+  function advanceBaseline() {
+    if (!advancesBaseline) return;
+    capture.reviewed = hash;
+    capture.reviewedAt = version.at;
+  }
   if (action === 'dismiss') {
     if (finding) finding.state = 'dismissed';
-    capture.reviewed = hash;
+    advanceBaseline();
     return;
   }
   const target = project.evidence.find(item => item.id === targetId);
@@ -20,12 +29,15 @@ export function reviewJobCapture(project, job, capture, hash, { action, targetId
   if (action === 'claims' && !claim) throw new Error('The claim is unavailable.');
   if (version.private && target && !target.private && ['timeline', 'update'].includes(action)) throw new Error('A private capture cannot change a public card.');
   const boardId = project.boards.some(board => board.id === job.destination) ? job.destination : project.boards[0].id;
-  let source = project.sources.find(item => item.gumshoeJobKey === capture.key && item.gumshoeVersion === hash);
+  let source = project.sources.find(item => item.gumshoeJobKey === capture.key && item.gumshoeVersion === hash
+    && (item.gumshoeCaptureAt === version.at || (item.gumshoeCaptureAt === undefined && typeof item.description === 'string'
+      && item.description.startsWith('Captured ' + version.at + '\n\n')))
+    && Boolean(item.gumshoeJobPrivate) === Boolean(version.private));
   if (!source) {
     source = { id: crypto.randomUUID(), title: capture.title, kind: capture.url ? 'url' : 'reference',
       url: capture.url, date: '', author: '', description: 'Captured ' + version.at + '\n\n' + version.text.slice(0, 10000),
       ...(version.transcript ? { youtubeTranscript: version.text } : {}),
-      gumshoeJobKey: capture.key, gumshoeVersion: hash, gumshoeJobPrivate: Boolean(version.private) };
+      gumshoeJobKey: capture.key, gumshoeVersion: hash, gumshoeCaptureAt: version.at, gumshoeJobPrivate: Boolean(version.private) };
     project.sources.push(source);
   }
   const citation = { sourceId: source.id, locator: finding?.quote || version.text.slice(0, 600) };
@@ -82,5 +94,5 @@ export function reviewJobCapture(project, job, capture, hash, { action, targetId
     addEvidence(project, item, boardId);
   }
   if (finding) finding.state = 'applied';
-  capture.reviewed = hash;
+  advanceBaseline();
 }

@@ -11,9 +11,64 @@ async function desk(){await page.locator('#file-menu-button').click();await page
 async function openChosen(){await page.locator('[data-case-action=open]').click();await page.locator('[data-file-choice=folder]').click();}
 async function saveTo(folder){await page.keyboard.press('Control+s');await page.getByRole('dialog',{name:'Save investigation',exact:true}).waitFor();await page.getByLabel('Investigation folder name',{exact:true}).fill(path.basename(folder));await page.getByRole('button',{name:'Choose location…',exact:true}).click();await page.getByRole('button',{name:'Create folder & save',exact:true}).click();}
 async function preference(value){await page.locator('[data-case-preference=reopen-last]').setChecked(value);await page.waitForFunction(()=>document.querySelector('#case-desk').getAttribute('aria-busy')==='false');assert.equal((await catalog()).reopenLast,value);}
+async function checkWelcomeAndSettings(){
+ await page.getByRole('button',{name:'Start guided tour'}).click();
+ const tour=page.getByRole('dialog',{name:'Lazarus PI feature tour'});
+ await tour.getByRole('button',{name:'Next',exact:true}).click();
+ assert.equal(await tour.getByRole('button',{name:'Map the evidence'}).getAttribute('aria-current'),'step');
+ await page.keyboard.press('Escape');
+ assert.equal(await page.getByRole('button',{name:'Start guided tour'}).evaluate(node=>node===document.activeElement),true);
+ await page.getByRole('button',{name:'Use cases',exact:true}).click();
+ const useCases=page.getByRole('dialog',{name:'Use cases'});
+ await useCases.getByRole('heading',{name:'Present the findings'}).waitFor();
+ await useCases.getByRole('button',{name:'Watson guide'}).click();
+ const guide=page.getByRole('dialog',{name:'Getting started with Watson'});
+ await guide.getByRole('heading',{name:'Connect a model'}).waitFor();
+ await guide.getByRole('button',{name:'Close'}).click();
+ await useCases.getByRole('button',{name:'Close'}).click();
+
+ const deskSettings=page.getByRole('button',{name:'Settings',exact:true});
+ await deskSettings.click();
+ const settings=page.getByRole('dialog',{name:'Settings',exact:true});
+ const startup=settings.getByRole('checkbox',{name:'Reopen last investigation on launch'});
+ await startup.check();
+ await page.waitForFunction(()=>document.querySelector('#application-settings input').disabled===false);
+ assert.equal((await catalog()).reopenLast,true);
+ await startup.uncheck();
+ await page.waitForFunction(()=>document.querySelector('#application-settings input').disabled===false);
+ const motion=settings.getByRole('checkbox',{name:'Reduce motion'});
+ const initialMotion=await motion.isChecked();
+ await motion.setChecked(!initialMotion);
+ assert.equal(await page.locator('body').evaluate(node=>node.classList.contains('reduced')),!initialMotion);
+ await motion.setChecked(initialMotion);
+ const watsonEnabled=settings.getByRole('checkbox',{name:'Enable Watson AI'});
+ await watsonEnabled.uncheck();
+ assert.equal(await page.locator('#gumshoe-toggle').evaluate(node=>node.hidden),true);
+ await settings.getByRole('button',{name:'Research provider settings…'}).click();
+ const providers=page.getByRole('dialog',{name:'Research providers'});
+ await providers.getByRole('combobox',{name:'Provider'}).selectOption('brave');
+ await providers.getByLabel('API key',{exact:true}).fill('fixture-brave-key');
+ await providers.getByRole('button',{name:'Save key'}).click();
+ await providers.getByText('Web and news search · API key saved').waitFor();
+ await providers.getByLabel('API key',{exact:true}).fill('unsaved-replacement-key');
+ await providers.getByRole('button',{name:'Remove key'}).click();
+ await providers.getByText('Web and news search · API key required').waitFor();
+ await providers.getByRole('button',{name:'Done'}).click();
+ await watsonEnabled.check();
+ assert.equal(await page.locator('#gumshoe-toggle').evaluate(node=>node.hidden),false);
+ await settings.getByRole('button',{name:'Watson configuration…'}).click();
+ const watson=page.getByRole('dialog',{name:'Watson settings'});
+ await watson.getByRole('combobox',{name:'Model Provider'}).selectOption('openai');
+ await watson.getByLabel('API key',{exact:true}).waitFor();
+ await watson.getByRole('button',{name:'Done'}).click();
+ await settings.getByRole('button',{name:'Close'}).click();
+ assert.equal(await deskSettings.evaluate(node=>node===document.activeElement),true);
+}
 try{
  await launch();assert(await page.locator('#case-desk').isVisible());assert.equal(await page.locator('.case-desk-recents').isVisible(),false);await page.screenshot({path:'test-results/case-desk-first-launch.png'});await choose(null);await openChosen();await page.waitForFunction(()=>document.querySelector('#case-desk').getAttribute('aria-busy')==='false');assert(await page.locator('#case-desk').isVisible());await page.locator('[data-case-action=new]').first().click();await page.locator('#input-dialog button[value=cancel]').click();assert(await page.locator('#case-desk').isVisible());console.log('PASS first launch offers useful offline actions and New/Open cancellation changes no project');
- await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(760,650));await page.waitForFunction(()=>innerWidth<=760&&innerWidth>=700);assert.equal((await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].getSize()))[0],760);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.locator('[data-case-action=sample]').click();await editor();await page.waitForFunction(()=>innerWidth>=1000);assert((await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].getSize()))[0]>=1050);assert.deepEqual(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].getMinimumSize()),[1050,700]);await page.waitForSelector('.evidence-card');assert(await page.locator('#inspector').evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1;}));await page.locator('.evidence-card').first().click();await (await boardControl(page, '[data-field=title]', "dossier")).fill('My independent sample');await page.locator('[data-field=title]').blur();await flush();let registry=await catalog(),first=registry.recents.find(e=>e.id===registry.lastId);const firstSample=await manifest(first.path);assert.equal(firstSample.evidence[0].title,'My independent sample');assert.equal(path.dirname(first.path),path.join(profile,'drafts'));await desk();await page.locator('[data-case-action=sample]').click();await editor();await flush();registry=await catalog();const second=registry.recents.find(e=>e.id===registry.lastId),secondSample=await manifest(second.path);assert.notEqual(firstSample.id,secondSample.id);assert.equal(secondSample.evidence[0].title,'Eleanor Hayes');assert(secondSample.relationshipClaims.length>=4);assert(secondSample.notes.some(n=>n.pinned));assert(secondSample.evidence.filter(e=>e.type==='event').length>=3);for(const source of secondSample.sources.filter(s=>s.asset))assert((await fs.stat(path.join(second.path,source.asset))).size>0);await (await boardControl(page, '[data-panel=relationships]', "navigation")).click();assert.equal(await page.locator('[data-claim]').count(),3);await page.locator('[data-claim]').first().click();assert.equal(await page.locator('#claim-editor [name=certainty]').inputValue(),'disputed');await page.screenshot({path:'test-results/sample-relationships.png'});await (await boardControl(page, '[data-panel=board]', "navigation")).click();assert.equal((await manifest(first.path)).evidence[0].title,'My independent sample');assert.equal(sampleProject().evidence[0].title,'Eleanor Hayes');console.log('PASS sample cases are independent writable managed drafts without a folder picker');
+ await checkWelcomeAndSettings();
+ console.log('PASS welcome tour, offline help, startup preferences, and Watson settings work before opening a case');
+ await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(760,650));await page.waitForFunction(()=>innerWidth<=760&&innerWidth>=700);assert.equal((await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].getSize()))[0],760);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.getByRole('button',{name:'Start guided tour'}).click();await page.getByRole('button',{name:'Open sample and visit Boards'}).click();await editor();await page.waitForFunction(()=>innerWidth>=1000);assert((await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].getSize()))[0]>=1050);assert.deepEqual(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].getMinimumSize()),[1050,700]);await page.waitForSelector('.evidence-card');assert(await page.locator('#inspector').evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1;}));await page.locator('.evidence-card').first().click();await (await boardControl(page, '[data-field=title]', "dossier")).fill('My independent sample');await page.locator('[data-field=title]').blur();await flush();let registry=await catalog(),first=registry.recents.find(e=>e.id===registry.lastId);const firstSample=await manifest(first.path);assert.equal(firstSample.evidence[0].title,'My independent sample');assert.equal(path.dirname(first.path),path.join(profile,'drafts'));await desk();await page.locator('[data-case-action=sample]').click();await editor();await flush();registry=await catalog();const second=registry.recents.find(e=>e.id===registry.lastId),secondSample=await manifest(second.path);assert.notEqual(firstSample.id,secondSample.id);assert.equal(secondSample.evidence[0].title,'Eleanor Hayes');assert(secondSample.relationshipClaims.length>=4);assert(secondSample.notes.some(n=>n.pinned));assert(secondSample.evidence.filter(e=>e.type==='event').length>=3);for(const source of secondSample.sources.filter(s=>s.asset))assert((await fs.stat(path.join(second.path,source.asset))).size>0);await (await boardControl(page, '[data-panel=relationships]', "navigation")).click();assert.equal(await page.locator('[data-claim]').count(),3);await page.locator('[data-claim]').first().click();assert.equal(await page.locator('#claim-editor [name=certainty]').inputValue(),'disputed');await page.screenshot({path:'test-results/sample-relationships.png'});await (await boardControl(page, '[data-panel=board]', "navigation")).click();assert.equal((await manifest(first.path)).evidence[0].title,'My independent sample');assert.equal(sampleProject().evidence[0].title,'Eleanor Hayes');console.log('PASS sample cases are independent writable managed drafts without a folder picker');
  await choose(saved);await saveTo(saved);await page.waitForFunction(()=>document.querySelector('#save-status').textContent==='Saved locally');await page.locator('#project-title').click();await page.locator('input[name=title]').fill('Saved investigation');await submit();await flush();await page.locator('#present').click();await page.waitForFunction(()=>document.querySelector('[data-mode=story]').classList.contains('active'));for(let i=0;i<100&&app.windows().length<2;i++)await page.waitForTimeout(20);assert.equal(app.windows().length,2);await desk();for(let i=0;i<100&&app.windows().length>1;i++)await page.waitForTimeout(20);assert.equal(app.windows().length,1);await page.locator('[data-case-action=current]').click();await editor();await page.locator('[data-mode=research]').click();console.log('PASS entering Case Desk stops active audience delivery and returns to the open investigation');
  await (await boardControl(page, '#new-board', "navigation")).click();await page.locator('input[name=title]').fill('Second board');await submit();await page.locator('#board-add:visible, #add-evidence:visible').last().click();await page.getByRole('menuitem',{name:'Note',exact:true}).click();await (await boardControl(page, '[data-field=title]', "dossier")).fill('Viewport anchor');await page.locator('[data-field=title]').blur();await flush();const project=await manifest(saved),board=project.boards.at(-1),selected=project.cards.at(-1).id,viewport=await page.locator('#viewport').boundingBox();await page.mouse.move(viewport.x+15,viewport.y+20);await page.mouse.down();await page.mouse.move(viewport.x+95,viewport.y+60,{steps:4});await page.mouse.up();await page.locator('#zoom-in').click();await page.locator('[data-card="'+selected+'"]').click();const camera=await page.locator('#world').evaluate(el=>el.style.transform);
  await page.locator('#board-options > summary').click();

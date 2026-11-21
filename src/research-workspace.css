@@ -1,0 +1,304 @@
+body.research-hub-open > .workspace { --details-effective: 0px; }
+body.research-hub-open :is(.inspector-shell, #restore-inspector, #media-viewer:not(.expanded)) { display: none; }
+body.research-hub-open .board-heading {
+  min-block-size: 52px;
+  padding: 6px clamp(12px, 2vw, 24px);
+}
+body.research-hub-open .board-heading h1 { margin: 0; font-size: 22px; }
+body.research-hub-open :is(#breadcrumb, #panel-subtitle, #evidence-header-options, .focus-entry) { display: none; }
+
+#research-hub-panel.content-panel {
+  overflow: hidden;
+  padding: 0;
+}
+
+#gumshoe-jobs.research-workspace {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  block-size: 100%;
+  max-block-size: none;
+  min-block-size: 0;
+  min-inline-size: 0;
+  padding: 0 clamp(12px, 2vw, 24px) clamp(12px, 2vw, 24px);
+  overflow: hidden;
+  color: var(--text);
+  background: var(--canvas);
+  container-type: inline-size;
+}
+#gumshoe-jobs.research-workspace > header { flex-wrap: wrap; }
+.research-workspace > [data-jobs-body] {
+  flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: auto;
+  padding: 3px;
+}
+.research-workspace > [data-jobs-body]:has(> .research-split) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.research-workspace [data-jobs-status] { flex: none; }
+.research-workspace [data-jobs-status]:empty { display: none; }
+
+.research-workspace-tabs {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-block-end: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.research-workspace-tabs > button {
+  min-block-size: 40px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 5px 5px 0 0;
+  border-block-end: 3px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+}
+.research-workspace-tabs > button:is([aria-current="page"], [aria-selected="true"], [aria-pressed="true"]) {
+  border-block-end-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.research-workspace-tabs > button:hover { background: var(--accent-soft); }
+.research-workspace :is(button, a, select, input, summary):focus-visible {
+  outline: 2px solid var(--focus, var(--accent));
+  outline-offset: 2px;
+}
+.research-workspace :is(h2, h3, h4, p, dl, blockquote) { overflow-wrap: anywhere; }
+.research-workspace :is(.watson-jobs-toolbar, .watson-review-header) { row-gap: 8px; }
+
+.research-split {
+  display: grid;
+  grid-template-columns: minmax(0, .36fr) minmax(0, .64fr);
+  flex: 1;
+  align-items: stretch;
+  gap: 12px;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+.research-split > :is(.research-queue, .research-detail) {
+  min-inline-size: 0;
+  min-block-size: 0;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.research-split .research-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+.research-split .research-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  overflow: auto;
+}
+.research-split .gumshoe-job-detail { align-items: stretch; }
+.research-split .gumshoe-job-detail > button { align-self: start; margin: 0; }
+.research-split .gumshoe-job-detail > h3 { font-size: 20px; }
+.research-split :is(.research-queue, .research-detail) :is(h2, h3, p) { margin-block: 0 6px; }
+.research-queue > :is(.research-capture-list, .gumshoe-job-list) {
+  display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 4px;
+  min-block-size: 0;
+  overflow: auto;
+  margin: 0;
+  padding: 3px;
+  scrollbar-gutter: stable;
+}
+.research-queue .watson-job-filters { margin-block: 0; }
+.research-queue .watson-jobs-toolbar { margin-block: 0; }
+.research-queue .research-queue-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+}
+.research-queue-filters :is(input, select) {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.research-queue .research-queue-filters > :nth-child(3) { grid-column: 1 / -1; }
+.research-queue > .label-with-icon:first-child { align-self: flex-start; }
+.research-workspace .gumshoe-job-list .research-queue-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  align-items: start;
+  padding: 8px;
+}
+.research-workspace .gumshoe-job-list .research-queue-row :is(.watson-job-name, .watson-job-actions) { grid-column: auto; }
+.research-workspace .gumshoe-job-list .research-queue-row .watson-job-actions { grid-column: 1 / -1; }
+.research-workspace .gumshoe-job-list .research-queue-row .watson-job-schedule { grid-column: 1 / -1; }
+.research-workspace .gumshoe-job-list .watson-job-menu > div {
+  position: static;
+  box-shadow: none;
+}
+.research-workspace .watson-layout-switch button { transition: none; }
+.research-workspace .watson-result-items[data-layout="grid"] {
+  grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
+  align-items: stretch;
+}
+.research-workspace .watson-result-items[data-layout="grid"] .watson-search-result {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+.research-workspace .watson-result-items[data-layout="grid"] .watson-search-result:only-child {
+  max-inline-size: 380px;
+}
+.research-workspace .watson-result-items[data-layout="grid"] .watson-preview-media {
+  max-block-size: 165px;
+}
+.research-workspace .watson-result-items[data-layout="grid"] .watson-result-actions {
+  margin-block-start: auto;
+}
+.research-queue-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  text-align: start;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.research-queue-row :is(small, .muted) { color: var(--muted); }
+.research-queue-row:is([aria-current="true"], [aria-current="step"], [aria-selected="true"], .is-selected) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.research-queue-row:hover { background: var(--accent-soft); }
+.research-workspace .research-review-content {
+  flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: auto;
+  margin: 0;
+  border: 0;
+  padding: 3px 5px 3px 3px;
+  scrollbar-gutter: stable;
+}
+.research-review-content > h3 { font-size: 21px; }
+.research-review-content > p { color: var(--muted); }
+.research-review-content > label {
+  display: grid;
+  gap: 4px;
+  inline-size: min(100%, 44ch);
+  margin-block: 10px;
+  font-weight: 600;
+}
+.research-review-content select { min-inline-size: 0; }
+.research-workspace :is(.research-queue-filters, .research-review-content) :is(input, select) {
+  min-block-size: 34px;
+  padding-block: 5px;
+}
+.research-review-content :is(.watson-preview-media, video, img) { max-inline-size: min(100%, 340px); }
+.research-review-content .watson-review-excerpt { margin-block: 8px; }
+.research-review-content details > summary { cursor: pointer; }
+.research-review-content details { margin-block: 8px; }
+.research-review-content .research-capture-change {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+}
+.research-capture-change h4 { margin-block: 0 8px; }
+.research-capture-change > strong { color: var(--muted); font-size: 12px; }
+.research-capture-change blockquote { margin-block: 3px 10px; }
+.research-capture-change details:last-child { margin-block-end: 0; }
+.research-detail .watson-run-stats dd { color: var(--accent); }
+.research-detail .watson-run-stats div { background: var(--panel); }
+.research-decision-bar {
+  position: sticky;
+  z-index: 1;
+  inset-block-end: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-start: auto;
+  padding-block: 10px 2px;
+  border-block-start: 1px solid var(--border);
+  background: var(--surface);
+}
+.research-decision-bar :is(button, summary) { min-block-size: 34px; }
+.research-decision-bar > span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.research-decision-bar > button:nth-last-child(3) { margin-inline-start: auto; }
+.research-decision-bar > details { position: relative; }
+.research-decision-bar > details > summary {
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  cursor: pointer;
+}
+.research-decision-bar > details > div {
+  position: absolute;
+  inset-block-end: calc(100% + 4px);
+  inset-inline-start: 0;
+  z-index: 1;
+  display: grid;
+  gap: 4px;
+  inline-size: max-content;
+  max-inline-size: min(220px, 52vw);
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.research-decision-bar > details > div button { text-align: start; }
+
+@container (max-width: 640px) {
+  .research-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(200px, 1fr);
+    gap: 8px;
+    overflow: auto;
+  }
+  .research-split .research-queue { max-block-size: 225px; }
+  .research-workspace-tabs > button { padding-inline: 8px; }
+}
+
+@container (max-width: 555px) {
+  .research-workspace .watson-result-items[data-layout="list"] .watson-search-result {
+    grid-template-columns: minmax(80px, 24%) minmax(0, 1fr);
+  }
+  .research-workspace .watson-result-items[data-layout="list"] .watson-result-actions {
+    grid-column: 1 / -1;
+    justify-content: start;
+  }
+}
+
+@media (max-height: 640px) {
+  body.research-hub-open .board-heading { min-block-size: 42px; }
+  #gumshoe-jobs.research-workspace > header button { padding-block: 5px; }
+  .research-split :is(.research-queue, .research-detail) { padding: 8px; gap: 6px; }
+  .research-review-content > h3 { font-size: 17px; }
+  .research-decision-bar :is(button, summary) { padding: 4px 7px; }
+  .research-decision-bar > button:nth-last-child(3) { margin-inline-start: 0; }
+}
+
+@media (forced-colors: active) {
+  .research-workspace-tabs > button:is([aria-current="page"], [aria-selected="true"], [aria-pressed="true"]),
+  .research-queue-row:is([aria-current="true"], [aria-current="step"], [aria-selected="true"], .is-selected) {
+    border-color: Highlight;
+  }
+}

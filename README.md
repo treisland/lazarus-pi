@@ -20,7 +20,9 @@ node node_modules/electron/install.js
 npm start
 ```
 
-At **Case Desk**, choose **Explore sample case** to open a writable copy of the fictional Harbor investigation. It includes cited evidence, images, PDF and audio sources, and a presenter-led case reveal with a manual or rehearsed rundown. Open **Notebook → Start here · feature tour** for the walkthrough. Choose **New investigation** or **Open project** when you’re ready to work with your own files. [Sample guide](docs/expanded-sample.md)
+At **Case Desk**, choose **Start guided tour** for a clickable overview or **Explore sample case** to open a writable copy of the fictional Harbor investigation. Choose **New investigation** or **Open investigation…** to work with your own files. Both Case Desk and the editor offer the offline **Use cases** guide. [Use cases](docs/use-cases.md) · [Sample guide](docs/expanded-sample.md)
+
+Open **Settings** from Case Desk or the editor’s **Case** menu to manage startup, display and motion, and Watson connections. In an investigation, open **Watson → Guide** for the offline quick-start. [Watson guide](docs/gumshoe-milestones.md) · [UI and UX style guide](docs/ui-ux-style-guide.md)
 
 ![Case Desk start screen with New investigation, Open project, and Explore sample case choices](docs/screenshots/case-desk.png)
 
@@ -39,6 +41,7 @@ At **Case Desk**, choose **Explore sample case** to open a writable copy of the 
 - **Find commands from any workspace.** Use the Case, Edit, View, Board, Research, Story, and Help menus, or press **Ctrl+Shift+P** to search the command palette. If a command is unavailable, its menu entry explains what it needs.
 
 - **Work with Watson.** Ask questions about saved sources, generate cited evidence boards, review connections, and save open hypotheses. [Watson guide](docs/gumshoe-milestones.md) · [Jobs guide](docs/gumshoe-jobs.md)
+- **Find and monitor sources.** Open Research to search Brave or Firecrawl, schedule capture jobs while a case is open, and review changed sources one at a time. [Research workspace](docs/research-workspace.md)
 
 - **Build evidence boards.** Reuse evidence across boards and organize it with tags, bookmarks, folders, sections, and timelines. Use branching connections, manual routing, and labels at either end.
 - **Track shared claims.** Connect people and entities, record certainty for each claim, attach citations, and use one board connection to display multiple claims. Choose whether deleting a board display affects the shared claims.

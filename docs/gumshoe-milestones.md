@@ -1,8 +1,23 @@
 # Watson guide
 
-Open **Watson** in an investigation. Use **Chat** to ask questions, **Investigation** to build a board, **Connections** to review relationships, or **Claims** to draft claims and hypotheses. For recurring research, see the [Jobs guide](gumshoe-jobs.md).
+Watson is the research assistant in Lazarus PI. Ask it to compare evidence, surface gaps in a case, or draft changes you can review. Open **Watson → Guide** or **Help → Watson guide** for the offline introduction. At Case Desk, find it under **Use cases → Review with Watson**.
 
-Use **Ask Watson** from a source, on selected board cards, in the evidence inspector, or while reviewing a claim. In the Notebook, choose the whole note or select a passage first. Chat shows the attached items and destination model before you send. Saved captures are used directly and uncaptured links are fetched when you submit the question.
+## Set up your first model
+
+1. Open **Settings** from Case Desk or **Case → Settings…** from the editor. Turn on **Enable Watson AI**, then open **Watson configuration… → Connections**. You can also open connection settings from the gear button in Watson.
+2. Choose a provider. For **Ollama**, start the local server, confirm its port, and select **Refresh installed models** to choose a model. For **OpenAI** or **Anthropic**, select a model your account can use and enter the API key.
+3. Select **Save connection**, then **Test connection**. The test sends a short synthetic prompt. In an investigation, choose the saved model in the Watson composer.
+
+## Try one question in the Harbor Archive
+
+1. Open **Explore sample case** from Case Desk. On the **Harbor investigation** board, click **A reported open gate**, then Shift-click **The register says 9:32**. Open **Details** and choose **Ask Watson about 2 cards**.
+2. Check the selected model and the attachment list. The model receives the included context. Remove any material you want to keep out of the request.
+3. Ask *Where do these accounts disagree about the east gate, and what would help resolve the discrepancy?*
+4. Check the answer against both cards and follow their citations to the original passages. The register records a 9:32 PM closure. The witness recalls the gate still open around 9:45 PM. Keep the discrepancy open until you have evidence that resolves it.
+
+Use **Chat** for questions, **Investigation** to build a board, **Connections** to review relationships, or **Claims** to draft claims and hypotheses. Use **Review drafts** to check proposed changes before applying them. For recurring research, see the [Jobs guide](gumshoe-jobs.md).
+
+Use **Ask Watson** from a source, on selected board cards, in the evidence inspector, or while reviewing a claim. In the Notebook, choose the whole note or select a passage first. In **Research → Review**, select a **Captured version**, then choose **More actions → Ask Watson** to attach that snapshot. Chat shows the attached items and destination model before you send. Saved captures are used directly and uncaptured links are fetched when you submit the question. [Research workspace](research-workspace.md)
 
 ## Ask about an item
 

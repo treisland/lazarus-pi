@@ -1,0 +1,240 @@
+const workflows = [
+  {
+    id: 'sources', title: 'Collect sources', destination: 'Sources',
+    summary: 'Keep the original material within reach as you turn it into evidence.',
+    steps: [
+      'Open Sources and add a saved web link or a local document, image, audio clip, or video.',
+      'Open the source preview. Turn a useful passage or media moment into cited evidence.',
+      'Open the evidence’s Details to follow the citation back to its source.',
+    ],
+  },
+  {
+    id: 'board', title: 'Map the evidence', destination: 'Boards',
+    summary: 'Lay out the people, events, and questions behind a case.',
+    steps: [
+      'Open Boards and choose a board. Use Add evidence to place a note, person, or event.',
+      'Use Connect to draw a relationship. Give it a label that explains the link.',
+      'Use Claims or Relationships to review the supporting citations and record certainty when evidence conflicts.',
+    ],
+  },
+  {
+    id: 'notebook', title: 'Keep field notes', destination: 'Notebook',
+    summary: 'Capture observations and questions while you work through the material.',
+    steps: [
+      'Open Notebook and start a note for observations, questions, or follow-up tasks.',
+      'Keep the working note private and create an evidence excerpt for a passage you want on the board.',
+      'Use Timeline to review evidence that has an event date.',
+    ],
+  },
+  {
+    id: 'watson', title: 'Review with Watson', destination: 'Watson',
+    summary: 'Ask about selected evidence or preview a draft board and its proposed connections.',
+    steps: [
+      'Open Settings, then Watson. Save and test a model connection.',
+      'Open Watson from a card or a saved source. Check the destination model and attachments before sending.',
+      'Open citations and review any proposed cards or claims before applying them.',
+    ],
+  },
+  {
+    id: 'story', title: 'Present the findings', destination: 'Story',
+    summary: 'Choose which evidence the audience sees and when it appears.',
+    steps: [
+      'Open Story. Add a presenter step or use Save board view to capture a layout.',
+      'Review included evidence and media approvals in the audience preview, then rehearse with Next cue.',
+      'Present live or export the audience story. Use Backup & share for a complete research bundle with private material.',
+    ],
+  },
+];
+
+function element(tag, text) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  return node;
+}
+
+function button(label, action, primary = false) {
+  const control = element('button', label);
+  control.type = 'button';
+  control.onclick = action;
+  if (primary) control.className = 'primary';
+  return control;
+}
+
+function dialog(id, title) {
+  const surface = element('dialog');
+  surface.id = id;
+  surface.className = 'application-dialog';
+  const heading = element('h2', title);
+  heading.id = id + '-title';
+  surface.setAttribute('aria-labelledby', heading.id);
+  const header = element('header');
+  header.append(heading, button('Close', () => surface.close()));
+  surface.append(header);
+  document.body.append(surface);
+  return surface;
+}
+
+function section(title, description) {
+  const area = element('section');
+  area.append(element('h3', title), element('p', description));
+  return area;
+}
+
+function checkbox(label, onChange) {
+  const field = element('label', label);
+  const control = element('input');
+  control.type = 'checkbox';
+  control.onchange = () => onChange(control);
+  field.prepend(control);
+  return { field, control };
+}
+
+export function mountApplicationGuide({ needsSample, visit, openAppearance, openWatsonSettings, openResearchSettings, getWatsonEnabled, setWatsonEnabled, getPreferences, setReopenLast, setHideCovers, setReduced, resetLayout, hasWorkspace }) {
+  const tour = dialog('application-tour', 'Lazarus PI feature tour');
+  const steps = element('nav');
+  steps.setAttribute('aria-label', 'Tour steps');
+  const page = element('section');
+  const stepTitle = element('h3');
+  stepTitle.tabIndex = -1;
+  const summary = element('p');
+  const instructions = element('ol');
+  page.append(stepTitle, summary, instructions);
+  const footer = element('footer');
+  const status = element('p');
+  status.setAttribute('role', 'status');
+  let index = 0;
+  let visiting = false;
+  const stepButtons = workflows.map(({ title }, i) => button(title, () => showStep(i, true)));
+  const back = button('Back', () => showStep(index - 1, true));
+  const next = button('Next', () => {
+    if (index === workflows.length - 1) tour.close();
+    else showStep(index + 1, true);
+  }, true);
+  const jump = button('Open workspace', async () => {
+    const destination = workflows[index].id;
+    visiting = true;
+    tour.close();
+    try {
+      if (!await visit(destination)) showTour();
+    } catch (error) {
+      showTour();
+      status.textContent = error.message;
+    } finally {
+      visiting = false;
+    }
+  });
+  steps.append(...stepButtons);
+  footer.append(back, next, jump);
+  tour.append(steps, page, status, footer);
+
+  function showStep(position, focus = false) {
+    index = position;
+    const workflow = workflows[index];
+    for (const [i, control] of stepButtons.entries()) {
+      if (i === index) control.setAttribute('aria-current', 'step');
+      else control.removeAttribute('aria-current');
+    }
+    stepTitle.textContent = `${index + 1} of ${workflows.length} · ${workflow.title}`;
+    summary.textContent = workflow.summary;
+    instructions.replaceChildren(...workflow.steps.map(step => element('li', step)));
+    back.disabled = index === 0;
+    next.textContent = index === workflows.length - 1 ? 'Finish tour' : 'Next';
+    jump.textContent = needsSample() ? 'Open sample and visit ' + workflow.destination : 'Open ' + workflow.destination;
+    status.textContent = '';
+    if (focus) stepTitle.focus();
+  }
+
+  function showTour() {
+    showStep(index);
+    if (!tour.open) tour.showModal();
+    stepTitle.focus();
+  }
+
+  const watsonGuide = dialog('watson-guide', 'Getting started with Watson');
+  const setup = section('Connect a model', 'Watson works with the case material you choose. Start with local Ollama or a cloud connection to OpenAI or Anthropic.');
+  setup.append(element('p', 'In Watson settings, choose a provider and model. For Ollama, start the local server and refresh installed models. For a cloud provider, enter your API key. Select Save connection, then Test connection.'));
+  setup.append(button('Open Watson settings…', openWatsonSettings, true));
+
+  const firstQuestion = section('Ask your first question', 'Open the fictional Harbor Archive sample from Case Desk for a case you can practice on.');
+  const recipe = element('ol');
+  recipe.append(
+    element('li', 'On the Harbor investigation board, click “A reported open gate,” then Shift-click “The register says 9:32.” Open Details and choose Ask Watson about 2 cards.'),
+    element('li', 'Check the model and attachments. The selected model receives the included context, including any private material you leave attached.'),
+    element('li', 'Ask “Where do these accounts disagree about the east gate, and what would help resolve the discrepancy?” Open the cited passages and check the answer against the cards.'),
+  );
+  firstQuestion.append(recipe);
+
+  const nextSteps = section('Choose a workflow', 'For a question about specific evidence, use Chat. When you want to make changes to the case, choose a workflow below.');
+  const paths = element('ul');
+  paths.append(
+    element('li', 'Investigation previews evidence cards, timeline changes, or a new board.'),
+    element('li', 'Connections proposes or reviews links between selected cards.'),
+    element('li', 'Claims drafts evidence-backed claims or open hypotheses.'),
+  );
+  nextSteps.append(paths, element('p', 'Use Review drafts to check citations and apply only the changes you choose.'));
+  watsonGuide.append(setup, firstQuestion, nextSteps);
+  const showWatsonGuide = () => { if (!watsonGuide.open) watsonGuide.showModal(); };
+
+  const useCases = dialog('application-use-cases', 'Use cases');
+  for (const workflow of workflows) {
+    const area = section(workflow.title, workflow.summary);
+    const list = element('ol');
+    list.append(...workflow.steps.map(step => element('li', step)));
+    area.append(list);
+    if (workflow.id === 'watson') area.append(button('Watson guide', showWatsonGuide));
+    useCases.append(area);
+  }
+
+  const settings = dialog('application-settings', 'Settings');
+  const startup = section('Startup and Case Desk', 'Choose what opens on launch and what appears on the desk.');
+  const feedback = element('p');
+  feedback.setAttribute('role', 'status');
+  const reopen = checkbox('Reopen last investigation on launch', async control => {
+    control.disabled = true;
+    feedback.textContent = '';
+    try {
+      await setReopenLast(control.checked);
+    } catch (error) {
+      control.checked = getPreferences().reopenLast;
+      feedback.textContent = error.message;
+    } finally {
+      control.disabled = false;
+    }
+  });
+  const covers = checkbox('Hide Case Desk cover images', control => setHideCovers(control.checked));
+  startup.append(reopen.field, covers.field, feedback);
+
+  const display = section('Display and motion', 'Adjust the editor and Case Desk interface.');
+  const motion = checkbox('Reduce motion', control => setReduced(control.checked));
+  const layoutStatus = element('p');
+  layoutStatus.setAttribute('role', 'status');
+  const layout = button('Reset workspace layout', () => {
+    resetLayout();
+    layoutStatus.textContent = 'Workspace layout reset.';
+  });
+  display.append(motion.field, button('Appearance and interface zoom…', openAppearance), layout, layoutStatus);
+  const research = section('Research providers', 'Connect Brave Search or Firecrawl for search and capture. You can use either provider with Watson turned off.');
+  research.append(button('Research provider settings…', openResearchSettings));
+  const assistant = section('Watson', 'Manage model connections, personality, voice, and response color.');
+  const watsonEnabled = checkbox('Enable Watson AI', control => setWatsonEnabled(control.checked));
+  assistant.append(watsonEnabled.field, button('Watson configuration…', openWatsonSettings));
+  settings.append(startup, display, research, assistant);
+
+  return {
+    showTour: () => { if (!visiting) showTour(); },
+    showUseCases: () => { if (!useCases.open) useCases.showModal(); },
+    showWatsonGuide,
+    showSettings() {
+      if (settings.open) return;
+      const prefs = getPreferences();
+      reopen.control.checked = prefs.reopenLast;
+      covers.control.checked = prefs.hideCovers;
+      motion.control.checked = prefs.reduced;
+      watsonEnabled.control.checked = getWatsonEnabled();
+      layout.hidden = !hasWorkspace();
+      feedback.textContent = '';
+      layoutStatus.textContent = '';
+      settings.showModal();
+    },
+  };
+}

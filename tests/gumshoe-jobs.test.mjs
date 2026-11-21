@@ -71,6 +71,26 @@ test('two distinct stories attach to a canonical Person and replay cannot duplic
   validateProject(project);
 });
 
+test('review binds repeating capture text to its observation and retains private provenance', () => {
+  const project = blankProject(), job = jobFor(project);
+  const original = material(10);
+  const changed = { ...material(11), at: '2026-11-20T18:00:00Z' };
+  const returned = { ...original, at: '2026-11-21T18:00:00Z', private: true };
+  for (const capture of [original, changed, returned]) recordJobRun(job, result(capture), Date.parse(capture.at));
+  const capture = job.captures[0];
+  assert.deepEqual(job.runs[0].reviewItems, [{ key: capture.key, hash: returned.hash, captureAt: returned.at }]);
+  reviewJobCapture(project, job, capture, original.hash, { action: 'capture', versionAt: original.at });
+  assert.equal(capture.reviewedAt, original.at);
+  reviewJobCapture(project, job, capture, returned.hash, { action: 'capture', versionAt: returned.at });
+  assert.equal(capture.reviewedAt, returned.at);
+  assert.deepEqual(project.sources.map(source => source.gumshoeJobPrivate), [false, true]);
+  project.sources[0].description = 'Edited source description.';
+  reviewJobCapture(project, job, capture, original.hash, { action: 'capture', versionAt: original.at });
+  assert.equal(project.sources.length, 2);
+  assert.equal(capture.reviewedAt, returned.at);
+  validateProject(project);
+});
+
 test('schedule skips weekends, pauses, and recovers an interrupted run', () => {
   const now = +new Date(2026, 10, 20, 10);
   const schedule = { kind: 'weekdays', time: '08:00' };

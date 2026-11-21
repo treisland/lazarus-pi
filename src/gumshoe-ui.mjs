@@ -7,10 +7,12 @@ import { attachGumshoeBriefing } from './gumshoe-briefing.mjs';
 import { mountBriefingLibrary } from './gumshoe-briefings-ui.mjs';
 import { linkPreviewThumbnail } from './source-previews.mjs';
 import { gumshoeContext, gumshoeRequestLinks, publicLink, savedWebContext } from './gumshoe-context.mjs';
+import { mountResearchProviderSettings } from './research-provider-settings.mjs';
 import { gumshoeAutoBoardSelection, gumshoeDraftNeedsPlacement, gumshoeDraftSize, gumshoePeopleMatches, gumshoePlacements } from './gumshoe-board.mjs';
 
 const stages = { collect: 'Collect sources', draft: 'Draft findings', check: 'Check citations', organize: 'Organize board', prepare: 'Prepare board preview' };
 const providerNames = { ollama: 'Ollama', openai: 'OpenAI', anthropic: 'Anthropic' };
+const enabledKey = 'lazarus-pi:watson-enabled';
 const chatModels = {
   openai: ['gpt-5-mini', 'gpt-5', 'gpt-4.1-mini', 'gpt-4.1'],
   anthropic: ['claude-sonnet-4-6', 'claude-opus-4-6', 'claude-haiku-4-5-20251001'],
@@ -24,6 +26,9 @@ const presets = {
 export function setupGumshoe({ desktop, getContext, apply, openEvidence, openProjectSource, saveNote, saveVoiceAudio, acceptClaim, openClaim, openJobs, applyConnections, previewConnections, updateBriefings }) {
   const panel = document.querySelector('#gumshoe-panel');
   const toggle = document.querySelector('#gumshoe-toggle');
+  const enabled = () => localStorage.getItem(enabledKey) !== 'off';
+  document.body.toggleAttribute('data-watson-disabled', !enabled());
+  toggle.hidden = !enabled();
   const find = selector => panel.querySelector(selector);
   for (const [selector, name] of [
     ['[data-gumshoe-mode=chat]', 'question'],
@@ -65,12 +70,25 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   }
   let autoplayLatest;
   const settingsDialog = find('[data-gumshoe-settings]');
-  find('[data-open-settings]').onclick = () => { pauseBriefing(); settingsDialog.showModal(); };
-  find('[data-connect-model]').onclick = () => {
+  function openSettings() {
+    if (settingsDialog.open) return;
+    pauseBriefing();
     find('[data-setting-tab=connections]').click();
+    const loadStatus = find('[data-settings-load-status]');
+    loadStatus.textContent = 'Loading saved connections…';
+    const sections = [...settingsDialog.querySelectorAll('[data-setting-section]')];
+    for (const section of sections) section.inert = true;
     settingsDialog.showModal();
-    settingsProvider.focus();
-  };
+    refreshConnections().then(() => {
+      loadStatus.textContent = '';
+    }).catch(failure => {
+      loadStatus.textContent = failure.message;
+    }).finally(() => {
+      for (const section of sections) section.inert = false;
+    });
+  }
+  find('[data-open-settings]').onclick = () => openSettings();
+  find('[data-connect-model]').onclick = openSettings;
   find('[data-close-settings]').onclick = () => settingsDialog.close();
   const tabs = [...panel.querySelectorAll('[role=tab]')];
   const views = new Map(tabs.map(tab => [tab.id.split('-')[1], find('#' + tab.getAttribute('aria-controls'))]));
@@ -471,59 +489,25 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     find('[data-model-switch-label]').hidden = !provider.value;
     find('[data-connect-model]').hidden = Boolean(provider.value);
     refreshSettings();
-    refreshResearchSettings();
+    refreshResearchChoices();
     refreshContext();
   }
-  const researchProvider = find('[data-research-provider]');
-  const researchKey = find('[data-research-key]');
-  const researchStatus = find('[data-research-status]');
   const linkCapture = find('[data-link-capture]');
   function usesFirecrawl() { return linkCapture.value === 'firecrawl'; }
-  find('[data-connect-research]').onclick = () => {
-    find('[data-setting-tab=research]').click();
-    settingsDialog.showModal();
-    researchProvider.focus();
-  };
+  const openResearchSettings = mountResearchProviderSettings({ desktop, onChange: saved => {
+    connections = saved;
+    refreshResearchChoices();
+    refreshContext();
+    document.dispatchEvent(new Event('research-providers-changed'));
+  } });
+  find('[data-connect-research]').onclick = openResearchSettings;
   function refreshResearchChoices() {
     const previous = linkCapture.value;
     const firecrawl = connections.firecrawl?.hasKey;
     linkCapture.replaceChildren(new Option('Direct download', 'direct'));
     if (firecrawl) linkCapture.add(new Option('Firecrawl Cloud', 'firecrawl'));
     if (firecrawl && previous === 'firecrawl') linkCapture.value = previous;
-    const list = find('[data-research-provider-list]');
-    list.replaceChildren(...[...researchProvider.options].map(option => {
-      const row = document.createElement('li');
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = option.textContent;
-      button.setAttribute('aria-pressed', String(option.selected));
-      button.onclick = () => { researchProvider.value = option.value; refreshResearchSettings(); researchProvider.focus(); };
-      const status = document.createElement('span');
-      const ready = connections[option.value]?.hasKey;
-      status.textContent = (ready ? 'Configured' : 'API key required') + (option.value === 'brave' ? ' · Job search' : ' · Link capture and job search');
-      row.append(button, status);
-      return row;
-    }));
   }
-  function refreshResearchSettings() {
-    refreshResearchChoices();
-    const hasKey = connections[researchProvider.value]?.hasKey;
-    researchKey.value = '';
-    find('[data-research-remove]').hidden = !hasKey;
-    researchStatus.textContent = hasKey ? 'API key saved.' : 'No API key saved.';
-  }
-  researchProvider.onchange = refreshResearchSettings;
-  async function saveResearchSettings(removeKey) {
-    const key = researchKey.value.trim();
-    if (!removeKey && !key) { researchStatus.textContent = 'Enter an API key first.'; return; }
-    try {
-      connections = await desktop.saveGumshoeConnection({ provider: researchProvider.value, key: key || undefined, removeKey });
-      refreshResearchSettings();
-      refreshContext();
-    } catch (error) { researchStatus.textContent = error.message.replace(/^Error invoking remote method '[^']+': Error: /, ''); }
-  }
-  find('[data-research-save]').onclick = () => void saveResearchSettings(false);
-  find('[data-research-remove]').onclick = () => void saveResearchSettings(true);
   function setConnectionStatus(state, message) {
     connectionStatus.dataset.state = state;
     connectionStatus.textContent = message;
@@ -584,6 +568,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       provider: settingsProvider.value, model: selectedModel(), port: find('[name=gumshoe-port]').value,
       key: key || undefined, removeKey,
     });
+    document.dispatchEvent(new Event('watson-models-changed'));
     await refreshConnections();
     refreshContext();
     setConnectionStatus('ready', removeKey ? 'Key removed.' : 'Connection saved.');
@@ -1149,6 +1134,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   }
   desktop.onGumshoeProgress(progress);
   async function run(mode, { concise = false } = {}) {
+    if (!enabled()) return;
     const autoBoard = mode === 'auto-board';
     if (autoBoard) mode = 'investigate';
     if (active || linkUI.busy()) return;
@@ -1365,6 +1351,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   }
   find('[data-close-gumshoe]').onclick = () => { hidePanel(); toggle.focus(); };
   toggle.onclick = () => {
+    if (!enabled()) return;
     panel.hidden = !panel.hidden;
     toggle.setAttribute('aria-expanded', String(!panel.hidden));
     if (panel.hidden) { hidePanel(); return; }
@@ -1450,12 +1437,14 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     toggle.setAttribute('aria-expanded', 'false');
   }
   function openConnections(existing = false) {
+    if (!enabled()) return;
     if (panel.hidden) toggle.click();
     switchTab('connections', true);
     find(existing ? '[data-link-mode=existing]' : '[data-link-mode=new]').click();
   }
   function pendingClaimReview() { return claimsResult?.response.claims.some(proposal => !proposal.acceptedId); }
   function openWorkflow(workflow) {
+    if (!enabled()) return;
     if (panel.hidden) toggle.click();
     if (active) return;
     if (workflow === 'review') {
@@ -1481,7 +1470,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     }
   }
   function askContext({evidenceIds=[],sourceIds=[],records=[],labels=[]}) {
-    if (active || linkUI.busy()) return;
+    if (!enabled() || active || linkUI.busy()) return false;
     if (panel.hidden) toggle.click();
     switchTab('chat');
     contextual=true;
@@ -1491,8 +1480,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const requested=[...new Set(sourceIds)].map(id=>available.find(source=>source.id===id)).filter(Boolean);
     let urls=0;
     attachedSourceIds=requested.filter(source=>savedWebContext(source)||++urls<=5).slice(0,9).map(source=>source.id);
-    contextRecords=records.map(({title,text,private:isPrivate,references})=>({
-      title:title.slice(0,200),text:text.slice(0,10000),private:isPrivate,
+    contextRecords=records.map(({title,text,private:isPrivate,references,capturedAt})=>({
+      title:title.slice(0,200),text:text.slice(0,10000),private:isPrivate,capturedAt,
       references:[references,text.length>10000?'First 10,000 characters':''].filter(Boolean).join(' · ').slice(0,600)
     }));
     droppedUrls=[];
@@ -1503,8 +1492,42 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     find('[name=gumshoe-include-previous]').checked=false;
     refreshContext();
     question.focus();
+    return true;
   }
-  return { reset, close, refreshContext, openConnections, openWorkflow, askContext,
+  function askCapture(capture, version) {
+    if (!capture || !version?.text?.trim()) return false;
+    const date = new Date(version.at);
+    const capturedAt = Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
+    const references = [
+      capturedAt && 'Captured ' + capturedAt,
+      version.hash && 'Version ' + version.hash,
+      publicLink(capture.url),
+    ].filter(Boolean).join(' · ');
+    return askContext({ records: [{ title: capture.title || 'Source capture', text: version.text,
+      private: Boolean(version.private), capturedAt, references }] });
+  }
+  function setEnabled(value) {
+    localStorage.setItem(enabledKey, value ? 'on' : 'off');
+    document.body.toggleAttribute('data-watson-disabled', !value);
+    toggle.hidden = !value;
+    if (!value) {
+      if (active || linkUI.busy()) void desktop.cancelGumshoe().catch(() => {});
+      hidePanel();
+    }
+  }
+  function suspendForResearch() {
+    const caseId = getContext().project.id;
+    const tab = currentTab;
+    const trigger = document.activeElement;
+    hidePanel();
+    return () => {
+      if (!enabled() || getContext().project.id !== caseId) return;
+      if (panel.hidden) toggle.click();
+      if (currentTab !== tab && tab) switchTab(tab, true);
+      if (trigger?.isConnected && panel.contains(trigger)) trigger.focus();
+    };
+  }
+  return { reset, close, refreshContext, openConnections, openWorkflow, askContext, askCapture, openSettings, openResearchSettings, enabled, setEnabled, suspendForResearch,
     hasReview: () => Boolean(draftReady && result || pendingClaimReview()), busy: () => Boolean(active),
     hasEvidence: () => {
       const context = contextSources();

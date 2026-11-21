@@ -78,7 +78,7 @@ const store=new Store();let editor,audience,current,lastAudience,quitting=false,
 const profile=process.env.TH_TEST_USERDATA||path.join(app.getPath('appData'),'True Holmes');
 app.setPath('userData',profile);
 const gumshoeConnections=require('./gumshoe-connections.cjs').gumshoeConnections(profile,require('electron').safeStorage);
-let gumshoeJob;
+let gumshoeJob,gumshoeJobKind;
 const gumshoeClips=new Map();
 let gumshoeVoiceRequest;
 handle('gumshoe:voice-list',async()=>{
@@ -157,7 +157,8 @@ handle('gumshoe:test',async provider=>{
   return true;
  }catch{throw Error('Connection test failed. Check your key, model access, and provider availability.');}
 });
-handle('gumshoe:cancel',()=>{gumshoeJob?.abort();});
+handle('gumshoe:cancel',()=>{if(gumshoeJobKind==='assistant')gumshoeJob?.abort();});
+handle('gumshoe:jobs-cancel',()=>{if(gumshoeJobKind==='research')gumshoeJob?.abort();});
 handle('gumshoe:search-preview',async input=>{
  try {
   return await (await import('./gumshoe-search.mjs')).searchWatson(input,gumshoeConnections,AbortSignal.timeout(20000));
@@ -165,18 +166,18 @@ handle('gumshoe:search-preview',async input=>{
 });
 handle('gumshoe:jobs-run',async input=>{
  if(gumshoeJob)throw Error('Watson is already working.');
- const controller=new AbortController();gumshoeJob=controller;
+ const controller=new AbortController();gumshoeJob=controller;gumshoeJobKind='research';
  const sender=editor.webContents;
  try{
   return await (await import('./gumshoe-jobs.mjs')).runGumshoeJob(input,gumshoeConnections,controller.signal,status=>{
    if(!sender.isDestroyed()&&!controller.signal.aborted)sender.send('gumshoe:jobs-progress',status);
   });
  }catch{throw Error(controller.signal.aborted?'The job was cancelled.':'The job could not run. Check its configuration and try again.');}
- finally{gumshoeJob=null;}
+ finally{gumshoeJob=gumshoeJobKind=null;}
 });
 handle('gumshoe:run',async input=>{
  if(gumshoeJob)throw Error('An investigation is already running.');
- const controller=new AbortController();gumshoeJob=controller;
+ const controller=new AbortController();gumshoeJob=controller;gumshoeJobKind='assistant';
  const sender=editor.webContents;
  let phase;
  try{
@@ -192,7 +193,7 @@ handle('gumshoe:run',async input=>{
    throw Error(stage?stage+' · '+error.message:error.message);
   }
   throw Error('Watson could not complete the run. Check the connection and whether your sources contain readable text.');
- }finally{gumshoeJob=null;}
+ }finally{gumshoeJob=gumshoeJobKind=null;}
 });
 const drafts=new Drafts(store,profile),caseDesk=new CaseDeskCatalog(profile,{thumbnail:safeCaseThumbnail});
 function safeCaseThumbnail(value){const checked=cleanThumbnail(value);if(!checked)return null;try{let image=nativeImage.createFromDataURL(checked);if(image.isEmpty())return null;const size=image.getSize();if(size.width>800||size.height>450)return null;let result='data:image/png;base64,'+image.toPNG().toString('base64');if(result.length>500000){image=image.resize({width:360,height:190,quality:'good'});result='data:image/png;base64,'+image.toPNG().toString('base64');}return cleanThumbnail(result);}catch{return null;}}

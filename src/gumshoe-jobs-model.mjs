@@ -57,6 +57,11 @@ export function newJob(input, now = Date.now()) {
   return job;
 }
 
+export function reviewedJobVersion(capture) {
+  return capture.versions.find(version => version.hash === capture.reviewed
+    && (capture.reviewedAt === undefined || version.at === capture.reviewedAt));
+}
+
 function validateJob(job) {
   check(text(job.id, 200) && job.id && text(job.title, 180) && job.title.trim() && text(job.goal, 4000), 'Invalid job title or goal.');
   check(jobTasks.includes(job.task) && text(job.instructions, 4000) && text(job.model, 160) && ['', 'ollama', 'openai', 'anthropic'].includes(job.provider), 'Invalid job instructions or model.');
@@ -75,6 +80,9 @@ function validateJob(job) {
   check(job.liveLog === undefined || validLog(job.liveLog), 'Invalid live job log.');
   check(Array.isArray(job.runs) && job.runs.length <= 30 && job.runs.every(run => date(run.at) && statuses.includes(run.status) && text(run.summary, 1000) && (run.log === undefined || validLog(run.log)) && (run.search === undefined || validSearchRun(run.search)) && (run.errors === undefined || (Array.isArray(run.errors) && run.errors.length <= 40 && run.errors.every(entry => text(entry.resource, 200) && text(entry.message, 400))))),
     'Invalid job history.');
+  check(job.runs.every(run => run.reviewItems === undefined || (Array.isArray(run.reviewItems) && run.reviewItems.length <= 80
+    && run.reviewItems.every(item => text(item.key, 4000) && text(item.hash, 128)
+      && (item.captureAt === undefined || date(item.captureAt))))), 'Invalid run review references.');
   check(job.task !== 'web' || job.discovery, 'Enter a web search query and approved domain.');
   check(job.discovery == null || (text(job.discovery.query, 300) && job.discovery.query.trim() && text(job.discovery.domain, 200)
     && /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(job.discovery.domain)
@@ -88,6 +96,7 @@ function validateJob(job) {
   check(job.discovery?.backend !== 'model' || job.provider === 'openai', 'Choose an OpenAI model for model web search.');
   check(Array.isArray(job.findings) && job.findings.length <= 100 && job.findings.every(item =>
     text(item.id, 200) && text(item.captureKey, 4000) && text(item.hash, 128) && text(item.title, 160) && text(item.quote, 600)
+    && (item.captureAt === undefined || date(item.captureAt))
     && text(item.reason, 600) && ['attach', 'evidence', 'timeline', 'claims', 'update'].includes(item.action)
     && (item.target === null || text(item.target, 200)) && (item.proposedText === null || text(item.proposedText, 1000))
     && (item.date === null || text(item.date, 10)) && text(item.previous, 500) && text(item.previousDate, 10)
@@ -96,10 +105,17 @@ function validateJob(job) {
   for (const item of job.captures) {
     check(text(item.key, 4000) && text(item.title, 200) && text(item.url, 4000) && Array.isArray(item.versions) && item.versions.length > 0 && item.versions.length <= 12,
       'Invalid captured source.');
-    check(item.versions.every(version => text(version.hash, 128) && date(version.at) && text(version.text, version.transcript === true ? transcriptLimit : 10000)), 'Invalid source version.');
+    check(!item.url || validPublicURL(item.url), 'Invalid captured source URL.');
+    check(item.versions.every(version => text(version.hash, 128) && date(version.at)
+      && (version.private === undefined || typeof version.private === 'boolean')
+      && (version.transcript === undefined || typeof version.transcript === 'boolean')
+      && text(version.text, version.transcript === true ? transcriptLimit : 10000)), 'Invalid source version.');
+    check(new Set(item.versions.map(version => JSON.stringify([version.hash, version.at]))).size === item.versions.length,
+      'Duplicate source version reference.');
     check((item.firstSeenAt === undefined || date(item.firstSeenAt)) && (item.lastCapturedAt === undefined || date(item.lastCapturedAt))
       && (item.reportedDate === undefined || text(item.reportedDate, 100)), 'Invalid source dates.');
-    check(item.reviewed === null || item.versions.some(version => version.hash === item.reviewed), 'Invalid reviewed source version.');
+    check((item.reviewedAt === undefined || date(item.reviewedAt))
+      && (item.reviewed === null ? item.reviewedAt === undefined : Boolean(reviewedJobVersion(item))), 'Invalid reviewed source version.');
   }
 }
 
@@ -135,13 +151,17 @@ export function recoverJobs(project, now = Date.now()) {
 
 export function recordJobRun(job, result, now = Date.now()) {
   let changed = 0, transcripts = 0, repeats = 0, deferred = 0;
+  const reviewItems = new Map();
+  const remember = (key, hash, captureAt) => {
+    if (reviewItems.size < 80 || reviewItems.has(key)) reviewItems.set(key, { key, hash, captureAt });
+  };
   const fixed = new Set(job.resources.filter(item => item.kind === 'url').map(item => canonicalURL(item.capture === 'transcript' ? youtubeWatchURL(item.value) : item.value)));
   for (const data of result.captures) {
     const key = data.url ? canonicalURL(data.url) : data.key;
     let item = job.captures.find(capture => capture.key === key);
     if (!item) {
       if (job.captures.length >= 80) {
-        const disposable = job.captures.findIndex(item => !fixed.has(item.key) && item.reviewed === item.versions.at(-1).hash
+        const disposable = job.captures.findIndex(item => !fixed.has(item.key) && reviewedJobVersion(item) === item.versions.at(-1)
           && !job.findings.some(finding => finding.captureKey === item.key && finding.state === 'pending'));
         if (disposable < 0) { deferred++; continue; }
         job.captures.splice(disposable, 1);
@@ -151,10 +171,13 @@ export function recordJobRun(job, result, now = Date.now()) {
     }
     item.lastCapturedAt = data.at;
     if (data.reportedDate) item.reportedDate = data.reportedDate;
-    if (item.versions.at(-1)?.hash === data.hash) { repeats++; continue; }
+    const latest = item.versions.at(-1);
+    if (latest?.hash === data.hash && Boolean(latest.private) === Boolean(data.private)) { repeats++; continue; }
     item.versions.push({ hash: data.hash, at: data.at, text: data.text, private: Boolean(data.private), ...(data.transcript ? { transcript: true } : {}) });
+    remember(key, data.hash, data.at);
     if (item.versions.length > 12) {
-      const removable = item.versions.findIndex(version => version.hash !== item.reviewed && version !== item.versions.at(-1));
+      const baseline = reviewedJobVersion(item);
+      const removable = item.versions.findIndex(version => version !== baseline && version !== item.versions.at(-1));
       item.versions.splice(removable, 1);
     }
     changed++;
@@ -167,12 +190,17 @@ export function recordJobRun(job, result, now = Date.now()) {
   }
   for (const proposal of result.findings || []) {
     const captureKey = /^https?:\/\//i.test(proposal.captureKey) ? canonicalURL(proposal.captureKey) : proposal.captureKey;
-    if (!job.captures.some(item => item.key === captureKey && item.versions.some(version => version.hash === proposal.hash))) continue;
+    const capture = job.captures.find(item => item.key === captureKey);
+    const version = capture?.versions.findLast(item => item.hash === proposal.hash);
+    if (!version) continue;
+    const captureAt = version.at;
     const previous = job.findings.find(item => item.state === 'pending' && item.captureKey === captureKey && item.target === proposal.target && item.action === proposal.action);
-    if (previous) Object.assign(previous, proposal, { captureKey });
-    else if (!job.findings.some(item => item.captureKey === captureKey && item.hash === proposal.hash && item.target === proposal.target && item.action === proposal.action)) {
-      job.findings.unshift({ ...proposal, captureKey, id: crypto.randomUUID(), state: 'pending' });
+    if (previous) Object.assign(previous, proposal, { captureKey, captureAt });
+    else if (!job.findings.some(item => item.captureKey === captureKey && item.hash === proposal.hash
+      && (item.captureAt === undefined || item.captureAt === captureAt) && item.target === proposal.target && item.action === proposal.action)) {
+      job.findings.unshift({ ...proposal, captureKey, captureAt, id: crypto.randomUUID(), state: 'pending' });
     }
+    if (job.findings.some(item => item.state === 'pending' && item.captureKey === captureKey && item.hash === proposal.hash)) remember(captureKey, proposal.hash, captureAt);
   }
   job.findings = job.findings.slice(0, 100);
   const status = result.errors.length ? (result.checked ? 'partial' : 'failed') : 'complete';
@@ -187,7 +215,7 @@ export function recordJobRun(job, result, now = Date.now()) {
     result.errors.length ? result.errors.length + ' resources unavailable' : '',
     deferred ? deferred + ' captures deferred until older items are reviewed' : '',
   ].filter(Boolean).join(' · ');
-  job.runs.unshift({ at: new Date(now).toISOString(), status, summary, errors: result.errors.slice(0, 40), log: job.liveLog || [], ...(result.search ? { search: result.search } : {}) });
+  job.runs.unshift({ at: new Date(now).toISOString(), status, summary, reviewItems: [...reviewItems.values()], errors: result.errors.slice(0, 40), log: job.liveLog || [], ...(result.search ? { search: result.search } : {}) });
   delete job.liveLog;
   job.runs.length = Math.min(job.runs.length, 30);
   job.startedAt = null;

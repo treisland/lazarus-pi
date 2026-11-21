@@ -227,18 +227,19 @@ export function audienceProjection(p,viewId){
  const v=p.views.find(v=>v.id===viewId);if(!v)throw Error('Select a story view first.');
  const order=new Map(v.cardIds.map((id,i)=>[id,i]));
  const restricted=statementSourceIds(p);
- const visible=allCards(p).filter(c=>order.has(c.id)&&!c.private&&!c.attributes?.noteId&&!restricted.has(c.sourceId)&&!p.sources.find(s=>s.id===c.sourceId)?.privateNoteId).sort((a,b)=>order.get(a.id)-order.get(b.id));
+ const privateSources=new Set(p.sources.filter(s=>s.privateNoteId||s.gumshoeJobPrivate).map(s=>s.id));
+ const visible=allCards(p).filter(c=>order.has(c.id)&&!c.private&&!c.attributes?.noteId&&!restricted.has(c.sourceId)&&!privateSources.has(c.sourceId)).sort((a,b)=>order.get(a.id)-order.get(b.id));
  const ids=new Set(visible.map(c=>c.id));
  const output=presenterProjection(v,visible[0],p.storyAppearance);
  return {title:p.title,viewId:v.id,viewTitle:v.presenter?(output.presenter.headline||(v.presenter.layout==='presenter'?'Presenter':visible.length?'Evidence image':'Evidence unavailable')):v.title,highlightId:ids.has(v.highlightId)?v.highlightId:null,reveal:!v.presenter&&v.reveal,transition:v.transition||'fade',frame:v.frame?clone(v.frame):null,
  ...presentationSettings(p,v,restricted),...output,cards:visible.map(c=>{const position=v.layout?.find(x=>x.id===c.id)||c;
  const sourceId=entityImageSourceId(c),source=sourceId&&p.sources.find(s=>s.id===sourceId);
- const imageAvailable=source?.kind==='image'&&!source.privateNoteId&&!restricted.has(sourceId);
+ const imageAvailable=source?.kind==='image'&&!privateSources.has(sourceId)&&!restricted.has(sourceId);
  return {id:c.id,type:c.type,title:c.title,text:v.presenter?'':c.text,cardAppearance:effectiveCardAppearance(p,c),stackOrder:position.stackOrder??v.cardIds.indexOf(c.id),x:position.x,y:position.y,width:position.width,height:position.height,color:c.color,status:c.status,
  mediaKind:v.presenter?null:c.type==='audio'?'audio':c.attributes?.mediaKind==='video'?'video':null,mediaApproved:!v.presenter&&!!c.audienceMedia,mediaStart:Number(c.attributes?.audioStart)||0,mediaEnd:Number(c.attributes?.audioEnd)||300,
  ...(v.presenter?{imageAvailable}:{}),
  imageApproved:(v.presenter?v.presenter.format==='image'&&imageAvailable:c.type==='image')&&c.audienceImage===true,
- citations:c.citations.filter(ci=>!restricted.has(ci.sourceId)&&!p.sources.some(s=>s.id===ci.sourceId&&(s.privateNoteId||s.gumshoeJobPrivate))).map(ci=>({title:p.sources.find(s=>s.id===ci.sourceId)?.title||'Source',locator:ci.locator}))};}),
+ citations:c.citations.filter(ci=>!restricted.has(ci.sourceId)&&!privateSources.has(ci.sourceId)).map(ci=>({title:p.sources.find(s=>s.id===ci.sourceId)?.title||'Source',locator:ci.locator}))};}),
  ...(v.presenter?{connections:[],junctions:[]}:projectConnections(compositionConnections(p,v,{allowOptimization:!!v.optimizationCardIds?.every(id=>ids.has(id))}),ids))};
 }
 export function timeline(p,boardId){return allCards(p).filter(c=>(!boardId||c.boardId===boardId)&&!c.attributes?.archived&&c.type==='event').sort(compareEvents);}
