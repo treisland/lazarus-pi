@@ -13,7 +13,7 @@ const taskHelp = {
   changes: 'Compare updated source text with the reviewed version and propose meaningful changes.',
   evidence: 'Find material relevant to your goal and propose evidence or timeline updates.',
   claims: 'Find passages that support, challenge, or qualify open claims.',
-  web: 'Discover matching pages on an approved domain. Choose whether to analyze them.',
+  web: 'Discover matching public pages. Add a domain to narrow the search. Analysis is optional.',
 };
 const pendingCaptureCount = job => {
   const pending = new Set(job.findings.filter(item => item.state === 'pending').map(item => item.captureKey));
@@ -480,13 +480,8 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       goal.value = config.query;
       renderPrompt();
       heading.textContent = 'Save search monitor';
-      if (!isDiscoveryDomain(config.domain)) {
-        status.textContent = 'Enter an approved domain, such as example.com, to save this search as a job.';
-        domain.focus();
-      } else {
-        status.textContent = '';
-        title.focus();
-      }
+      status.textContent = '';
+      title.focus();
     }
     function renderRecentSearches() {
       const entries = getProject().gumshoeJobs?.searchHistory || [];
@@ -498,11 +493,17 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
           [config.backend === 'brave' ? 'Brave Search' : 'Firecrawl', config.mode === 'news' ? 'News' : 'Web',
             config.domain || 'Any domain', [...freshness.options].find(option => option.value === config.freshness)?.textContent].join(' · ')),
           button('Run again', () => { loadSearch(config); search.click(); }),
-          button('Save as job', () => { loadSearch(config); startMonitor(config); }));
+          ...(config.snapshot ? [button('View results', () => { loadSearch(config); return runSearch(config.snapshot); })] : []),
+          button('Save as job', async () => {
+            loadSearch(config);
+            if (config.snapshot) await runSearch(config.snapshot);
+            startMonitor(config);
+          }));
         return row;
       }));
     }
-    const search = button('Search now', async () => {
+    const search = button('Search now', () => runSearch());
+    async function runSearch(snapshot) {
       const config = searchSettings();
       if (!config.query) { query.focus(); preview.textContent = 'Enter a search query.'; return; }
       if (!['brave', 'firecrawl'].includes(config.backend)) { preview.textContent = 'Choose Brave Search or Firecrawl to preview results.'; return; }
@@ -510,11 +511,15 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       status.textContent = '';
       preview.textContent = 'Searching...';
       try {
-        const result = await desktop.searchWatson(config);
+        const result = snapshot || await desktop.searchWatson(config);
         if ((!preview.isConnected && searchForm !== setup) || caseId !== getProject().id || JSON.stringify(config) !== JSON.stringify(searchSettings())) return;
-        if (searchFirst) {
-          edit(project => rememberResearchSearch(project, config));
-          renderRecentSearches();
+        if (searchFirst && !snapshot) {
+          try {
+            edit(project => rememberResearchSearch(project, config, result));
+            renderRecentSearches();
+          } catch (error) {
+            status.textContent = 'Results are available, but the search could not be saved. ' + error.message;
+          }
         }
         const toolbar = make('div');
         toolbar.className = 'watson-results-toolbar';
@@ -671,7 +676,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
         }
       } catch (error) { preview.textContent = error.message; }
       finally { syncSearchAvailability(); }
-    });
+    }
     for (const control of [query, domain, limit, mode, freshness, backend, provider]) control.addEventListener('input', () => {
       resourceUpdates.length = 0;
       preview.replaceChildren();
@@ -693,7 +698,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const filters = make('div');
     filters.className = 'watson-search-filters';
     filters.append(label('Search provider', backend), label('Search type', mode), label('Time window', freshness),
-      label('Approved domain', domain), label('Maximum results', limit));
+      label('Approved domain (optional)', domain), label('Maximum results', limit));
     if (!searchFirst) discovery.append(make('summary', 'Web search'));
     discovery.append(searchBar, filters, providersButton);
     if (searchFirst) {
@@ -729,8 +734,8 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
           return;
         }
         if (includeDiscovery) {
-          if (!isDiscoveryDomain(searchSettings().domain)) {
-            status.textContent = 'Enter an approved domain, such as example.com, to save this search as a job.';
+          if (domain.value.trim() && !isDiscoveryDomain(searchSettings().domain)) {
+            status.textContent = 'Enter a domain such as example.com, or leave the domain blank to search the public web.';
             domain.focus();
             return;
           }
@@ -754,6 +759,13 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
         else edit(project => jobsState(project).jobs.push(candidate));
         jobFilter = 'all';
         selectedId = job?.id || candidate.id;
+        if (searchFirst) {
+          monitorQuery = false;
+          settings.hidden = sourcePanel.hidden = footer.hidden = true;
+          title.value = goal.value = '';
+          resources.length = 0;
+          renderResources();
+        }
         showList();
       } catch (error) { status.textContent = error.message; }
     };

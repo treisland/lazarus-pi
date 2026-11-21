@@ -122,18 +122,20 @@ try {
   await resultRow.getByRole('button', { name: 'Include in new job' }).click();
   await jobs.getByRole('button', { name: 'Monitor this search' }).click();
   assert.equal(await jobs.getByLabel(/^Schedule/).inputValue(), 'interval');
-  await jobs.getByRole('button', { name: 'Save job' }).click();
-  await jobs.getByText('Enter an approved domain, such as example.com, to save this search as a job.', { exact: true }).waitFor();
-  assert.equal(await jobs.getByLabel('Approved domain').evaluate(field => field === document.activeElement), true);
+  assert.equal(await jobs.getByLabel('Approved domain').inputValue(), '');
+  await resultRow.waitFor();
   await jobs.getByRole('button', { name: 'Cancel', exact: true }).click();
   await jobs.getByText(/^Recent searches \(/).click();
-  await jobs.locator('.research-recent-searches').getByRole('button', { name: 'Run again' }).first().click();
+  await jobs.locator('.research-recent-searches').getByRole('button', { name: 'View results' }).first().click();
   await jobs.getByRole('button', { name: 'Monitor this search' }).waitFor();
   await jobs.locator('.research-recent-searches').getByRole('button', { name: 'Save as job' }).first().click();
-  await jobs.getByLabel('Approved domain').fill('example.com');
   await jobs.getByLabel('Job name').fill('announcements');
   await jobs.getByRole('button', { name: 'Save job' }).click();
   await jobs.getByRole('button', { name: 'announcements', exact: true }).waitFor();
+  await jobs.getByRole('button', { name: 'Search', exact: true }).click();
+  await resultRow.waitFor();
+  assert.equal(await jobs.getByRole('button', { name: 'Save job' }).isVisible(), false);
+  await jobs.getByRole('button', { name: 'Jobs', exact: true }).click();
   await jobs.getByRole('button', { name: 'Edit job', exact: true }).click();
   await jobs.getByLabel('Search query').waitFor();
   const sectionOrder = await jobs.locator('.gumshoe-job-editor').evaluate(form => [...form.children].map(section => section.querySelector('summary, h3')?.textContent));
@@ -212,7 +214,9 @@ try {
   assert.equal(saved.gumshoeJobs.jobs.some(job => job.title === 'Watch transcript · Vendor video'), false);
   const monitor = saved.gumshoeJobs.jobs.find(job => job.title === 'announcements');
   assert.equal(saved.gumshoeJobs.jobs.find(job => job.title === 'Read a supplied note').resources[1].value, 'https://example.com/notice');
-  assert.deepEqual(monitor.discovery, { backend: 'firecrawl', query: 'announcements', domain: 'example.com', limit: 10, mode: 'web', freshness: 'hour' });
+  assert.deepEqual(monitor.discovery, { backend: 'firecrawl', query: 'announcements', domain: '', limit: 10, mode: 'web', freshness: 'hour' });
+  assert(saved.gumshoeJobs.searchHistory.some(entry => entry.query === 'announcements'
+    && entry.snapshot.results.some(hit => hit.url === 'https://example.com/notice')));
   assert.deepEqual(monitor.output, ['capture']);
   assert.equal(monitor.resources[0].title, 'Official county permit notice');
   const searchSources = saved.sources.filter(source => source.url === 'https://example.com/notice');

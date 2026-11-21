@@ -107,7 +107,7 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
   if (input.discovery) {
     const { query, domain, limit, backend, mode, freshness } = input.discovery;
     search = { matches: 0, newLinks: 0, updated: 0, unchanged: 0, captured: 0, failed: 0, limitReached: false, searchFailed: false, retryURLs: [] };
-    advance('Searching the approved discovery domain');
+    advance(domain ? 'Searching the selected domain' : 'Searching the public web');
     let hits = [];
     try {
       if (!supportsSearchOptions(backend, mode, freshness)) throw new Error('Unsupported search options.');
