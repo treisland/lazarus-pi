@@ -34,7 +34,7 @@ export function approvedHost(host, domain) {
   return !domain || host === domain || host.endsWith('.' + domain);
 }
 
-export async function searchWatson(raw, connections, signal, request = fetch) {
+export async function searchWatson(raw, connections, signal, request = fetch, onExcludedHost) {
   const { backend, query, domain, limit, mode, freshness } = previewSchema.parse(raw);
   if (!supportsSearchOptions(backend, mode, freshness)) throw new Error('This provider does not support the selected search options.');
   const { key } = await connections.get(backend);
@@ -63,7 +63,7 @@ export async function searchWatson(raw, connections, signal, request = fetch) {
   for (const hit of (hits || []).slice(0, limit)) {
     if (typeof hit?.url !== 'string' || hit.url.length > 4000 || !validPublicURL(hit.url)) continue;
     const url = new URL(hit.url);
-    if (!approvedHost(url.hostname, domain)) continue;
+    if (!approvedHost(url.hostname, domain)) { onExcludedHost?.(url.hostname); continue; }
     const canonical = canonicalURL(url.href);
     if (results.has(canonical)) continue;
     results.set(canonical, {

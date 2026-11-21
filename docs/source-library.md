@@ -37,6 +37,16 @@ In **Research → Review**, choose **Save to Sources** for the selected capture 
 
 Source details support **Case tags**, source-specific custom fields such as **Provenance**, and an independent **Review status**. These describe the source record. Evidence cards created from that source have their own classifications. [Classifying evidence and sources](classifying-evidence.md)
 
+## Assess a source or statement
+
+Select a saved source in **Sources** and use **Source assessment** in its details. Choose a **Source type**, set **Reliability** from **1 / 5** through **5 / 5** or leave it **Unrated**, enter an **Assessment reason**, and choose **Save assessment**. The source list and grid show the assessment, and their **Source type** and **Reliability** filters help find related sources. A statement or quote can have its own assessment in **Details**.
+
+Use the source’s **Verification** field to record a separate decision. When you save newly discovered material, assess it and explicitly choose **Verified** before depending on it in a verified-only job. Assessments and verification belong to the current case. [Research job source rules](gumshoe-jobs.md#limit-which-sources-a-job-can-use)
+
+## Link material provided by a person
+
+Open the person’s **Details**. In **Statements**, choose **Link existing statement** to link a saved statement or quote, or **Add witness statement** to record a new one. In **Sources**, choose **Link existing source** for material the person provided. Select a title to open the shared record or one of its citations. **Unlink** removes the association and keeps the statement or source in the case.
+
 ## Acceptance criteria
 
 The checklist below is for maintainer acceptance. Automated coverage is recorded in the verification record; unchecked items do not mean the feature is absent.

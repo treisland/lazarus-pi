@@ -19,7 +19,9 @@ async function candidates(store,p,options={}){
  for(const entry of await fs.readdir(root,{withFileTypes:true})){
   if(!entry.isFile()||!/^[-\w.]+\.(png|jpe?g|webp|gif|mp3|wav|ogg|m4a|mp4|webm|mov|pdf|txt)$/i.test(entry.name))continue;
   const asset='assets/'+entry.name,sources=p.sources.filter(s=>s.asset?.toLowerCase()===asset.toLowerCase());
-  if(sources.some(s=>s.linked||sourceUsage(p,s.id).length))continue;
+  if(sources.some(s=>s.linked||sourceUsage(p,s.id).length||
+   p.materialProviders?.some(link=>link.kind==='source'&&link.materialId===s.id)||
+   p.gumshoeJobs?.jobs.some(job=>job.resources.some(resource=>resource.kind==='source'&&resource.value===s.id))))continue;
   const file=await store.assetPath({asset}),stat=await fs.lstat(file);if(!stat.isFile()||stat.isSymbolicLink()||linked.has(file.toLowerCase()))continue;
   result.push({asset,title:sources.map(s=>s.title).join(' / ')||entry.name,sourceIds:sources.map(s=>s.id),bytes:stat.size,mtime:stat.mtimeMs});
  }

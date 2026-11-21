@@ -1,0 +1,46 @@
+.source-assessment {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  margin-block: 12px;
+  border-block: 1px solid var(--border);
+}
+.source-assessment h3 { margin: 0; }
+.source-assessment-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr));
+  gap: 7px;
+}
+.source-assessment label {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  min-inline-size: 0;
+  margin: 0;
+}
+.source-assessment label > span { font-weight: 600; }
+.source-assessment :is(select, textarea) { width: 100%; margin: 0; }
+.source-assessment textarea { min-height: 4em; line-height: 1.45; }
+.source-assessment-hint { color: var(--muted); }
+.source-assessment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.source-assessment-status { margin: 0; font-size: .9em; }
+.source-assessment-status:empty { display: none; }
+
+.source-assessment-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+}
+.source-library-filters .source-assessment-filters label { margin-inline-start: 0; }
+.source-assessment-filters select { width: auto; max-inline-size: 100%; font-size: inherit; padding: 6px 8px; }
+.source-assessment-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  margin: 0 0 7px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.source-list-view .source-assessment-summary { grid-column: 1 / -1; }
+.source-assessment-rating { color: var(--accent); font-weight: 650; }

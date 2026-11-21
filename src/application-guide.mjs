@@ -4,8 +4,10 @@ const workflows = [
     summary: 'Keep the original material within reach as you turn it into evidence.',
     steps: [
       'Open Sources and add a saved web link or a local document, image, audio clip, or video.',
-      'Open the source preview. Turn a useful passage or media moment into cited evidence.',
+      'Use Source assessment in source details to record its type, reliability, and your reason. Set Verification separately after checking the source.',
+      'Open the source preview. Turn a useful passage or media moment into cited evidence. In a person’s Details, use Statements or Sources to link material they provided.',
       'Open the evidence’s Details to follow the citation back to its source.',
+      'In Research → Jobs, use Source trust rules to run against verified or rated saved case sources only. For discovery, use approved publisher domains without a saved-source verification or rating requirement.',
     ],
   },
   {

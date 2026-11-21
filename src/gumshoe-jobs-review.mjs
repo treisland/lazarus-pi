@@ -28,7 +28,8 @@ export function reviewJobCapture(project, job, capture, hash, { action, targetId
   const claim = project.investigationClaims?.find(item => item.id === targetId);
   if (['attach', 'update', 'timeline'].includes(action) && !target) throw new Error('Choose an existing evidence record.');
   if (action === 'claims' && !claim) throw new Error('The claim is unavailable.');
-  if (version.private && target && !target.private && ['timeline', 'update'].includes(action)) throw new Error('A private capture cannot change a public card.');
+  if ((version.private || finding?.privateContext) && target && !target.private && ['timeline', 'update'].includes(action)) throw new Error('Private context cannot change a public card.');
+  if ((version.private || finding?.privateContext) && claim) throw new Error('Private context cannot add model-generated reasoning to a claim.');
   const boardId = project.boards.some(board => board.id === job.destination) ? job.destination : project.boards[0].id;
   let source = project.sources.find(item => item.gumshoeJobKey === capture.key && item.gumshoeVersion === hash
     && (item.gumshoeCaptureAt === version.at || (item.gumshoeCaptureAt === undefined && typeof item.description === 'string'

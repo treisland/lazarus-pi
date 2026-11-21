@@ -22,6 +22,22 @@ The **Review** queue retains captured versions and pending proposals. **Save to 
 
 Run `npm run test:gumshoe-jobs` for offline fixture coverage of RSS, Firecrawl, Brave discovery, model proposals, scheduling, source versions, and the desktop review journey.
 
+## Limit which sources a job can use
+
+Open **Research → Jobs → New job** or **Edit job**, then expand **Source trust rules**. Choose the rules for this job.
+
+| Rule | Effect |
+| --- | --- |
+| **Verified sources only** | Under **Add resource**, select **Saved case source**. The job checks the linked source’s **Verification** field in this case. Only **Verified** sources qualify. |
+| **Minimum source rating** | Choose a value from **1** through **5**, or leave **Any rating**. The job compares the minimum with the linked saved source’s **Reliability** rating. Unrated sources are skipped when a minimum is set. |
+| **Approved publisher domains** | Enter up to eight domains, one per line. A configured web search is limited to the approved publishers, including their subdomains. For model web search, narrow the query to one approved scope. |
+
+To run against assessed sources only, add the records as **Saved case source** resources and enable **Verified sources only** or set a **Minimum source rating**. Either rule restricts the job to qualifying sources already in this case. The job skips discovery and explains why in the run details. The search configuration stays available for a later run. The job reads the saved capture when available and may fetch the linked public page if the record has no saved text. Unlinked URLs, feeds, pasted text, and case evidence cannot qualify as saved sources.
+
+For approved discovery, leave **Verified sources only** off and choose **Any rating**. Configure a web search and enter **Approved publisher domains**. A publisher match leaves a new source unverified until you assess it in **Sources**.
+
+Save changes to the case before running a job that depends on a rating or verification change. Under **Latest run** or **Earlier runs**, expand **Source qualifications** to see which resources were **Qualified** or **Skipped**, with the reason for each. [Source assessment](source-library.md#assess-a-source-or-statement)
+
 **Search a website** jobs can run without a seed URL. Supply a search query, an optional domain, and a result limit. Choose Brave Search, Firecrawl Search, or a compatible OpenAI model. The job runs the search each time, captures approved pages, and compares them with previous runs. When a domain is set, direct capture rejects redirects outside it. The search provider receives the query and domain. If analysis is enabled, the job’s model receives the captured material and included case context. A job that uses OpenAI model web search still needs Watson enabled when its output is capture-only.
 
 ## Live search and monitoring

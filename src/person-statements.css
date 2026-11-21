@@ -1,0 +1,74 @@
+.person-statements {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.person-statements-group,
+.person-statements-record {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.person-statements-heading,
+.person-statements-record-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.person-statements-heading h3,
+.person-statements-record-header .person-statements-title {
+  margin: 0;
+  margin-inline-end: auto;
+}
+
+.person-statements-list {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.person-statements-record {
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.person-statements-title {
+  font-weight: 700;
+  text-align: start;
+  white-space: normal;
+}
+
+.person-statements-excerpt {
+  display: -webkit-box;
+  margin: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+
+.person-statements-record p:empty {
+  display: none;
+}
+
+.person-statements-dialog {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.person-statements-dialog form,
+.person-statements-dialog label {
+  display: grid;
+  gap: 8px;
+}
+
+.person-statements-dialog form {
+  gap: 12px;
+}

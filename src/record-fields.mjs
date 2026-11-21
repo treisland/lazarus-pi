@@ -23,6 +23,13 @@ export function initializeRecordFields(project) {
   id:crypto.randomUUID(), name, scope, mode,
   options: options.map(label => ({id:crypto.randomUUID(),name:label,retired:false})),
  }));
+ const verification=project.recordFields.find(field=>field.semantic==='source-verification')
+  ||project.recordFields.find(field=>field.scope==='source'&&field.mode==='single'&&key(field.name)==='verification');
+ if(verification&&!verification.semantic){
+  verification.semantic='source-verification';
+  const verified=verification.options.find(option=>key(option.name)==='verified');
+  if(verified)verified.semantic='verified';
+ }
  return project;
 }
 
@@ -134,6 +141,7 @@ export function validateRecordFields(project,identities = new Set()) {
  const fields=project.recordFields||[];
  if ((project.recordFields!==undefined&&!Array.isArray(project.recordFields))||fields.length>100) throw Error('Invalid classification fields.');
  const ids=new Set(identities), names=new Set(), definitions=new Map();
+ let sourceVerification=false;
  for (const field of fields) {
   const unique=field && nameIsValid(field.name) ? field.scope+'|'+key(field.name) : '';
   if (!unique||!fieldIdentity(field.id)||ids.has(field.id)||names.has(unique)||
@@ -141,10 +149,19 @@ export function validateRecordFields(project,identities = new Set()) {
    throw Error('Invalid classification field.');
   }
   ids.add(field.id);names.add(unique);
+  if(field.semantic!==undefined){
+   if(field.semantic!=='source-verification'||field.scope!=='source'||field.mode!=='single'||sourceVerification)throw Error('Invalid source verification field.');
+   sourceVerification=true;
+  }
   const options=new Map(), optionNames=new Set();
+  let verifiedOption=false;
   for (const option of field.options) {
    if (!option||typeof option.id!=='string'||!idFormat.test(option.id)||ids.has(option.id)||!nameIsValid(option.name)||
     optionNames.has(key(option.name))||typeof option.retired!=='boolean') throw Error('Invalid classification option.');
+   if(option.semantic!==undefined){
+    if(option.semantic!=='verified'||field.semantic!=='source-verification'||verifiedOption)throw Error('Invalid verified option.');
+    verifiedOption=true;
+   }
    ids.add(option.id);optionNames.add(key(option.name));options.set(option.id,option);
   }
   definitions.set(field.id,{ field,options });
