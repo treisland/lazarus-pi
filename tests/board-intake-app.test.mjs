@@ -70,6 +70,7 @@ try{
  assert.equal(await retryNode.locator('h3').innerText(),'YouTube video');
  await app.evaluate(()=>globalThis.allowYouTubeRetry=true);
  await retryNode.locator('h3').click({button:'right'});
+  await page.getByRole('menuitem', { name: 'Source & media', exact: true }).click();
  await page.getByRole('menuitem',{name:'Fetch video title',exact:true}).click();
  await retryNode.getByRole('heading',{name:'Recovered video title'}).waitFor();
  console.log('PASS source creation reuses cached metadata, preserves timestamped URLs and manual titles, and supports retry');
@@ -120,9 +121,11 @@ try{
  await page.locator('#fit-selection').click();
  const previewHeading=page.locator('[data-card="'+previewCard.id+'"] h3');
  await previewHeading.click({button:'right'});
+  await page.getByRole('menuitem', { name: 'Source & media', exact: true }).click();
  await page.getByRole('menuitem',{name:'Hide preview image',exact:true}).click();
  assert.equal(await page.locator('[data-link-thumbnail]').count(),1);
  await previewHeading.click({button:'right'});
+ await page.getByRole('menuitem', { name: 'Source & media', exact: true }).click();
  await page.getByRole('menuitem',{name:'Show preview image',exact:true}).click();
  assert.equal(await page.locator('[data-link-thumbnail]').count(),2);
  await inspectorTab(page,'Appearance');

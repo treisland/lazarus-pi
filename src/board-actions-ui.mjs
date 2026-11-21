@@ -29,43 +29,75 @@ export function mountBoardActions({host,previewCard,browseConnections,fitConnect
   function openSubmenu(d,focus=false){clearTimeout(submenuHoverTimer);closeSubmenus(d);d.open=true;d.querySelector('summary').setAttribute('aria-expanded','true');placeSubmenu(d);if(focus)d.querySelector('.board-submenu button')?.focus();}
   const sub=label=>{const d=el('details'),s=el('summary',label),panel=el('div',undefined,'board-submenu');s.setAttribute('role','menuitem');s.setAttribute('aria-label',label);s.setAttribute('aria-haspopup','menu');s.setAttribute('aria-expanded','false');panel.setAttribute('role','menu');panel.setAttribute('aria-label',label+' options');d.append(s,panel);menu.append(d);s.onclick=e=>{e.preventDefault();openSubmenu(d);};s.onpointerenter=()=>{clearTimeout(submenuHoverTimer);if(menu.querySelector(':scope > details[open]')&&!d.open)submenuHoverTimer=setTimeout(()=>{if(d.isConnected)openSubmenu(d);},180);else openSubmenu(d);};return d;};
   if(kind==='card'){
-   if(cards.length&&useForCover)add(menu,'Use for investigation cover…',()=>useForCover(ids));
+   const overlap=stackedCards(p,getBoard()).filter(c=>point.x!==undefined&&(()=>{const n=host.querySelector('[data-card="'+c.id+'"]'),r=n?.getBoundingClientRect();return r&&point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom;})()).reverse();if(overlap.length>1){const choices=sub('Select overlapping card');for(const c of overlap)add(choices,resolve(c.id).title||'Untitled card',()=>{select(c.id,'card');origin={kind:'card',id:c.id};focusOrigin();});}
+   const separator=()=>{const line=el('hr');line.setAttribute('role','separator');menu.append(line);};
+   const current=single?cards[0]:null;
+   const media=current&&(entityImageSourceId(current)||current.sourceId);
+   const source=p.sources.find(item=>item.id===media);
+   const video=source&&youtubeId(source.url);
+   const webLink=current?.type==='source'&&source?.kind==='url'&&!video&&safeLink(source.url);
+   if(single){
+    add(menu,'Show details',()=>inspect('details'));
+    add(menu,'Preview card (P)',()=>previewCard(id));
+    if(webLink)add(menu,'Open original',()=>openOriginalLink(webLink));
+    else if(media)add(menu,'Open media / source',()=>openMedia(id));
+    add(menu,'Edit title',()=>edit(id,kind,'title',point));
+    add(menu,'Edit content',()=>edit(id,kind,'text',point));
+    separator();
+   }
+   add(menu,'Fit selection',fitSelection);
+   add(menu,'Focus selection',focusSelection);
+   if(single){
+    add(menu,'Browse connections',()=>browseConnections(id));
+    add(menu,'Fit connected cards',()=>fitConnected(id),{disabled:!canFitConnected(id),hint:'This card has no visible linked cards.'});
+    if(current?.type==='event')add(menu,'Show in Timeline',()=>showInTimeline(id));
+   }
+
+   separator();
+   if(cards.length&&!document.body.hasAttribute('data-watson-disabled')){
+    add(menu,single?'Ask Watson':'Ask Watson about '+cards.length+' cards',()=>askWatson(cards.map(card=>card.id)));
+    add(menu,'Connect evidence with Watson',()=>connectWithGumshoe(id));
+   }
+   if(current?.type==='person')add(menu,'View associated evidence',()=>focusEntity(current.evidenceId));
    if(cards.length&&bulkAction){
     add(menu,single?'Connect to…':'Connect selected…',()=>bulkAction(false));
     add(menu,'Create claim…',()=>bulkAction(true));
    }
-   if(single&&cards[0]?.type==='event')add(menu,'Show in Timeline',()=>showInTimeline(id));
-   add(menu,'Edit title',()=>edit(id,kind,'title',point),{disabled:!single});add(menu,'Edit content',()=>edit(id,kind,'text',point),{disabled:!single});
-   if(single)add(menu,'Fit to title',()=>fitCardTitle(id));
-   if(single&&cards[0]?.type==='image'&&p.sources.some(s=>s.id===cards[0].sourceId&&s.kind==='image')){const create=sub('Create entity from image');for(const [kind,title]of [['person','Person'],['organization','Organization'],['location','Place']])add(create,title,()=>convertImage(id,kind));add(menu,'Use as portrait for…',()=>usePortrait(id));}
-   if(cards.length&&!document.body.hasAttribute('data-watson-disabled')){
-    add(menu,cards.length===1?'Ask Watson':'Ask Watson about '+cards.length+' cards',()=>askWatson(cards.map(card=>card.id)));
-    add(menu,'Connect evidence with Watson',()=>connectWithGumshoe(id));
-   }
-   if(single){if(cards[0]?.type==='person')add(menu,'View associated evidence',()=>focusEntity(cards[0].evidenceId));add(menu,'Attach audio…',()=>attachAudio(cards[0].evidenceId));}
-   const media=single&&(entityImageSourceId(cards[0])||cards[0]?.sourceId),source=p.sources.find(s=>s.id===media);if(media){add(menu,'Open media / source',()=>openMedia(id));add(menu,'Replace media…',()=>replaceMedia(id),{disabled:!single});if(source?.linked)add(menu,'Locate original…',()=>locateOriginal(source.id));}else if(single&&(['image','audio'].includes(cards[0]?.type)||cards[0]?.attributes?.mediaKind==='video'))add(menu,'Attach media…',()=>attachMedia(id));
-   if(isYouTubePlaceholder(source)||cards[0]?.type==='source'&&isYouTubePlaceholder(source,cards[0].title)){
-    add(menu,'Fetch video title',()=>fetchYouTubeTitle(source.id));
-   }
-   if(single&&source&&youtubeId(source.url))add(menu,'Watch for transcript',()=>watchYouTube(source));
-   const webLink=cards[0]?.type==='source'&&source?.kind==='url'&&!youtubeId(source.url)&&safeLink(source.url);
-   if(webLink){
-    add(menu,'Open original',()=>openOriginalLink(webLink));
-    const preview=source.linkPreview?.url===source.url?source.linkPreview:null;
-    add(menu,preview?'Refresh preview':'Fetch link preview',()=>fetchLinkPreview(source));
-    if(preview?.thumbnail){
-     const evidence=p.evidence.find(item=>item.id===cards[0].evidenceId);
-     add(menu,evidence.attributes.hideLinkThumbnail?'Show preview image':'Hide preview image',
-      ()=>mutate(()=>{evidence.attributes.hideLinkThumbnail=!evidence.attributes.hideLinkThumbnail;}));
+   if(single){
+    const mediaActions=sub('Source & media');
+    add(mediaActions,'Attach audio…',()=>attachAudio(current.evidenceId));
+    if(media){
+     if(webLink)add(mediaActions,'Open media / source',()=>openMedia(id));
+     add(mediaActions,'Replace media…',()=>replaceMedia(id));
+     if(source?.linked)add(mediaActions,'Locate original…',()=>locateOriginal(source.id));
+    }else if(['image','audio'].includes(current.type)||current.attributes?.mediaKind==='video'){
+     add(mediaActions,'Attach media…',()=>attachMedia(id));
+    }
+    if(source&&(isYouTubePlaceholder(source)||current.type==='source'&&isYouTubePlaceholder(source,current.title))){
+     add(mediaActions,'Fetch video title',()=>fetchYouTubeTitle(source.id));
+    }
+    if(video)add(mediaActions,'Watch for transcript',()=>watchYouTube(source));
+    if(webLink){
+     const preview=source.linkPreview?.url===source.url?source.linkPreview:null;
+     add(mediaActions,preview?'Refresh preview':'Fetch link preview',()=>fetchLinkPreview(source));
+     if(preview?.thumbnail){
+      const evidence=p.evidence.find(item=>item.id===current.evidenceId);
+      add(mediaActions,evidence.attributes.hideLinkThumbnail?'Show preview image':'Hide preview image',
+       ()=>mutate(()=>{evidence.attributes.hideLinkThumbnail=!evidence.attributes.hideLinkThumbnail;}));
+     }
     }
    }
-   const appearance=sub('Appearance');for(const [name,color]of [['Ivory','#ffffff'],['Mint','#d7eadd'],['Gold','#f2e0ae'],['Rose','#edc6c0'],['Blue','#c7ddeb']])add(appearance,'Card color '+name,()=>mutate(()=>{for(const evidenceId of new Set(cards.map(c=>c.evidenceId)))p.evidence.find(e=>e.id===evidenceId).color=color;}));for(const [name,value]of Object.entries(CARD_PRESETS))add(appearance,name+' information',()=>mutate(()=>ids.forEach(id=>{const c=p.cards.find(c=>c.id===id);c.cardAppearance={...c.cardAppearance,...value};})));add(appearance,'More appearance…',()=>inspect('appearance'),{disabled:!single});
+   if(single&&cards[0]?.type==='image'&&p.sources.some(s=>s.id===cards[0].sourceId&&s.kind==='image')){const create=sub('Create entity from image');for(const [kind,title]of [['person','Person'],['organization','Organization'],['location','Place']])add(create,title,()=>convertImage(id,kind));add(menu,'Use as portrait for…',()=>usePortrait(id));}
+   if(cards.length&&useForCover)add(menu,'Use for investigation cover…',()=>useForCover(ids));
+   separator();
    const state=sub('Evidence state');for(const status of ['Unreviewed','Reported','Documented','Interpretation','Open question'])add(state,status,()=>mutate(()=>cards.forEach(c=>p.evidence.find(e=>e.id===c.evidenceId).status=status)));
-   const arrange=sub('Arrange');for(const [action,label]of [['forward','Bring forward'],['backward','Send backward'],['front','Bring to front'],['back','Send to back']])add(arrange,label,()=>{const copy=structuredClone(p);if(arrangeCards(copy,getBoard(),ids,action))mutate(()=>arrangeCards(p,getBoard(),ids,action));});
-   const overlap=stackedCards(p,getBoard()).filter(c=>point.x!==undefined&&(()=>{const n=host.querySelector('[data-card="'+c.id+'"]'),r=n?.getBoundingClientRect();return r&&point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom;})()).reverse();if(overlap.length>1){const choices=sub('Select overlapping card');for(const c of overlap)add(choices,resolve(c.id).title||'Untitled card',()=>{select(c.id,'card');origin={kind:'card',id:c.id};focusOrigin();});}
-   add(menu,'Preview card (P)',()=>previewCard(id),{disabled:!single});add(menu,'Browse connections',()=>browseConnections(id),{disabled:!single});
-   add(menu,'Fit connected cards',()=>fitConnected(id),{disabled:!single||!canFitConnected(id),hint:single?'This card has no visible linked cards.':undefined});
-   add(menu,'Show details',()=>inspect('details'),{disabled:!single});add(menu,'Fit selection',fitSelection);add(menu,'Focus selection',focusSelection);add(menu,'Center radial layout here',()=>centerRadial(id));add(menu,'Duplicate',()=>duplicate(ids));add(menu,'Remove from board',()=>remove(ids,'card'));
+   const appearance=sub('Appearance');for(const [name,color]of [['Ivory','#ffffff'],['Mint','#d7eadd'],['Gold','#f2e0ae'],['Rose','#edc6c0'],['Blue','#c7ddeb']])add(appearance,'Card color '+name,()=>mutate(()=>{for(const evidenceId of new Set(cards.map(c=>c.evidenceId)))p.evidence.find(e=>e.id===evidenceId).color=color;}));for(const [name,value]of Object.entries(CARD_PRESETS))add(appearance,name+' information',()=>mutate(()=>ids.forEach(id=>{const c=p.cards.find(c=>c.id===id);c.cardAppearance={...c.cardAppearance,...value};})));if(single)add(appearance,'More appearance…',()=>inspect('appearance'));
+   const arrange=sub('Stacking');for(const [action,label]of [['forward','Bring forward'],['backward','Send backward'],['front','Bring to front'],['back','Send to back']])add(arrange,label,()=>{const copy=structuredClone(p);if(arrangeCards(copy,getBoard(),ids,action))mutate(()=>arrangeCards(p,getBoard(),ids,action));});
+   if(single)add(menu,'Fit to title',()=>fitCardTitle(id));
+   if(single)add(menu,'Center radial layout here',()=>centerRadial(id));
+   add(menu,'Duplicate',()=>duplicate(ids));
+   separator();
+   add(menu,'Remove from board',()=>remove(ids,'card'));
   }else{
    if(!document.body.hasAttribute('data-watson-disabled'))add(menu,'Re-evaluate with Watson',()=>connectWithGumshoe(id,true));
    add(menu,'Edit label',()=>edit(id,kind,'label',point),{disabled:!single});if(single)for(const branch of branchActions(links[0]))add(menu,branch.label,branch.action);if(!links.some(c=>c.branchClaims)){const type=sub('Relationship type');for(const [value,label]of [['','Plain connection'],['supports','Supports'],['contradicts','Contradicts'],['related','Related'],['reports','Reports'],['raises-question','Raises question']])add(type,label,()=>mutate(()=>links.forEach(c=>{if(c.claimId)updateClaim(p,c.claimId,{type:value||'Related to'});else if(value)c.relationshipType=value;else delete c.relationshipType;})));}
@@ -81,7 +113,7 @@ export function mountBoardActions({host,previewCard,browseConnections,fitConnect
    else if(e.key==='ArrowRight'&&active.tagName==='SUMMARY'){e.preventDefault();openSubmenu(d,true);}
    else if(e.key==='ArrowLeft'&&panel){e.preventDefault();d.open=false;d.querySelector('summary').setAttribute('aria-expanded','false');d.querySelector('summary').focus();}
    else if(e.key==='Tab'){e.preventDefault();closeMenu();}
-  };menu.querySelector('button')?.focus();
+  };menu.querySelector(':scope > button, :scope > details > summary')?.focus();
  }
  const itemFor=target=>{const card=target.closest('[data-card]');if(card)return {kind:'card',id:card.dataset.card};const link=target.closest('[data-connection],[data-endpoint-connection],[data-branch-junction]');return link?{kind:'connection',id:link.dataset.connection||link.dataset.endpointConnection||link.dataset.branchJunction}:null;};
  host.addEventListener('contextmenu',e=>{if(e.target.closest('input,textarea,video,audio,iframe'))return;const item=itemFor(e.target);if(!item)return;e.preventDefault();e.stopPropagation();show(item.kind,item.id,{x:e.clientX,y:e.clientY});});

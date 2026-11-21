@@ -8,4 +8,4 @@ export async function inspectorAction(page,action){await boardControl(page,'#ins
 
 export async function revealInspector(page,selector){await boardControl(page,'#inspector','dossier');const target=page.locator(selector);for(let attempts=0;attempts<8;attempts++){const closed=target.locator('xpath=ancestor::details[not(@open)]').last();if(!await closed.count())break;await closed.locator(':scope > summary').click();}return target;}
 
-export async function bringCardToFront(page,id){await page.locator('[data-card="'+id+'"]').focus();await page.keyboard.press('Shift+F10');const menu=page.locator('#board-context-menu');await menu.getByRole('menuitem',{name:'Arrange',exact:true}).click();await menu.getByRole('menuitem',{name:'Bring to front',exact:true}).click();}
+export async function bringCardToFront(page,id){await page.locator('[data-card="'+id+'"]').focus();await page.keyboard.press('Shift+F10');const menu=page.locator('#board-context-menu');await menu.getByRole('menuitem',{name:'Stacking',exact:true}).click();await menu.getByRole('menuitem',{name:'Bring to front',exact:true}).click();}

@@ -172,6 +172,7 @@ try {
   });
   const videoCard = page.locator('#cards-layer .evidence-card').filter({ hasText: 'Vendor video' });
   await videoCard.locator('h3').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Source & media', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Watch for transcript' }).click();
   assert.equal(await jobs.getByLabel('Job name').inputValue(), 'Watch transcript · Vendor video');
   assert.equal(await jobs.getByLabel('Task type').inputValue(), 'capture');

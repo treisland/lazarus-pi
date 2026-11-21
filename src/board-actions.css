@@ -88,3 +88,4 @@ body[data-workspace-theme] #viewport .evidence-card .pin[data-pin]:before{displa
 #board-breadcrumb button { padding: 4px 6px; }
 #board-breadcrumb [aria-current] { flex: 1 1 auto; padding-inline: 4px; }
 #board-breadcrumb .breadcrumb-separator { color: var(--muted); }
+.board-context-menu > hr{border:0;border-block-start:1px solid var(--border);margin:4px 3px}
