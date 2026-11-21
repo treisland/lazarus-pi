@@ -4,7 +4,7 @@
   padding-block-start: 5px;
 }
 
-#gumshoe-panel .watson-draft-review-reason {
+:is(#gumshoe-panel, .watson-drafts-page) .watson-draft-review-reason {
   padding: 5px 8px;
   border-inline-start: 3px solid #b77723;
   background: color-mix(in srgb, #b77723 12%, var(--surface));
@@ -18,7 +18,7 @@
   color: var(--accent);
 }
 
-#gumshoe-panel .watson-draft-review-form {
+:is(#gumshoe-panel, .watson-drafts-page) .watson-draft-review-form {
   display: grid;
   gap: 9px;
   padding: 9px 0 0;
@@ -26,14 +26,19 @@
   overflow: visible;
 }
 
-#gumshoe-panel .watson-draft-review-form label {
+:is(#gumshoe-panel, .watson-drafts-page) :is(.watson-draft-review-form, .watson-draft-review-source) label {
   display: grid;
   gap: 4px;
   min-inline-size: 0;
   font-weight: 600;
 }
 
-.watson-draft-review-form :is(input, select, textarea) { font-weight: 400; }
+.watson-draft-review-source { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+.watson-draft-review-source > button { justify-self: start; }
+:is(.watson-draft-review-form, .watson-draft-review-source) :is(input, select, textarea) {
+  min-inline-size: 0;
+  font-weight: 400;
+}
 .watson-draft-review-form textarea { resize: vertical; }
 .watson-draft-review-help { color: var(--muted); }
 .watson-draft-review-date {

@@ -263,6 +263,16 @@ const gumshoe=setupGumshoe({
  },
  desktop:window.desktop,
  getContext:()=>({project,boardId:activeBoardId,selection,selectedKind}),
+ draftsHost:$('#watson-drafts-panel'),
+ openDrafts:()=>{if(hasWorkspace&&!deskOpen)openWorkspacePanel('watson-drafts');},
+ isDraftsOpen:()=>hasWorkspace&&!deskOpen&&mode==='research'&&panel==='watson-drafts',
+ closeDrafts:()=>{if(panel==='watson-drafts'){restoreLocation(-1);if(panel==='watson-drafts')openWorkspacePanel('board');}},
+ viewDraftEvidence:({caseId,evidenceId})=>{
+  if(deskOpen||!gumshoe.enabled()||project.id!==caseId||panel!=='watson-drafts'||!project.evidence.some(item=>item.id===evidenceId))throw Error('This saved item is no longer available here.');
+  rememberLocation();mode='research';panel='list';selection=[evidenceId];selectedKind='evidence';search=$('#search').value='';
+  personEvidence.reset();Object.assign(tagUI.filter,{scope:'project',include:[],exclude:[],cardInclude:[],cardExclude:[],match:'any',untagged:false,type:'',status:'',privacy:'',dateFrom:'',dateTo:'',...classificationDefaults()});
+  renderAll();workspaceLayout.showRight();finishLocation();
+ },
  updateChats:(caseId,next)=>{
   if(project.id!==caseId||deskOpen)throw Error('Open the original case to update this chat.');
   const candidate=validateProject({...project,watsonChats:next});
@@ -310,7 +320,7 @@ const gumshoe=setupGumshoe({
   mutate(()=>{project=next;});
  },
  apply:({caseId,boardId,newBoard},result,indices,saveBriefing,links)=>{
-  if(deskOpen||!gumshoe.enabled()||project.id!==caseId||activeBoardId!==boardId)throw Error('Return to the original case and board to apply this draft.');
+  if(deskOpen||panel!=='watson-drafts'||!gumshoe.enabled()||project.id!==caseId||activeBoardId!==boardId)throw Error('Return to the original case and board to apply this draft.');
   let base=project;
   if(newBoard){
    base=structuredClone(project);
@@ -318,7 +328,8 @@ const gumshoe=setupGumshoe({
    boardId=uid();
    base.boards.push({id:boardId,title:'Watson investigation',kind:'evidence',folderId:original?.folderId??null,connectionDefaults:newBoardConnectionDefaults()});
   }
-  const next=applyGumshoe(base,boardId,result,indices,links);
+  const applied=[];
+  const next=applyGumshoe(base,boardId,result,indices,links,applied);
   const existingEvidence=new Set(project.evidence.map(item=>item.id));
   const newSources=new Set(next.evidence.filter(item=>item.type==='source'&&!existingEvidence.has(item.id)).map(item=>item.sourceId));
   if(saveBriefing){
@@ -326,10 +337,11 @@ const gumshoe=setupGumshoe({
    updateNote(next,note.id,{text:result.summary});
    validateProject(next);
   }
-  mutate(()=>{project=next;});
-  if(newBoard)switchBoard(boardId);
+  mutate(()=>{project=next;if(newBoard)activeBoardId=boardId;});
   queueLinkPreviews(next.sources.filter(source=>newSources.has(source.id)));
-  return boardId;
+  const reviewed=applied.map(item=>({...item,boardTitle:next.cards.some(card=>card.boardId===boardId&&card.evidenceId===item.evidenceId)
+   ?next.boards.find(board=>board.id===boardId)?.title:undefined}));
+  return {caseId,boardId,applied:reviewed};
  },
 });
 function requireExtractionSource(snapshot,{place=false}={}){
@@ -439,7 +451,7 @@ function historyTitle(state){
   return 'Board view';
  }
  if(state.panel==='preview')return project.sources.find(item=>item.id===id)?.title||'Source preview';
- return ({list:'Evidence',sources:'Sources',notebook:'Notebook',claims:'Claims',relationships:'Relationships',timeline:'Timeline',research:'Research alerts','research-hub':'Research'})[state.panel]||'Investigation';
+ return ({list:'Evidence',sources:'Sources',notebook:'Notebook',claims:'Claims',relationships:'Relationships',timeline:'Timeline',research:'Research alerts','research-hub':'Research','watson-drafts':'Watson Drafts'})[state.panel]||'Investigation';
 }
 function openWorkspacePanel(destination){
  if(mode==='research'&&panel===destination){if(panel==='board')$('#board-picker-trigger').click();return;}
@@ -449,7 +461,8 @@ function openWorkspacePanel(destination){
 }
 function restoreLocation(delta){
  let next=navigationIndex+delta;
- while(next>=0&&next<navigation.length&&!project.boards.some(board=>board.id===navigation[next]?.boardId))next+=delta;
+ while(next>=0&&next<navigation.length&&(!project.boards.some(board=>board.id===navigation[next]?.boardId)
+  ||navigation[next]?.panel==='watson-drafts'&&!gumshoe.enabled()))next+=delta;
  if(next<0||next>=navigation.length)return;
  navigation[navigationIndex]={...context(),bookmarkId:navigation[navigationIndex]?.bookmarkId};navigationIndex=next;const state=navigation[next];if(!state)return;
  activeBoardId=state.boardId;panel=state.panel;mode=state.mode;selection=[...state.selection];selectedKind=state.selectedKind;viewport={...state.viewport};
@@ -746,11 +759,12 @@ function renderAll(){clearConnectedFit();boardInspection?.close();boardMotion?.c
  $('#board-tools').classList.toggle('hidden',mode==='story');for(const id of ['connect','fit','select-all-board','optimize-connections','board-spacing','board-selection-actions'])$('#'+id).classList.toggle('hidden',panel!=='board');
  if(panel!=='preview'){sourceAbort?.abort();sourceAbort=null;sourceCleanup?.();sourceCleanup=null;}
  renderBoards();researchUI.render();updateNavigationButtons();bookmarksUI.render();folderUI.render();
- const names={claims:['Claims','Review assertions, citations and open questions.'],relationships:['Relationships','Manage shared claims, competing accounts and their evidence.'],research:['Research alerts','Review changes from board-linked watches.'],'research-hub':['Research',''],preview:['Inspect the source.','Read in context, then return to the evidence.'],timeline:['Timeline',''],board:[project.boards.find(board=>board.id===activeBoardId)?.title||'Evidence board',''],sources:['Sources','Keep original sources and precise citations together.'],notebook:['Notebook','Private observations, research questions, and next steps.'],list:['Evidence','A searchable, keyboard-accessible view of your investigation.']};
+ const names={'watson-drafts':['Watson Drafts',''],claims:['Claims','Review assertions, citations and open questions.'],relationships:['Relationships','Manage shared claims, competing accounts and their evidence.'],research:['Research alerts','Review changes from board-linked watches.'],'research-hub':['Research',''],preview:['Inspect the source.','Read in context, then return to the evidence.'],timeline:['Timeline',''],board:[project.boards.find(board=>board.id===activeBoardId)?.title||'Evidence board',''],sources:['Sources','Keep original sources and precise citations together.'],notebook:['Notebook','Private observations, research questions, and next steps.'],list:['Evidence','A searchable, keyboard-accessible view of your investigation.']};
  $('#breadcrumb').textContent=mode==='story'?'STORY / CHAPTERS':'RESEARCH / '+panel.toUpperCase();
  $('#panel-title').textContent=mode==='story'?'Frame the story.':names[panel][0];$('#panel-subtitle').textContent=mode==='story'?'Guide your audience through the evidence, one view at a time.':names[panel][1];
  if(mode==='research'&&focusedEntity){$('#breadcrumb').textContent='RESEARCH / EVIDENCE / '+focusedEntity.title.toUpperCase();$('#panel-title').textContent='Associated evidence';$('#panel-subtitle').textContent='Explicitly linked to '+focusedEntity.title+' · include relationship evidence when needed.';}
- for(const key of ['board','sources','notebook','list','timeline','preview','story','research','research-hub','relationships','claims'])$('#'+key+'-panel').classList.toggle('hidden',mode==='story'?key!=='story':key!==panel);
+ for(const key of ['board','sources','notebook','list','timeline','preview','story','research','research-hub','relationships','claims','watson-drafts'])$('#'+key+'-panel').classList.toggle('hidden',mode==='story'?key!=='story':key!==panel);
+ document.body.classList.toggle('watson-drafts-open',!deskOpen&&mode==='research'&&panel==='watson-drafts');
  const inResearchHub=!deskOpen&&mode==='research'&&panel==='research-hub';
  const wasInResearchHub=document.body.classList.toggle('research-hub-open',inResearchHub);
  if(!wasInResearchHub&&resumeWatsonAfterJob){

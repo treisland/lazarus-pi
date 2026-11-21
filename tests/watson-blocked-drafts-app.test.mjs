@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { _electron as electron } from 'playwright';
 import { addEvidence, blankProject, card, validateProject } from '../src/core.mjs';
 import { eventAttributes } from '../src/timeline-events.mjs';
+import { boardControl } from './startup-helper.mjs';
 
 const require = createRequire(import.meta.url);
 const root = await mkdtemp(join(tmpdir(), 'watson-blocked-drafts-test-'));
@@ -18,6 +19,8 @@ delete env.TH_TEST_GUIDED_FILES;
 const project = blankProject('Blocked draft fixture');
 const isolated = blankProject('Other investigation for drafts');
 const board = project.boards[0];
+const secondBoard = { id: crypto.randomUUID(), title: 'Second board in the same case', folderId: null };
+project.boards.push(secondBoard);
 // A copied case can contain the same board ID and still be a different case.
 isolated.boards[0].id = board.id;
 const previousDate = '2026-09-01';
@@ -93,6 +96,7 @@ try {
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  await page.setViewportSize({ width: 1440, height: 960 });
   await page.waitForSelector('html[data-startup-state=ready]');
   const openCase = async (directory, title) => {
     await app.evaluate((_, location) => { process.env.TH_TEST_DIR = location; }, directory);
@@ -116,61 +120,83 @@ try {
   await panel.getByText('Saved sources', { exact: true }).click();
   await panel.getByLabel('Saved web links').selectOption(sourceRecord.id);
   await panel.getByRole('button', { name: 'Add source', exact: true }).click();
-  await panel.getByRole('tab', { name: 'Investigation', exact: true }).click();
-  await panel.getByLabel('Research question', { exact: true }).fill('What does the bulletin establish about the harbor?');
-  await panel.getByRole('button', { name: 'Build investigation draft', exact: true }).click();
-  await panel.getByRole('button', { name: 'Review results', exact: true }).click();
-  const review = panel.locator('[data-review]');
+  const generateDrafts = async () => {
+    await panel.getByRole('tab', { name: 'Investigation', exact: true }).click();
+    await panel.getByLabel('Research question', { exact: true }).fill('What does the bulletin establish about the harbor?');
+    await panel.getByRole('button', { name: 'Build investigation draft', exact: true }).click();
+    await panel.getByRole('button', { name: 'Review results', exact: true }).click();
+  };
+  await generateDrafts();
+  const review = page.locator('#watson-drafts-panel');
+  await review.getByRole('heading', { name: 'Watson Drafts', exact: true }).waitFor();
   const draftCheckbox = title => review.getByRole('checkbox', { name: title, exact: true });
-  const draftRow = title => review.locator('.gumshoe-draft').filter({
-    has: page.getByRole('checkbox', { name: title, exact: true }),
-  });
+  const focusDraft = title => review.getByRole('button', { name: title, exact: true });
   const editDraft = async title => {
-    const editor = draftRow(title).locator('.watson-draft-review');
-    await editor.getByText('Review blocked draft', { exact: true }).click();
+    await focusDraft(title).click();
+    const editor = review.locator('.watson-draft-review');
     await editor.getByLabel('Draft title', { exact: true }).waitFor();
     return editor;
   };
   const choosePassage = async (editor, text) => {
-    await editor.getByLabel('Find text in sources', { exact: true }).fill(text);
-    await editor.getByRole('button', { name: 'Find passage', exact: true }).click();
-    const select = editor.getByRole('combobox', { name: 'Source passage', exact: true });
+    const source = review.locator('.watson-drafts-source');
+    await source.getByLabel('Find text in sources', { exact: true }).fill(text);
+    await source.getByRole('button', { name: 'Find passage', exact: true }).click();
+    const select = source.getByRole('combobox', { name: 'Selected replacement passage', exact: true });
     const option = select.locator('option').filter({ hasText: text });
     await select.selectOption(await option.getAttribute('value'));
-    assert.equal(await editor.locator('blockquote').innerText(), text);
+    assert.equal(await source.locator('blockquote').innerText(), text);
+    const editBox = await editor.boundingBox();
+    const sourceBox = await source.boundingBox();
+    assert(sourceBox.x >= editBox.x + editBox.width - 2, 'Source passage should appear beside the draft at desktop width');
   };
   const reviewedEvent = 'Resupply reached the harbor';
   const question = 'Which delivery records confirm the visit?';
   const apply = review.getByRole('button', { name: 'Apply selected changes', exact: true });
+  const back = review.locator('.watson-drafts-back');
   for (const item of drafts) assert.equal(await draftCheckbox(item.title).isDisabled(), true);
-  await draftRow(drafts[0].title).getByText(unsupportedDate.message, { exact: true }).first().waitFor();
-  await draftRow(drafts[0].title).getByText(unmatched.message, { exact: true }).first().waitFor();
+  await focusDraft(drafts[0].title).focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await focusDraft(drafts[0].title).getAttribute('aria-current'), 'true');
+  await review.getByText(unsupportedDate.message, { exact: true }).first().waitFor();
+  await review.getByText(unmatched.message, { exact: true }).first().waitFor();
   assert.equal(await apply.isDisabled(), true);
   assert.deepEqual((await saved()).evidence, project.evidence);
 
+  const supersededEdit = await editDraft(drafts[1].title);
+  const staleStage = await supersededEdit.getByRole('button', { name: 'Stage as open question', exact: true }).elementHandle();
   const eventEdit = await editDraft(drafts[0].title);
   await eventEdit.getByLabel('Draft title', { exact: true }).fill(reviewedEvent);
   await eventEdit.getByLabel('Draft text', { exact: true }).fill(eventPassage);
-  const eventSave = eventEdit.getByRole('button', { name: 'Save reviewed draft', exact: true });
+  const eventSave = eventEdit.getByRole('button', { name: 'Mark ready to add', exact: true });
   assert.equal(await eventSave.isDisabled(), true);
   await choosePassage(eventEdit, eventPassage);
   await eventEdit.getByLabel('Event date', { exact: true }).clear();
   await eventSave.click();
-  await draftRow(reviewedEvent).getByText('Reviewed · Ready to add', { exact: true }).waitFor();
+  await review.getByText(/Ready to add/).first().waitFor();
+  await staleStage.evaluate(button => button.click());
+  assert.equal(await draftCheckbox(drafts[1].title).isDisabled(), true);
   assert.deepEqual((await saved()).evidence, project.evidence);
 
   const questionEdit = await editDraft(drafts[1].title);
   await questionEdit.getByLabel('Draft title', { exact: true }).fill(question);
   await questionEdit.getByLabel('Draft text', { exact: true }).fill('Find the missing delivery records before drawing a conclusion.');
-  await questionEdit.getByRole('button', { name: 'Save as Open question', exact: true }).click();
+  await questionEdit.getByRole('button', { name: 'Stage as open question', exact: true }).click();
   await draftCheckbox(question).waitFor();
   const duplicateEdit = await editDraft(drafts[2].title);
   await duplicateEdit.getByRole('button', { name: 'Dismiss draft', exact: true }).click();
   await draftCheckbox(drafts[2].title).waitFor({ state: 'detached' });
   assert.deepEqual((await saved()).evidence, project.evidence);
 
+  await focusDraft(question).click();
   await draftCheckbox(reviewedEvent).check();
+  assert.equal(await focusDraft(question).getAttribute('aria-current'), 'true');
   await draftCheckbox(question).uncheck();
+  await back.click();
+  await panel.getByRole('tabpanel', { name: 'Investigation' }).waitFor();
+  await panel.getByRole('button', { name: 'Review results', exact: true }).click();
+  assert.equal(await draftCheckbox(reviewedEvent).isChecked(), true);
+  assert.equal(await draftCheckbox(question).isChecked(), false);
+  assert.equal(await focusDraft(question).getAttribute('aria-current'), 'true');
   await apply.click();
   await draftCheckbox(reviewedEvent).waitFor({ state: 'detached' });
   await draftCheckbox(question).waitFor();
@@ -188,7 +214,7 @@ try {
   await correctionEdit.getByRole('combobox', { name: 'Save as', exact: true }).selectOption(targetId);
   await correctionEdit.getByLabel('Event date', { exact: true }).fill(replacementDate);
   await choosePassage(correctionEdit, correctionPassage);
-  await correctionEdit.getByRole('button', { name: 'Save reviewed draft', exact: true }).click();
+  await correctionEdit.getByRole('button', { name: 'Mark ready to add', exact: true }).click();
   await draftCheckbox(question).check();
   await draftCheckbox(drafts[3].title).check();
   await apply.click();
@@ -204,8 +230,34 @@ try {
   assert.equal(openQuestion.status, 'Open question');
   assert.deepEqual(openQuestion.citations, []);
 
+  await review.getByRole('button', { name: 'View question', exact: true }).click();
+  await review.waitFor({ state: 'hidden' });
+  await page.locator('#list-panel').getByText(question, { exact: true }).first().waitFor();
+  assert.equal(await page.locator('#inspector [data-field=title]').inputValue(), question);
+
+  const reopenDrafts = async () => {
+    if (!await panel.isVisible()) await page.locator('#gumshoe-toggle').click();
+    await panel.getByRole('tab', { name: 'Investigation', exact: true }).click();
+    await panel.getByRole('button', { name: 'Review results', exact: true }).click();
+    await review.waitFor();
+  };
+  await reopenDrafts();
   const lateEdit = await editDraft(drafts[4].title);
-  await lateEdit.getByRole('button', { name: 'Save as Open question', exact: true }).click();
+  await lateEdit.getByRole('button', { name: 'Stage as open question', exact: true }).click();
+  await draftCheckbox(drafts[4].title).check();
+  assert.equal(await apply.isEnabled(), true);
+  const staleBoardApply = await apply.elementHandle();
+  const boardPicker = await boardControl(page, '#board-select', 'navigation');
+  await boardPicker.selectOption(secondBoard.id, { force: true });
+  await review.waitFor({ state: 'hidden' });
+  await staleBoardApply.evaluate(button => button.click());
+  assert.deepEqual((await saved()).evidence, afterSecond.evidence);
+
+  await boardPicker.selectOption(board.id, { force: true });
+  if (!await panel.isVisible()) await page.locator('#gumshoe-toggle').click();
+  await generateDrafts();
+  const otherLateEdit = await editDraft(drafts[4].title);
+  await otherLateEdit.getByRole('button', { name: 'Stage as open question', exact: true }).click();
   await draftCheckbox(drafts[4].title).check();
   assert.equal(await apply.isEnabled(), true);
   const staleApply = await apply.elementHandle();

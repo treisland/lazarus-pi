@@ -64,11 +64,12 @@ export function gumshoeAutoBoardSelection(project, boardId, run) {
   return { indices, links };
 }
 
-export function applyGumshoe(project, boardId, run, indices, links = []) {
+export function applyGumshoe(project, boardId, run, indices, links = [], applied = []) {
   if (!project.boards.some(board => board.id === boardId)) throw new Error('The destination board is unavailable.');
   const next = structuredClone(project);
   const positions = gumshoePlacements(project, boardId, indices.map(index => run.drafts[index]).filter(draft => gumshoeDraftNeedsPlacement(project, boardId, draft)).map(draft => gumshoeDraftSize(project, draft)));
   const endpoints = new Map();
+  const receipt = [];
   for (const source of run.sources) {
     const existing = next.cards.find(card => card.boardId === boardId && card.evidenceId === source.evidenceId);
     if (existing) endpoints.set(source.id, existing.id);
@@ -176,6 +177,7 @@ export function applyGumshoe(project, boardId, run, indices, links = []) {
       : person ? existingPlacement || Object.assign(reuseEvidence(next, person.id, boardId, placement.x, placement.y), placement)
       : addEvidence(next, item, boardId);
     if (placed && draft.ref && !draft.humanReview) endpoints.set(draft.ref, placed.id);
+    receipt.push({ ref: draft.ref, evidenceId: (target || person)?.id ?? placed.evidenceId, title: item.title, openQuestion });
   }
   const privateEvidence = new Set(next.evidence.filter(item => item.private).map(item => item.id));
   const privatePlacements = new Set(next.cards.filter(card => privateEvidence.has(card.evidenceId)).map(card => card.id));
@@ -187,6 +189,8 @@ export function applyGumshoe(project, boardId, run, indices, links = []) {
     if (next.connections.some(edge => edge.boardId === boardId && ((edge.from === from && edge.to === to) || (edge.from === to && edge.to === from)))) continue;
     next.connections.push(newConnection(boardId, from, to, { label: link.label, notes: 'Suggested by Watson. ' + link.reason, certainty: 'unverified' }));
   }
-  return validateProject(next);
+  const validated = validateProject(next);
+  applied.push(...receipt);
+  return validated;
 }
 

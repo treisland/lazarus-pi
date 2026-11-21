@@ -1,9 +1,8 @@
 export function renderWatsonDraftReview({
-  element, draft, reason, passages = [], findPassages, targets = [], onSave, onQuestion, onDismiss,
+  element, draft, reason, passages = [], findPassages, targets = [], onSave, onQuestion, onDismiss, onOpenPassage, sourcePane,
 }) {
   const review = element('section', '', 'watson-draft-review');
-  const disclosure = element('details');
-  const summary = element('summary', 'Review blocked draft');
+  const sourceControls = sourcePane ? element('div', '', 'watson-draft-review-source') : null;
   const guidance = element('p', '', 'watson-draft-review-reason');
   const mainReason = reason || draft.reason || 'Watson could not verify this draft.';
   guidance.append(element('strong', 'Needs review'), document.createTextNode(' · '),
@@ -17,7 +16,11 @@ export function renderWatsonDraftReview({
     review.append(list);
   }
   const form = element('form', '', 'watson-draft-review-form');
-  const nextSteps = element('p', 'Check the draft against a source passage before saving it as evidence.', 'watson-draft-review-help');
+  if (sourceControls) form.id = 'watson-draft-form-' + crypto.randomUUID();
+  const scope = sourceControls || form;
+  const nextSteps = element('p', sourcePane
+    ? 'Check the draft against a source passage before staging it. Applying staged decisions is a separate step.'
+    : 'Check the draft against a source passage before saving it as evidence.', 'watson-draft-review-help');
   const attachField = (label, control, className) => {
     const field = element('label', '', className);
     field.append(element('span', label), control);
@@ -42,7 +45,9 @@ export function renderWatsonDraftReview({
   date.value = draft.date || '';
   const precision = element('select');
   precision.append(new Option('Exact', 'exact'), new Option('Approximate', 'approximate'));
-  precision.value = draft.datePrecision === 'approximate' ? 'approximate' : 'exact';
+  if (sourcePane) precision.append(new Option('Unknown', 'unknown'));
+  const certainty = [...precision.options].find(option => option.value === draft.datePrecision);
+  precision.value = certainty?.value || 'exact';
   const target = element('select');
   const dateHelp = element('small', '', 'watson-draft-review-help');
   if (event) {
@@ -57,6 +62,7 @@ export function renderWatsonDraftReview({
   }
 
   const passage = element('select');
+  if (sourceControls) passage.setAttribute('form', form.id);
   const passageById = new Map();
   function setPassages(items) {
     passageById.clear();
@@ -77,11 +83,22 @@ export function renderWatsonDraftReview({
   passagePreview.append(locator, quote);
   const status = element('p', '', 'watson-draft-review-status');
   status.setAttribute('role', 'status');
+  const sourceStatus = sourcePane ? element('p', '', 'watson-draft-review-status') : status;
+  if (sourcePane) sourceStatus.setAttribute('role', 'status');
+  const openPassage = element('button', 'Open cited capture');
+  openPassage.type = 'button';
+  openPassage.hidden = true;
+  openPassage.onclick = async () => {
+    try { await onOpenPassage(passageById.get(passage.value)); }
+    catch (error) { sourceStatus.textContent = error.message; }
+  };
+  passagePreview.append(openPassage);
   const actions = element('div', '', 'watson-draft-review-actions');
   if (findPassages) {
     const query = element('input');
     query.type = 'search';
     query.maxLength = 600;
+    if (sourceControls) query.setAttribute('form', form.id);
     const search = element('button', 'Find passage');
     search.type = 'button';
     search.onclick = () => {
@@ -89,28 +106,37 @@ export function renderWatsonDraftReview({
         const items = findPassages(query.value);
         setPassages(items);
         sync();
-        status.textContent = items.length ? 'Choose a matching source passage.' : 'No source passage matched.';
+        sourceStatus.textContent = items.length ? 'Choose a matching source passage.' : 'No source passage matched.';
         if (items.length) passage.focus();
-      } catch (error) { status.textContent = error.message; }
+      } catch (error) { sourceStatus.textContent = error.message; }
     };
     query.onkeydown = event => {
       if (event.key === 'Enter') { event.preventDefault(); search.click(); }
     };
-    form.append(attachField('Find text in sources', query), search);
+    scope.append(attachField('Find text in sources', query), search);
   }
-  const save = element('button', 'Save reviewed draft', 'primary');
+  const save = element('button', sourcePane ? 'Mark ready to add' : 'Save reviewed draft', 'primary');
   save.type = 'submit';
-  const question = element('button', 'Save as Open question');
+  const question = element('button', sourcePane ? 'Stage as open question' : 'Save as Open question');
   const dismiss = element('button', 'Dismiss draft', 'secondary');
   question.type = dismiss.type = 'button';
   actions.append(save, question, dismiss);
-  form.append(attachField('Source passage', passage), passagePreview, status, actions);
-  disclosure.append(summary, form);
-  review.append(disclosure);
+  scope.append(attachField(sourcePane ? 'Selected replacement passage' : 'Source passage', passage), passagePreview);
+  form.append(status, actions);
+  if (sourceControls) {
+    sourceControls.append(sourceStatus);
+    sourcePane.append(sourceControls);
+    review.append(form);
+  } else {
+    const disclosure = element('details');
+    disclosure.append(element('summary', 'Review blocked draft'), form);
+    review.append(disclosure);
+  }
 
   let busy = false;
   function sync() {
     const selected = passageById.get(passage.value);
+    openPassage.hidden = !(onOpenPassage && (selected?.source?.projectSourceId || selected?.source?.url));
     passagePreview.hidden = !selected;
     locator.textContent = selected ? [
       selected.title,
@@ -150,6 +176,7 @@ export function renderWatsonDraftReview({
   }
   form.addEventListener('input', sync);
   form.addEventListener('change', sync);
+  if (sourceControls) passage.addEventListener('change', sync);
   form.onsubmit = event => {
     event.preventDefault();
     const value = values();

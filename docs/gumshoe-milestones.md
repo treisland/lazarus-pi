@@ -92,13 +92,21 @@ Open **Investigation** after choosing your evidence or attaching sources. A rese
 | **Generate board** | Previews citation-checked cards and eligible connections. The research question is optional. In **Review results**, choose **Create new board** or **Add to current board**, then apply the selected changes. |
 | **Build investigation draft** | Prepares cards, timeline changes, connections, and an optional Notebook briefing. Review the drafts, select the changes you want, and click **Apply selected changes**. |
 
-Generated evidence cards start private and generated links start unverified. Open the cited passages when reviewing the result. One **Undo** reverses the applied changes. **Review drafts** in the Watson header opens pending investigation, claim, or connection results from the current session.
+Generated evidence cards start private and generated links start unverified. Open the cited passages when reviewing the result. One **Undo** reverses the applied changes.
+
+### Review in Watson Drafts
+
+Choose **Review results** after an investigation or board generation run. You can reopen the page from **Review drafts → Investigation draft** in the Watson header. **Watson Drafts** fills the workspace. Open an item in **Draft queue** to see its **Draft details** and **Supporting sources** side by side. Expand **Board preview and options** to see the proposed placements and choices for the current run. **Back to Watson** returns to the investigation panel.
+
+Opening a draft shows its details. Staging a corrected draft or open question makes it eligible to apply. Check its box to select it, then choose **Apply selected changes** to save the checked changes to the case. The other drafts stay queued. The confirmation offers **View question** for an applied open question or **View evidence** for an applied evidence draft.
+
+Watson Drafts holds the current Watson investigation run. **Research → Review** is the case queue for captures and proposals from research jobs. [Research workspace](research-workspace.md)
 
 ### Resolve a blocked investigation draft
 
-1. In **Review results**, expand **Review blocked draft** and read the reason under **Needs review**. Edit the **Draft title** or **Draft text** as needed. Use **Find text in sources** to locate an excerpt anywhere in the available captures, then choose a **Source passage** and read it before confirming.
+1. In **Watson Drafts**, open a **Needs review** item in the queue and read its reason. Edit the **Draft title** or **Draft text** as needed. In **Supporting sources**, choose a replacement passage or use **Find text in sources → Find passage** to locate one. Read the exact excerpt before confirming.
 2. For an event, use **Save as** to choose **New timeline event** or an eligible existing event. Set **Event date** and **Date certainty** from the selected passage. A new event can have an unknown date. Updating an existing event requires a complete date from an independent source passage.
-3. Choose **Save reviewed draft** to make it eligible to apply. When the evidence remains inconclusive, choose **Save as Open question** to queue a question without an event date or timeline update. Choose **Dismiss draft** to remove it and any proposed connections that depend on it.
+3. Choose **Mark ready to add** to stage the corrected draft. When the evidence remains inconclusive, choose **Stage as open question** to queue a question without an event date or timeline update. Choose **Dismiss draft** to remove it and any proposed connections that depend on it.
 4. Select the changes to apply and choose **Apply selected changes**. The other drafts stay in the review queue for the current run.
 
 ## Review connection labels

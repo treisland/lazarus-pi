@@ -1,0 +1,227 @@
+body:not(.workspace-focused) #watson-drafts-panel { padding: 0; }
+#watson-drafts-panel { overflow: hidden; }
+#watson-drafts-panel [hidden] { display: none !important; }
+
+.watson-drafts-page {
+  container-type: inline-size;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "header" "notice" "layout" "footer";
+  min-inline-size: 0;
+  min-block-size: 0;
+  height: 100%;
+  gap: 12px;
+  padding: clamp(10px, 2vw, 24px);
+  color: var(--text);
+  background: var(--canvas);
+}
+.watson-drafts-page:has(.watson-drafts-notice:is(:empty, :has(> [hidden]:only-child))) {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "header" "layout" "footer";
+}
+
+.watson-drafts-header {
+  grid-area: header;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.watson-drafts-header h1 { grid-area: 1 / 1; margin: 0; overflow-wrap: anywhere; }
+.watson-drafts-header .watson-drafts-back { grid-area: 1 / 2; }
+.watson-drafts-attribution { color: var(--muted); }
+.watson-drafts-back { padding: 6px 10px; }
+.watson-drafts-summary { min-inline-size: 0; overflow-wrap: anywhere; }
+.watson-drafts-summary p { margin: 0; }
+.watson-drafts-summary:empty { display: none; }
+
+.watson-drafts-notice {
+  grid-area: notice;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 10px;
+  max-block-size: 23vh;
+  overflow: auto;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent-soft);
+}
+.watson-drafts-notice:is(:empty, :has(> [hidden]:only-child)) { display: none; }
+.watson-drafts-notice p { margin: 0; }
+.watson-drafts-receipt {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.watson-drafts-receipt span { flex: 1 1 12rem; overflow-wrap: anywhere; }
+
+.watson-drafts-layout {
+  grid-area: layout;
+  min-inline-size: 0;
+  min-block-size: 0;
+  display: grid;
+  grid-template-columns: minmax(190px, .66fr) minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.watson-drafts-pane {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.watson-drafts-pane-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 12px;
+  border-block-end: 1px solid var(--border);
+}
+.watson-drafts-pane-header h2 {
+  margin: 0;
+  font-size: 1.02rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.watson-drafts-pane-body {
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+}
+body.dark .watson-drafts-page { color-scheme: dark; }
+.watson-drafts-queue { padding: 6px; }
+.watson-drafts-detail > .gumshoe-draft {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.watson-drafts-detail .watson-draft-review-form textarea {
+  min-block-size: 4.5rem;
+}
+.watson-drafts-queue-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  margin-block: 2px;
+  border: 1px solid transparent;
+  border-block-end-color: var(--border);
+  border-radius: 6px;
+}
+.watson-drafts-queue-row:hover { background: var(--panel); }
+.watson-drafts-queue-row[data-focused="true"] {
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--border));
+  background: var(--accent-soft);
+}
+
+.watson-drafts-selection {
+  min-inline-size: 35px;
+  min-block-size: 37px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.watson-drafts-selection:has(input:disabled) { cursor: default; opacity: .55; }
+.watson-drafts-selection input { margin: 0; }
+
+.watson-drafts-focus {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+  text-align: start;
+  border: 0;
+  background: transparent;
+  min-width: 0;
+  padding: 8px 6px;
+}
+.watson-drafts-focus:hover { background: transparent; }
+.watson-drafts-focus strong { overflow-wrap: anywhere; }
+.watson-drafts-row-status { color: var(--muted); }
+
+.watson-drafts-footer {
+  grid-area: footer;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 14px;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--border);
+}
+.watson-drafts-footer p { flex: 1 1 18rem; margin: 0; }
+.watson-drafts-options:has(.watson-drafts-options-body:empty) { display: none; }
+.watson-drafts-options summary { cursor: pointer; padding: 7px 4px; }
+.watson-drafts-options-body {
+  position: absolute;
+  z-index: 5;
+  inset-inline-start: 0;
+  inset-block-end: calc(100% + 5px);
+  display: grid;
+  gap: 8px;
+  width: min(440px, 100%);
+  max-block-size: min(390px, 45vh);
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+@container (max-width: 800px) {
+  .watson-drafts-layout {
+    overflow: auto;
+    align-content: start;
+    grid-template-columns: minmax(170px, .7fr) minmax(0, 1.3fr);
+    grid-auto-rows: max-content;
+  }
+  .watson-drafts-layout .watson-drafts-pane:last-child { grid-column: 2; }
+  .watson-drafts-layout .watson-drafts-pane:first-child {
+    grid-row: 1 / span 2;
+    max-block-size: 28rem;
+    position: sticky;
+    inset-block-start: 0;
+  }
+  .watson-drafts-layout .watson-drafts-pane:not(:first-child) { overflow: visible; }
+  .watson-drafts-layout .watson-drafts-pane:not(:first-child) .watson-drafts-pane-body { overflow: visible; }
+}
+
+@container (max-width: 520px) {
+  .watson-drafts-layout { grid-template-columns: minmax(0, 1fr); }
+  .watson-drafts-layout .watson-drafts-pane:first-child {
+    grid-row: auto;
+    max-block-size: 13rem;
+    position: static;
+  }
+  .watson-drafts-layout .watson-drafts-pane:last-child { grid-column: 1; }
+}
+
+body.watson-drafts-open > .workspace { --details-effective: 0px; }
+body.watson-drafts-open :is(.board-heading, .inspector-shell, #restore-inspector, #media-viewer:not(.expanded)) { display: none; }
+.watson-drafts-notice:has(> p[hidden]:only-child) { display: none; }
+.watson-drafts-receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-block: 4px;
+}
+.watson-drafts-receipt button { margin-inline-start: auto; }

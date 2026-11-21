@@ -79,6 +79,31 @@ test('timeline confirmation preserves the reviewer’s existing non-date fields'
   assert.throws(() => applyGumshoe(project, boardId, run, [0]), /timeline event changed/i);
 });
 
+test('apply receipts identify the actual evidence in apply order and publish only after validation', () => {
+  const { project, boardId, run } = reviewFixture();
+  const event = card('event');
+  event.title = 'Existing timeline event';
+  event.attributes.dateStart = '2026-03-15';
+  const { evidenceId } = addEvidence(project, event, boardId);
+  run.drafts = [
+    { ...run.drafts[0], ref:'event', kind:'event', targetEvidenceId:evidenceId, previousDate:'2026-03-15', date:'2026-03-18' },
+    { ...run.drafts[0], ref:'question', title:'Which record confirms the date?', humanReview:'open-question', cardType:'question', citations:[] },
+  ];
+  const receipt = [];
+  const result = applyGumshoe(project, boardId, run, [1, 0], [], receipt);
+  const question = result.evidence.at(-1);
+  assert.deepEqual(receipt, [
+    { ref:'question', evidenceId:question.id, title:question.title, openQuestion:true },
+    { ref:'event', evidenceId, title:event.title, openQuestion:false },
+  ]);
+  assert.notEqual(result.cards.at(-1).id, receipt[0].evidenceId);
+  project.evidence.find(item => item.id === evidenceId).attributes.dateStart = '2026-03-16';
+  const failedReceipt = [];
+  assert.throws(() => applyGumshoe(project, boardId, run, [1, 0], [], failedReceipt), /timeline event changed/i);
+  assert.deepEqual(failedReceipt, []);
+  assert.equal(project.evidence.some(item => item.title === question.title), false);
+});
+
 test('a normalized model quote resolves to the literal saved capture and fails if that capture disappears', () => {
   const { project, boardId, run } = reviewFixture();
   const capturedAt = '2026-03-03T10:20:00Z';
