@@ -2139,13 +2139,17 @@ async function preview(id,{remember=true,page=1,range=null,viewer=false,locator=
  const cleanup=await mountSourcePreview(target,source,window.desktop,excerpt=>{
    if(!current())return;
    const c=card(excerpt.type||'quote',200,180);c.title=('Excerpt · '+source.title).slice(0,200);c.text=excerpt.text||'';c.sourceId=source.id;
+   if(source.gumshoeJobPrivate||source.privateNoteId)c.private=true;
    const citation={sourceId:source.id,locator:excerpt.locator};
-   for(const k of ['page','start','end'])if(excerpt[k]!==undefined)citation[k]=excerpt[k];
+   for(const k of ['page','start','end','captureVersion'])if(excerpt[k]!==undefined)citation[k]=excerpt[k];
    c.citations=[citation];
    if(excerpt.type==='audio')c.attributes={...c.attributes,audioStart:excerpt.start,audioEnd:excerpt.end};
    if(excerpt.type==='image')c.height=300;if(excerpt.mediaKind==='video'){c.attributes.mediaKind='video';c.width=360;c.height=330;}
    mutate(()=>addEvidence(project,c,activeBoardId));jumpCard(c.id);
- },page,range,controller.signal,{onAsk:publicLink(source.url)&&!source.gumshoeJobPrivate&&!source.privateNoteId?()=>gumshoe.askContext({sourceIds:[source.id]}):null,citationLocator:locator,highlightQuote:quote,capturedAt,captureVersion,onCreateStatement:passage=>investigations.createStatement({passage}),onCreateEvent:context=>run(()=>addTimelineEvent(context)),onTakeNote:context=>notesWorkspace.takeNote(context,source.title),onMediaViewer:viewerKind(source)?()=>preview(source.id,{viewer:true}):null,onAudioUpdate:value=>{if(project.id!==identity||project.sources.find(s=>s.id===id)!==source)return;const target=source;if(target)mutate(()=>target.audioResearch=value,{render:false});}});
+ },page,range,controller.signal,{onAsk:publicLink(source.url)&&!source.gumshoeJobPrivate&&!source.privateNoteId?()=>gumshoe.askContext({sourceIds:[source.id]}):null,citationLocator:locator,highlightQuote:quote,capturedAt,captureVersion,onCreateStatement:source.gumshoeJobPrivate||source.privateNoteId?null:passage=>investigations.createStatement({passage}),onCreateEvent:source.gumshoeJobPrivate||source.privateNoteId?null:context=>run(()=>addTimelineEvent(context)),onTakeNote:context=>notesWorkspace.takeNote(context,source.title),onShowInSources:()=>{
+   if(!current())return;
+   rememberLocation();panel='sources';search=$('#search').value='';renderAll();finishLocation();sourceLibrary.showSelected();
+ },onMediaViewer:viewerKind(source)?()=>preview(source.id,{viewer:true}):null,onAudioUpdate:value=>{if(project.id!==identity||project.sources.find(s=>s.id===id)!==source)return;const target=source;if(target)mutate(()=>target.audioResearch=value,{render:false});}});
  if(current()){sourceCleanup=cleanup;mountSourceBacklinks(target,project,id,{onClaim:id=>researchWorkspaces.openClaim(id),onBulkClaim:openBulkClaimOnBoard,onCanonicalEvidence:id=>{panel='list';tagUI.filter.scope='project';select(id,'evidence');renderAll();},onEvidence:id=>{if(current())jumpCard(id);},onConnection:id=>{if(current())jumpConnection(id);}});}else cleanup();
 }
 

@@ -119,6 +119,9 @@ function validateJob(job) {
       && (item.reportedDate === undefined || text(item.reportedDate, 100)), 'Invalid source dates.');
     check((item.reviewedAt === undefined || date(item.reviewedAt))
       && (item.reviewed === null ? item.reviewedAt === undefined : Boolean(reviewedJobVersion(item))), 'Invalid reviewed source version.');
+    check(item.reviewDecisionId === undefined || (item.reviewed !== null && typeof item.reviewDecisionId === 'string'
+      && /^[a-f0-9-]{36}$/.test(item.reviewDecisionId)),
+      'Invalid source review decision.');
   }
 }
 

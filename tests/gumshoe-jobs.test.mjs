@@ -278,9 +278,11 @@ test('YouTube transcript watch waits for captions, deduplicates revisions, and a
   assert.equal(transcriptJumpURL(video, spoken, spoken), null);
   recordJobRun(job, await run(description + '\n\n## Transcript\n[01:04]  ' + spoken));
   assert.equal(job.captures[0].versions.length, 1);
-  reviewJobCapture(project, job, job.captures[0], result.captures[0].hash, { action: 'capture' });
+  const savedTranscript = reviewJobCapture(project, job, job.captures[0], result.captures[0].hash, { action: 'capture' });
   assert.equal(project.evidence.length, 1);
   assert.equal(project.evidence[0].sourceId, source.id);
+  assert.equal(project.evidence[0].citations.some(item => item.sourceId === savedTranscript), false);
+  reviewJobCapture(project, job, job.captures[0], result.captures[0].hash, { action: 'attach', targetId: project.evidence[0].id });
   assert.equal(project.sources.find(item => item.id === project.evidence[0].citations[0].sourceId).youtubeTranscript, '[01:04] ' + spoken);
   validateProject(project);
   const failed = await run('', true);

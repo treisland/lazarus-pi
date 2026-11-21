@@ -1,3 +1,5 @@
+import { savedJobCaptureText } from './research-capture-text.mjs';
+
 export function publicLink(value) {
   try {
     const url = new URL(value);
@@ -49,14 +51,13 @@ export function gumshoeContext({ project, boardId, selection, selectedKind }, sc
       const source = linked.get(id);
       const privateSource = Boolean(source?.privateNoteId || source?.gumshoeJobPrivate);
       if (!source || (!selected && !explicitlyAttached.has(item.id) && !includePrivate && privateSource)) continue;
-      if (source.gumshoeVersion && source.description && !snapshots.has(source.id)) {
-        const [, capturedAt, capturedText] = /^Captured ([^\n]+)\n\n([\s\S]+)$/.exec(source.description) || [];
-        if (capturedText) {
+      if (source.gumshoeVersion && !snapshots.has(source.id)) {
+        const text = savedJobCaptureText(source);
+        const capturedAt = source.gumshoeCaptureAt || /^Captured ([^\n]+)\n\n/.exec(source.description || '')?.[1];
+        if (text) {
           snapshots.add(source.id);
           const references = { excerpt: 'Search excerpt · Article text unavailable', headline: 'Headline only · Article text unavailable' }[source.gumshoeCaptureKind];
-          const annotation = { excerpt: 'Search excerpt\n', headline: 'Headline only\n' }[source.gumshoeCaptureKind];
-          const text = annotation && capturedText.startsWith(annotation) ? capturedText.slice(annotation.length) : capturedText;
-          saved.push({ title: source.title, text: (source.youtubeTranscript || text).slice(0, 10000), projectSourceId: source.id, capturedAt,
+          saved.push({ title: source.title, text: text.slice(0, 10000), projectSourceId: source.id, capturedAt,
             ...(references ? { references } : {}), private: Boolean(item.private || privateSource) });
         }
       }

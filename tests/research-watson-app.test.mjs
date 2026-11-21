@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,7 +46,13 @@ const article = {
 for (const capture of [earlier, latest]) {
   recordJobRun(job, { captures: [capture], checked: 1, errors: [] }, Date.parse(capture.at));
 }
-recordJobRun(analysis, { captures: [otherJobNotice], checked: 1, errors: [] }, Date.parse(otherJobNotice.at));
+const proposal = {
+  action: 'evidence', target: null, hash: otherJobNotice.hash, captureKey: otherJobNotice.url,
+  title: 'Record the earlier hearing notice', reason: 'Watson found a dated hearing notice.',
+  quote: 'a separate hearing on December 10', proposedText: 'The publisher listed a hearing on December 10.',
+  date: null, previous: '', previousDate: '',
+};
+recordJobRun(analysis, { captures: [otherJobNotice], findings: [proposal], checked: 1, errors: [] }, Date.parse(otherJobNotice.at));
 const unrelated = newJob({
   title: 'Unselected notice', goal: 'Track a separate hearing.', task: 'capture', output: ['capture'], schedule: { kind: 'manual' },
   resources: [{ kind: 'text', title: 'Unselected notice', value: 'Track a separate hearing.' }],
@@ -114,7 +120,10 @@ try {
   assert.notEqual(articleVersion, originalExcerpt);
   await otherVersions.selectOption(originalExcerpt);
   await detail.locator('[data-content-kind=excerpt]').getByText(otherJobNotice.text, { exact: true }).waitFor();
+  await detail.getByRole('heading', { name: proposal.title, exact: true }).waitFor();
+  await detail.getByRole('button', { name: 'Create cited evidence', exact: true }).waitFor();
   await workspace.getByText('More actions', { exact: true }).click();
+  assert.equal(await workspace.getByRole('button', { name: 'Create evidence card', exact: true }).count(), 0);
   await workspace.getByRole('button', { name: 'Ask Watson', exact: true }).click();
   await attached.getByText('Permit notice', { exact: true }).waitFor();
   assert.match(await attached.innerText(), /2025-11-22.*other-job-capture-hash/);
@@ -135,6 +144,31 @@ try {
   assert.match(articleRun.sources[0].references, new RegExp(article.version));
   assert.deepEqual(articleRun.urls, []);
   await panel.getByRole('button', { name: 'Close Watson' }).click();
+
+  await workspace.getByRole('button', { name: 'Mark reviewed', exact: true }).click();
+  await page.getByRole('button', { name: 'View proposal', exact: true }).click();
+  assert.equal(await otherVersions.inputValue(), originalExcerpt);
+  const proposalCard = detail.locator('.watson-review-proposal');
+  await proposalCard.getByRole('heading', { name: proposal.title, exact: true }).waitFor();
+  assert.equal(await proposalCard.locator('blockquote').innerText(), proposal.quote);
+  async function readProject() {
+    await page.evaluate(() => window.flushProject());
+    return JSON.parse(await readFile(join(directory, 'project.json'), 'utf8'));
+  }
+  const reviewed = await readProject();
+  const reviewedJob = reviewed.gumshoeJobs.jobs.find(item => item.id === analysis.id);
+  assert.equal(reviewedJob.captures[0].reviewed, article.version);
+  assert.equal(reviewedJob.findings[0].state, 'pending');
+  assert.equal(reviewed.evidence.length, 0);
+  assert.equal(reviewed.sources.length, 0);
+  await proposalCard.getByRole('button', { name: 'Create cited evidence', exact: true }).click();
+  const applied = await readProject();
+  const appliedJob = applied.gumshoeJobs.jobs.find(item => item.id === analysis.id);
+  assert.equal(appliedJob.findings[0].state, 'applied');
+  assert.equal(applied.evidence.length, 1);
+  assert.equal(applied.sources.length, 1);
+  assert.equal(applied.sources[0].gumshoeVersion, otherJobNotice.hash);
+  assert.deepEqual(applied.evidence[0].citations, [{ sourceId: applied.sources[0].id, locator: proposal.quote }]);
 
   await rowsForCapture.filter({ hasText: 'Council notice', hasNotText: 'Analyze council notice' }).click();
   const versions = detail.getByLabel('Captured version');
@@ -180,7 +214,32 @@ try {
   await workspace.getByText('Earlier runs (2)', { exact: true }).waitFor();
   assert.equal(await captureJob.getByText('Finished', { exact: true }).isVisible(), true);
   assert.equal(await app.evaluate(() => globalThis.researchWatsonRequests.length), 2);
-  console.log('PASS Article retrieval preserves earlier captures, Watson stages the requested version, and capture-only Jobs run with Watson disabled');
+  await workspace.getByRole('button', { name: 'Review', exact: true }).click();
+  await scope.selectOption(job.id);
+  const privateRow = workspace.locator('.research-capture-list').getByRole('button', { name: /Permit notice/ });
+  await privateRow.click();
+  await detail.getByLabel('Captured version').selectOption(earlier.hash);
+  await workspace.getByRole('button', { name: 'Save to Sources', exact: true }).click();
+  await workspace.getByRole('button', { name: 'View source', exact: true }).click();
+  const savedPreview = page.locator('#asset-preview');
+  const passage = savedPreview.locator('pre.document-text');
+  await passage.waitFor();
+  assert.equal(await passage.textContent(), earlier.text);
+  assert.equal(await savedPreview.getByRole('button', { name: 'Create statement from selection', exact: true }).count(), 0);
+  await passage.evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+  });
+  await savedPreview.getByRole('button', { name: 'Create cited evidence on current board', exact: true }).click();
+  await page.locator('[data-card]').filter({ hasText: earlier.text }).waitFor();
+  await page.evaluate(() => window.flushProject());
+  const saved = JSON.parse(await readFile(join(directory, 'project.json'), 'utf8'));
+  const excerptCard = saved.evidence.find(item => item.text === earlier.text);
+  assert.equal(excerptCard.private, true);
+  assert.equal(saved.sources.find(item => item.id === excerptCard.citations[0].sourceId).gumshoeJobPrivate, true);
+  console.log('PASS Watson submits the exact capture, marking reviewed leaves proposals pending, and explicit application preserves the citation');
 } finally {
   await app?.close();
   await rm(root, { recursive: true, force: true });

@@ -171,8 +171,12 @@ try {
   await jobs.getByRole('button', { name: 'Run now · Watch transcript · Vendor video', exact: true }).click();
   await jobs.locator('.gumshoe-job-detail').getByText(/Transcript ready/).waitFor();
   await jobs.locator('.gumshoe-job-list article').filter({ hasText: 'Watch transcript · Vendor video' }).getByRole('button', { name: 'Review 1', exact: true }).click();
-  await jobs.getByRole('button', { name: 'Save transcript' }).click();
+  await jobs.getByRole('button', { name: 'Save to Sources', exact: true }).click();
   await jobs.getByText(/^Nothing waiting for review/).waitFor();
+  await jobs.locator('.research-review-toast').getByRole('button', { name: 'View source', exact: true }).click();
+  await page.locator('#preview-panel').getByRole('heading', { name: 'Vendor video', exact: true }).waitFor();
+  await page.locator('#preview-panel').getByText(/The first release is Tuesday/).first().waitFor();
+  await page.keyboard.press('Alt+ArrowLeft');
   await jobs.getByRole('button', { name: 'Back to jobs' }).click();
   const transcriptJob = jobs.locator('.gumshoe-job-list article').filter({ hasText: 'Watch transcript · Vendor video' });
   await transcriptJob.getByRole('button', { name: /Pause schedule for/ }).click();
@@ -209,8 +213,11 @@ try {
   assert.equal(searchSources[0].title, 'Official county permit notice');
   assert.ok(searchSources[0].linkPreview.thumbnail);
   const transcript = saved.sources.find(item => item.youtubeTranscript?.includes('The first release is Tuesday'));
-  const evidence = saved.evidence.find(item => item.title === 'Vendor video');
-  assert(evidence.citations.some(item => item.sourceId === transcript.id));
+  assert.ok(transcript);
+  const videoEvidence = saved.evidence.filter(item => item.title === 'Vendor video');
+  assert.equal(videoEvidence.length, 1, 'Saving a transcript should not create new evidence');
+  assert.equal(saved.cards.filter(card => card.evidenceId === videoEvidence[0].id).length, 1);
+  assert.equal(videoEvidence[0].citations.some(item => item.sourceId === transcript.id), false);
   assert.deepEqual(errors, []);
   console.log('PASS Jobs editor, manual capture, existing-evidence attachment, and repeat skipping');
 } finally {

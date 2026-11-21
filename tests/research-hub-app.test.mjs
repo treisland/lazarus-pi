@@ -67,6 +67,13 @@ runFixture(council, [
 runFixture(appeals, [
   capture(appeals, 999, 'Appeal hearing notice', 'Appeal hearing notice', latestDate),
 ], latestDate);
+const appealCapture = appeals.captures[0];
+appeals.findings.push({
+  id: crypto.randomUUID(), captureKey: appealCapture.key, hash: appealCapture.versions[0].hash,
+  captureAt: latestDate, title: 'Preserve the appeal hearing notice', quote: 'Appeal hearing notice',
+  reason: 'The notice identifies a separate hearing.', action: 'evidence', target: null, proposedText: null,
+  date: null, previous: '', previousDate: '', state: 'pending',
+});
 county.nextRunAt = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
 
 let app;
@@ -227,17 +234,67 @@ try {
   assert.equal(await queue.getByRole('button').count(), 19);
   await queue.getByRole('button', { name: /County permit register/ }).click();
   await save.click();
-  await hub.getByText('Source saved to Sources.', { exact: true }).waitFor();
+  const reviewToast = hub.locator('.research-review-toast');
+  await reviewToast.getByRole('status').filter({ hasText: 'Source saved.' }).waitFor();
   assert.equal(await jobFilter.inputValue(), county.id);
   assert.equal(await queue.getByRole('button').count(), 18);
   assert.equal(await detail.count(), 1);
   assert.equal(await detail.getByRole('heading', { name: register, exact: true }).count(), 0);
   assert.equal(await queue.locator('[aria-current=true]').evaluate(row => row === document.activeElement), true);
+  await reviewToast.getByRole('button', { name: 'View source', exact: true }).click();
+  const sourceView = page.locator('#preview-panel');
+  await sourceView.getByRole('heading', { name: register, exact: true }).waitFor();
+  await sourceView.getByText(revisedPassage).first().waitFor();
+  await sourceView.getByRole('button', { name: 'Create cited evidence on current board', exact: true }).waitFor();
+  await sourceView.getByRole('button', { name: 'Show in Sources', exact: true }).click();
+  const savedTile = page.locator('#sources-panel .source-tile[aria-pressed=true]');
+  await savedTile.getByRole('heading', { name: register, exact: true }).waitFor();
+  assert.equal(await savedTile.evaluate(tile => tile === document.activeElement), true);
+  await page.keyboard.press('Alt+ArrowLeft');
+  await sourceView.getByRole('heading', { name: register, exact: true }).waitFor();
+  await page.keyboard.press('Alt+ArrowLeft');
+  await queue.waitFor();
+  assert.equal(await jobFilter.inputValue(), county.id);
+  assert.equal(await queue.getByRole('button').count(), 18);
 
+  const runFilter = hub.getByLabel('Filter by run');
+  await runFilter.selectOption(latestDate);
+  await findSource.fill('County filing 3');
+  await detail.getByRole('heading', { name: 'County filing 3', exact: true }).waitFor();
   await mark.click();
-  await hub.getByText('Source marked reviewed.', { exact: true }).waitFor();
+  await reviewToast.getByRole('status').filter({ hasText: 'Marked reviewed.' }).waitFor();
+  await reviewToast.getByRole('button', { name: 'Follow this source', exact: true }).waitFor();
+  assert.equal(await queue.getByRole('button').count(), 0);
+  await reviewToast.getByRole('button', { name: 'Undo', exact: true }).click();
+  assert.equal(await jobFilter.inputValue(), county.id);
+  assert.equal(await runFilter.inputValue(), latestDate);
+  assert.equal(await findSource.inputValue(), 'County filing 3');
+  assert.equal(await queue.getByRole('button').count(), 1);
+  await detail.getByRole('heading', { name: 'County filing 3', exact: true }).waitFor();
+  assert.equal(await queue.locator('[aria-current=true]').evaluate(row => row === document.activeElement), true);
+
+  await hub.getByText('More actions', { exact: true }).click();
+  assert.equal(await hub.getByRole('button', { name: 'Create evidence card', exact: true }).count(), 0);
+  await hub.getByRole('button', { name: 'Follow this source', exact: true }).click();
+  await hub.getByText('Source added to the job.', { exact: true }).waitFor();
+  await runFilter.selectOption('');
+  await findSource.clear();
+  await queue.getByRole('button', { name: /County filing 3/ }).click();
+  await mark.click();
+  await reviewToast.getByRole('status').filter({ hasText: 'Marked reviewed.' }).waitFor();
+  assert.equal(await reviewToast.getByRole('button', { name: 'Follow this source', exact: true }).count(), 0);
   assert.equal(await jobFilter.inputValue(), county.id);
   assert.equal(await queue.getByRole('button').count(), 17);
+  await jobFilter.selectOption(appeals.id);
+  await detail.getByRole('heading', { name: 'Appeal hearing notice', exact: true }).waitFor();
+  await mark.click();
+  await reviewToast.getByRole('status').filter({ hasText: /1 proposal/i }).waitFor();
+  assert.equal(await queue.getByRole('button').count(), 1);
+  await reviewToast.getByRole('button', { name: 'View proposal', exact: true }).click();
+  const proposalHeading = detail.getByRole('heading', { name: 'Preserve the appeal hearing notice', exact: true });
+  await proposalHeading.waitFor();
+  assert.equal(await proposalHeading.evaluate(node => node === document.activeElement), true);
+  await detail.getByRole('button', { name: 'Create cited evidence', exact: true }).waitFor();
   await hub.getByRole('button', { name: 'Back to jobs' }).click();
   await hub.locator('.gumshoe-job-detail').getByRole('heading', { name: 'County notices', exact: true }).waitFor();
   await hub.getByRole('button', { name: 'Permit appeals', exact: true }).click();
@@ -263,12 +320,16 @@ try {
   assert.equal(savedRegister.length, 1);
   assert.match(savedRegister[0].description, /December 3/);
   assert.equal(saved.sources.length, 1, 'Mark reviewed should not save a source');
+  assert.equal(saved.evidence.length, 0, 'Source save and review must not create evidence');
+  assert.equal(saved.cards.length, 0, 'Source save and review must not create board placements');
+  const followed = saved.gumshoeJobs.jobs.find(job => job.id === county.id).resources;
+  assert.equal(followed.filter(resource => resource.kind === 'url' && resource.value === 'https://example.com/permit/3').length, 1);
   const savedContext = saved.gumshoeJobs.jobs.find(job => job.id === county.id)
     .captures.find(capture => capture.title === fullTitle).versions.at(-1);
   assert.equal(savedContext.contentKind, 'article');
   assert.equal(savedContext.text, articleText);
   assert.deepEqual(errors, []);
-  console.log('PASS Research workspace handles 35 sources, three layouts, combined filters, inline previews, article retrieval and fallback, and review decisions');
+  console.log('PASS Research workspace handles 35 sources, combined filters, source-only saves, scoped decision undo, and cited proposal handoffs');
 } finally {
   await app?.close();
   await rm(root, { recursive: true, force: true });

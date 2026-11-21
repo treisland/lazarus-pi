@@ -1,10 +1,10 @@
-import { youtubeWatchURL } from './youtube-transcripts.mjs';
 import { generatedCardSize } from './gumshoe-card-size.mjs';
 import { addEvidence, card } from './core.mjs';
 import { eventAttributes } from './timeline-events.mjs';
 import { claimEvidence } from './investigation-claims.mjs';
 import { gumshoePlacements } from './gumshoe-board.mjs';
 import { reviewedJobVersion } from './gumshoe-jobs-model.mjs';
+import { savedJobCaptureText } from './research-capture-text.mjs';
 
 export function reviewJobCapture(project, job, capture, hash, { action, targetId, finding, versionAt } = {}) {
   const version = capture.versions.findLast(item => item.hash === hash && (versionAt === undefined || item.at === versionAt));
@@ -17,6 +17,7 @@ export function reviewJobCapture(project, job, capture, hash, { action, targetId
     if (!advancesBaseline) return;
     capture.reviewed = hash;
     capture.reviewedAt = version.at;
+    capture.reviewDecisionId = crypto.randomUUID();
   }
   if (action === 'dismiss') {
     if (finding) finding.state = 'dismissed';
@@ -32,37 +33,25 @@ export function reviewJobCapture(project, job, capture, hash, { action, targetId
   let source = project.sources.find(item => item.gumshoeJobKey === capture.key && item.gumshoeVersion === hash
     && (item.gumshoeCaptureAt === version.at || (item.gumshoeCaptureAt === undefined && typeof item.description === 'string'
       && item.description.startsWith('Captured ' + version.at + '\n\n')))
-    && Boolean(item.gumshoeJobPrivate) === Boolean(version.private));
+    && Boolean(item.gumshoeJobPrivate) === Boolean(version.private)
+    && savedJobCaptureText(item) === (version.transcript ? version.text : version.text.slice(0, 10000)));
   if (!source) {
     source = { id: crypto.randomUUID(), title: capture.title, kind: capture.url ? 'url' : 'reference',
       url: capture.url, date: '', author: '', description: 'Captured ' + version.at + '\n\n'
         + (version.contentKind === 'excerpt' ? 'Search excerpt\n' : version.contentKind === 'headline' ? 'Headline only\n' : '')
         + version.text.slice(0, 10000),
       ...(version.transcript ? { youtubeTranscript: version.text } : {}),
+      ...(!version.transcript ? { gumshoeCaptureText: version.text.slice(0, 10000) } : {}),
       ...(version.contentKind ? { gumshoeCaptureKind: version.contentKind } : {}),
       gumshoeJobKey: capture.key, gumshoeVersion: hash, gumshoeCaptureAt: version.at, gumshoeJobPrivate: Boolean(version.private) };
     project.sources.push(source);
   }
-  const citation = { sourceId: source.id, locator: finding?.quote || version.text.slice(0, 600) };
-  if (version.transcript && action === 'capture' && !target) {
-    const video = youtubeWatchURL(capture.url);
-    const ids = new Set(project.sources.filter(item => youtubeWatchURL(item.url) === video).map(item => item.id));
-    let cards = project.evidence.filter(item => item.type === 'source' && ids.has(item.sourceId));
-    if (!cards.length) {
-      const item = card('source');
-      item.title = capture.title;
-      item.sourceId = source.id;
-      item.private = true;
-      const [slot] = gumshoePlacements(project, boardId, [generatedCardSize(item)]);
-      Object.assign(item, slot);
-      const placement = addEvidence(project, item, boardId);
-      cards = [project.evidence.find(item => item.id === placement.evidenceId)];
-    }
-    for (const item of cards) {
-      if (!item.citations.some(entry => entry.sourceId === source.id)) item.citations.push(citation);
-      item.attributes.gumshoeContextUpdatedAt = new Date().toISOString();
-    }
+  if (action === 'capture') {
+    advanceBaseline();
+    return source.id;
   }
+  const citation = { sourceId: source.id, locator: finding?.quote || version.text.slice(0, 600),
+    ...(/^[a-f0-9]{64}$/.test(version.hash) ? { captureVersion: version.hash } : {}) };
   if (target) {
     if (action === 'timeline') {
       if (target.type !== 'event' || !finding?.date || (target.attributes.dateStart || '') !== finding.previousDate) {
@@ -98,4 +87,5 @@ export function reviewJobCapture(project, job, capture, hash, { action, targetId
   }
   if (finding) finding.state = 'applied';
   advanceBaseline();
+  return source.id;
 }

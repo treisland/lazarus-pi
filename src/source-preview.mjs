@@ -1,4 +1,5 @@
 import {mountAudioResearch} from './audio-research.mjs';
+import {savedJobCaptureText} from './research-capture-text.mjs';
 function element(tag,text,className){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;}
 function showPassage(node, text, quote) {
   const start = quote ? text.indexOf(quote) : -1;
@@ -31,7 +32,22 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
     capture.onmousedown=event=>{if(selectedText())event.preventDefault();};
   }
   try{
-    if(source.webCaptures?.length){
+    if(source.gumshoeJobKey&&source.gumshoeVersion){
+      const savedText=savedJobCaptureText(source);
+      const text=element('pre','','document-text');
+      body.append(text);
+      showPassage(text,savedText,options.highlightQuote);
+      const provenance={excerpt:'Search excerpt',headline:'Headline only'}[source.gumshoeCaptureKind];
+      context.textContent=[source.gumshoeCaptureAt ? 'Captured '+new Date(source.gumshoeCaptureAt).toLocaleString() : 'Saved research capture',provenance].filter(Boolean).join(' · ');
+      if(options.onShowInSources)button('Show in Sources',options.onShowInSources);
+      const create=button('Create cited evidence on current board',()=>excerpt(selection=>onExcerpt({
+        ...selection,locator:selection.text.slice(0,600),
+        ...(/^[a-f0-9]{64}$/.test(source.gumshoeVersion)?{captureVersion:source.gumshoeVersion}:{})
+      })));
+      create.disabled=!savedText;
+      if(!savedText)status.textContent='The saved capture text is unavailable.';
+      create.onmousedown=event=>{if(selectedText())event.preventDefault();};
+    }else if(source.webCaptures?.length){
       const captures = source.webCaptures;
       const text = element('p');
       const info = element('p', '', 'muted');

@@ -18,7 +18,7 @@ Verify three observed revisions to one advisory produce one open review item; ve
 
 Open an investigation and choose **Research → Jobs**. Create a capture-only job to check RSS or URLs without a model, or choose a configured model for draft outputs. Save optional Firecrawl and Brave Search keys under **Case → Settings… → Research provider settings…**. Brave discovery uses an explicit query and approved domain. The desktop scheduler checks jobs while the case is open and uses local system time. Missed intervals coalesce into one due run. Run errors use bounded retries and appear in the job’s history.
 
-The **Review** queue retains captured versions and pending proposals. Use **Attach to existing evidence** to append a citation, or use **Attach to a different card** when a proposal names the wrong evidence. Review a proposed timeline or card change before applying it. Captures made from pasted text or private evidence remain private in audience output.
+The **Review** queue retains captured versions and pending proposals. **Save to Sources** stores the selected snapshot, including a YouTube transcript, without adding it to a board. From the saved preview, select a passage and choose **Create cited evidence on current board**. Use **Attach to existing evidence** to append a citation, or **Attach to a different card** when a proposal names the wrong evidence. Review a proposed timeline or card change before applying it. Captures made from pasted text or private evidence remain private in audience output.
 
 Run `npm run test:gumshoe-jobs` for offline fixture coverage of RSS, Firecrawl, Brave discovery, model proposals, scheduling, source versions, and the desktop review journey.
 

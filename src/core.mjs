@@ -150,6 +150,7 @@ export function validateProject(p,{legacy=false}={}) {
   if(s.webCaptures!==undefined)assert(s.kind==='url'&&Array.isArray(s.webCaptures)&&s.webCaptures.length<=8&&s.webCaptures.every(c=>c&&str(c.url,3000)&&/^https?:\/\//i.test(c.url)&&(c.requestedUrl===undefined||str(c.requestedUrl,3000)&&/^https?:\/\//i.test(c.requestedUrl))&&str(c.title,200)&&str(c.text,10000)&&c.text.trim()&&str(c.capturedAt,40)&&Number.isFinite(Date.parse(c.capturedAt))&&/^[a-f0-9]{64}$/.test(c.version)&&(c.thumbnail===undefined||str(c.thumbnail,43000)&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(c.thumbnail))),'Invalid source capture.');
   assert(str(s.title,200)&&['reference','url','image','audio','video','document'].includes(s.kind)&&(!s.asset||/^assets\/[a-zA-Z0-9_.-]+$/.test(s.asset))&&(!s.url||str(s.url,4000))&&(!s.description||str(s.description)),'Invalid source.');
   assert(s.gumshoeCaptureKind===undefined||['article','excerpt','headline'].includes(s.gumshoeCaptureKind),'Invalid research capture kind.');
+  assert(s.gumshoeCaptureText===undefined||str(s.gumshoeCaptureText,10000),'Invalid research capture text.');
   if(s.youtubeTranscript!==undefined)assert(s.kind==='url'&&youtubeWatchURL(s.url)&&str(s.youtubeTranscript,transcriptLimit),'Invalid YouTube transcript.');
   if(s.linkPreview!==undefined){const preview=s.linkPreview;assert(preview&&str(preview.url,4000)&&str(preview.title,200)&&str(preview.fetchedAt,40)&&
    (preview.thumbnail===undefined||str(preview.thumbnail,131072)&&/^[A-Za-z0-9+/]+={0,2}$/.test(preview.thumbnail)),'Invalid link preview.');}

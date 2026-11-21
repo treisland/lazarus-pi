@@ -24,8 +24,18 @@ Capture jobs collect pages, feeds, and text. For model-assisted work, open **Edi
 
 1. Open **Research → Review** for the case queue, select **Review** beside a job, or use **Review latest run** when its latest run has pending items. For an older run that records its review items, expand **Earlier runs** and choose **Review this run**.
 2. Select a source to see its full title, an inline preview when available, and the captured text. Check **What changed** for an updated capture. Use **Captured version** to switch snapshots. When only part of the snapshot is visible, expand **Read full capture**. Use the job and run filters to narrow the pending queue.
-3. **Save to Sources** keeps the chosen snapshot in the case. **Mark reviewed** acknowledges the latest capture. A source stays in the queue while it has pending proposals. **More actions → Attach to existing evidence** adds a citation. Check Watson’s cited passage before choosing the proposed edit or **Dismiss proposal**.
+3. Use **Save to Sources** to keep the chosen snapshot, including a transcript. **Mark reviewed** acknowledges the latest capture without saving a source. A source stays in the queue while it has pending proposals. Check Watson’s cited passage before choosing the proposed edit or **Dismiss proposal**.
 4. With Watson enabled, use **More actions → Ask Watson** to stage the selected version. Check the destination model and remove any unwanted attachments in Watson before sending. [Watson usage guide](gumshoe-milestones.md)
+
+### Use a saved capture as evidence
+
+**Save to Sources** saves the selected snapshot without creating a card or attaching a citation. Choose **View source** in the confirmation to open that snapshot. Choose **Show in Sources** to find it in the library, or select a passage and choose **Create cited evidence on current board** to place a card that cites the saved snapshot.
+
+To use a capture with an existing card, choose **More actions → Attach to existing evidence** in Review. If the source is already saved, select the card and choose **Attach citation** in **Details → Source references**.
+
+### After marking a capture reviewed
+
+Choose **Undo** in the confirmation to restore its previous review state. **Follow this source** appears for eligible public links and adds the page to the job. If a Watson proposal is still pending, **View proposal** takes you to its captured version. The confirmation lasts eight seconds and stays open while you hover over it or focus one of its actions.
 
 ### Change the queue layout
 

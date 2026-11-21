@@ -29,6 +29,10 @@ Make Sources a recognizable, searchable library of original material with a clea
 
 Sources keeps up to eight distinct captures per link. This alpha offers individual and bulk page fetching. **Crawl related pages** is hidden. Publisher access restrictions and missing preview images can affect what is captured.
 
+## Use a saved research capture
+
+In **Research → Review**, choose **Save to Sources** for the selected capture or transcript. Select **View source** in the confirmation to read that exact snapshot. The preview offers **Show in Sources** to select the saved record in the library. Select a passage and choose **Create cited evidence on current board** to place it as a cited card on the active board. [Research workspace](research-workspace.md#use-a-saved-capture-as-evidence)
+
 ## Acceptance criteria
 
 The checklist below is for maintainer acceptance. Automated coverage is recorded in the verification record; unchecked items do not mean the feature is absent.

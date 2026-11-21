@@ -708,6 +708,46 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
   let reviewLayout = localStorage.getItem('research-review-layout');
   if (!reviewLayouts.includes(reviewLayout)) reviewLayout = 'compact';
   let visibleReviewContext = null;
+  const reviewNotice = make('div');
+  reviewNotice.className = 'research-review-toast';
+  const reviewNoticeText = make('span');
+  reviewNoticeText.className = 'research-review-message';
+  reviewNoticeText.setAttribute('role', 'status');
+  const reviewNoticeActions = make('div');
+  reviewNoticeActions.className = 'research-review-toast-actions';
+  reviewNotice.append(reviewNoticeText, reviewNoticeActions);
+  reviewNotice.hidden = true;
+  let noticeTimer;
+  function clearReviewNotice() {
+    clearTimeout(noticeTimer);
+    reviewNotice.hidden = true;
+    delete reviewNotice.dataset.open;
+    delete reviewNotice.dataset.closing;
+    reviewNoticeText.textContent = '';
+    reviewNoticeActions.replaceChildren();
+  }
+  function scheduleReviewNotice() {
+    clearTimeout(noticeTimer);
+    if (!reviewNotice.hidden && !reviewNotice.matches(':hover, :focus-within')) {
+      noticeTimer = setTimeout(() => {
+        reviewNotice.dataset.closing = '';
+        noticeTimer = setTimeout(clearReviewNotice, 150);
+      }, 7850);
+    }
+  }
+  for (const event of ['pointerenter', 'focusin']) reviewNotice.addEventListener(event, () => {
+    clearTimeout(noticeTimer);
+    delete reviewNotice.dataset.closing;
+  });
+  for (const event of ['pointerleave', 'focusout']) reviewNotice.addEventListener(event, () => queueMicrotask(scheduleReviewNotice));
+  function notifyReview(message, actions = []) {
+    clearReviewNotice();
+    reviewNotice.hidden = false;
+    reviewNotice.dataset.open = '';
+    reviewNoticeText.textContent = message;
+    for (const [label, handler] of actions) reviewNoticeActions.append(button(label, handler));
+    scheduleReviewNotice();
+  }
   const contextRequests = new Map();
   const capturePending = (job, capture) => reviewedJobVersion(capture) !== capture.versions.at(-1) ||
     job.findings.some(item => item.state === 'pending' && item.captureKey === capture.key);
@@ -720,6 +760,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
   }
 
   function openReview(jobId, runAt = '') {
+    clearReviewNotice();
     reviewJobId = jobId;
     reviewRun = runAt;
     reviewQuery = '';
@@ -856,7 +897,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     }
     if (!selectedRow) {
       renderQueue();
-      detail.append(make('p', 'Nothing waiting for review in this view.'));
+      detail.append(make('p', 'Nothing waiting for review in this view.'), reviewNotice);
       return;
     }
     if (!sameCapture(selectedRow)) reviewVersion = reviewFindingId = null;
@@ -1005,6 +1046,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
 
     function decide(action, finding, targetId) {
       if (ownerGeneration !== generation) throw new Error('The investigation changed. Reopen the review.');
+      let sourceId, previousReviewed, previousReviewedAt, previousDecisionId;
       apply(project => {
         const activeJob = jobsState(project).jobs.find(item => item.id === job.id);
         const activeCapture = activeJob?.captures.find(item => item.key === capture.key);
@@ -1017,9 +1059,12 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
         if (!finding && action === 'dismiss' && activeCapture.versions.at(-1) !== activeVersion) {
           throw new Error('Select the latest captured version to mark this source reviewed.');
         }
-        reviewJobCapture(project, activeJob, activeCapture, version.hash, { action, targetId, finding: activeFinding, versionAt: version.at });
+        previousReviewed = activeCapture.reviewed;
+        previousReviewedAt = activeCapture.reviewedAt;
+        previousDecisionId = activeCapture.reviewDecisionId;
+        sourceId = reviewJobCapture(project, activeJob, activeCapture, version.hash, { action, targetId, finding: activeFinding, versionAt: version.at });
       });
-      const confirmed = { capture: version.transcript ? 'Transcript saved.' : 'Source saved to Sources.',
+      const confirmed = { capture: 'Source saved.',
         attach: 'Citation attached to evidence.', evidence: 'Evidence card created.', timeline: 'Timeline updated.',
         claims: 'Context added to claim.', update: 'Evidence card updated.', person: 'Person created.',
         organization: 'Organization created.', dismiss: finding ? 'Proposal dismissed.' : 'Source marked reviewed.' };
@@ -1031,7 +1076,63 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
         reviewSelection = next ? { job: next.job.id, capture: next.capture.key } : null;
         reviewVersion = reviewFindingId = null;
       }
-      showReview(confirmed[action]);
+      const marked = action === 'dismiss' && !finding;
+      showReview(action === 'capture' || marked ? '' : confirmed[action]);
+      if (action === 'capture') notifyReview(confirmed[action], [['View source', () => {
+        if (ownerGeneration !== generation || !getProject().sources.some(source => source.id === sourceId)) {
+          throw new Error('This saved source is no longer available.');
+        }
+        clearReviewNotice();
+        return viewSource(sourceId);
+      }]]);
+      if (marked) {
+        const decisionId = retained?.reviewDecisionId;
+        const remaining = retained ? pendingProposals({job: saved, capture: retained}) : [];
+        const actions = [['Undo', () => {
+          if (ownerGeneration !== generation) throw new Error('The investigation changed. Reopen the review.');
+          apply(project => {
+            const currentJob = jobsState(project).jobs.find(item => item.id === job.id);
+            const currentCapture = currentJob?.captures.find(item => item.key === capture.key);
+            if (!currentCapture || !decisionId || currentCapture.reviewDecisionId !== decisionId ||
+              currentCapture.reviewed !== version.hash || currentCapture.reviewedAt !== version.at ||
+              previousReviewed !== null && !currentCapture.versions.some(item => item.hash === previousReviewed &&
+                (previousReviewedAt === undefined || item.at === previousReviewedAt))) {
+              throw new Error('This review decision changed. Refresh Review to see the current capture.');
+            }
+            currentCapture.reviewed = previousReviewed;
+            if (previousReviewedAt === undefined) delete currentCapture.reviewedAt;
+            else currentCapture.reviewedAt = previousReviewedAt;
+            if (previousDecisionId === undefined) delete currentCapture.reviewDecisionId;
+            else currentCapture.reviewDecisionId = previousDecisionId;
+          });
+          reviewSelection = {job: job.id, capture: capture.key};
+          reviewVersion = {hash: version.hash, captureAt: version.at};
+          reviewFindingId = null;
+          showReview();
+          notifyReview('Review undone.');
+          (body.querySelector('.research-capture-list [aria-current="true"]') || tabs.querySelector('[aria-current]'))?.focus();
+        }]];
+        if (remaining.length) actions.push(['View proposal', () => {
+          if (ownerGeneration !== generation) throw new Error('The investigation changed. Reopen the review.');
+          const liveJob = current().find(item => item.id === job.id);
+          const liveCapture = liveJob?.captures.find(item => item.key === capture.key);
+          const proposal = liveCapture && pendingProposals({job: liveJob, capture: liveCapture})[0];
+          const snapshot = proposal && liveCapture.versions.findLast(item => matchesVersion(item, proposal));
+          if (!snapshot) throw new Error('This proposal is no longer waiting for review.');
+          reviewSelection = {job: job.id, capture: capture.key};
+          reviewVersion = {hash: snapshot.hash, captureAt: snapshot.at};
+          reviewFindingId = proposal.id;
+          showReview();
+          body.querySelector('.watson-review-proposal h4')?.focus();
+        }]);
+        else if (canFollow) actions.push(['Follow this source', () => {
+          followSource();
+          showReview();
+          notifyReview('Source added to the job.');
+        }]);
+        const count = remaining.length;
+        notifyReview(count ? 'Marked reviewed · ' + count + (count === 1 ? ' proposal still pending' : ' proposals still pending') : 'Marked reviewed.', actions);
+      }
       (body.querySelector('.research-capture-list [aria-current="true"]') || body.querySelector('[aria-label="Filter by job"]'))?.focus();
     }
 
@@ -1057,14 +1158,16 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     if (finding) {
       const row = make('section');
       row.className = 'watson-review-proposal';
-      row.append(make('h4', finding.title), make('p', 'Watson proposal'), make('blockquote', finding.quote), make('p', finding.reason));
+      const title = make('h4', finding.title);
+      title.tabIndex = -1;
+      row.append(title, make('p', 'Watson proposal'), make('blockquote', finding.quote), make('p', finding.reason));
       const jump = version.transcript && transcriptJumpURL(capture.url, version.text, finding.quote);
       if (jump) row.append(button('Jump to quote on YouTube', () => desktop.openResearchURL(jump)));
       const target = getProject().evidence.find(item => item.id === finding.target);
       if (target) row.append(make('p', 'Existing card · ' + target.title));
       if (finding.action === 'timeline') row.append(make('p', 'Date · ' + (finding.previousDate || 'Unknown') + ' → ' + finding.date));
       if (finding.action === 'update') row.append(make('p', 'Current · ' + finding.previous), make('p', 'Proposed · ' + finding.proposedText));
-      const action = { attach: 'Attach source', evidence: 'Create evidence card', timeline: 'Update timeline', claims: 'Add context to claim', update: 'Apply card update' }[finding.action];
+      const action = { attach: 'Attach source', evidence: 'Create cited evidence', timeline: 'Update timeline', claims: 'Add context to claim', update: 'Apply card update' }[finding.action];
       const actions = make('div');
       actions.className = 'watson-review-actions';
       actions.append(button(action, () => decide(finding.action, finding, finding.target), true),
@@ -1088,23 +1191,30 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     summary.setAttribute('aria-label', 'More actions');
     const menu = make('div');
     more.append(summary, menu);
-    menu.append(iconButton('Attach to existing evidence', 'linkAdd', chooseTarget),
-      button('Create evidence card', () => decide('evidence')));
-    if (hasPublicSource) {
-      const isWatched = item => ['url', 'rss'].includes(item.kind)
-        && canonicalURL(item.capture === 'transcript' ? youtubeWatchURL(item.value) : item.value) === capture.key;
-      if (!job.archived && !job.resources.some(isWatched)) {
-        menu.append(iconButton('Follow this source', 'clockAdd', () => {
-          updateJob(job.id, saved => {
-            if (saved.startedAt || saved.archived) throw new Error('This job is unavailable for changes.');
-            if (saved.resources.some(isWatched)) return;
-            if (saved.resources.length >= 20) throw new Error('This job already has twenty resources.');
-            saved.resources.push({ id: crypto.randomUUID(), kind: 'url', title: capture.title, value: capture.url, capture: 'direct' });
-          }, true);
-          showReview('Source added to the job.');
-        }));
-      }
+    menu.append(iconButton('Attach to existing evidence', 'linkAdd', chooseTarget));
+    const isWatched = item => ['url', 'rss'].includes(item.kind)
+      && canonicalURL(item.capture === 'transcript' ? youtubeWatchURL(item.value) : item.value) === capture.key;
+    const canFollow = hasPublicSource && version === latest && !job.archived && !job.resources.some(isWatched);
+    function followSource() {
+      if (ownerGeneration !== generation) throw new Error('The investigation changed. Reopen the review.');
+      edit(project => {
+        const saved = jobsState(project).jobs.find(item => item.id === job.id);
+        if (!saved || saved.startedAt || saved.archived || active?.jobId === saved.id) throw new Error('This job is unavailable for changes.');
+        const liveCapture = saved.captures.find(item => item.key === capture.key);
+        const liveVersion = liveCapture?.versions.at(-1);
+        if (!liveVersion || liveVersion.private || liveCapture.url !== capture.url || !validPublicURL(liveCapture.url) ||
+          JSON.stringify(liveVersion) !== JSON.stringify(version)) {
+          throw new Error('This source changed. Refresh Review before following it.');
+        }
+        if (saved.resources.some(isWatched)) return;
+        if (saved.resources.length >= 20) throw new Error('This job already has twenty resources.');
+        saved.resources.push({ id: crypto.randomUUID(), kind: 'url', title: liveCapture.title, value: liveCapture.url, capture: 'direct' });
+      });
     }
+    if (canFollow) menu.append(iconButton('Follow this source', 'clockAdd', () => {
+      followSource();
+      showReview('Source added to the job.');
+    }));
     if (isWatsonEnabled()) menu.append(button('Ask Watson', () => askCapture(capture, version)));
     const index = rows.indexOf(selectedRow);
     const move = offset => {
@@ -1125,13 +1235,13 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     previous.disabled = index === 0;
     next.disabled = index === rows.length - 1;
     const mark = button('Mark reviewed', () => decide('dismiss'));
-    mark.disabled = version !== latest;
+    mark.disabled = version !== latest || reviewedJobVersion(capture) === version;
     const pagination = make('div');
     pagination.className = 'research-review-pagination';
     pagination.append(previous, make('span', (index + 1) + ' of ' + rows.length), next);
-    footer.append(button(version.transcript ? 'Save transcript' : 'Save to Sources', () => decide('capture'), true),
+    footer.append(button('Save to Sources', () => decide('capture'), true),
       mark, more, pagination);
-    detail.append(footer);
+    detail.append(reviewNotice, footer);
   }
   function logLine(entry) {
     const line = make('li');
@@ -1458,6 +1568,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
 
   function showList() { view = 'list'; activeEditor++; render(); }
   function syncTabs() {
+    if (view !== 'review') clearReviewNotice();
     if (view !== 'review') refreshReview.hidden = true;
     const count = current().reduce((total, job) => total + pendingCaptureCount(job), 0);
     for (const control of tabs.children) {
@@ -1531,6 +1642,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       resources: [{ kind: 'url', title: source.title, value: url, capture: 'transcript' }] });
   }
   function reset() {
+    clearReviewNotice();
     generation++;
     for (const token of contextRequests.values()) desktop.cancelSourceCapture(token).catch(() => {});
     contextRequests.clear();
