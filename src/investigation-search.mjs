@@ -7,6 +7,7 @@ export function openInvestigationSearch(groups) {
  search.setAttribute('aria-label','Search investigation');
  const results=document.createElement('div');
  const close=document.createElement('button');close.type='button';close.textContent='Close';close.onclick=()=>dialog.close();
+ let resultId=0;
  function render(){
   results.replaceChildren();
   const query=search.value.toLocaleLowerCase().trim();
@@ -19,7 +20,16 @@ export function openInvestigationSearch(groups) {
     const button=document.createElement('button');button.type='button';button.textContent=item.title;
     if(item.context){const detail=document.createElement('small');detail.textContent=item.context;button.append(detail);}
     button.onclick=()=>{dialog.close();item.open();};
-    results.append(button);
+    if(item.onBoard){
+     button.id='investigation-result-'+(++resultId);
+     const show=document.createElement('button');
+     show.type='button';show.textContent='Show on board';
+     show.setAttribute('aria-describedby',button.id);
+     show.onclick=()=>{dialog.close();item.onBoard();};
+     const row=document.createElement('div');
+     row.className='investigation-search-result';
+     row.append(button,show);results.append(row);
+    }else results.append(button);
    }
   }
   if(!results.childElementCount)results.textContent='No matching items.';

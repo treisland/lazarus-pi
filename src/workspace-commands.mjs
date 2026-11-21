@@ -1,4 +1,4 @@
-export function mountWorkspaceCommands({ groups, viewMenu, helpMenu, helpButton, available }) {
+export function mountWorkspaceCommands({ groups, paletteItems=()=>[], viewMenu, helpMenu, helpButton, available }) {
  const bar=document.createElement('nav');
  bar.id='workspace-commands';
  bar.setAttribute('aria-label','Workspace commands');
@@ -96,7 +96,7 @@ export function mountWorkspaceCommands({ groups, viewMenu, helpMenu, helpButton,
 
  function renderPalette(){
   const query=search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const matches=items.filter(command=>query.every(term=>(command.group+' '+command.name).toLowerCase().includes(term)));
+  const matches=(query.length?[...items,...paletteItems()]:items).filter(command=>query.every(term=>(command.group+' '+command.name).toLowerCase().includes(term)));
   results.replaceChildren(...matches.map(command=>commandButton(command).button));
   palette.querySelector('[role=status]').textContent=matches.length?'':'No matching commands.';
  }
@@ -121,6 +121,9 @@ export function mountWorkspaceCommands({ groups, viewMenu, helpMenu, helpButton,
   buttons[index].focus();
  };
  palette.addEventListener('keydown',event=>{
+  if(event.key==='Escape'){
+   event.preventDefault();event.stopPropagation();palette.close();return;
+  }
   if(event.target===search&&event.key==='Enter'){
    event.preventDefault();
    results.querySelector('button[aria-disabled=false]')?.click();

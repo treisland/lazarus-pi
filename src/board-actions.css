@@ -31,3 +31,32 @@ body[data-workspace-theme] #viewport .evidence-card .pin[data-pin]:before{displa
 }
 .board-link-heading img{width:25%;max-width:90px;aspect-ratio:4/3;object-fit:cover;border-radius:5px;flex:none}
 .board-link-host{display:block;font-size:11px;overflow-wrap:anywhere}
+.board-inspection {
+ position: absolute;
+ z-index: 30;
+ width: min(320px, calc(100% - 16px));
+ max-height: calc(100% - 16px);
+ overflow: auto;
+ padding: 12px;
+ background: var(--surface);
+ color: var(--text);
+ border: 1px solid var(--border);
+ border-radius: 10px;
+ box-shadow: 0 8px 25px #0004;
+ animation: board-inspection-in 120ms ease-out;
+}
+.board-inspection header { display: flex; align-items: start; gap: 8px; justify-content: space-between; }
+.board-inspection h2 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.board-inspection p { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.board-inspection small { color: var(--muted); overflow-wrap: anywhere; }
+.board-inspection-content button { display: block; width: 100%; margin-top: 6px; text-align: start; }
+.board-inspection button:focus-visible, #cards-layer [data-card]:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+#cards-layer .board-destination { outline: 3px solid var(--accent); outline-offset: 3px; }
+.board-destination-path { fill: none; stroke: var(--accent); stroke-width: 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+@keyframes board-inspection-in { from { opacity: 0; } to { opacity: 1; } }
+@media (forced-colors: active) {
+ #cards-layer .board-destination { outline-color: Highlight; }
+ .board-destination-path { stroke: Highlight; }
+}
+#cards-layer .board-connection-target { outline: 3px solid var(--accent); outline-offset: 3px; }
+.board-center-destination { position: absolute; z-index: 5; top: 50%; left: 50%; width: 20px; height: 20px; transform: translate(-50%, -50%); border: 2px solid var(--accent); border-radius: 50%; pointer-events: none; }

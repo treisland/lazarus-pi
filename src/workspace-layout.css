@@ -169,6 +169,8 @@ body.canvas-first .board-workspace #board-options summary { padding-block: 4px; 
 .investigation-search > div { max-height: 52vh; overflow: auto; margin-block: .7rem; }
 .investigation-search h3 { margin: .8rem 0 .2rem; }
 .investigation-search > div button { display: block; width: 100%; text-align: left; margin-block: .2rem; }
+.investigation-search-result { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; align-items: stretch; }
+.investigation-search-result button:last-child { text-align: center; }
 .investigation-search small { display: block; color: var(--muted); }
 .topbar :is(#workspace-view-menu,#interface-zoom-menu) { position: relative; }
 .topbar :is(#workspace-view-menu,#interface-zoom-menu) > summary {
