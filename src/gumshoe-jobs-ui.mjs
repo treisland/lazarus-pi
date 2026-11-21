@@ -163,7 +163,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     });
   }
   async function run(job, manual = false, reanalyze = false) {
-    if (active || !isAvailable()) return;
+    if (active || job.archived || !isAvailable()) return;
     if (manual) selectedId = job.id;
     const project = getProject(), owner = { caseId: project.id, jobId: job.id, generation };
     active = owner;
@@ -731,6 +731,75 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     line.append(make('time', new Date(entry.at).toLocaleTimeString()), make('span', entry.message));
     return line;
   }
+  function toggleSchedule(job) {
+    updateJob(job.id, saved => {
+      if (saved.archived || saved.schedule.kind === 'manual') return;
+      saved.paused = !saved.paused;
+      saved.nextRunAt = saved.paused ? null : nextJobRun(saved.schedule);
+    }, true);
+    render();
+  }
+
+  function changeArchive(job, archived) {
+    const count = pendingCaptureCount(job);
+    if (archived && count && !window.confirm('Archive “' + job.title + '”? ' + count
+      + (count === 1 ? ' source is' : ' sources are') + ' awaiting review. You can still review them under Archived.')) return;
+    updateJob(job.id, saved => {
+      if (saved.startedAt || active?.jobId === saved.id) throw new Error('Wait for the current run to finish.');
+      saved.archived = archived;
+      saved.paused = saved.schedule.kind !== 'manual';
+      saved.nextRunAt = null;
+    }, true);
+    jobFilter = archived ? 'archived' : 'all';
+    selectedId = job.id;
+    render();
+    status.textContent = archived ? 'Job archived.' : job.schedule.kind === 'manual' ? 'Job restored.' : 'Job restored with its schedule paused.';
+    body.querySelector('.is-selected .watson-job-name button')?.focus();
+  }
+
+  function deleteArchivedJob(job) {
+    const count = pendingCaptureCount(job);
+    if (!window.confirm('Permanently delete “' + job.title + '”? This removes its run history and job findings, including '
+      + count + (count === 1 ? ' source' : ' sources') + ' awaiting review. Sources and evidence saved to the case stay available.')) return;
+    edit(project => {
+      const jobs = jobsState(project).jobs;
+      const index = jobs.findIndex(item => item.id === job.id && item.archived && !item.startedAt);
+      if (index < 0) throw new Error('Only archived jobs can be deleted.');
+      jobs.splice(index, 1);
+    });
+    render();
+    status.textContent = 'Job deleted.';
+    (body.querySelector('.is-selected .watson-job-name button') || body.querySelector('.watson-jobs-toolbar button'))?.focus();
+  }
+
+  function jobMenu(job) {
+    const menu = make('details');
+    menu.className = 'watson-result-more watson-job-menu';
+    const summary = make('summary');
+    labelWithIcon(summary, 'more', '');
+    summary.setAttribute('aria-label', 'More actions for ' + job.title);
+    const actions = make('div');
+    if (job.archived) {
+      const remove = iconButton('Delete permanently', 'trash', () => deleteArchivedJob(job));
+      remove.classList.add('danger-text');
+      actions.append(iconButton('Restore job', 'undo', () => changeArchive(job, false)), remove);
+    } else {
+      const archive = iconButton('Archive job', 'archive', () => changeArchive(job, true));
+      archive.disabled = Boolean(job.startedAt);
+      actions.append(archive);
+    }
+    menu.append(summary, actions);
+    menu.addEventListener('toggle', () => {
+      if (menu.open) for (const other of body.querySelectorAll('.watson-job-menu[open]')) if (other !== menu) other.open = false;
+    });
+    menu.onkeydown = event => {
+      if (event.key === 'Escape' && menu.open) {
+        event.preventDefault(); event.stopPropagation(); menu.open = false; summary.focus();
+      }
+    };
+    return menu;
+  }
+
   function render() {
     heading.textContent = 'Watson Jobs';
     status.textContent = progress;
@@ -743,11 +812,13 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const jobs = current();
     if (!jobs.length) { body.append(make('p', 'Create a job to capture sources or monitor changes while this case is open.')); return; }
 
+    const activeJobs = jobs.filter(job => !job.archived);
     const filters = [
-      ['all', 'All jobs', jobs],
-      ['review', 'Needs review', jobs.filter(job => pendingCaptureCount(job))],
-      ['attention', 'Needs attention', jobs.filter(needsAttention)],
-      ['paused', 'Paused', jobs.filter(job => job.paused && job.schedule.kind !== 'manual')],
+      ['all', 'All jobs', activeJobs],
+      ['review', 'Needs review', activeJobs.filter(job => pendingCaptureCount(job))],
+      ['attention', 'Needs attention', activeJobs.filter(needsAttention)],
+      ['paused', 'Paused', activeJobs.filter(job => job.paused && job.schedule.kind !== 'manual')],
+      ['archived', 'Archived', jobs.filter(job => job.archived)],
     ];
     const controls = make('div');
     controls.className = 'watson-job-filters';
@@ -786,8 +857,8 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       if (last && !job.startedAt) outcome.append(make('small', dateLabel(last.at)));
       const schedule = make('div');
       schedule.className = 'watson-job-schedule';
-      schedule.append(make('strong', job.schedule.kind === 'manual' ? 'On demand' : job.paused ? 'Paused' : 'Next run'));
-      if (!job.paused && job.schedule.kind !== 'manual' && job.nextRunAt) schedule.append(make('small', dateLabel(job.nextRunAt)));
+      schedule.append(make('strong', job.archived ? 'Archived' : job.schedule.kind === 'manual' ? 'On demand' : job.paused ? 'Paused' : 'Next run'));
+      if (!job.archived && !job.paused && job.schedule.kind !== 'manual' && job.nextRunAt) schedule.append(make('small', dateLabel(job.nextRunAt)));
       const actions = make('div');
       actions.className = 'watson-job-actions';
       const runButton = iconButton(job.startedAt ? 'Running…' : 'Run now', 'play', () => run(job, true));
@@ -796,19 +867,27 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       const reviewButton = iconButton(count ? 'Review ' + count : 'Review findings', 'checklist', () => { selectedId = job.id; review(job); });
       if (count) reviewButton.classList.add('primary');
       reviewButton.disabled = !count;
-      actions.append(reviewButton, runButton);
+      actions.append(reviewButton);
+      if (!job.archived) {
+        actions.append(runButton);
+        if (job.schedule.kind !== 'manual') {
+          const toggle = iconButton(job.paused ? 'Resume' : 'Pause', job.paused ? 'play' : 'pause', () => {
+            toggleSchedule(job);
+            (body.querySelector('.is-selected .watson-job-name button') || body.querySelector('.watson-job-filters [aria-pressed="true"]'))?.focus();
+          });
+          toggle.setAttribute('aria-label', (job.paused ? 'Resume schedule for ' : 'Pause schedule for ') + job.title);
+          actions.append(toggle);
+        }
+      }
+      actions.append(jobMenu(job));
       row.append(name, outcome, schedule, actions);
       list.append(row);
     }
     body.append(list);
     const job = selected();
     const detail = make('section'); detail.className = 'gumshoe-job-detail';
-    detail.append(make('h3', job.title), ...(job.goal.trim().toLowerCase() === job.title.trim().toLowerCase() || !job.goal.trim() ? [] : [make('p', job.goal)]), ...(job.schedule.kind === 'interval' ? [make('p', 'Every ' + job.schedule.every + ' ' + (job.schedule.every === 1 ? job.schedule.unit.slice(0, -1) : job.schedule.unit))] : []), button('Edit job', () => editor(job)),
-      ...(job.schedule.kind === 'manual' ? [] : [button(job.paused ? 'Resume schedule' : 'Pause schedule', () => {
-        updateJob(job.id, saved => { saved.paused = !saved.paused; saved.nextRunAt = nextJobRun(saved.schedule); }, true);
-        render();
-      })]));
-    if (job.provider && job.task !== 'capture' && job.output.some(kind => kind !== 'capture') && job.captures.length) {
+    detail.append(make('h3', job.title), ...(job.goal.trim().toLowerCase() === job.title.trim().toLowerCase() || !job.goal.trim() ? [] : [make('p', job.goal)]), ...(job.schedule.kind === 'interval' ? [make('p', 'Every ' + job.schedule.every + ' ' + (job.schedule.every === 1 ? job.schedule.unit.slice(0, -1) : job.schedule.unit))] : []), ...(job.archived ? [] : [button('Edit job', () => editor(job))]));
+    if (!job.archived && job.provider && job.task !== 'capture' && job.output.some(kind => kind !== 'capture') && job.captures.length) {
       const reanalyze = button('Check sources and reanalyze', () => run(job, true, true));
       reanalyze.disabled = Boolean(active);
       detail.append(reanalyze, make('p', 'Check sources again and send their text to the saved model even when it is unchanged.'));
@@ -892,7 +971,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const url = youtubeWatchURL(source.url);
     if (!url) return;
     const existing = current().find(job => job.resources.some(item => item.capture === 'transcript' && youtubeWatchURL(item.value) === url));
-    if (existing) { jobFilter = 'all'; selectedId = existing.id; open(); return; }
+    if (existing) { jobFilter = existing.archived ? 'archived' : 'all'; selectedId = existing.id; open(); return; }
     open({ title: ('Watch transcript · ' + source.title).slice(0, 180), task: 'capture', output: ['capture'],
       goal: 'Capture the video transcript when captions become available and watch for changes.',
       schedule: { kind: 'interval', every: 1, unit: 'hours' },

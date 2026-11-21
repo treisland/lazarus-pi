@@ -157,3 +157,6 @@
 .watson-job-resources > article { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; padding:8px 0; }
 .watson-job-resources > article > div { min-width:0; display:grid; gap:3px; }
 .watson-job-resources small { color:var(--muted); }
+
+.watson-job-menu > div { inset-inline-end: 0; }
+.watson-job-menu .label-with-icon { justify-content: start; }

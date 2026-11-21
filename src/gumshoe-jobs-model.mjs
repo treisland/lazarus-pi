@@ -61,6 +61,7 @@ function validateJob(job) {
   check(text(job.id, 200) && job.id && text(job.title, 180) && job.title.trim() && text(job.goal, 4000), 'Invalid job title or goal.');
   check(jobTasks.includes(job.task) && text(job.instructions, 4000) && text(job.model, 160) && ['', 'ollama', 'openai', 'anthropic'].includes(job.provider), 'Invalid job instructions or model.');
   check(job.destination === null || text(job.destination, 200), 'Invalid destination board.');
+  check(job.archived === undefined || typeof job.archived === 'boolean', 'Invalid job archive state.');
   check(validSchedule(job.schedule) && typeof job.paused === 'boolean', 'Invalid job schedule.');
   check((job.nextRunAt === null || date(job.nextRunAt)) && (job.startedAt === null || date(job.startedAt)), 'Invalid job run time.');
   check(Array.isArray(job.output) && job.output.length && job.output.every(value => outputs.includes(value)), 'Choose a valid job output.');
@@ -115,7 +116,7 @@ export function validateJobs(project) {
 }
 
 export function dueJobs(project, now = Date.now()) {
-  return (project.gumshoeJobs?.jobs || []).filter(job => !job.paused && !job.startedAt && job.nextRunAt && Date.parse(job.nextRunAt) <= now);
+  return (project.gumshoeJobs?.jobs || []).filter(job => !job.archived && !job.paused && !job.startedAt && job.nextRunAt && Date.parse(job.nextRunAt) <= now);
 }
 
 export function recoverJobs(project, now = Date.now()) {
@@ -124,7 +125,7 @@ export function recoverJobs(project, now = Date.now()) {
     if (!job.startedAt) continue;
     recovered = true;
     job.startedAt = null;
-    job.nextRunAt = nextJobRun(job.schedule, now);
+    job.nextRunAt = job.paused || job.archived ? null : nextJobRun(job.schedule, now);
     job.runs.unshift({ at: new Date(now).toISOString(), status: 'interrupted', summary: 'The case closed before this run finished.', log: job.liveLog || [] });
     delete job.liveLog;
     job.runs.length = Math.min(job.runs.length, 30);
@@ -190,7 +191,7 @@ export function recordJobRun(job, result, now = Date.now()) {
   delete job.liveLog;
   job.runs.length = Math.min(job.runs.length, 30);
   job.startedAt = null;
-  job.nextRunAt = nextJobRun(job.schedule, now);
+  job.nextRunAt = job.paused || job.archived ? null : nextJobRun(job.schedule, now);
   const firstSuccess = job.runs.findIndex(item => item.status === 'complete');
   const streak = firstSuccess < 0 ? job.runs.length : firstSuccess;
   if (job.nextRunAt && result.errors.length && streak <= 3) {
