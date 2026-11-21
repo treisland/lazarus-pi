@@ -160,6 +160,22 @@ handle('gumshoe:test',async provider=>{
  }catch{throw Error('Connection test failed. Check your key, model access, and provider availability.');}
 });
 handle('gumshoe:cancel',()=>{if(gumshoeJobKind==='assistant')gumshoeJob?.abort();});
+handle('gumshoe:briefing-cancel',requestId=>{
+ if(gumshoeJobKind==='briefing:'+requestId)gumshoeJob?.abort();
+});
+handle('gumshoe:briefing-generate',async (input,id)=>{
+ const caseId=current?.id;
+ if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))throw Error('Invalid briefing request.');
+ if(gumshoeJob)throw Error('Wait for the current Watson or Research run to finish.');
+ const controller=new AbortController();gumshoeJob=controller;gumshoeJobKind='briefing:'+id;
+ try{
+  const {generateBriefing}=await import('./gumshoe-briefing.mjs');
+  const result=await generateBriefing(input,gumshoeConnections,controller.signal);
+  controller.signal.throwIfAborted();
+  if(current?.id!==caseId)throw Error('The investigation changed.');
+  return result;
+ }finally{gumshoeJob=gumshoeJobKind=null;}
+});
 handle('gumshoe:jobs-cancel',()=>{if(gumshoeJobKind==='research')gumshoeJob?.abort();});
 handle('gumshoe:extract-source-cancel',requestId=>{
  if(gumshoeJobKind==='source-extraction'&&sourceExtractionRequestId===requestId)gumshoeJob?.abort();

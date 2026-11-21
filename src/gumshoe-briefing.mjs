@@ -54,7 +54,7 @@ function makeMusic(context) {
   return source;
 }
 
-export function attachGumshoeBriefing({ answer, formatted, turn, footer, element, activate, renderSources, narration, getSources, savedCards, onSave }) {
+export function attachGumshoeBriefing({ answer, formatted, turn, footer, element, activate, renderSources, narration, getSources, savedCards, onSave, openLabel = 'Play briefing' }) {
   const transcript = savedCards ? [] : transcriptCards(formatted);
   if (!savedCards && !transcript.length) return;
   const followup = turn.result.followups?.[0]?.question;
@@ -105,10 +105,11 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     control.onclick = action;
     return control;
   };
-  const open = button('Play briefing', () => {
+  const open = button(openLabel, () => {
     if (!region.hidden) { close(); return; }
     activate(controller);
-    plan = planBriefingEvidence(cards.map(item => item.text), turn.result.citations, getSources());
+    plan = planBriefingEvidence(cards.map(item => item.text), turn.result.citations, getSources(),
+      cards.map(item => item.citationIndex));
     drawExhibitIndex();
     region.hidden = false;
     open.setAttribute('aria-expanded', 'true');
@@ -286,7 +287,9 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     frame.dataset.scene = index === 0 ? 'opening' : index === cards.length - 1 ? 'closing' : 'finding';
     frame.dataset.direction = direction;
     const text = cards[index].text.replace(marker, '').trim();
-    const [lead, ...rest] = [...sentences.segment(text)].map(({ segment }) => segment.trim());
+    const [lead, ...rest] = cards[index].context === undefined
+      ? [...sentences.segment(text)].map(({ segment }) => segment.trim())
+      : [text, ...[cards[index].context].filter(Boolean)];
     frame.append(element('span', cards[index].label, 'watson-label'), element('p', lead || text));
     if (rest.length) frame.append(element('p', rest.join(' '), 'watson-context'));
     if (index === 0) {
@@ -430,7 +433,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
         const id = crypto.randomUUID();
         requestId = id;
         try {
-          pending = narration.generate(cards[part].text, selectedVoice, id);
+          pending = narration.generate(cards[part].narration ?? cards[part].text, selectedVoice, id);
           clip = await pending;
         } finally {
           if (requestId === id) requestId = undefined;
@@ -489,7 +492,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     drawExhibit();
     exhibitIndex.replaceChildren();
     region.hidden = true;
-    open.textContent = 'Play briefing';
+    open.textContent = openLabel;
     open.setAttribute('aria-expanded', 'false');
     if (restoreFocus) open.focus();
   }

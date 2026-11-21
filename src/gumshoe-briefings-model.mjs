@@ -13,7 +13,10 @@ export function validateBriefings(project, identities) {
       && text(briefing.title, 200) && briefing.title.trim() && date(briefing.createdAt) && date(briefing.updatedAt)
       && text(briefing.question, 6000) && text(briefing.summary, 5000) && typeof briefing.privateContext === 'boolean'
       && Array.isArray(briefing.cards) && briefing.cards.length >= 3 && briefing.cards.length <= 5002
-      && briefing.cards.every(card => labels.has(card?.label) && text(card.text, 6000))
+      && briefing.cards.every(card => labels.has(card?.label) && text(card.text, 6000)
+        && optional(card.context, 350) && optional(card.narration, 600)
+        && (card.citationIndex == null || (Number.isInteger(card.citationIndex)
+          && card.citationIndex >= 0 && card.citationIndex < briefing.citations?.length)))
       && Array.isArray(briefing.sources) && briefing.sources.length <= 12
       && briefing.sources.every(source => source && validId(source.id) && text(source.title, 500)
         && optional(source.url, 3000) && optional(source.evidenceId, 200) && optional(source.projectSourceId, 200)

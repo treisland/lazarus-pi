@@ -17,11 +17,11 @@ function matchesPassage(text, passage) {
   return [...text.matchAll(/"([^"]{8,})"/g)].some(([, phrase]) => passage.includes(phrase));
 }
 
-export function planBriefingEvidence(cards, citations, sources) {
+export function planBriefingEvidence(cards, citations, sources, citationIndexes = []) {
   const byId = new Map(sources.map(source => [source.id, source]));
   const exhibits = new Map();
   const passages = [];
-  for (const citation of citations) {
+  for (const [citationIndex, citation] of citations.entries()) {
     const source = byId.get(citation.sourceId);
     const quote = citation.quote?.trim();
     if (!source || !quote) continue;
@@ -29,7 +29,7 @@ export function planBriefingEvidence(cards, citations, sources) {
     const kind = source.image ? 'image' : codeFile.test(source.fileName || '') ? 'code' : 'quote';
     const key = kind === 'image' ? identity(source) : kind + ':' + identity(source) + ':' + passage;
     if (!exhibits.has(key)) exhibits.set(key, { key, kind, source, quote, moments: [] });
-    passages.push({ exhibit: exhibits.get(key), source, quote, passage });
+    passages.push({ exhibit: exhibits.get(key), source, quote, passage, citationIndex });
   }
 
   const shown = new Set();
@@ -42,7 +42,9 @@ export function planBriefingEvidence(cards, citations, sources) {
     const exact = passages.filter(item => matchesPassage(text, item.passage));
     const referenced = passages.filter(item => refs.has(item.source.id.toLowerCase()));
     // A source marker alone can justify showing its image or a single cited passage.
-    const candidates = exact.length ? exact : referenced.filter(item => {
+    const chosen = citationIndexes[index];
+    const candidates = chosen !== undefined ? passages.filter(item => item.citationIndex === chosen)
+      : exact.length ? exact : referenced.filter(item => {
       const sameSource = referenced.filter(other => other.source.id === item.source.id);
       return sameSource.length === 1 || (item.exhibit.kind === 'image' && sameSource[0] === item);
     });

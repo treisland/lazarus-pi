@@ -131,12 +131,14 @@
   </dialog>
   <div role="tablist" aria-label="Watson views" class="gumshoe-tabs">
     <button type="button" role="tab" id="gumshoe-chat-tab" aria-controls="gumshoe-chat-view" aria-selected="true">Chat</button>
+    <button type="button" role="tab" id="gumshoe-history-tab" aria-controls="gumshoe-history-view" aria-selected="false" tabindex="-1">Chat History</button>
     <button type="button" role="tab" id="gumshoe-evidence-tab" aria-controls="gumshoe-evidence-view" aria-selected="false" tabindex="-1">Evidence</button>
     <button type="button" role="tab" id="gumshoe-investigation-tab" aria-controls="gumshoe-investigation-view" aria-selected="false" tabindex="-1">Investigation</button>
     <button type="button" role="tab" id="gumshoe-connections-tab" aria-controls="gumshoe-connections-view" aria-selected="false" tabindex="-1">Connections</button>
     <button type="button" role="tab" id="gumshoe-claims-tab" aria-controls="gumshoe-claims-view" aria-selected="false" tabindex="-1">Claims</button>
     <button type="button" role="tab" id="gumshoe-briefings-tab" aria-controls="gumshoe-briefings-view" aria-selected="false" tabindex="-1">Briefings</button>
   </div>
+  <section id="gumshoe-history-view" role="tabpanel" aria-labelledby="gumshoe-history-tab" hidden></section>
   <section id="gumshoe-briefings-view" role="tabpanel" aria-labelledby="gumshoe-briefings-tab" hidden></section>
   <section id="gumshoe-evidence-view" role="tabpanel" aria-labelledby="gumshoe-evidence-tab" hidden>
       <label>Context <select name="gumshoe-scope"><option value="selected">Attached evidence (or board selection)</option><option value="board">This board</option><option value="case">All case evidence</option></select></label>

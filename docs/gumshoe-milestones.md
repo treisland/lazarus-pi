@@ -32,11 +32,15 @@ The contextual action opens Chat and focuses the question field. It preserves th
 
 ## Revisit a chat
 
-Open **Chat history** in Watson to search the current case’s conversations. Choose **New chat** for a separate conversation. Use a chat’s menu to rename it, move it to **Archived**, restore it, or delete it after confirming.
+Open the **Chat History** tab in Watson to search the current case’s conversations. Hover over an icon or focus it with the keyboard to see its label. Choose **New chat** for a separate conversation. Use a chat’s menu to rename it, move it to **Archived**, restore it, or delete it after confirming.
 
 When you reopen a chat, its answers keep their original citations and capture references where available. Review the composer’s current context before continuing. Saved chats are stored in the case and included in full case backups. Deleting a chat leaves any evidence, notes, and sources you already saved to the case.
 
 If this device has chat history from an earlier version of Lazarus PI, **Import previous chats** lets you bring it into the current case.
+
+## Generate a briefing
+
+Choose **Generate briefing** on a Watson answer and review the selected model before choosing **Generate draft**. Watson sends the question, answer, and cited excerpts in a second request to structure the slides and write separate narration. Review the draft against its original citations before choosing **Save briefing**. **Play briefing** gives you a quick walkthrough from the existing answer.
 
 ## Speak replies
 

@@ -84,8 +84,45 @@
 #gumshoe-panel [data-source-drop] small { display: block; margin-block: 4px; }
 #gumshoe-panel [data-attachments-list] { display: flex; flex-wrap: wrap; gap: 4px; }
 #gumshoe-panel .gumshoe-attachment { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 8px; }
-#gumshoe-panel .gumshoe-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 5px; }
+#gumshoe-panel .gumshoe-tabs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; border-bottom: 1px solid var(--border); padding-bottom: 5px; }
 #gumshoe-panel .gumshoe-tabs [aria-selected=true] { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+#gumshoe-panel .gumshoe-tabs button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 34px;
+  padding-inline: 4px;
+}
+#gumshoe-panel .gumshoe-tabs .outline-icon { width: 18px; height: 18px; flex: none; }
+.gumshoe-tab-label { display: none; }
+.gumshoe-tab-tooltip {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  width: max-content;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  pointer-events: none;
+}
+.gumshoe-tabs button:first-child .gumshoe-tab-tooltip { inset-inline-start: 0; translate: none; }
+.gumshoe-tabs button:last-child .gumshoe-tab-tooltip { inset-inline-start: auto; inset-inline-end: 0; translate: none; }
+.gumshoe-tabs button:is(:hover, :focus-visible) .gumshoe-tab-tooltip { display: block; }
+#gumshoe-panel .gumshoe-view-title { font-size: 1em; overflow-wrap: anywhere; }
+#gumshoe-panel { container-type: inline-size; }
+@container (min-width: 700px) {
+  #gumshoe-panel .gumshoe-tabs { grid-template-columns: repeat(7, minmax(0, auto)); }
+  .gumshoe-tab-label { display: inline; }
+  .gumshoe-tabs button:is(:hover, :focus-visible) .gumshoe-tab-tooltip { display: none; }
+}
 #gumshoe-panel #gumshoe-claims-view { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 #gumshoe-panel [data-gumshoe-settings] { width: min(480px, calc(100vw - 32px)); max-height: 85vh; overflow-y: auto; }
 #gumshoe-panel [data-gumshoe-settings] .gumshoe-settings { max-height: none; margin-block-start: 12px; }
@@ -124,8 +161,6 @@
 #gumshoe-panel audio { max-width: 100%; }
 #gumshoe-panel .gumshoe-voice-actions p:empty { display: none; }
 
-#gumshoe-panel .gumshoe-tabs { display: grid; grid-template-columns: auto auto auto auto; gap: 4px; }
-#gumshoe-panel .gumshoe-tabs button { min-width: 0; padding-inline: 5px; overflow-wrap: anywhere; }
 #gumshoe-panel [role=tabpanel] { min-height: 0; overflow-y: auto; flex: 1 1 auto; }
 #gumshoe-panel [data-response-color] { width: 52px !important; min-height: 34px; }
 .gumshoe-link-modes { display: flex; gap: 6px; }
@@ -154,7 +189,6 @@
   #gumshoe-panel .gumshoe-stages li[data-state=active],
   #gumshoe-panel .gumshoe-review-running [data-link-status] { animation:none; }
 }
-#gumshoe-panel .gumshoe-tabs { grid-template-columns: repeat(6, minmax(0, auto)); }
 
 #gumshoe-panel .gumshoe-setting-tabs { flex-wrap:wrap; }
 #gumshoe-panel [data-provider-status-list] { list-style:none; padding:0; margin:0 0 12px; display:grid; gap:4px; }

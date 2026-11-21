@@ -94,9 +94,7 @@ async function ask(question, answer, notes = currentNotes) {
 
 async function openHistory() {
   const history = panel.locator('.watson-chat-history');
-  const toggle = history.getByRole('button', { name: 'Chat history', exact: true });
-  await toggle.waitFor();
-  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+  await panel.getByRole('tab', { name: 'Chat History', exact: true }).click();
   await history.getByRole('searchbox', { name: 'Search chats', exact: true }).waitFor();
   return history;
 }
@@ -116,6 +114,22 @@ try {
   await launch();
   await openCase(firstPath, first.title);
   await openWatson();
+  const chatTab = panel.getByRole('tab', { name: 'Chat', exact: true });
+  const historyTab = panel.getByRole('tab', { name: 'Chat History', exact: true });
+  const draftQuestion = panel.getByLabel('Research question');
+  const draftNotes = panel.locator('[name=gumshoe-notes]');
+  await draftQuestion.fill('Unsent question');
+  await draftNotes.evaluate(input => { input.value = 'Unsent evidence'; });
+  await chatTab.focus();
+  await chatTab.press('ArrowRight');
+  assert.equal(await historyTab.getAttribute('aria-selected'), 'true');
+  assert.equal(await historyTab.locator('.gumshoe-tab-tooltip').isVisible(), true);
+  assert.equal(await draftQuestion.isVisible(), false);
+  await historyTab.press('ArrowLeft');
+  assert.equal(await draftQuestion.inputValue(), 'Unsent question');
+  assert.equal(await draftNotes.inputValue(), 'Unsent evidence');
+  assert.equal(await panel.locator('.watson-chat-history').isVisible(), false);
+  await draftNotes.evaluate(input => { input.value = ''; });
   await ask(firstQuestion, savedAnswer, privateNotes);
   let history = await openHistory();
   await chatTitle(history, firstQuestion).waitFor();
@@ -125,6 +139,7 @@ try {
   await renameDialog.getByRole('button', { name: 'Save name', exact: true }).click();
   await chatTitle(history, renamed).waitFor();
   await history.getByRole('button', { name: 'New chat', exact: true }).click();
+  assert.equal(await chatTab.getAttribute('aria-selected'), 'true');
   assert.equal(await panel.locator('[data-conversation]').getByText(savedAnswer, { exact: true }).count(), 0);
   await ask(secondQuestion, 'The witness made a separate note.');
   assert.equal(await panel.locator('[data-conversation]').getByText(savedAnswer, { exact: true }).count(), 0);
@@ -225,6 +240,7 @@ try {
   await page.waitForFunction(() => !document.querySelector('[data-gumshoe-mode=chat]').disabled);
   assert.equal(await app.evaluate(() => globalThis.chatCancellations), 1);
   assert.equal(await conversation.getByText(lateReply).count(), 0);
+  history = await openHistory();
   await chatTitle(history, renamed).click();
   assert.equal(await conversation.getByText(pendingQuestion).count(), 0);
   assert.equal(await conversation.getByText(lateReply).count(), 0);

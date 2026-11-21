@@ -22,17 +22,7 @@ export function mountWatsonChatHistory({ getChats, onNew, onOpen, onRename, onAr
   history.setAttribute('aria-label', 'Watson chat history');
   const content = make('div', undefined, 'watson-chat-history-content');
   content.id = 'watson-chat-history-content';
-  const toggle = button('', () => {
-    explicitExpansion = content.hidden;
-    expand(explicitExpansion);
-    if (explicitExpansion) search.focus();
-  }, 'watson-chat-history-toggle');
-  toggle.setAttribute('aria-controls', content.id);
-  toggle.setAttribute('aria-label', 'Chat history');
-  const toggleLabel = make('span', 'Chat history');
-  toggle.append(toggleLabel);
   const header = make('header', undefined, 'watson-chat-history-header');
-  const heading = make('h3', 'Chat history', 'watson-chat-history-heading');
   const newChat = button('New chat', () => run(async () => {
     const owner = scope;
     await onNew();
@@ -41,7 +31,7 @@ export function mountWatsonChatHistory({ getChats, onNew, onOpen, onRename, onAr
     search.value = '';
     paint();
   }));
-  header.append(heading, newChat);
+  header.append(newChat);
   const search = make('input');
   search.type = 'search';
   search.placeholder = 'Search chats';
@@ -60,7 +50,7 @@ export function mountWatsonChatHistory({ getChats, onNew, onOpen, onRename, onAr
   const legacy = button('Import previous chats', () => confirm(null, 'import'), 'watson-chat-import');
   legacy.hidden = true;
   content.append(header, search, views, list, legacy);
-  history.append(toggle, content, status);
+  history.append(content, status);
 
   const menu = make('div', undefined, 'watson-chat-actions');
   menu.setAttribute('popover', 'auto');
@@ -71,27 +61,7 @@ export function mountWatsonChatHistory({ getChats, onNew, onOpen, onRename, onAr
   confirmation.id = 'watson-chat-confirmation';
   confirmation.setAttribute('aria-labelledby', 'watson-chat-confirmation-title');
   document.body.append(confirmation);
-  let activeId = null, archive = false, menuOwner = null, explicitExpansion = null, scope = 0;
-  let observedWorkspace = null;
-  const resize = new ResizeObserver(([entry]) => {
-    const wide = entry.contentRect.width >= 640;
-    history.dataset.wide = String(wide);
-    expand(explicitExpansion ?? wide);
-  });
-
-  function expand(open) {
-    content.hidden = !open;
-    toggle.setAttribute('aria-expanded', String(open));
-    history.dataset.expanded = String(open);
-    updateToggleTitle();
-  }
-
-  function updateToggleTitle() {
-    const current = activeId ? getChats().find(chat => chat.id === activeId) : null;
-    toggleLabel.textContent = content.hidden && current ? 'Chat history · ' + current.title : 'Chat history';
-  }
-  expand(false);
-
+  let activeId = null, archive = false, menuOwner = null, scope = 0;
   async function run(action) {
     const owner = scope;
     status.textContent = '';
@@ -253,21 +223,12 @@ export function mountWatsonChatHistory({ getChats, onNew, onOpen, onRename, onAr
 
   function render(currentId) {
     activeId = currentId;
-    updateToggleTitle();
-    const workspace = history.parentElement;
-    if (workspace && observedWorkspace !== workspace) {
-      resize.disconnect();
-      observedWorkspace = workspace;
-      resize.observe(workspace);
-    }
     paint();
   }
 
   function reset() {
     scope++;
     activeId = null;
-    explicitExpansion = null;
-    expand(history.dataset.wide === 'true');
     archive = false;
     search.value = '';
     status.textContent = '';

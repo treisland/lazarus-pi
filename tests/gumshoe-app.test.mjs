@@ -15,16 +15,30 @@ const expect = locator => ({
   not: { toContainText: value => locator.filter({ hasText: value }).waitFor({ state: 'detached' }) },
 });
 let failConnection = false, noLinkChanges = false, interruptReply = false;
+let ollamaModelRequests = 0;
 const chatPrompts = [];
 const quote = 'The update first became available on November 10, 2026.';
 const server = createServer(async (request, response) => {
   response.setHeader('Content-Type', 'application/json');
-  if (request.url === '/api/tags') return response.end(JSON.stringify({ models: [{ name: 'gumshoe-test' }] }));
+  if (request.url === '/api/tags') {
+    ollamaModelRequests++;
+    return response.end(JSON.stringify({ models: [{ name: 'gumshoe-test' }] }));
+  }
   if (request.url !== '/api/chat') { response.statusCode = 404; return response.end('{}'); }
   const chunks = [];
   for await (const chunk of request) chunks.push(chunk);
   const payload = JSON.parse(Buffer.concat(chunks));
   const fields = payload.format.properties;
+  if (fields.slides) {
+    const input = JSON.parse(payload.messages[1].content);
+    assert(input.citations.some(citation => citation.quote === quote));
+    const slides = [
+      { headline: 'Availability overview', context: '', narration: 'Here is what the advisory confirms.', citationIndex: null },
+      { headline: 'Availability date confirmed', context: 'The advisory identifies November 10.', narration: 'The advisory says the update became available on November tenth.', citationIndex: 0 },
+      { headline: 'Check the advisory', context: '', narration: 'Consult the source to verify the date.', citationIndex: null },
+    ];
+    return response.end(JSON.stringify({ message: { content: JSON.stringify({ slides }) } }));
+  }
   if (fields.links) {
     if (noLinkChanges) return response.end(JSON.stringify({message:{content:JSON.stringify({links:[]})}}));
     const { candidates } = JSON.parse(payload.messages.at(-1).content);
@@ -175,6 +189,7 @@ try {
   await panel.getByRole('tab', { name: 'Chat', exact: true }).click();
   await panel.getByRole('button', { name: 'Connect a model' }).click();
   await panel.getByRole('list', { name: 'Model provider status' }).getByText('Ollama').waitFor();
+  assert.equal(await panel.locator('[data-model-status]').isHidden(), true);
   await panel.getByRole('button', { name: 'Done' }).click();
   await panel.getByRole('tab', {name:'Evidence', exact:true}).click();
   await panel.locator('[data-source-drop]').evaluate(target => {
@@ -214,11 +229,14 @@ try {
   await panel.getByRole('button', { name: 'Watson settings' }).click();
   await panel.locator('[name=gumshoe-settings-provider]').selectOption('ollama');
   await panel.getByLabel('Ollama port').fill(String(server.address().port));
+  assert.equal(await panel.locator('[data-model-status]').isHidden(), true);
   await panel.getByRole('button', { name: 'Refresh installed models' }).click();
   await expect(panel.locator('[data-model-status]')).toContainText('1 installed models');
   assert.equal(await panel.getByLabel('Chat model').inputValue(), 'gumshoe-test');
   await panel.getByRole('button', { name: 'Save connection' }).click();
   await expect(panel.locator('[data-connection-status]')).toHaveText('Connection saved.');
+  assert.equal(await panel.locator('[data-model-status]').isHidden(), true);
+  assert.equal(ollamaModelRequests, 1);
   await panel.getByRole('button', { name: 'Test connection' }).click();
   await expect(panel.locator('[data-connection-status]')).toHaveText('Testing gumshoe-test');
   await expect(panel.getByRole('button', { name: 'Test connection' })).toBeDisabled();
@@ -336,8 +354,14 @@ try {
   const spoken = await app.evaluate(() => global.voiceFixture.requests.at(-1));
   assert.match(spoken, /Available: Nov 10/);
   assert.doesNotMatch(spoken, /<img|\|/);
-  await voiceAnswer.getByRole('button', { name: 'Play briefing' }).click();
-  await briefingPlayer.getByRole('button', { name: 'Save briefing', exact: true }).click();
+  await voiceAnswer.getByRole('button', { name: 'Generate briefing', exact: true }).click();
+  await voiceAnswer.getByText(/Send this question, answer, and .* to Ollama/).waitFor();
+  await voiceAnswer.getByRole('button', { name: 'Generate draft', exact: true }).click();
+  const generated = voiceAnswer.getByRole('region', { name: 'Watson briefing' });
+  await generated.getByText('Availability overview', { exact: true }).waitFor();
+  await generated.getByRole('button', { name: 'Next', exact: true }).click();
+  await generated.getByText(quote, { exact: true }).waitFor();
+  await generated.getByRole('button', { name: 'Save briefing', exact: true }).click();
   const library = panel.getByRole('tabpanel', { name: 'Briefings' });
   await library.getByRole('heading', { name: 'When was the update available?' }).waitFor();
   await library.getByRole('button', { name: 'Rename', exact: true }).click();
@@ -353,7 +377,7 @@ try {
   await panel.getByRole('tab', { name: 'Briefings', exact: true }).click();
   await library.getByRole('button', { name: 'Next', exact: true }).click();
   await library.getByRole('region', { name: 'Watson briefing' })
-    .getByText('The advisory gives an availability date.', { exact: true }).waitFor();
+    .getByText('Availability date confirmed', { exact: true }).waitFor();
   await panel.getByRole('tab', { name: 'Chat', exact: true }).click();
   await panel.getByText('Continuing conversation').waitFor();
   await panel.getByRole('button', { name: 'Explain the date' }).click();
@@ -479,8 +503,8 @@ try {
   await panel.getByRole('button', { name: 'Draft claims' }).click();
   await panel.getByRole('tabpanel', { name: 'Claims' }).waitFor();
   await panel.getByRole('heading', { name: 'Availability preceded discovery' }).waitFor();
-  await panel.getByRole('tab', { name: 'Chat' }).click();
-  await panel.getByRole('tabpanel', { name: 'Chat' }).waitFor();
+  await panel.getByRole('tab', { name: 'Chat', exact: true }).click();
+  await panel.getByRole('tabpanel', { name: 'Chat', exact: true }).waitFor();
   await panel.getByRole('tab', { name: 'Claims' }).click();
   await panel.getByRole('heading', { name: 'Availability preceded discovery' }).waitFor();
   const unverifiedProposal = panel.locator('.gumshoe-draft').filter({ hasText: 'Discovery may have happened earlier' });
@@ -506,7 +530,7 @@ try {
   await page.keyboard.press('Control+z');
   await expect(page.locator('#cards-layer')).not.toContainText('Acme update available');
   await page.getByRole('button', { name: 'Watson', exact: true }).click();
-  await panel.getByRole('tab', { name: 'Chat' }).click();
+  await panel.getByRole('tab', { name: 'Chat', exact: true }).click();
   await panel.getByText('Examples', { exact: true }).click();
   await panel.getByRole('button', { name: 'Find people in evidence' }).click();
   await panel.getByRole('button', { name: 'Review results' }).click();
@@ -585,7 +609,8 @@ try {
   const { path: projectPath } = JSON.parse(await readFile(path.join(profile, 'last-draft.json'), 'utf8'));
   const savedProject = JSON.parse(await readFile(path.join(projectPath, 'project.json'), 'utf8'));
   assert.deepEqual(savedProject.briefings.map(item => item.title), ['Availability briefing']);
-  assert.equal(savedProject.briefings[0].cards[1].text, 'The advisory gives an availability date.');
+  assert.equal(savedProject.briefings[0].cards[1].text, 'Availability date confirmed');
+  assert.equal(savedProject.briefings[0].cards[1].narration, 'The advisory says the update became available on November tenth.');
   assert.equal(savedProject.briefings[0].citations[0].quote, quote);
   const briefing = savedProject.notes.find(note => note.title === 'Watson briefing · AI-generated audio');
   assert.equal(briefing.text, spoken);
