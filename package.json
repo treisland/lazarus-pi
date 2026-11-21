@@ -23,7 +23,7 @@
     "test:menu": "node tests/card-menu.test.mjs",
     "test:foundations": "node tests/foundations.test.mjs",
     "test:media": "node tests/media-regressions.test.mjs",
-    "test:tags": "node --test tests/tags.test.mjs && node tests/tags-ui.test.mjs",
+    "test:tags": "node --test tests/tags.test.mjs tests/record-fields.test.mjs && node tests/tags-ui.test.mjs && node tests/card-tags-app.test.mjs && node tests/record-fields-app.test.mjs",
     "test:connectors": "node --test tests/connectors.test.mjs && node tests/connectors-app.test.mjs && node tests/connection-interaction-app.test.mjs",
     "test:watches": "node --test tests/research-watches.test.mjs && node tests/research-watches-app.test.mjs",
     "test:audio": "node --test tests/audio.test.mjs && node tests/audio-ui.test.mjs",

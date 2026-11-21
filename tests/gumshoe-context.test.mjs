@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gumshoeContext, gumshoeRequestLinks } from '../src/gumshoe-context.mjs';
+import { addEvidence, blankProject, card, reuseEvidence, validateProject } from '../src/core.mjs';
+import { connectionModelInput, gumshoeConnectionContext } from '../src/gumshoe-connections-board.mjs';
+import { createFieldOption, createRecordField, setRecordField, setRecordReviewStatus } from '../src/record-fields.mjs';
+import { assignCardTags, assignSourceTags, assignTags, createCardTag, createTag } from '../src/tags.mjs';
 
 test('selected cards provide linked and cited URLs even without evidence text', () => {
   const project = {
@@ -73,4 +77,57 @@ test('named attachments survive context shaping and keep their change identity i
   project.evidence[0].citations[0].locator = 'Revised section';
   assert.notDeepEqual(gumshoeContext(context, 'selected', ['Card 0', 'Card 1'], options).attachments, attached.attachments);
   assert.equal(gumshoeContext(context, 'case', [], options).sources.length, 12);
+});
+
+test('Watson context uses evidence text and citations without sending case or placement labels', () => {
+  const project = blankProject();
+  const firstBoard = project.boards[0].id;
+  project.boards.push({ id: 'second-board', title: 'Second board', folderId: null });
+  const record = card();
+  record.title = 'Witness account';
+  record.text = 'A witness reported a service interruption.';
+  record.citations = [{ sourceId: 'source', locator: 'Paragraph 1' }];
+  project.sources.push({ id: 'source', kind: 'reference', title: 'Source record', date: '', url: '',
+    description: 'Captured 2026-11-20\n\nThe original source discussed interruptions.', gumshoeVersion: 'saved-source' });
+  record.tags = 'case-label-canary';
+  const placement = addEvidence(project, record, firstBoard);
+  const reused = reuseEvidence(project, placement.evidenceId, 'second-board');
+  const caseTag = createTag(project, 'case-tag-canary');
+  const firstTag = createCardTag(project, 'first-board-tag-canary');
+  const secondTag = createCardTag(project, 'second-board-tag-canary');
+  const sourceField = createRecordField(project, { name: 'source-field-canary', scope: 'source', mode: 'single' });
+  const evidenceField = createRecordField(project, { name: 'evidence-field-canary', scope: 'note', mode: 'single' });
+  const sourceOption = createFieldOption(project, sourceField.id, 'source-option-canary');
+  const evidenceOption = createFieldOption(project, evidenceField.id, 'evidence-option-canary');
+  assignSourceTags(project, ['source'], caseTag.id);
+  assignTags(project, [placement.evidenceId], caseTag.id);
+  assignCardTags(project, [placement.id], firstTag.id);
+  assignCardTags(project, [reused.id], secondTag.id);
+  setRecordField(project, 'source', 'source', sourceField.id, [sourceOption.id]);
+  setRecordField(project, 'evidence', placement.evidenceId, evidenceField.id, [evidenceOption.id]);
+  setRecordReviewStatus(project, 'source', 'source', 'reviewed');
+  setRecordReviewStatus(project, 'evidence', placement.evidenceId, 'reviewed');
+  const supporting = addEvidence(project, { ...card(), title: 'Log entry', text: 'The log reports supporting records.' }, firstBoard);
+  validateProject(project);
+  const metadataIds = [caseTag, firstTag, secondTag, sourceField, evidenceField, sourceOption, evidenceOption].map(item => item.id);
+  const first = { project, boardId: firstBoard, selection: [placement.id], selectedKind: 'card' };
+  const second = { ...first, boardId: 'second-board', selection: [reused.id] };
+  const selected = context => gumshoeContext(context, 'selected', [placement.evidenceId], { explicitContext: true });
+  assert.deepEqual(selected(first), selected(second));
+  assert.equal(selected(first).sources[0].text, record.text);
+  assert.match(selected(first).sources[0].references, /Paragraph 1/);
+  assert.equal(gumshoeContext(first, 'case').sources.find(source => source.projectSourceId === 'source').text,
+    'The original source discussed interruptions.');
+  for (const scope of ['selected', 'board', 'case']) {
+    const context = gumshoeContext(first, scope, [placement.evidenceId], { explicitContext: true });
+    const payload = JSON.stringify(context);
+    assert.doesNotMatch(payload, /canary|reviewStatus|fieldValues|tagIds/i);
+    assert.equal(metadataIds.some(id => payload.includes(id)), false);
+  }
+  const links = gumshoeConnectionContext({ ...first, selection: [placement.id, supporting.id] }, 'new', false);
+  const connectionInput = connectionModelInput(links);
+  assert.match(connectionInput.origin, /service interruption/);
+  assert.match(connectionInput.candidates[0].text, /supporting records/);
+  assert.doesNotMatch(JSON.stringify(connectionInput), /canary|reviewStatus|fieldValues|tagIds/i);
+  assert.equal(metadataIds.some(id => JSON.stringify(connectionInput).includes(id)), false);
 });

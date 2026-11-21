@@ -33,6 +33,10 @@ Sources keeps up to eight distinct captures per link. This alpha offers individu
 
 In **Research → Review**, choose **Save to Sources** for the selected capture or transcript. Select **View source** in the confirmation to read that exact snapshot. The preview offers **Show in Sources** to select the saved record in the library. Select a passage and choose **Create cited evidence on current board** to place it as a cited card on the active board. [Research workspace](research-workspace.md#use-a-saved-capture-as-evidence)
 
+## Classify saved sources
+
+Source details support **Case tags**, source-specific custom fields such as **Provenance**, and an independent **Review status**. These describe the source record. Evidence cards created from that source have their own classifications. [Classifying evidence and sources](classifying-evidence.md)
+
 ## Acceptance criteria
 
 The checklist below is for maintainer acceptance. Automated coverage is recorded in the verification record; unchecked items do not mean the feature is absent.

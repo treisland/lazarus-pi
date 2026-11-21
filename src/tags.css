@@ -3,3 +3,11 @@
 .tag-legacy{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;max-height:150px;overflow:auto}
 
 .evidence-card .tag-chips{flex-wrap:nowrap;max-height:none}.evidence-card .tag-chip{min-width:0;flex:0 1 auto}.evidence-card .tag-overflow{flex:none}
+.tag-chip-local{border-style:dashed}
+.tag-chip-local::before{border-radius:1px}
+.tag-editor [data-card-tag-entry]{min-width:0}
+.tag-manager-scopes{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.tag-manager-scopes>[aria-pressed=true]{box-shadow:inset 0 -2px var(--accent);border-color:var(--accent)}
+.tag-filter-chip{display:inline-flex;align-items:center;gap:4px}
+.source-record-filters:empty,.source-library-filters label[hidden]{display:none}
+.source-library-filters label:has(>select){display:inline-flex;align-items:center;gap:6px}

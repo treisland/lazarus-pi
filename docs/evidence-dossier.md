@@ -42,3 +42,7 @@ Generated with the built-in imagegen tool. Prompt: a high-fidelity True Holmes d
 Use **Edit** beside the Title field, or double-click the title on the board. The field selects its current text for replacement. Press Enter to finish; switching tabs or selecting another card also commits the edit. Card title changes update canonical evidence, retain placement styling and support Undo/Redo.
 
 The board recognizes a title double-click before taking drag capture, which otherwise retargets native double-click events to the canvas.
+
+## Tags and classification
+
+Use **Case tags** in Details to classify the shared evidence record and **Tags on this card** for a single placement. **Review status** marks whether you have checked a record. **Evidence state** continues to describe the evidence itself. [Classifying evidence and sources](classifying-evidence.md)

@@ -24,6 +24,7 @@ import {presentationSettings,validatePresentation} from './presentation-model.mj
 import {presenterProjection,validatePresenterStep,validateStoryAppearance} from './presenter-card.mjs';
 import {validateBookmarks} from './bookmarks.mjs';
 import {initializeTags,validateTags} from './tags.mjs';
+import {validateRecordFields} from './record-fields.mjs';
 import {duplicateConnectorNetwork,projectConnections} from './connectors.mjs';
 import {validateResearch,researchState} from './research-watches.mjs';
 export const VERSION = 3;
@@ -40,10 +41,10 @@ export function card(type='note',x=100,y=100) {
 export function allCards(p){const index=new Map(p.evidence.map(e=>[e.id,e]));return p.cards.map(c=>({...index.get(c.evidenceId),...c}));}
 export function resolvedCard(p,placementId){const c=p.cards.find(c=>c.id===placementId);return c?{...p.evidence.find(e=>e.id===c.evidenceId),...c}:null;}
 export function evidenceFor(p,placementId){return p.evidence.find(e=>e.id===p.cards.find(c=>c.id===placementId)?.evidenceId);}
-export function addEvidenceRecord(p,c){const evidence={id:id()};for(const key of CONTENT_FIELDS)evidence[key]=clone(c[key]??(key==='attributes'?{}:key==='tagIds'?[]:null));p.evidence.push(evidence);return evidence;}
+export function addEvidenceRecord(p,c){const evidence={id:id()};for(const key of CONTENT_FIELDS)evidence[key]=clone(c[key]??(key==='attributes'?{}:key==='tagIds'?[]:null));for(const key of ['fieldValues','reviewStatus'])if(c[key]!==undefined)evidence[key]=clone(c[key]);p.evidence.push(evidence);return evidence;}
 export function addEvidence(p,c,boardId=p.boards[0].id){
  const evidence=addEvidenceRecord(p,c);
- const placement={id:c.id,evidenceId:evidence.id,boardId,x:c.x,y:c.y,width:c.width,height:c.height,sectionId:c.sectionId||null,...(c.mediaFit?{mediaFit:clone(c.mediaFit)}:{}),...(c.cardAppearance?{cardAppearance:clone(c.cardAppearance)}:{})};
+ const placement={id:c.id,evidenceId:evidence.id,boardId,x:c.x,y:c.y,width:c.width,height:c.height,sectionId:c.sectionId||null,...(c.mediaFit?{mediaFit:clone(c.mediaFit)}:{}),...(c.cardAppearance?{cardAppearance:clone(c.cardAppearance)}:{}),...(c.cardTagIds?{cardTagIds:[...c.cardTagIds]}:{})};
  p.cards.push(placement);return placement;
 }
 export function reuseEvidence(p,evidenceId,boardId,x=100,y=100){
@@ -119,7 +120,8 @@ export function validateProject(p,{legacy=false}={}) {
  }
  for(const j of p.junctions||[]){assert(j&&str(j.id,200)&&/^[a-zA-Z0-9_-]+$/.test(j.id)&&!all.has(j.id),'Invalid connection point identity.');all.add(j.id);assert(p.boards.some(b=>b.id===j.boardId)&&str(j.title,200)&&number(j.x,-100000,100000)&&number(j.y,-100000,100000),'Invalid connection point.');}
  validateClaims(p,all);validateBulkClaims(p,all);validateCardAppearances(p);validateConnectionSettings(p);validateNotes(p,all);validateBriefings(p,all);validateEvidenceAssociations(p);validateTags(p,all);validateAudioResearch(p);validateEvidenceOrganization(p);
- for(const item of [...(p.tags||[]),...(p.bookmarks||[]),...(p.research?.watches||[]),...(p.research?.findings||[])]){assert(item&&str(item.id,200)&&/^[a-zA-Z0-9_-]+$/.test(item.id)&&!all.has(item.id),'Invalid or duplicated registry identity.');all.add(item.id);}
+ for(const item of [...(p.tags||[]),...(p.cardTags||[]),...(p.bookmarks||[]),...(p.research?.watches||[]),...(p.research?.findings||[])]){assert(item&&str(item.id,200)&&/^[a-zA-Z0-9_-]+$/.test(item.id)&&!all.has(item.id),'Invalid or duplicated registry identity.');all.add(item.id);}
+ validateRecordFields(p,all);
  const cs=new Map(p.cards.map(x=>[x.id,x])),ss=new Set(p.sources.map(x=>x.id)),sections=new Map(p.sections.map(x=>[x.id,x])),chs=new Set(p.chapters.map(x=>x.id)),boards=new Set(p.boards.map(x=>x.id)),evs=new Set(p.evidence.map(e=>e.id)),folders=new Map(p.folders.map(x=>[x.id,x]));
  const cites=arr=>{assert(Array.isArray(arr)&&arr.length<=100,'Invalid citations.');for(const c of arr){assert(c&&ss.has(c.sourceId)&&str(c.locator,2000),'Invalid citation.');if(c.captureVersion!==undefined)assert(typeof c.captureVersion==='string'&&/^[a-f0-9]{64}$/.test(c.captureVersion),'Invalid citation capture version.');if(c.page!==undefined)assert(Number.isInteger(c.page)&&c.page>0&&c.page<=10000,'Invalid citation page.');if(c.start!==undefined)assert(number(c.start,0,1e7)&&number(c.end,c.start,1e7),'Invalid citation time range.');}};
  for(const b of p.boards){assert(str(b.title,200)&&(!b.folderId||folders.has(b.folderId)),'Invalid board.');validateBoardLayout(b);validateBoardOptimization(b);}
@@ -141,7 +143,7 @@ export function validateProject(p,{legacy=false}={}) {
  for(const c of p.cards){
  validateMediaFit(c.mediaFit);
  if(c.stackOrder!==undefined)assert(Number.isInteger(c.stackOrder)&&number(c.stackOrder,0,5000),'Invalid card stacking order.');
- assert(Object.keys(c).every(k=>['id','evidenceId','boardId','x','y','width','height','sectionId','mediaFit','cardAppearance','stackOrder'].includes(k)),'Placement contains evidence content.');
+ assert(Object.keys(c).every(k=>['id','evidenceId','boardId','x','y','width','height','sectionId','mediaFit','cardAppearance','stackOrder','cardTagIds'].includes(k)),'Placement contains evidence content.');
  assert(evs.has(c.evidenceId)&&boards.has(c.boardId),'Missing evidence or board.');
  assert(number(c.x,-100000,100000)&&number(c.y,-100000,100000)&&number(c.width,160,1200)&&number(c.height,120,1200),'Invalid card geometry.');
  assert(!c.sectionId||(sections.has(c.sectionId)&&sections.get(c.sectionId).boardId===c.boardId),'Missing section.');

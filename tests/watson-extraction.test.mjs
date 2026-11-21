@@ -8,6 +8,7 @@ test('source extraction only promotes reviewed, verified passages and optionally
   const sourceId = crypto.randomUUID();
   project.sources.push({id: sourceId,title:'Field notes',kind:'reference',description:'',date:'2025-01-18',url:''});
   const existing = addEvidenceRecord(project, {...card('person'),title:'Eleanor Byrne'});
+  existing.reviewStatus = 'reviewed';
   const passage = 'Eleanor Byrne said, “Keep the lights on.” A meeting in River Park was expected around 2025-01-22.';
   const snapshot = {sourceId,private:false,text:passage,page:2, captureVersion:'a'.repeat(64),publicationDate:'2025-01-18'};
   const proposal = (kind,title,quote,date) => {
@@ -22,6 +23,11 @@ test('source extraction only promotes reviewed, verified passages and optionally
   ];
   const boardId=project.boards[0].id;
   assert.deepEqual(promoteSourceExtraction(project,snapshot,items,{boardId}),{added:3,linked:1,placed:0});
+  for (const evidence of project.evidence) {
+    assert.equal(evidence.reviewStatus ?? 'unreviewed', evidence.id === existing.id ? 'reviewed' : 'unreviewed');
+    assert.deepEqual(evidence.tagIds, []);
+    assert.deepEqual(evidence.fieldValues ?? {}, {});
+  }
   assert.equal(project.evidence.find(item=>item.type==='event').attributes.datePrecision,'approximate');
   assert.equal(project.evidence.find(item=>item.type==='quote').text,'Keep the lights on.');
   assert.equal(project.evidence.find(item=>item.attributes.entityKind==='location').title,'River Park');

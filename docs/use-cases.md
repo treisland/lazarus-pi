@@ -20,6 +20,8 @@ For a saved capture, transcript, local text file, or PDF page, choose **Extract 
 
 Try comparing the competing relationships in the Harbor sample, then inspect the citations for a disputed claim. [Timeline and relationships](timeline-and-relationship-workspaces.md) · [Notebook and voice notes](notebook-and-voice-notes.md)
 
+To organize the case during review, tag an evidence record across its boards, tag a single card for a board-specific task, or filter by a field such as **Investigation role**. [Classifying evidence and sources](classifying-evidence.md)
+
 ## Ask Watson to review evidence
 
 1. Open **Settings** from Case Desk or **Case → Settings…** from the editor. Turn on **Enable Watson AI**, then open **Watson configuration… → Connections**.
