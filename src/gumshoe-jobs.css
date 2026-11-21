@@ -160,3 +160,22 @@
 
 .watson-job-menu > div { inset-inline-end: 0; }
 .watson-job-menu .label-with-icon { justify-content: start; }
+
+.research-recent-searches ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: .5rem;
+  max-height: 16rem;
+  overflow: auto;
+}
+.research-recent-searches li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  padding: .35rem .5rem;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.research-recent-searches small { flex-grow: 1; }

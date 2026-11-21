@@ -18,6 +18,18 @@ const validSearchRun = search => search && ['matches', 'newLinks', 'updated', 'u
   && (search.freshness === undefined || ['any', 'hour', 'day', 'week'].includes(search.freshness))
   && Array.isArray(search.retryURLs) && search.retryURLs.length <= 20 && search.retryURLs.every(validPublicURL);
 const check = (condition, message) => { if (!condition) throw new Error(message); };
+const discoveryDomain = /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i;
+
+export function isDiscoveryDomain(value) {
+  return text(value, 200) && discoveryDomain.test(value);
+}
+
+export function rememberResearchSearch(project, config) {
+  const state = jobsState(project);
+  const keys = ['query', 'domain', 'backend', 'mode', 'freshness', 'limit'];
+  state.searchHistory = [config, ...(state.searchHistory || []).filter(entry =>
+    !keys.every(key => entry[key] === config[key]))].slice(0, 20);
+}
 
 export function jobsState(project) {
   return project.gumshoeJobs ??= { version: 1, jobs: [] };
@@ -85,7 +97,7 @@ function validateJob(job) {
       && (item.captureAt === undefined || date(item.captureAt))))), 'Invalid run review references.');
   check(job.task !== 'web' || job.discovery, 'Enter a web search query and approved domain.');
   check(job.discovery == null || (text(job.discovery.query, 300) && job.discovery.query.trim() && text(job.discovery.domain, 200)
-    && /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(job.discovery.domain)
+    && isDiscoveryDomain(job.discovery.domain)
     && ['brave', 'firecrawl', 'model'].includes(job.discovery.backend || 'brave')
     && Number.isInteger(job.discovery.limit) && job.discovery.limit >= 1 && job.discovery.limit <= 20
     && ['web', 'news'].includes(job.discovery.mode ?? 'web')
@@ -141,6 +153,14 @@ export function validateJobs(project) {
   const state = project.gumshoeJobs;
   if (state === undefined) return;
   check(state.version === 1 && Array.isArray(state.jobs) && state.jobs.length <= 100, 'Invalid Watson Jobs workspace.');
+  check(state.searchHistory === undefined || (Array.isArray(state.searchHistory) && state.searchHistory.length <= 20
+    && state.searchHistory.every(entry => entry && text(entry.query, 300) && entry.query.trim()
+      && (entry.domain === '' || isDiscoveryDomain(entry.domain))
+      && ['brave', 'firecrawl'].includes(entry.backend) && ['web', 'news'].includes(entry.mode)
+      && ['any', 'hour', 'day', 'week'].includes(entry.freshness)
+      && (entry.mode !== 'news' || entry.backend === 'brave')
+      && (entry.freshness !== 'hour' || entry.backend === 'firecrawl')
+      && Number.isInteger(entry.limit) && entry.limit >= 1 && entry.limit <= 20)), 'Invalid Research search history.');
   const ids = new Set();
   for (const job of state.jobs) {
     validateJob(job);

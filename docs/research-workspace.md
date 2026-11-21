@@ -12,6 +12,8 @@ From **Case → Settings…**, choose **Research provider settings…**. Select 
 2. Select **Save to Sources** to keep the result link in the case. In the result’s **More actions** menu, select **Add to an existing job…** to use the URL in a saved job or **Include in new job** to start a capture job from selected results.
 3. Choose **Monitor this search** to rerun the query on a schedule. Enter the approved domain, check the interval, and choose **Save job**. The case must be open for scheduled checks to run.
 
+Open **Recent searches** to revisit up to 20 searches stored with the case. Choose **Run again** to repeat the search with its original filters or **Save as job** to set up a monitor directly. An interactive search can cover any domain. A scheduled job needs an approved domain, such as `example.com`.
+
 ## Run and manage jobs
 
 In **Research → Jobs**, select a job to see its latest outcome, issues, and earlier runs. Use **Run now** for a manual check. Scheduled jobs can be paused and resumed from the list.
