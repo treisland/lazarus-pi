@@ -7,6 +7,7 @@ p.boards[0].connectionLegend=[{name:'Supports',color:'#247665',style:'clean'}];
 const a=card('image',80,100);a.title='Warehouse photograph';a.color='#f2e0ae';a.width=380;a.height=330;a.sourceId=source.id;a.text='Original description';a.citations=[{sourceId:source.id,locator:'Original photograph'}];addEvidence(p,a,board);const b=card('note',260,190);b.title='Witness account';b.color='#c7ddeb';b.height=330;b.text='An account from the dock';addEvidence(p,b,board);const c=card('note',800,130);c.title='Station record';addEvidence(p,c,board);const other={id:crypto.randomUUID(),title:'Other board',folderId:null};p.boards.push(other);reuseEvidence(p,p.cards[0].evidenceId,other.id);const link=newConnection(board,a.id,c.id);link.label='supports';link.fromDetail={x:.2,y:.4};p.connections.push(link);p.cards[0].mediaFit={mode:'fill',x:.1,y:.7};p.views.push({id:crypto.randomUUID(),boardId:board,chapterId:p.chapters[0].id,title:'Saved stack',cardIds:[a.id,b.id,c.id],notes:'',reveal:false});captureView(p,p.views[0]);p.bookmarks=[{id:crypto.randomUUID(),title:'Dock bookmark',boardId:board,viewport:{x:60,y:80,zoom:.8},cardId:b.id}];const localSection={id:crypto.randomUUID(),boardId:board,title:'Dock interviews',x:1100,y:300,width:500,height:300,collapsed:false};
 const remoteSection={...localSection,id:crypto.randomUUID(),boardId:other.id,collapsed:true};
 p.sections.push(localSection,remoteSection);
+p.cards.find(card=>card.id===b.id).sectionId=localSection.id;
 await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(p));
 const env={...process.env,TH_TEST_DIR:dir,TH_TEST_USERDATA:path.join(root,'profile')};delete env.ELECTRON_RUN_AS_NODE;const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||require('electron'),args:process.env.TH_PACKAGED_EXE?[]:['.'],env,cwd:process.cwd()}),page=await app.firstWindow(),errors=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
 const node=id=>page.locator('[data-card="'+id+'"]'),menu=page.locator('#board-context-menu'),inline=page.locator('#board-inline-editor'),save=async()=>{await page.evaluate(()=>window.flushProject());return JSON.parse(await fs.readFile(path.join(dir,'project.json'),'utf8'));};
@@ -158,5 +159,20 @@ try{
  assert(await remoteHeading.isVisible());
  assert.deepEqual(errors,[]);
  console.log('PASS jump history names bookmarks and sections, supports keyboard dismissal and restores non-adjacent views');
+
+ const breadcrumb=page.getByRole('navigation',{name:'Board location'});
+ await historyButton.click();
+ await historyMenu.getByRole('button',{name:/Dock bookmark/}).click();
+ await breadcrumb.getByRole('button',{name:'Dock interviews',exact:true}).waitFor();
+ assert.equal(await breadcrumb.locator('[aria-current="location"]').textContent(),'Witness statement');
+ await breadcrumb.getByRole('button',{name:'Dock interviews',exact:true}).click();
+ assert.equal(await breadcrumb.locator('[aria-current="location"]').textContent(),'Dock interviews');
+ const sectionCamera=await camera();
+ await breadcrumb.getByRole('button',{name:p.boards[0].title,exact:true}).click();
+ assert.notEqual(await camera(),sectionCamera);
+ await page.keyboard.press('Alt+ArrowLeft');
+ assert.equal(await camera(),sectionCamera);
+ assert.deepEqual(errors,[]);
+ console.log('PASS board breadcrumb follows selection and navigates to the section and board framing');
 
 }catch(error){console.log('RENDERER',errors);await page.screenshot({path:'test-results/board-actions-failure.png'});throw error;}finally{await app.close();}
