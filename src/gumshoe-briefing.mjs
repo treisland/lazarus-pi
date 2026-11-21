@@ -54,14 +54,14 @@ function makeMusic(context) {
   return source;
 }
 
-export function attachGumshoeBriefing({ answer, formatted, turn, footer, element, activate, renderSources, narration, getSources }) {
-  const transcript = transcriptCards(formatted);
-  if (!transcript.length) return;
+export function attachGumshoeBriefing({ answer, formatted, turn, footer, element, activate, renderSources, narration, getSources, savedCards, onSave }) {
+  const transcript = savedCards ? [] : transcriptCards(formatted);
+  if (!savedCards && !transcript.length) return;
   const followup = turn.result.followups?.[0]?.question;
   const closing = followup || (turn.result.citations.length
     ? 'Review the cited passages and return to the full response.'
     : 'Return to the full response to review the findings.');
-  const cards = [
+  const cards = savedCards || [
     { label: 'Case briefing', text: turn.question },
     ...transcript.map(text => ({ label: 'Watson findings', text })),
     { label: followup ? 'Next question' : 'End of briefing', text: closing },
@@ -113,6 +113,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     seek(0);
     card.focus();
   });
+  open.dataset.playBriefing = '';
   open.setAttribute('aria-expanded', 'false');
   card.tabIndex = -1;
   const play = button('Play narration', () => {
@@ -139,6 +140,16 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     updateMusic();
     sync();
   });
+  const save = button('Save briefing', async () => {
+    save.disabled = true;
+    try {
+      pause();
+      await exitFullscreen();
+      if (!region.hidden) await onSave({ turn, cards, sources: getSources() });
+    } catch (error) { status.textContent = error.message; }
+    finally { save.disabled = false; }
+  });
+  save.hidden = !onSave;
   const expanded = element('dialog', '', 'watson-fullscreen');
   expanded.setAttribute('aria-label', 'Watson briefing');
   const fullscreen = button('Full screen', async () => {
@@ -179,6 +190,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
   });
   const read = button('Read full response', () => {
     close(false);
+    if (formatted instanceof HTMLDetailsElement) formatted.open = true;
     formatted.tabIndex = -1;
     formatted.focus();
   });
@@ -200,7 +212,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     timeline.append(segment);
     return segment;
   });
-  controls.append(prev, next, position, voice, play, cc, sound, fullscreen);
+  controls.append(prev, next, position, voice, play, cc, sound, fullscreen, save);
   const dock = element('div', '', 'watson-dock');
   dock.append(caption, timeline, controls, status);
   stage.append(actions, exhibitIndex, sources);
@@ -482,6 +494,6 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
   sources.addEventListener('toggle', () => {
     if (sources.open && sources.children.length === 1) renderSources(sources);
   });
-  const controller = { pause, close };
+  const controller = { pause, close, open: () => { if (region.hidden) open.click(); } };
   return controller;
 }

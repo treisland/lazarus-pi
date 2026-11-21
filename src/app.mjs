@@ -181,6 +181,13 @@ const gumshoe=setupGumshoe({
  openJobs:preset=>gumshoeJobs.open(preset),
  desktop:window.desktop,
  getContext:()=>({project,boardId:activeBoardId,selection,selectedKind}),
+ updateBriefings:async (caseId, next)=>{
+  if(project.id!==caseId)throw Error('Return to the original case to save this briefing.');
+  const candidate=validateProject({...project,briefings:next});
+  if(new TextEncoder().encode(JSON.stringify(candidate,null,2)).length>20*1024*1024)throw Error('This briefing would exceed the 20 MB case document limit.');
+  history.record(project);project.briefings=next;changed({reviewViews:false});
+  if(projectPath)await persist();
+ },
  openEvidence:id=>navigateEvidence(id),
  openProjectSource:(id,options)=>preview(id,options),
  acceptClaim:({caseId,claim},proposal,sources)=>{

@@ -323,6 +323,25 @@ try {
   const spoken = await app.evaluate(() => global.voiceFixture.requests.at(-1));
   assert.match(spoken, /Available: Nov 10/);
   assert.doesNotMatch(spoken, /<img|\|/);
+  await voiceAnswer.getByRole('button', { name: 'Play briefing' }).click();
+  await briefingPlayer.getByRole('button', { name: 'Save briefing', exact: true }).click();
+  const library = panel.getByRole('tabpanel', { name: 'Briefings' });
+  await library.getByRole('heading', { name: 'When was the update available?' }).waitFor();
+  await library.getByRole('button', { name: 'Rename', exact: true }).click();
+  await library.getByLabel('Briefing title').fill('Availability briefing');
+  await library.getByRole('button', { name: 'Save title' }).click();
+  await library.getByRole('heading', { name: 'Availability briefing', exact: true }).waitFor();
+  await library.getByRole('button', { name: 'Duplicate', exact: true }).click();
+  await library.getByRole('heading', { name: 'Availability briefing (copy)', exact: true }).waitFor();
+  page.once('dialog', dialog => dialog.accept());
+  await library.getByRole('button', { name: 'Delete', exact: true }).click();
+  await library.getByRole('heading', { name: 'Availability briefing', exact: true }).waitFor();
+  await panel.getByRole('tab', { name: 'Chat', exact: true }).click();
+  await panel.getByRole('tab', { name: 'Briefings', exact: true }).click();
+  await library.getByRole('button', { name: 'Next', exact: true }).click();
+  await library.getByRole('region', { name: 'Watson briefing' })
+    .getByText('The advisory gives an availability date.', { exact: true }).waitFor();
+  await panel.getByRole('tab', { name: 'Chat', exact: true }).click();
   await panel.getByText('Continuing conversation').waitFor();
   await panel.getByRole('button', { name: 'Explain the date' }).click();
   await panel.locator('[data-pending]').waitFor({ state: 'hidden' });
@@ -552,6 +571,9 @@ try {
   await page.evaluate(() => window.flushProject());
   const { path: projectPath } = JSON.parse(await readFile(path.join(profile, 'last-draft.json'), 'utf8'));
   const savedProject = JSON.parse(await readFile(path.join(projectPath, 'project.json'), 'utf8'));
+  assert.deepEqual(savedProject.briefings.map(item => item.title), ['Availability briefing']);
+  assert.equal(savedProject.briefings[0].cards[1].text, 'The advisory gives an availability date.');
+  assert.equal(savedProject.briefings[0].citations[0].quote, quote);
   const briefing = savedProject.notes.find(note => note.title === 'Watson briefing · AI-generated audio');
   assert.equal(briefing.text, spoken);
   const recording = savedProject.sources.find(source => source.id === briefing.audioSourceIds[0]);

@@ -121,7 +121,9 @@
     <button type="button" role="tab" id="gumshoe-investigation-tab" aria-controls="gumshoe-investigation-view" aria-selected="false" tabindex="-1">Investigation</button>
     <button type="button" role="tab" id="gumshoe-connections-tab" aria-controls="gumshoe-connections-view" aria-selected="false" tabindex="-1">Connections</button>
     <button type="button" role="tab" id="gumshoe-claims-tab" aria-controls="gumshoe-claims-view" aria-selected="false" tabindex="-1">Claims</button>
+    <button type="button" role="tab" id="gumshoe-briefings-tab" aria-controls="gumshoe-briefings-view" aria-selected="false" tabindex="-1">Briefings</button>
   </div>
+  <section id="gumshoe-briefings-view" role="tabpanel" aria-labelledby="gumshoe-briefings-tab" hidden></section>
   <section id="gumshoe-evidence-view" role="tabpanel" aria-labelledby="gumshoe-evidence-tab" hidden>
       <label>Context <select name="gumshoe-scope"><option value="selected">Attached evidence (or board selection)</option><option value="board">This board</option><option value="case">All case evidence</option></select></label>
       <label><input type="checkbox" name="gumshoe-private-context"> Include private evidence in wider scopes</label>

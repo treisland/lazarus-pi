@@ -4,6 +4,8 @@ import { mountGumshoeVoice } from './gumshoe-voice-ui.mjs';
 import { canonicalURL } from './research-watches.mjs';
 import { renderGumshoeAnswer } from './gumshoe-answer.mjs';
 import { attachGumshoeBriefing } from './gumshoe-briefing.mjs';
+import { mountBriefingLibrary } from './gumshoe-briefings-ui.mjs';
+import { linkPreviewThumbnail } from './source-previews.mjs';
 import { gumshoeContext, gumshoeRequestLinks, publicLink, savedWebContext } from './gumshoe-context.mjs';
 import { gumshoeAutoBoardSelection, gumshoeDraftNeedsPlacement, gumshoeDraftSize, gumshoePeopleMatches, gumshoePlacements } from './gumshoe-board.mjs';
 
@@ -19,7 +21,7 @@ const presets = {
   'Draft timeline': 'Draft a timeline of supported events. Distinguish different meanings of dates.',
 };
 
-export function setupGumshoe({ desktop, getContext, apply, openEvidence, openProjectSource, saveNote, saveVoiceAudio, acceptClaim, openClaim, openJobs, applyConnections, previewConnections }) {
+export function setupGumshoe({ desktop, getContext, apply, openEvidence, openProjectSource, saveNote, saveVoiceAudio, acceptClaim, openClaim, openJobs, applyConnections, previewConnections, updateBriefings }) {
   const panel = document.querySelector('#gumshoe-panel');
   const toggle = document.querySelector('#gumshoe-toggle');
   const find = selector => panel.querySelector(selector);
@@ -97,7 +99,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     }
   }
   function switchTab(name, focus = false) {
-    if (name !== 'chat') closeBriefing();
+    if (currentTab !== name) closeBriefing();
     if (hasComposer(currentTab) && currentTab !== name) {
       composers.set(currentTab, { fields: composerFields.map(field => [field.value, field.checked]) });
     }
@@ -121,6 +123,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     if (name === 'connections') find('[data-connection-model]').append(modelSwitch);
     else if (hasComposer(name)) question.closest('label').before(modelSwitch);
     currentTab = name;
+    if (name === 'briefings') library.render(true);
     placeWork();
     refreshContext();
   }
@@ -380,6 +383,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   }
   function refreshContext() {
     if (panel.hidden) return;
+    if (currentTab === 'briefings') library.render();
     linkUI.refresh();
     renderAttachments();
     renderSavedSources();
@@ -598,8 +602,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       const capture = record?.webCaptures?.find(item => (source.version && item.version === source.version)
         || (source.capturedAt && item.capturedAt === source.capturedAt));
       const image = record?.kind === 'image' && (record.asset || record.linked)
-        ? { key: 'image:' + (record.asset || record.linked), load: () => desktop.readAsset(record.id) }
-        : capture?.thumbnail ? { key: 'image:' + capture.thumbnail, load: async () => capture.thumbnail } : null;
+        ? { key: 'image:' + (record.asset || record.id), sourceId: record.id, linked: Boolean(record.linked), load: () => desktop.readAsset(record.id) }
+        : capture?.thumbnail ? { key: 'image:' + capture.thumbnail, thumbnail: capture.thumbnail, load: async () => capture.thumbnail } : null;
       let fileName = record?.fileName;
       if (!fileName && source.url) {
         try { fileName = new URL(source.url).pathname.split('/').at(-1); } catch {}
@@ -646,7 +650,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     }
   }
   function renderHistory() {
-    closeBriefing();
+    if (currentTab === 'chat') closeBriefing();
     voice.stop();
     autoplayLatest = null;
     const list = find('[data-conversation]');
@@ -686,17 +690,71 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       attachGumshoeBriefing({
         answer, formatted, turn, footer, element, narration: voice.briefingAudio,
         getSources: () => briefingSources(turn.result.sources),
-        activate(briefing) {
-          if (activeBriefing !== briefing) closeBriefing();
-          activeBriefing = briefing;
-          voice.stop();
-        },
+        activate: activateBriefing,
         renderSources: host => renderPassages(host, turn.result.citations, turn.result.sources),
+        async onSave(input) {
+          const caseId = getContext().project.id;
+          const cited = new Set(input.turn.result.citations.map(citation => citation.sourceId));
+          for (const source of input.sources) {
+            if (!cited.has(source.id) || !source.image?.linked) continue;
+            const data = await source.image.load().catch(() => null);
+            if (caseId !== getContext().project.id) return;
+            const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/i.exec(data || '');
+            if (!match) continue;
+            const thumbnail = await linkPreviewThumbnail({ type: match[1], bytes: Uint8Array.from(atob(match[2]), c => c.charCodeAt(0)) });
+            if (thumbnail && thumbnail.length <= 42970) source.image.thumbnail = 'data:image/jpeg;base64,' + thumbnail;
+          }
+          if (caseId === getContext().project.id && await library.save(input)) switchTab('briefings', true);
+        },
       });
       autoplayLatest = voice.attach(answer, turn, footer, pauseBriefing);
       list.append(answer);
     }
   }
+  function activateBriefing(briefing) {
+    if (activeBriefing !== briefing) closeBriefing();
+    activeBriefing = briefing;
+    voice.stop();
+  }
+  const library = mountBriefingLibrary({
+    host: views.get('briefings'), element,
+    getProject: () => getContext().project, update: updateBriefings,
+    newBriefing() {
+      switchTab('chat');
+      const latest = find('[data-conversation] .gumshoe-answer:last-child [data-play-briefing]');
+      if (latest) {
+        latest.focus();
+        if (latest.getAttribute('aria-expanded') !== 'true') latest.click();
+      } else {
+        setStatus('Ask Watson a question to start a briefing.');
+        question.focus();
+      }
+    },
+    mountPreview(answer, saved) {
+      const formatted = element('details', '', 'watson-saved-transcript');
+      const transcript = element('div', '', 'gumshoe-agent-text');
+      renderGumshoeAnswer(transcript, saved.summary);
+      formatted.append(element('summary', 'Full response'), transcript);
+      const footer = element('footer', '', 'gumshoe-answer-footer');
+      answer.append(footer, formatted);
+      const turn = { question: saved.question, result: { citations: saved.citations } };
+      return attachGumshoeBriefing({
+        answer, formatted, footer, turn, element, narration: voice.briefingAudio, savedCards: saved.cards,
+        activate: activateBriefing,
+        getSources: () => saved.sources.map(source => ({
+          ...source,
+          image: source.image && { ...source.image, async load() {
+            if (source.image.thumbnail) return source.image.thumbnail;
+            const record = getContext().project.sources.find(item => item.id === source.image.sourceId && item.kind === 'image');
+            if (!source.image.linked && record?.asset && 'image:' + record.asset === source.image.key) return desktop.readAsset(record.id);
+          } },
+          open: quote => source.image?.sourceId && getContext().project.sources.some(item => item.id === source.image.sourceId)
+            ? openProjectSource(source.image.sourceId, {}) : openBriefingSource(source, quote),
+        })),
+        renderSources: host => renderPassages(host, saved.citations, saved.sources),
+      });
+    },
+  });
   function renderClaims() {
     const review = find('[data-claim-results]');
     review.replaceChildren();
@@ -1257,6 +1315,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     catch { /* Chat remains available for this session if storage is full. */ }
   }
   function reset() {
+    library.reset();
     voice.reset();
     if (active) desktop.cancelGumshoe().catch(() => {});
     panel.classList.remove('gumshoe-workflow-running');
@@ -1310,6 +1369,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     toggle.setAttribute('aria-expanded', String(!panel.hidden));
     if (panel.hidden) { hidePanel(); return; }
     if (historyCase !== getContext().project.id) reset();
+    if (currentTab === 'briefings') library.render(true);
     refreshConnections().catch(failure => error(failure.message));
     if (currentTab === 'chat') question.focus(); else find('[role=tab][aria-selected=true]').focus();
   };
