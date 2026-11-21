@@ -158,6 +158,11 @@ handle('gumshoe:test',async provider=>{
  }catch{throw Error('Connection test failed. Check your key, model access, and provider availability.');}
 });
 handle('gumshoe:cancel',()=>{gumshoeJob?.abort();});
+handle('gumshoe:search-preview',async input=>{
+ try {
+  return await (await import('./gumshoe-search.mjs')).searchWatson(input,gumshoeConnections,AbortSignal.timeout(20000));
+ } catch { throw Error('Search failed. Check the search settings and provider connection.'); }
+});
 handle('gumshoe:jobs-run',async input=>{
  if(gumshoeJob)throw Error('Watson is already working.');
  const controller=new AbortController();gumshoeJob=controller;

@@ -12,6 +12,11 @@ const text = (value, max) => typeof value === 'string' && value.length <= max;
 const date = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
 const time = /^([01]\d|2[0-3]):[0-5]\d$/;
 const validLog = value => Array.isArray(value) && value.length <= 40 && value.every(item => date(item.at) && text(item.message, 250));
+const validSearchRun = search => search && ['matches', 'newLinks', 'updated', 'unchanged', 'captured', 'failed']
+  .every(key => Number.isSafeInteger(search[key]) && search[key] >= 0)
+  && typeof search.limitReached === 'boolean' && typeof search.searchFailed === 'boolean'
+  && (search.freshness === undefined || ['any', 'hour', 'day', 'week'].includes(search.freshness))
+  && Array.isArray(search.retryURLs) && search.retryURLs.length <= 20 && search.retryURLs.every(validPublicURL);
 const check = (condition, message) => { if (!condition) throw new Error(message); };
 
 export function jobsState(project) {
@@ -56,6 +61,7 @@ function validateJob(job) {
   check(text(job.id, 200) && job.id && text(job.title, 180) && job.title.trim() && text(job.goal, 4000), 'Invalid job title or goal.');
   check(jobTasks.includes(job.task) && text(job.instructions, 4000) && text(job.model, 160) && ['', 'ollama', 'openai', 'anthropic'].includes(job.provider), 'Invalid job instructions or model.');
   check(job.destination === null || text(job.destination, 200), 'Invalid destination board.');
+  check(job.archived === undefined || typeof job.archived === 'boolean', 'Invalid job archive state.');
   check(validSchedule(job.schedule) && typeof job.paused === 'boolean', 'Invalid job schedule.');
   check((job.nextRunAt === null || date(job.nextRunAt)) && (job.startedAt === null || date(job.startedAt)), 'Invalid job run time.');
   check(Array.isArray(job.output) && job.output.length && job.output.every(value => outputs.includes(value)), 'Choose a valid job output.');
@@ -67,13 +73,18 @@ function validateJob(job) {
     if (resource.kind === 'url') check(['direct', 'firecrawl', 'transcript'].includes(resource.capture), 'Choose a page capture method.');
   }
   check(job.liveLog === undefined || validLog(job.liveLog), 'Invalid live job log.');
-  check(Array.isArray(job.runs) && job.runs.length <= 30 && job.runs.every(run => date(run.at) && statuses.includes(run.status) && text(run.summary, 1000) && (run.log === undefined || validLog(run.log)) && (run.errors === undefined || (Array.isArray(run.errors) && run.errors.length <= 40 && run.errors.every(entry => text(entry.resource, 200) && text(entry.message, 400))))),
+  check(Array.isArray(job.runs) && job.runs.length <= 30 && job.runs.every(run => date(run.at) && statuses.includes(run.status) && text(run.summary, 1000) && (run.log === undefined || validLog(run.log)) && (run.search === undefined || validSearchRun(run.search)) && (run.errors === undefined || (Array.isArray(run.errors) && run.errors.length <= 40 && run.errors.every(entry => text(entry.resource, 200) && text(entry.message, 400))))),
     'Invalid job history.');
   check(job.task !== 'web' || job.discovery, 'Enter a web search query and approved domain.');
   check(job.discovery == null || (text(job.discovery.query, 300) && job.discovery.query.trim() && text(job.discovery.domain, 200)
     && /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(job.discovery.domain)
     && ['brave', 'firecrawl', 'model'].includes(job.discovery.backend || 'brave')
-    && Number.isInteger(job.discovery.limit) && job.discovery.limit >= 1 && job.discovery.limit <= 5), 'Invalid discovery scope.');
+    && Number.isInteger(job.discovery.limit) && job.discovery.limit >= 1 && job.discovery.limit <= 20
+    && ['web', 'news'].includes(job.discovery.mode ?? 'web')
+    && ['any', 'hour', 'day', 'week'].includes(job.discovery.freshness ?? 'any')), 'Invalid discovery scope.');
+  check(job.discovery?.mode !== 'news' || [undefined, 'brave'].includes(job.discovery.backend), 'Choose Brave Search for News.');
+  check(job.discovery?.freshness !== 'hour' || job.discovery.backend === 'firecrawl', 'Choose Firecrawl for past-hour search.');
+  check(job.discovery?.backend !== 'model' || [undefined, 'any'].includes(job.discovery.freshness), 'Choose Any time for model search.');
   check(job.discovery?.backend !== 'model' || job.provider === 'openai', 'Choose an OpenAI model for model web search.');
   check(Array.isArray(job.findings) && job.findings.length <= 100 && job.findings.every(item =>
     text(item.id, 200) && text(item.captureKey, 4000) && text(item.hash, 128) && text(item.title, 160) && text(item.quote, 600)
@@ -86,6 +97,8 @@ function validateJob(job) {
     check(text(item.key, 4000) && text(item.title, 200) && text(item.url, 4000) && Array.isArray(item.versions) && item.versions.length > 0 && item.versions.length <= 12,
       'Invalid captured source.');
     check(item.versions.every(version => text(version.hash, 128) && date(version.at) && text(version.text, version.transcript === true ? transcriptLimit : 10000)), 'Invalid source version.');
+    check((item.firstSeenAt === undefined || date(item.firstSeenAt)) && (item.lastCapturedAt === undefined || date(item.lastCapturedAt))
+      && (item.reportedDate === undefined || text(item.reportedDate, 100)), 'Invalid source dates.');
     check(item.reviewed === null || item.versions.some(version => version.hash === item.reviewed), 'Invalid reviewed source version.');
   }
 }
@@ -103,7 +116,7 @@ export function validateJobs(project) {
 }
 
 export function dueJobs(project, now = Date.now()) {
-  return (project.gumshoeJobs?.jobs || []).filter(job => !job.paused && !job.startedAt && job.nextRunAt && Date.parse(job.nextRunAt) <= now);
+  return (project.gumshoeJobs?.jobs || []).filter(job => !job.archived && !job.paused && !job.startedAt && job.nextRunAt && Date.parse(job.nextRunAt) <= now);
 }
 
 export function recoverJobs(project, now = Date.now()) {
@@ -112,7 +125,7 @@ export function recoverJobs(project, now = Date.now()) {
     if (!job.startedAt) continue;
     recovered = true;
     job.startedAt = null;
-    job.nextRunAt = nextJobRun(job.schedule, now);
+    job.nextRunAt = job.paused || job.archived ? null : nextJobRun(job.schedule, now);
     job.runs.unshift({ at: new Date(now).toISOString(), status: 'interrupted', summary: 'The case closed before this run finished.', log: job.liveLog || [] });
     delete job.liveLog;
     job.runs.length = Math.min(job.runs.length, 30);
@@ -133,9 +146,11 @@ export function recordJobRun(job, result, now = Date.now()) {
         if (disposable < 0) { deferred++; continue; }
         job.captures.splice(disposable, 1);
       }
-      item = { key, url: data.url || '', title: data.title, reviewed: null, analyzed: null, versions: [] };
+      item = { key, url: data.url || '', title: data.title, firstSeenAt: data.at, reviewed: null, analyzed: null, versions: [] };
       job.captures.push(item);
     }
+    item.lastCapturedAt = data.at;
+    if (data.reportedDate) item.reportedDate = data.reportedDate;
     if (item.versions.at(-1)?.hash === data.hash) { repeats++; continue; }
     item.versions.push({ hash: data.hash, at: data.at, text: data.text, private: Boolean(data.private), ...(data.transcript ? { transcript: true } : {}) });
     if (item.versions.length > 12) {
@@ -167,15 +182,16 @@ export function recordJobRun(job, result, now = Date.now()) {
     result.waitingForCaptions?.length ? 'Waiting for captions · ' + result.waitingForCaptions.length + (result.waitingForCaptions.length === 1 ? ' video' : ' videos') : '',
     transcripts ? 'Transcript ready' : '',
     repeats ? repeats + ' repeated captures skipped' : '',
-    job.findings.some(item => item.state === 'pending') ? job.findings.filter(item => item.state === 'pending').length + ' proposals ready to review' : (job.task !== 'capture' && changed && !result.errors.length ? 'No material changes proposed' : ''),
+    result.analysisSkipped ? 'Model analysis skipped because the source text is unchanged' : '',
+    job.findings.some(item => item.state === 'pending') ? job.findings.filter(item => item.state === 'pending').length + ' proposals ready to review' : (result.analyzed?.length && !result.errors.length ? 'No material changes proposed' : ''),
     result.errors.length ? result.errors.length + ' resources unavailable' : '',
     deferred ? deferred + ' captures deferred until older items are reviewed' : '',
   ].filter(Boolean).join(' · ');
-  job.runs.unshift({ at: new Date(now).toISOString(), status, summary, errors: result.errors, log: job.liveLog || [] });
+  job.runs.unshift({ at: new Date(now).toISOString(), status, summary, errors: result.errors.slice(0, 40), log: job.liveLog || [], ...(result.search ? { search: result.search } : {}) });
   delete job.liveLog;
   job.runs.length = Math.min(job.runs.length, 30);
   job.startedAt = null;
-  job.nextRunAt = nextJobRun(job.schedule, now);
+  job.nextRunAt = job.paused || job.archived ? null : nextJobRun(job.schedule, now);
   const firstSuccess = job.runs.findIndex(item => item.status === 'complete');
   const streak = firstSuccess < 0 ? job.runs.length : firstSuccess;
   if (job.nextRunAt && result.errors.length && streak <= 3) {

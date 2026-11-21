@@ -1,10 +1,30 @@
 import {youtubeId} from './media-viewer.mjs';
 const LIMIT=200;
+export const youtubeThumbnail = id => 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg';
+export async function linkPreviewThumbnail(image){
+ if(!image)return;
+ let bitmap;
+ try{
+  bitmap=await createImageBitmap(new Blob([image.bytes],{type:image.type}));
+  const scale=Math.min(1,320/Math.max(bitmap.width,bitmap.height));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+  canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  const context=canvas.getContext('2d');
+  context.fillStyle='#f5f4ef';
+  context.fillRect(0,0,canvas.width,canvas.height);
+  context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+  const thumbnail=canvas.toDataURL('image/jpeg',0.75).split(',')[1];
+  if(thumbnail&&thumbnail.length<=131072)return thumbnail;
+ }catch{}finally{bitmap?.close();}
+}
+
+
 export function createSourcePreviews(desktop){
  let epoch=0,running=0;const cache=new Map(),versions=new Map(),queue=[];
  function reset(id){if(id){cache.delete(id);versions.set(id,(versions.get(id)||0)+1);}else{epoch++;cache.clear();versions.clear();for(const job of queue.splice(0))job.resolve({error:'Preview superseded.'});}}
  async function thumbnail(source){
-  const youtube=youtubeId(source.url);if(youtube)return {image:'https://i.ytimg.com/vi/'+youtube+'/hqdefault.jpg',kind:'youtube'};
+  const youtube=youtubeId(source.url);if(youtube)return {image:youtubeThumbnail(youtube),kind:'youtube'};
   if(!source.asset&&!source.linked)return {kind:source.kind,placeholder:source.url?new URL(source.url).hostname:'Reference'};
   const info=desktop.sourceInfo?await desktop.sourceInfo(source.id):{available:true};if(!info.available)return {missing:true,error:info.error||'Original file unavailable.'};
   if(source.kind==='document'){

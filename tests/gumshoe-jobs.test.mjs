@@ -89,6 +89,33 @@ test('schedule skips weekends, pauses, and recovers an interrupted run', () => {
   validateProject(project);
 });
 
+test('an unchanged pasted resource skips analysis until a manual reanalysis is requested', async () => {
+  const { runGumshoeJob } = await import('../electron/gumshoe-jobs.mjs');
+  const job = jobFor(blankProject(), {
+    resources: [{ kind: 'text', title: 'Pasted advisory', value: 'The release date is November 20.' }],
+  });
+  const connections = { get: async () => ({ settings: { provider: 'ollama', model: 'fixture', port: 11434 } }) };
+  let modelCalls = 0;
+  const io = { runModel: async () => { modelCalls++; return { findings: [] }; } };
+  const run = (previous, reanalyze) => runGumshoeJob({ ...job, previous: previous.map(item => ({ ...item, text: '' })), targets: [], reanalyze },
+    connections, new AbortController().signal, undefined, io);
+  const first = await run([]);
+  recordJobRun(job, first);
+  assert.equal(modelCalls, 1);
+
+  const repeated = await run(first.analyzed);
+  recordJobRun(job, repeated);
+  assert.equal(modelCalls, 1);
+  assert.equal(job.runs[0].status, 'complete');
+  assert.match(job.runs[0].summary, /Model analysis skipped because the source text is unchanged/);
+
+  recordJobRun(job, await run(first.analyzed, true));
+  assert.equal(modelCalls, 2);
+  assert.equal(job.captures[0].versions.length, 1);
+  assert.match(job.runs[0].summary, /No material changes proposed/);
+  validateProject({ ...blankProject(), gumshoeJobs: { version: 1, jobs: [job] } });
+});
+
 test('collector combines feed excerpts, Firecrawl pages and scoped search with model proposals', async () => {
   const { runGumshoeJob } = await import('../electron/gumshoe-jobs.mjs');
   const target = 'person-tony';
@@ -239,4 +266,54 @@ test('YouTube transcript watch waits for captions, deduplicates revisions, and a
   const failed = await run('', true);
   assert.equal(failed.waitingForCaptions.length, 0);
   assert.match(failed.errors[0].message, /Transcript capture failed/);
+});
+
+test('Brave News preview applies freshness and preserves provider dates', async () => {
+  const { searchWatson, monitoringFreshness } = await import('../electron/gumshoe-search.mjs');
+  const connections = { get: async () => ({ key: 'fixture-key' }) };
+  const signal = new AbortController().signal;
+  const result = await searchWatson(
+    { backend: 'brave', query: 'permit', domain: '', limit: 5, mode: 'news', freshness: 'day' }, connections, signal,
+    async url => {
+      assert.equal(url.pathname, '/res/v1/news/search');
+      assert.equal(url.searchParams.get('q'), 'permit');
+      assert.equal(url.searchParams.get('freshness'), 'pd');
+      return Response.json({ results: [
+        { url: 'https://example.com/notice', title: 'Filing', page_age: '2026-11-20' },
+        { url: 'https://example.com/notice?utm_source=feed', title: 'Duplicate' },
+      ] });
+    },
+  );
+  assert.equal(result.matches, 2);
+  assert.equal(result.results.length, 1);
+  assert.equal(result.results[0].reportedDate, '2026-11-20');
+  assert.equal(monitoringFreshness('hour', '2026-11-20T08:00:00Z', Date.parse('2026-11-20T09:00:00Z')), 'day');
+  assert.equal(monitoringFreshness('week', '2026-11-01T08:00:00Z', Date.parse('2026-11-20T09:00:00Z')), 'any');
+});
+
+test('discovery keeps failed captures eligible after the hit leaves search results', async () => {
+  const { runGumshoeJob } = await import('../electron/gumshoe-jobs.mjs');
+  const discovery = { backend: 'brave', query: 'permit', domain: 'example.com', limit: 1 };
+  const input = { resources: [], provider: '', goal: 'Find permits', instructions: '', task: 'web', output: ['capture'], discovery, previous: [], targets: [] };
+  const connections = { get: async () => ({ key: 'fixture-key' }) };
+  const signal = new AbortController().signal;
+  const url = 'https://example.com/permit';
+  const run = (hits, fetchPublic, params = {}) => runGumshoeJob({ ...input, ...params }, connections, signal, undefined, {
+    fetch: async () => Response.json({ web: { results: hits } }),
+    fetchPublic,
+  });
+  const failed = await run([{ url }], async () => { throw new Error('Unavailable'); });
+  assert.equal(failed.search.failed, 1);
+  assert.equal(failed.search.limitReached, true);
+  assert.deepEqual(failed.search.retryURLs, [url]);
+  const fetchPage = async url => ({ url, body: '<p>A new county permit was filed yesterday.</p>' });
+  const retried = await run([], fetchPage, { retrySearchURLs: failed.search.retryURLs });
+  assert.equal(retried.search.matches, 0);
+  assert.equal(retried.search.newLinks, 1);
+  assert.deepEqual(retried.search.retryURLs, []);
+  const unchanged = await run([{ url }], fetchPage, {
+    previous: [{ key: url, hash: '', capturedHash: retried.captures[0].hash, text: '' }],
+  });
+  assert.equal(unchanged.search.unchanged, 1);
+  assert.equal(unchanged.search.updated, 0);
 });

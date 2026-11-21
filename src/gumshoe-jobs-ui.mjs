@@ -1,16 +1,38 @@
+import { labelWithIcon } from './icons.mjs';
+import { youtubeId } from './media-viewer.mjs';
+import { linkPreviewThumbnail, youtubeThumbnail } from './source-previews.mjs';
 import { transcriptJumpURL, youtubeWatchURL } from './youtube-transcripts.mjs';
-import { canonicalURL } from './research-watches.mjs';
+import { canonicalURL, validPublicURL } from './research-watches.mjs';
 import { dueJobs, jobAnalysisRules, jobsState, newJob, nextJobRun, recordJobRun, recoverJobs } from './gumshoe-jobs-model.mjs';
 import { reviewJobCapture } from './gumshoe-jobs-review.mjs';
 
-const taskNames = { capture: 'Capture sources', changes: 'Watch for changes', evidence: 'Find new evidence', claims: 'Review open claims', web: 'Web crawl' };
+const taskNames = { capture: 'Capture sources', changes: 'Watch for changes', evidence: 'Find new evidence', claims: 'Review open claims', web: 'Search a website' };
+const taskHelp = {
+  capture: 'Save pages, feeds, or transcripts. No analysis model is needed.',
+  changes: 'Compare updated source text with the reviewed version and propose meaningful changes.',
+  evidence: 'Find material relevant to your goal and propose evidence or timeline updates.',
+  claims: 'Find passages that support, challenge, or qualify open claims.',
+  web: 'Discover matching pages on an approved domain. Choose whether to analyze them.',
+};
+const pendingCaptureCount = job => {
+  const pending = new Set(job.findings.filter(item => item.state === 'pending').map(item => item.captureKey));
+  return job.captures.filter(item => item.reviewed !== item.versions.at(-1).hash || pending.has(item.key)).length;
+};
+const needsAttention = job => ['failed', 'partial', 'interrupted'].includes(job.runs[0]?.status);
 const outputNames = { capture: 'Capture sources', evidence: 'Evidence and card updates', timeline: 'Timeline updates', claims: 'Claim review' };
 const past = { complete: 'Finished', partial: 'Partial check', failed: 'Needs attention', interrupted: 'Interrupted' };
 const resourceNames = { rss: 'RSS / Atom', url: 'Watched URL', text: 'Text or file excerpt', evidence: 'Case evidence' };
 const dateLabel = value => value ? new Date(value).toLocaleString() : 'Manual';
 const make = (tag, value) => { const node = document.createElement(tag); if (value) node.textContent = value; return node; };
 
-export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, change, edit, apply, form }) {
+function resultExcerpt(value) {
+  return value.replace(/!?\[([^\]\n]*)\]\(https?:[^\s)]*\)/gi, '$1')
+    .replace(/https?:\/\/[^\s<>]+/gi, '')
+    .replace(/(?:^|\n)\s*(?:#{1,6}|>|[-*+])\s+/g, ' ')
+    .replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, change, edit, apply, form, viewSource }) {
   const dialog = document.querySelector('#gumshoe-jobs');
   const body = dialog.querySelector('[data-jobs-body]');
   const heading = dialog.querySelector('h2');
@@ -24,6 +46,102 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     action.onclick = () => Promise.resolve().then(fn).catch(error => { status.textContent = error.message; });
     return action;
   };
+  const iconButton = (label, symbol, action) => {
+    const control = button(label, action);
+    labelWithIcon(control, symbol);
+    return control;
+  };
+
+  let jobFilter = 'all';
+  const previewCache = new Map();
+  const metadataQueue = [];
+  let metadataActive = 0;
+  let searchLayout = localStorage.getItem('watson-results-layout') === 'grid' ? 'grid' : 'list';
+
+  function pumpMetadata() {
+    while (metadataActive < 2 && metadataQueue.length) {
+      const { host, load, applyPreview } = metadataQueue.shift();
+      if (!host.isConnected || !dialog.open) continue;
+      metadataActive++;
+      load().then(data => {
+        if (data && host.isConnected && dialog.open) applyPreview(data);
+      }).catch(() => {}).finally(() => { metadataActive--; pumpMetadata(); });
+    }
+  }
+
+  function previewMedia(url, update) {
+    const host = make('div');
+    host.className = 'watson-preview-media';
+    const video = youtubeId(url);
+    const domain = new URL(url).hostname.replace(/^www\./, '');
+    const fallback = make('span', video ? 'YouTube' : domain);
+    host.append(fallback);
+    const showImage = src => {
+      const image = make('img');
+      image.alt = '';
+      image.referrerPolicy = 'no-referrer';
+      image.loading = 'lazy';
+      image.onload = () => { fallback.hidden = true; };
+      image.onerror = () => image.remove();
+      image.src = src;
+      host.prepend(image);
+    };
+    if (video) {
+      showImage(youtubeThumbnail(video));
+      const play = button('▶', () => desktop.openResearchURL(url));
+      play.className = 'watson-preview-play';
+      play.setAttribute('aria-label', 'Open video on YouTube');
+      host.append(play);
+    }
+    const key = canonicalURL(url);
+    const load = async () => {
+      if (previewCache.has(key)) return previewCache.get(key);
+      const task = video
+        ? Promise.resolve(desktop.fetchYouTubeTitle(video)).then(title => ({ title }))
+        : Promise.resolve(desktop.fetchLinkPreview(url)).then(async result => ({
+          title: result.title, description: result.description, thumbnail: await linkPreviewThumbnail(result.image),
+        }));
+      if (previewCache.size >= 80) previewCache.delete(previewCache.keys().next().value);
+      previewCache.set(key, task);
+      task.catch(() => { if (previewCache.get(key) === task) previewCache.delete(key); });
+      return task;
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      metadataQueue.push({ host, load, applyPreview: data => {
+        if (data.thumbnail) showImage('data:image/jpeg;base64,' + data.thumbnail);
+        update(data);
+      } });
+      pumpMetadata();
+    }, { root: dialog, rootMargin: '100px' });
+    observer.observe(host);
+    return host;
+  }
+
+  function layoutSwitch(list) {
+    const setPreference = layout => {
+      searchLayout = layout;
+      localStorage.setItem('watson-results-layout', layout);
+    };
+    const toggle = make('div');
+    toggle.className = 'watson-layout-switch';
+    toggle.setAttribute('role', 'group');
+    toggle.setAttribute('aria-label', 'Results layout');
+    const setLayout = value => {
+      list.dataset.layout = value;
+      for (const choice of toggle.children) choice.setAttribute('aria-pressed', String(choice.textContent.toLowerCase() === value));
+    };
+    for (const value of ['list', 'grid']) {
+      toggle.append(iconButton(value === 'list' ? 'List' : 'Grid', value === 'list' ? 'list' : 'board', () => {
+        setLayout(value);
+        setPreference(value);
+      }));
+    }
+    setLayout(searchLayout);
+    return toggle;
+  }
+
   const current = () => getProject().gumshoeJobs?.jobs || [];
   const selected = () => current().find(job => job.id === selectedId);
   const refresh = () => { if (dialog.open && view === 'list') render(); };
@@ -44,8 +162,8 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       if (job) updater(job);
     });
   }
-  async function run(job, manual = false) {
-    if (active || !isAvailable()) return;
+  async function run(job, manual = false, reanalyze = false) {
+    if (active || job.archived || !isAvailable()) return;
     if (manual) selectedId = job.id;
     const project = getProject(), owner = { caseId: project.id, jobId: job.id, generation };
     active = owner;
@@ -53,7 +171,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const resources = job.resources.map(item => item.kind === 'evidence'
       ? { ...item, text: project.evidence.find(evidence => evidence.id === item.value)?.text?.slice(0, 10000), private: project.evidence.find(evidence => evidence.id === item.value)?.private } : item);
     const previous = job.captures.map(item => ({
-      key: item.key, hash: item.analyzed || '',
+      key: item.key, hash: item.analyzed || '', capturedHash: item.versions.at(-1).hash,
       text: (item.versions.find(version => version.hash === item.reviewed)?.text || '').slice(0, 2500),
     }));
     const selectedRecords = project.evidence.filter(item => job.resources.some(resource => resource.kind === 'evidence' && resource.value === item.id));
@@ -63,12 +181,14 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       ...(job.output.includes('claims') ? (project.investigationClaims || []).filter(item => item.status === 'open').map(item => ({
         id: item.id, type: 'claim', title: item.title.slice(0, 200), aliases: '', text: item.rationale.slice(0, 500), date: '',
       })) : [])].slice(0, 100);
-    const input = { resources, previous, targets, provider: job.provider, model: job.model, goal: job.goal, task: job.task, instructions: job.instructions, output: job.output, discovery: job.discovery };
+    const previousSearchAt = job.schedule.kind !== 'manual'
+      ? job.runs.find(entry => entry.search && !entry.search.searchFailed)?.at : undefined;
+    const input = { previousSearchAt, resources, previous, targets, provider: job.provider, model: job.model, goal: job.goal, task: job.task, instructions: job.instructions, output: job.output, discovery: job.discovery, retrySearchURLs: job.runs.find(entry => entry.search)?.search.retryURLs, reanalyze };
     const stillCurrent = () => active === owner && generation === owner.generation && getProject().id === owner.caseId;
     try {
       updateJob(job.id, current => {
         current.startedAt = new Date().toISOString();
-        current.liveLog = [{ at: current.startedAt, message: manual ? 'Manual run started' : 'Scheduled run started' }];
+        current.liveLog = [{ at: current.startedAt, message: reanalyze ? 'Manual reanalysis started' : manual ? 'Manual run started' : 'Scheduled run started' }];
       });
       refresh();
       const result = await desktop.runGumshoeJob(input);
@@ -97,12 +217,18 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const connections = await desktop.gumshoeConnections();
     if (!dialog.open || view !== 'edit' || caseId !== getProject().id) return;
     status.textContent = '';
-    heading.textContent = job ? 'Edit job' : 'New job';
+    const searchFirst = preset.task === 'web';
+    heading.textContent = searchFirst ? 'Search the web' : job ? 'Edit job' : 'New job';
     body.replaceChildren();
     const setup = make('form'), settings = make('section'), sourcePanel = make('section');
     setup.className = 'gumshoe-job-editor';
+    setup.classList.toggle('watson-search-first', searchFirst);
     const title = field('text', job?.title || preset.title || ''); title.required = true; title.maxLength = 180;
     const task = select(Object.entries(taskNames), job?.task || preset.task || 'changes');
+    const taskGuidance = make('p', taskHelp[task.value]);
+    taskGuidance.className = 'watson-task-guidance';
+    taskGuidance.id = 'watson-task-guidance';
+    task.setAttribute('aria-describedby', taskGuidance.id);
     const goal = textarea(job?.goal || preset.goal); goal.required = true;
     const instructions = textarea(job?.instructions);
     const advanced = make('details'); advanced.append(make('summary', 'Advanced instructions'), label('Job instructions', instructions),
@@ -123,6 +249,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       output.set(id, check); outputGroup.append(label(text, check));
     }
     task.onchange = () => {
+      taskGuidance.textContent = taskHelp[task.value];
       const defaults = task.value === 'capture' ? ['capture'] : task.value === 'claims' ? ['claims'] : ['evidence', 'timeline'];
       for (const [id, check] of output) check.checked = defaults.includes(id);
       renderPrompt();
@@ -150,14 +277,20 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     schedule.onchange = showSchedule;
     showSchedule();
     const destination = select(getProject().boards.map(board => [board.id, board.title]), job?.destination || getBoard());
-    settings.append(label('Job name', title), label('Task type', task), label('Goal', goal), advanced, outputGroup,
-      label('Model', provider), label('Schedule', schedule), interval, timeLabel, label('Destination board', destination));
+    const analysisSettings = make('details');
+    analysisSettings.className = 'watson-job-analysis';
+    analysisSettings.open = job?.output.some(kind => kind !== 'capture') || job?.discovery?.backend === 'model' || (!job && !searchFirst);
+    analysisSettings.append(make('summary', 'Outputs and model'), outputGroup, label('Model', provider),
+      label('Destination board', destination), advanced);
+    settings.append(make('h3', 'Job settings'), label('Job name', title), label('Task type', task), taskGuidance,
+      label('Goal', goal), label('Schedule', schedule), interval, timeLabel, analysisSettings);
     settings.append(make('p', 'Jobs run while this case is open. Intervals start after each run finishes. Daily and weekday jobs use local time.'));
     const resources = structuredClone(job?.resources || preset.resources || []);
     if (resources.some(item => item.capture === 'transcript') && !connections.firecrawl?.hasKey) {
       status.textContent = 'Save a Firecrawl key under Watson settings → Research sources before running this watch.';
     }
     const resourceList = make('div');
+    resourceList.className = 'watson-job-resources';
     const addResource = button('Add resource', async () => {
       if (resources.length >= 20) throw new Error('Add up to twenty resources.');
       const result = await form('Add job resource', [
@@ -177,12 +310,24 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
         value, ...(result.kind === 'url' ? { capture: result.capture } : {}) });
       renderResources();
     });
+    const resourceUpdates = [];
+    const resourceCount = make('span');
+    resourceCount.className = 'watson-selected-count';
+    resourceCount.setAttribute('role', 'status');
     function renderResources() {
+      resourceCount.hidden = resources.length === 0;
+      resourceCount.textContent = resources.length + (resources.length === 1 ? ' source selected for job' : ' sources selected for job');
+      for (const update of resourceUpdates) update();
       resourceList.replaceChildren();
       for (const [index, resource] of resources.entries()) {
         const row = make('article');
-        row.append(make('strong', resource.title), make('small', resource.capture === 'transcript' ? 'YouTube transcript · Firecrawl' : resource.capture === 'firecrawl' ? 'Firecrawl' : resourceNames[resource.kind]),
-          button('Remove', () => { resources.splice(index, 1); renderResources(); }));
+        const details = make('div');
+        const type = resource.capture === 'transcript' ? 'YouTube transcript · Firecrawl' : resource.capture === 'firecrawl' ? 'Firecrawl' : resourceNames[resource.kind];
+        const domain = ['url', 'rss'].includes(resource.kind) && validPublicURL(resource.value) ? new URL(resource.value).hostname : '';
+        details.append(make('strong', resource.title), make('small', [type, domain].filter(Boolean).join(' · ')));
+        const remove = button('Remove', () => { resources.splice(index, 1); renderResources(); });
+        remove.setAttribute('aria-label', 'Remove ' + resource.title);
+        row.append(details, remove);
         resourceList.append(row);
       }
     }
@@ -200,15 +345,28 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       } catch (error) { status.textContent = error.message; }
       finally { importer.value = ''; }
     };
-    const discovery = make('details');
-    const query = field('text', job?.discovery?.query || ''); query.maxLength = 300;
-    const domain = field('text', job?.discovery?.domain || ''); domain.maxLength = 200;
-    const limit = select([1, 2, 3, 4, 5].map(value => [String(value), String(value)]), String(job?.discovery?.limit || 3));
+    const discovery = make(searchFirst ? 'section' : 'details');
+    discovery.className = 'watson-search';
+    const query = field('text', job?.discovery?.query || preset.discovery?.query || ''); query.maxLength = 300;
+    const domain = field('text', job?.discovery?.domain || preset.discovery?.domain || ''); domain.maxLength = 200; domain.placeholder = 'Any domain';
+    const limit = select([1, 2, 3, 4, 5, 10, 15, 20].map(value => [String(value), String(value)]), String(job?.discovery?.limit || 10));
     const backends = [['brave', 'Brave Search'], ['firecrawl', 'Firecrawl Search'], ['model', 'OpenAI model web search']];
     const available = name => name === 'model'
       ? provider.value === 'openai' && Boolean(connections.openai?.hasKey)
       : Boolean(connections[name]?.hasKey);
     const backend = select([['', 'Set up a search provider'], ...backends], job?.discovery?.backend || (job?.discovery ? 'brave' : backends.find(([name]) => available(name))?.[0]));
+    const mode = select([['web', 'Web'], ['news', 'News']], job?.discovery?.mode || 'web');
+    const freshness = select([['any', 'Any time'], ['hour', 'Past hour'], ['day', 'Past 24 hours'], ['week', 'Past week']], job?.discovery?.freshness || 'any');
+    const searchSettings = () => ({ backend: backend.value, query: query.value.trim(), domain: domain.value.trim().toLowerCase(), limit: Number(limit.value), mode: mode.value, freshness: freshness.value });
+    function refreshSearchOptions() {
+      mode.options[1].disabled = backend.value !== 'brave';
+      if (mode.selectedOptions[0].disabled) mode.value = 'web';
+      for (const option of freshness.options) {
+        option.disabled = option.value === 'hour' ? backend.value !== 'firecrawl' : option.value !== 'any' && backend.value === 'model';
+      }
+      if (freshness.selectedOptions[0].disabled) freshness.value = 'any';
+    }
+    backend.onchange = refreshSearchOptions;
     function refreshSearchProviders() {
       for (const option of backend.options) {
         if (!option.value) { option.disabled = true; continue; }
@@ -218,17 +376,188 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       }
       if (!job?.discovery && !available(backend.value)) backend.value = backends.find(([name]) => available(name))?.[0] || '';
     }
-    provider.addEventListener('change', refreshSearchProviders);
+    provider.addEventListener('change', () => { refreshSearchProviders(); refreshSearchOptions(); });
     refreshSearchProviders();
-    discovery.open = Boolean(job?.discovery);
-    discovery.append(make('summary', 'Web search'), label('Search provider', backend), label('Discovery query', query), label('Approved domain', domain),
-      label('Maximum results', limit), make('p', 'Set up Brave Search or Firecrawl in Watson settings, or select a compatible OpenAI model. Web crawl jobs need a search query and approved domain.'));
-    sourcePanel.append(make('h3', 'Resources'), resourceList, addResource, label('Import text excerpt', importer), discovery,
-      make('p', 'Selected resources and case comparison context are sent to the job model during analysis. Firecrawl receives the URLs you assign to it.'));
+    refreshSearchOptions();
+    if (!searchFirst) discovery.open = Boolean(job?.discovery);
+    const preview = make('section');
+    preview.className = 'watson-search-results';
+    const search = button('Search now', async () => {
+      const config = searchSettings();
+      if (!config.query) { query.focus(); preview.textContent = 'Enter a search query.'; return; }
+      if (!['brave', 'firecrawl'].includes(config.backend)) { preview.textContent = 'Choose Brave Search or Firecrawl to preview results.'; return; }
+      search.disabled = true;
+      status.textContent = '';
+      preview.textContent = 'Searching...';
+      try {
+        const result = await desktop.searchWatson(config);
+        if (!preview.isConnected || JSON.stringify(config) !== JSON.stringify(searchSettings())) return;
+        const toolbar = make('div');
+        toolbar.className = 'watson-results-toolbar';
+        const count = result.results.length;
+        const countLabel = make('p', count ? count + (count === 1 ? ' result' : ' results') + (result.limitReached ? ' · Limit reached' : '') : 'No matching results.');
+        countLabel.setAttribute('role', 'status');
+        const hits = make('div');
+        hits.className = 'watson-result-items';
+        toolbar.append(countLabel, resourceCount, layoutSwitch(hits));
+        if (!job) toolbar.append(iconButton('Monitor this search', 'clock', () => {
+          settings.hidden = sourcePanel.hidden = footer.hidden = false;
+          if (schedule.value === 'manual') { schedule.value = 'interval'; showSchedule(); }
+          if (!title.value) title.value = config.query.slice(0, 180);
+          if (!goal.value) { goal.value = config.query; renderPrompt(); }
+          heading.textContent = 'Save search monitor';
+          if (!domain.value.trim()) {
+            status.textContent = 'Enter an approved domain for scheduled discovery.';
+            domain.focus();
+          } else title.focus();
+        }));
+        resourceUpdates.length = 0;
+        preview.replaceChildren(toolbar, hits);
+        for (const hit of result.results) {
+          const row = make('article');
+          row.className = 'watson-search-result';
+          const content = make('div');
+          content.className = 'watson-result-copy';
+          const video = youtubeId(hit.url);
+          const open = () => desktop.openResearchURL(hit.url);
+          let resultTitle = hit.title;
+          const titleButton = iconButton(resultTitle, 'external', open);
+          titleButton.classList.add('watson-result-title');
+          const snippet = make('p', resultExcerpt(hit.description));
+          const actions = make('div');
+          actions.className = 'watson-result-actions';
+          let resource, addedResource, metadata, newlySavedId, initialSavedTitle;
+          const savedSource = () => {
+            const key = canonicalURL(hit.url);
+            return getProject().sources.find(item => item.kind === 'url' && validPublicURL(item.url) && canonicalURL(item.url) === key);
+          };
+          const savedStatus = make('span');
+          savedStatus.className = 'watson-action-state';
+          labelWithIcon(savedStatus, 'check', 'Saved to Sources');
+          const viewSaved = button('View source', () => {
+            const source = savedSource();
+            if (source) { dialog.close(); return viewSource(source.id); }
+          });
+          const saveSource = iconButton('Save to Sources', 'bookmark', () => {
+            if (getProject().id !== caseId) throw new Error('The case changed.');
+            if (!savedSource()) {
+              const source = { id: crypto.randomUUID(), kind: 'url', url: hit.url,
+                title: resultTitle.slice(0, 200), description: snippet.textContent.slice(0, 1000), author: '', date: '',
+                ...(!video && metadata?.thumbnail ? { linkPreview: { url: hit.url, title: resultTitle.slice(0, 200),
+                  thumbnail: metadata.thumbnail, fetchedAt: new Date().toISOString() } } : {}),
+              };
+              apply(project => project.sources.push(source));
+              newlySavedId = source.id;
+              initialSavedTitle = source.title;
+            }
+            syncSaved();
+            viewSaved.focus();
+          });
+          saveSource.classList.add('watson-save-source');
+          function syncSaved() {
+            const saved = Boolean(savedSource());
+            savedStatus.hidden = viewSaved.hidden = !saved;
+            saveSource.hidden = saved;
+          }
+          const selected = make('div');
+          selected.className = 'watson-job-selection';
+          const added = make('span');
+          labelWithIcon(added, 'check', 'Added to job');
+          const remove = button('Remove', () => {
+            if (resource) { resources.splice(resources.indexOf(resource), 1); renderResources(); }
+            more.querySelector('summary').focus();
+          });
+          remove.setAttribute('aria-label', 'Remove ' + hit.title + ' from job');
+          selected.append(added, remove);
+          const more = make('details');
+          more.className = 'watson-result-more';
+          const summary = make('summary');
+          labelWithIcon(summary, 'more', '');
+          summary.setAttribute('aria-label', 'More actions for ' + hit.title);
+          const menu = make('div');
+          const add = iconButton('Add to this job', 'plus', () => {
+            if (resources.length >= 20) throw new Error('This job already has 20 sources.');
+            if (!resource) {
+              addedResource = { kind: 'url', title: resultTitle, value: hit.url, capture: 'direct' };
+              resources.push(addedResource);
+              renderResources();
+            }
+            more.open = false;
+            remove.focus();
+          });
+          menu.append(iconButton('Open original', 'external', () => { more.open = false; summary.focus(); return open(); }), add);
+          more.append(summary, menu);
+          more.addEventListener('toggle', () => {
+            if (more.open) for (const other of hits.querySelectorAll('.watson-result-more[open]')) if (other !== more) other.open = false;
+          });
+          more.onkeydown = event => {
+            if (event.key === 'Escape' && more.open) {
+              event.preventDefault(); event.stopPropagation(); more.open = false; summary.focus();
+            }
+          };
+          const sync = () => {
+            resource = resources.find(item => item.kind === 'url' && canonicalURL(item.value) === canonicalURL(hit.url));
+            add.hidden = Boolean(resource);
+            selected.hidden = !resource;
+          };
+          resourceUpdates.push(sync);
+          sync();
+          syncSaved();
+          actions.append(saveSource, savedStatus, viewSaved, more, selected);
+          const media = previewMedia(hit.url, data => {
+            metadata = data;
+            if (data.title) {
+              resultTitle = data.title;
+              labelWithIcon(titleButton, 'external', resultTitle);
+              if (resource && resource === addedResource) { resource.title = data.title; renderResources(); }
+            }
+            if (data.description) snippet.textContent = resultExcerpt(data.description);
+            const source = newlySavedId && savedSource();
+            if (getProject().id === caseId && source?.id === newlySavedId && newlySavedId
+              && source.title === initialSavedTitle && (data.title || data.thumbnail)) {
+              change(() => {
+                source.title = resultTitle.slice(0, 200);
+                if (!video && data.thumbnail) source.linkPreview = {
+                  url: hit.url, title: source.title, thumbnail: data.thumbnail, fetchedAt: new Date().toISOString(),
+                };
+              });
+            }
+          });
+          content.append(titleButton, make('small', [new URL(hit.url).hostname.replace(/^www\./, ''), video ? 'YouTube video' : '', hit.reportedDate].filter(Boolean).join(' · ')), snippet);
+          row.append(media, content, actions);
+          hits.append(row);
+        }
+      } catch (error) { preview.textContent = error.message; }
+      finally { search.disabled = false; }
+    });
+    for (const control of [query, domain, limit, mode, freshness, backend, provider]) control.addEventListener('input', () => {
+      resourceUpdates.length = 0;
+      preview.replaceChildren();
+    });
+    const searchBar = make('div');
+    searchBar.className = 'watson-search-bar';
+    search.className = 'primary';
+    searchBar.append(label('Search query', query), search);
+    query.onkeydown = event => {
+      if (event.key === 'Enter') { event.preventDefault(); search.click(); }
+    };
+    const filters = make('div');
+    filters.className = 'watson-search-filters';
+    filters.append(label('Search provider', backend), label('Search type', mode), label('Time window', freshness),
+      label('Approved domain', domain), label('Maximum results', limit));
+    if (!searchFirst) discovery.append(make('summary', 'Web search'));
+    discovery.append(searchBar, filters, preview);
+    sourcePanel.append(make('h3', 'Watched sources'), resourceList, addResource, label('Import text excerpt', importer),
+      make('p', 'Selected sources and case context are sent to the job model during analysis.'));
     renderResources();
     const footer = make('footer'), save = make('button', 'Save job'); save.className = 'primary'; save.type = 'submit';
     footer.append(button('Cancel', showList), save);
-    setup.append(settings, sourcePanel, footer); body.append(setup);
+    footer.className = 'watson-editor-footer';
+    settings.hidden = sourcePanel.hidden = footer.hidden = searchFirst;
+    if (searchFirst || job?.discovery) setup.append(discovery, settings, sourcePanel, footer);
+    else setup.append(settings, sourcePanel, discovery, footer);
+    body.append(setup);
+    if (searchFirst) query.focus();
     setup.onsubmit = event => {
       event.preventDefault();
       try {
@@ -240,42 +569,78 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
         if (task.value !== 'capture' && enabled.some(id => id !== 'capture') && !provider.value) throw new Error('Choose a saved model connection.');
         const candidate = newJob({ title: title.value, task: task.value, goal: goal.value, instructions: instructions.value,
           output: enabled, provider: provider.value, model: (provider.value === job?.provider ? job?.model : connections[provider.value]?.model) || connections[provider.value]?.model, destination: destination.value, resources,
-          schedule: schedule.value === 'interval' ? { kind: 'interval', every: Number(every.value), unit: unit.value } : { kind: schedule.value, time: time.value }, discovery: query.value.trim() ? { backend: backend.value, query: query.value.trim(), domain: domain.value.trim().toLowerCase(), limit: Number(limit.value) } : null });
+          schedule: schedule.value === 'interval' ? { kind: 'interval', every: Number(every.value), unit: unit.value } : { kind: schedule.value, time: time.value }, discovery: query.value.trim() ? searchSettings() : null });
         if (caseId !== getProject().id) throw new Error('The case changed.');
         if (job) updateJob(job.id, saved => {
           if (saved.startedAt) throw new Error('Wait for the current run before editing this job.');
           const { id, captures, runs, findings, paused } = saved;
+          if (JSON.stringify(saved.discovery) !== JSON.stringify(candidate.discovery)) {
+            for (const run of runs) if (run.search) run.search.retryURLs = [];
+          }
           Object.assign(saved, candidate, { id, captures, runs, findings, paused });
         }, true);
         else edit(project => jobsState(project).jobs.push(candidate));
+        jobFilter = 'all';
         selectedId = job?.id || candidate.id;
         showList();
       } catch (error) { status.textContent = error.message; }
     };
   }
 
-  function review(job) {
+  function review(job, confirmation = '') {
     view = 'review';
     heading.textContent = 'Review findings';
-    body.replaceChildren(button('Back to jobs', showList));
+    status.textContent = confirmation;
+    const reviewHeader = make('div');
+    reviewHeader.className = 'watson-review-header';
+    const context = make('div');
+    const count = pendingCaptureCount(job);
+    context.append(make('h3', job.title), make('p', count + (count === 1 ? ' source to review' : ' sources to review')));
+    body.replaceChildren(iconButton('Back to jobs', 'back', showList), reviewHeader);
+    reviewHeader.append(context);
+    const captures = make('div');
+    captures.className = 'watson-review-captures';
+    reviewHeader.append(layoutSwitch(captures));
+    body.append(captures);
     const findings = job.findings.filter(item => item.state === 'pending');
-    if (!job.captures.some(item => item.reviewed !== item.versions.at(-1).hash) && !findings.length) body.append(make('p', 'Nothing waiting for review.'));
+    if (!count) body.append(make('p', 'Nothing waiting for review.'));
     for (const capture of job.captures) {
       const latest = capture.versions.at(-1);
       const pending = findings.filter(item => item.captureKey === capture.key);
       if (capture.reviewed === latest.hash && !pending.length) continue;
       const panel = make('article'); panel.className = 'gumshoe-job-capture';
-      panel.append(make('h3', capture.title), make('p', capture.versions.length + ' observed versions · ' + dateLabel(latest.at)));
+      panel.dataset.captureKey = capture.key;
+      panel.tabIndex = -1;
+      const captureTitle = make('h3', capture.title);
+      if (capture.url && !latest.private) panel.append(previewMedia(capture.url, data => {
+        if (data.title) captureTitle.textContent = data.title;
+      }));
+      const versionCount = capture.versions.length;
+      const capturedAt = capture.lastCapturedAt || latest.at;
+      const metadata = make('p', [
+        versionCount + (versionCount === 1 ? ' saved version' : ' saved versions'),
+        'Last captured ' + dateLabel(capturedAt),
+        capture.firstSeenAt && capture.firstSeenAt !== capturedAt ? 'First seen ' + dateLabel(capture.firstSeenAt) : '',
+        capture.reportedDate ? 'Reported date ' + capture.reportedDate : '',
+      ].filter(Boolean).join(' · '));
+      metadata.className = 'watson-review-metadata';
+      panel.append(captureTitle, metadata);
+      if (!pending.length && latest.text) {
+        const excerpt = make('p', latest.text.length > 280 ? latest.text.slice(0, 277).trimEnd() + '…' : latest.text);
+        excerpt.className = 'watson-review-excerpt';
+        panel.append(excerpt);
+      }
+      const sourceActions = make('div');
       if (capture.url) {
-        panel.append(button('Open original', () => desktop.openResearchURL(capture.url)));
+        sourceActions.append(iconButton('Open original', 'external', () => desktop.openResearchURL(capture.url)));
         if (!job.resources.some(item => ['url', 'rss'].includes(item.kind) && canonicalURL(item.capture === 'transcript' ? youtubeWatchURL(item.value) : item.value) === capture.key)) {
-          panel.append(button('Follow this source', () => {
+          sourceActions.append(iconButton('Follow this source', 'clockAdd', () => {
             updateJob(job.id, saved => {
               if (saved.startedAt) throw new Error('Wait for the current run before following this source.');
               if (saved.resources.length >= 20) throw new Error('This job already has twenty resources.');
               saved.resources.push({ id: crypto.randomUUID(), kind: 'url', title: capture.title, value: capture.url, capture: 'direct' });
             }, true);
-            review(selected());
+            review(selected(), 'Source added to the job.');
           }));
         }
       }
@@ -285,7 +650,14 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
         section.append(make('strong', dateLabel(version.at) + (version.hash === capture.reviewed ? ' · Reviewed' : '')), make('blockquote', version.text));
         versions.append(section);
       }
-      panel.append(versions);
+      const more = make('details');
+      more.className = 'watson-capture-more';
+      const moreLabel = make('summary');
+      labelWithIcon(moreLabel, 'more', 'More actions');
+      const secondary = make('div');
+      secondary.className = 'watson-capture-secondary';
+      secondary.append(...sourceActions.children, versions);
+      more.append(moreLabel, secondary);
       function decide(action, finding, targetId) {
         apply(project => {
           const activeJob = jobsState(project).jobs.find(item => item.id === job.id);
@@ -294,7 +666,19 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
           if (!activeCapture || (finding && !activeFinding)) throw new Error('This proposal changed. Reopen the review.');
           reviewJobCapture(project, activeJob, activeCapture, finding?.hash || latest.hash, { action, targetId, finding: activeFinding });
         });
-        review(selected());
+        const confirmed = { capture: latest.transcript ? 'Transcript saved.' : 'Source saved to Sources.',
+          attach: 'Citation attached to evidence.', evidence: 'Evidence card created.', timeline: 'Timeline updated.',
+          claims: 'Context added to claim.', update: 'Evidence card updated.', person: 'Person created.',
+          organization: 'Organization created.', dismiss: finding ? 'Proposal dismissed.' : 'Source marked reviewed.' };
+        const index = [...captures.children].indexOf(panel);
+        const scroll = dialog.scrollTop;
+        review(selected(), confirmed[action]);
+        const remaining = [...body.querySelectorAll('[data-capture-key]')];
+        const next = remaining.find(card => card.dataset.captureKey === capture.key) ||
+          remaining[Math.min(index, remaining.length - 1)];
+        dialog.scrollTop = scroll;
+        if (next) next.focus({ preventScroll: true });
+        else body.querySelector('button')?.focus();
       }
       async function chooseTarget(finding) {
         const result = await form('Attach to existing evidence', [{
@@ -313,13 +697,32 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
         if (finding.action === 'timeline') row.append(make('p', 'Date · ' + (finding.previousDate || 'Unknown') + ' → ' + finding.date));
         if (finding.action === 'update') row.append(make('p', 'Current · ' + finding.previous), make('p', 'Proposed · ' + finding.proposedText));
         const action = { attach: 'Attach source', evidence: 'Create evidence card', timeline: 'Update timeline', claims: 'Add context to claim', update: 'Apply card update' }[finding.action];
-        row.append(button(action, () => decide(finding.action, finding, finding.target), true), button('Choose another card', () => chooseTarget(finding)),
-          button(target?.type === 'person' ? 'Create separate ' + (target.attributes?.entityKind === 'organization' ? 'organization' : 'person') : 'Create separate evidence', () => decide(target?.type === 'person' ? target.attributes?.entityKind === 'organization' ? 'organization' : 'person' : 'evidence', finding)), button('Dismiss', () => decide('dismiss', finding)));
+        row.className = 'watson-review-proposal';
+        const actions = make('div');
+        actions.className = 'watson-review-actions';
+        const applyProposal = iconButton(action, 'check', () => decide(finding.action, finding, finding.target));
+        applyProposal.classList.add('primary');
+        const alternatives = make('details');
+        const alternativeLabel = make('summary');
+        labelWithIcon(alternativeLabel, 'more', 'More actions');
+        alternatives.append(alternativeLabel, button('Attach to a different card', () => chooseTarget(finding)),
+          button(target?.type === 'person' ? 'Create separate ' + (target.attributes?.entityKind === 'organization' ? 'organization' : 'person') : 'Create separate evidence',
+            () => decide(target?.type === 'person' ? target.attributes?.entityKind === 'organization' ? 'organization' : 'person' : 'evidence', finding)));
+        actions.append(applyProposal, button('Dismiss proposal', () => decide('dismiss', finding)), alternatives);
+        row.append(actions);
         panel.append(row);
       }
-      if (!pending.length) panel.append(button(latest.transcript ? 'Save transcript' : 'Save source', () => decide('capture')), button('Attach to existing evidence', () => chooseTarget()),
-        button('Create evidence card', () => decide('evidence')), button('Mark reviewed', () => decide('dismiss')));
-      body.append(panel);
+      if (!pending.length) {
+        const actions = make('div');
+        actions.className = 'watson-review-actions';
+        const saveCopy = iconButton(latest.transcript ? 'Save transcript' : 'Save to Sources', 'bookmark', () => decide('capture'));
+        saveCopy.classList.add('primary');
+        actions.append(saveCopy, button('Mark reviewed', () => decide('dismiss')), more);
+        secondary.prepend(iconButton('Attach to existing evidence', 'linkAdd', () => chooseTarget()),
+          button('Create evidence card', () => decide('evidence')));
+        panel.append(actions);
+      } else panel.append(more);
+      captures.append(panel);
     }
   }
 
@@ -328,35 +731,167 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     line.append(make('time', new Date(entry.at).toLocaleTimeString()), make('span', entry.message));
     return line;
   }
+  function toggleSchedule(job) {
+    updateJob(job.id, saved => {
+      if (saved.archived || saved.schedule.kind === 'manual') return;
+      saved.paused = !saved.paused;
+      saved.nextRunAt = saved.paused ? null : nextJobRun(saved.schedule);
+    }, true);
+    render();
+  }
+
+  function changeArchive(job, archived) {
+    const count = pendingCaptureCount(job);
+    if (archived && count && !window.confirm('Archive “' + job.title + '”? ' + count
+      + (count === 1 ? ' source is' : ' sources are') + ' awaiting review. You can still review them under Archived.')) return;
+    updateJob(job.id, saved => {
+      if (saved.startedAt || active?.jobId === saved.id) throw new Error('Wait for the current run to finish.');
+      saved.archived = archived;
+      saved.paused = saved.schedule.kind !== 'manual';
+      saved.nextRunAt = null;
+    }, true);
+    jobFilter = archived ? 'archived' : 'all';
+    selectedId = job.id;
+    render();
+    status.textContent = archived ? 'Job archived.' : job.schedule.kind === 'manual' ? 'Job restored.' : 'Job restored with its schedule paused.';
+    body.querySelector('.is-selected .watson-job-name button')?.focus();
+  }
+
+  function deleteArchivedJob(job) {
+    const count = pendingCaptureCount(job);
+    if (!window.confirm('Permanently delete “' + job.title + '”? This removes its run history and job findings, including '
+      + count + (count === 1 ? ' source' : ' sources') + ' awaiting review. Sources and evidence saved to the case stay available.')) return;
+    edit(project => {
+      const jobs = jobsState(project).jobs;
+      const index = jobs.findIndex(item => item.id === job.id && item.archived && !item.startedAt);
+      if (index < 0) throw new Error('Only archived jobs can be deleted.');
+      jobs.splice(index, 1);
+    });
+    render();
+    status.textContent = 'Job deleted.';
+    (body.querySelector('.is-selected .watson-job-name button') || body.querySelector('.watson-jobs-toolbar button'))?.focus();
+  }
+
+  function jobMenu(job) {
+    const menu = make('details');
+    menu.className = 'watson-result-more watson-job-menu';
+    const summary = make('summary');
+    labelWithIcon(summary, 'more', '');
+    summary.setAttribute('aria-label', 'More actions for ' + job.title);
+    const actions = make('div');
+    if (job.archived) {
+      const remove = iconButton('Delete permanently', 'trash', () => deleteArchivedJob(job));
+      remove.classList.add('danger-text');
+      actions.append(iconButton('Restore job', 'undo', () => changeArchive(job, false)), remove);
+    } else {
+      const archive = iconButton('Archive job', 'archive', () => changeArchive(job, true));
+      archive.disabled = Boolean(job.startedAt);
+      actions.append(archive);
+    }
+    menu.append(summary, actions);
+    menu.addEventListener('toggle', () => {
+      if (menu.open) for (const other of body.querySelectorAll('.watson-job-menu[open]')) if (other !== menu) other.open = false;
+    });
+    menu.onkeydown = event => {
+      if (event.key === 'Escape' && menu.open) {
+        event.preventDefault(); event.stopPropagation(); menu.open = false; summary.focus();
+      }
+    };
+    return menu;
+  }
+
   function render() {
     heading.textContent = 'Watson Jobs';
     status.textContent = progress;
-    body.replaceChildren(button('New job', () => editor(), true));
+    const toolbar = make('div');
+    toolbar.className = 'watson-jobs-toolbar';
+    toolbar.append(iconButton('Search the web', 'search', () => editor(null, { task: 'web', output: ['capture'] })),
+      iconButton('New job', 'plus', () => editor()));
+    toolbar.lastElementChild.classList.add('primary');
+    body.replaceChildren(toolbar);
     const jobs = current();
-    if (!selected()) selectedId = jobs[0]?.id || null;
-    if (!jobs.length) body.append(make('p', 'Create a job to capture sources or monitor changes while this case is open.'));
-    const list = make('div'); list.className = 'gumshoe-job-list';
-    for (const job of jobs) {
+    if (!jobs.length) { body.append(make('p', 'Create a job to capture sources or monitor changes while this case is open.')); return; }
+
+    const activeJobs = jobs.filter(job => !job.archived);
+    const filters = [
+      ['all', 'All jobs', activeJobs],
+      ['review', 'Needs review', activeJobs.filter(job => pendingCaptureCount(job))],
+      ['attention', 'Needs attention', activeJobs.filter(needsAttention)],
+      ['paused', 'Paused', activeJobs.filter(job => job.paused && job.schedule.kind !== 'manual')],
+      ['archived', 'Archived', jobs.filter(job => job.archived)],
+    ];
+    const controls = make('div');
+    controls.className = 'watson-job-filters';
+    controls.setAttribute('role', 'group');
+    controls.setAttribute('aria-label', 'Filter jobs');
+    for (const [key, label, matching] of filters) {
+      const control = button(label + ' (' + matching.length + ')', () => {
+        jobFilter = key;
+        render();
+        body.querySelector('[aria-pressed="true"]')?.focus();
+      });
+      control.setAttribute('aria-pressed', String(jobFilter === key));
+      controls.append(control);
+    }
+    body.append(controls);
+    const visible = filters.find(([key]) => key === jobFilter)[2];
+    if (!visible.some(job => job.id === selectedId)) selectedId = visible[0]?.id || null;
+    if (!visible.length) { body.append(make('p', 'No jobs in this view.')); return; }
+
+    const list = make('div');
+    list.className = 'gumshoe-job-list';
+    for (const job of visible) {
       const row = make('article');
+      row.classList.toggle('is-selected', selectedId === job.id);
       const last = job.runs[0];
-      const runButton = button(job.startedAt ? 'Running…' : 'Run now', () => run(job, true), true);
+      const count = pendingCaptureCount(job);
+      const name = make('div');
+      const selectJob = button(job.title, () => { selectedId = job.id; render(); body.querySelector('.is-selected .watson-job-name button')?.focus(); });
+      selectJob.setAttribute('aria-current', String(selectedId === job.id));
+      name.className = 'watson-job-name';
+      name.append(selectJob, make('small', taskNames[job.task]));
+      const outcome = make('div');
+      outcome.className = 'watson-job-outcome';
+      outcome.dataset.attention = String(needsAttention(job));
+      outcome.append(make('strong', job.startedAt ? 'Running' : last ? past[last.status] : 'Has not run'));
+      if (last && !job.startedAt) outcome.append(make('small', dateLabel(last.at)));
+      const schedule = make('div');
+      schedule.className = 'watson-job-schedule';
+      schedule.append(make('strong', job.archived ? 'Archived' : job.schedule.kind === 'manual' ? 'On demand' : job.paused ? 'Paused' : 'Next run'));
+      if (!job.archived && !job.paused && job.schedule.kind !== 'manual' && job.nextRunAt) schedule.append(make('small', dateLabel(job.nextRunAt)));
+      const actions = make('div');
+      actions.className = 'watson-job-actions';
+      const runButton = iconButton(job.startedAt ? 'Running…' : 'Run now', 'play', () => run(job, true));
       runButton.disabled = Boolean(active);
-      if (jobs.length > 1) runButton.setAttribute('aria-label', 'Run now · ' + job.title);
-      row.append(button(job.title, () => { selectedId = job.id; render(); }),
-        make('p', last ? past[last.status] + ' · ' + dateLabel(last.at) + ' · ' + last.summary : 'Has not run'),
-        make('p', job.startedAt ? 'Running' : job.paused ? 'Paused' : 'Next run · ' + dateLabel(job.nextRunAt)),
-        runButton, button('Review findings', () => { selectedId = job.id; review(job); }));
+      if (jobs.length > 1) runButton.setAttribute('aria-label', (job.startedAt ? 'Running · ' : 'Run now · ') + job.title);
+      const reviewButton = iconButton(count ? 'Review ' + count : 'Review findings', 'checklist', () => { selectedId = job.id; review(job); });
+      if (count) reviewButton.classList.add('primary');
+      reviewButton.disabled = !count;
+      actions.append(reviewButton);
+      if (!job.archived) {
+        actions.append(runButton);
+        if (job.schedule.kind !== 'manual') {
+          const toggle = iconButton(job.paused ? 'Resume' : 'Pause', job.paused ? 'play' : 'pause', () => {
+            toggleSchedule(job);
+            (body.querySelector('.is-selected .watson-job-name button') || body.querySelector('.watson-job-filters [aria-pressed="true"]'))?.focus();
+          });
+          toggle.setAttribute('aria-label', (job.paused ? 'Resume schedule for ' : 'Pause schedule for ') + job.title);
+          actions.append(toggle);
+        }
+      }
+      actions.append(jobMenu(job));
+      row.append(name, outcome, schedule, actions);
       list.append(row);
     }
     body.append(list);
     const job = selected();
-    if (!job) return;
     const detail = make('section'); detail.className = 'gumshoe-job-detail';
-    detail.append(make('h3', job.title), make('p', job.goal), ...(job.schedule.kind === 'interval' ? [make('p', 'Every ' + job.schedule.every + ' ' + (job.schedule.every === 1 ? job.schedule.unit.slice(0, -1) : job.schedule.unit))] : []), button('Edit job', () => editor(job)),
-      button(job.paused ? 'Resume' : 'Pause', () => {
-        updateJob(job.id, saved => { saved.paused = !saved.paused; saved.nextRunAt = nextJobRun(saved.schedule); }, true);
-        render();
-      }));
+    detail.append(make('h3', job.title), ...(job.goal.trim().toLowerCase() === job.title.trim().toLowerCase() || !job.goal.trim() ? [] : [make('p', job.goal)]), ...(job.schedule.kind === 'interval' ? [make('p', 'Every ' + job.schedule.every + ' ' + (job.schedule.every === 1 ? job.schedule.unit.slice(0, -1) : job.schedule.unit))] : []), ...(job.archived ? [] : [button('Edit job', () => editor(job))]));
+    if (!job.archived && job.provider && job.task !== 'capture' && job.output.some(kind => kind !== 'capture') && job.captures.length) {
+      const reanalyze = button('Check sources and reanalyze', () => run(job, true, true));
+      reanalyze.disabled = Boolean(active);
+      detail.append(reanalyze, make('p', 'Check sources again and send their text to the saved model even when it is unchanged.'));
+    }
     if (job.startedAt) {
       const live = make('ol');
       live.className = 'gumshoe-job-log';
@@ -364,20 +899,66 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       live.append(...(job.liveLog || []).map(logLine));
       detail.append(make('h4', 'Current run · Running'), live);
     }
-    const history = make('details'); history.append(make('summary', 'Run history'));
-    history.open = true;
-    for (const [index, entry] of job.runs.entries()) {
-      const run = make('details');
-      run.open = index === 0 && !job.startedAt;
-      run.append(make('summary', past[entry.status] + ' · ' + dateLabel(entry.at)), make('p', entry.summary));
-      if (entry.log?.length) {
-        const log = make('ol'); log.className = 'gumshoe-job-log';
-        log.append(...entry.log.map(logLine)); run.append(log);
+    const history = make('details');
+    history.className = 'watson-run-history';
+    const olderRuns = job.runs.slice(1);
+    history.append(make('summary', 'Earlier runs (' + olderRuns.length + ')'));
+    function runContent(entry) {
+      const content = make('div');
+      content.className = 'watson-run-content';
+      content.append(make('p', entry.summary));
+      if (entry.search) {
+        const { search } = entry;
+        const stats = make('dl');
+        stats.className = 'watson-run-stats';
+        for (const [label, value] of [
+          ['Matches', search.matches], ['New captures', search.newLinks], ['Updated', search.updated],
+          ['Unchanged', search.unchanged], ['Capture failures', search.failed],
+        ]) {
+          const metric = make('div');
+          metric.append(make('dt', label), make('dd', String(value)));
+          stats.append(metric);
+        }
+        content.append(stats);
+        const note = [search.searchFailed ? 'Search failed' : !search.matches ? 'No search matches' : '',
+          search.limitReached ? 'Result limit reached' : '',
+          search.retryURLs.length ? search.retryURLs.length + ' queued to retry' : ''].filter(Boolean).join(' · ');
+        if (note) content.append(make('p', note));
       }
-      for (const failure of entry.errors || []) run.append(make('p', failure.resource + ' · ' + failure.message));
+      if (entry.errors?.length) {
+        const failures = make('details');
+        failures.append(make('summary', 'Issues (' + entry.errors.length + ')'));
+        const items = make('ul');
+        for (const failure of entry.errors) items.append(make('li', failure.resource + ' · ' + failure.message));
+        failures.append(items);
+        content.append(failures);
+      }
+      if (entry.log?.length) {
+        const trace = make('details');
+        trace.append(make('summary', 'Activity log'));
+        const log = make('ol');
+        log.className = 'gumshoe-job-log';
+        log.append(...entry.log.map(logLine));
+        trace.append(log);
+        content.append(trace);
+      }
+      return content;
+    }
+    const latestRun = job.runs[0];
+    if (latestRun) {
+      const latest = make('section');
+      latest.className = 'watson-latest-run';
+      latest.append(make('h4', 'Latest run'), make('p', past[latestRun.status] + ' · ' + dateLabel(latestRun.at)), runContent(latestRun));
+      detail.append(latest);
+    }
+    for (const entry of olderRuns) {
+      const run = make('details');
+      run.append(make('summary', past[entry.status] + ' · ' + dateLabel(entry.at)), runContent(entry));
       history.append(run);
     }
-    detail.append(history); body.append(detail);
+    if (olderRuns.length) detail.append(history);
+    body.append(detail);
+
   }
 
   function showList() { view = 'list'; render(); }
@@ -390,7 +971,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const url = youtubeWatchURL(source.url);
     if (!url) return;
     const existing = current().find(job => job.resources.some(item => item.capture === 'transcript' && youtubeWatchURL(item.value) === url));
-    if (existing) { selectedId = existing.id; open(); return; }
+    if (existing) { jobFilter = existing.archived ? 'archived' : 'all'; selectedId = existing.id; open(); return; }
     open({ title: ('Watch transcript · ' + source.title).slice(0, 180), task: 'capture', output: ['capture'],
       goal: 'Capture the video transcript when captions become available and watch for changes.',
       schedule: { kind: 'interval', every: 1, unit: 'hours' },
@@ -399,6 +980,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
   function reset() {
     generation++;
     selectedId = null;
+    jobFilter = 'all';
     if (active) desktop.cancelGumshoe().catch(() => {});
     active = null;
     if (dialog.open) dialog.close();
