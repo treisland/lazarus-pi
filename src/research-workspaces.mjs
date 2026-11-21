@@ -126,7 +126,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
    bulk.append(
     keyed(button('Assign category…',()=>assignCategory(current())),'bulk-category'),
     keyed(button('Change status',async()=>{
-     const result=await form('Change evidence status',[{name:'status',label:'Review status',type:'select',options:reviewStates}],'Apply status');
+     const result=await form('Change evidence state',[{name:'status',label:'Evidence state',type:'select',options:reviewStates}],'Apply status');
      if(result)change(target=>{for(const record of p.evidence)if(target.includes(record.id))record.status=result.status;},'Changed status');
     }),'bulk-status'),
     keyed(button('Add tag',async()=>{
@@ -284,7 +284,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
  header.append(el('h2','Evidence dossier'),close);
  frame.append(header,identity,tabs);
  host.append(frame,...Object.values(panels));
- for(const [key,title,type]of [['title','Title','text'],['status','Review status','text'],['type','Type','text'],['text','Content','textarea']]){
+ for(const [key,title,type]of [['title','Title','text'],['status','Evidence state','text'],['type','Type','text'],['text','Content','textarea']]){
   if(e.type==='statement'&&['type','text'].includes(key))continue;
   const input=field(key==='title'?fields:panels.details,title,key,e[key],{type,max:key==='text'?20000:200,choices:key==='type'?['note','person','event','quote','source','question','image','audio'].map(v=>[v,v]):key==='status'?reviewStates.map(v=>[v,v]):null});
   input.dataset.field=key;
