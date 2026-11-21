@@ -267,6 +267,46 @@ try {
   assert.equal(await sources.count(), 1);
   assert.equal(await sources.locator('blockquote').count(), 2);
   const voiceAnswer = panel.locator('[data-conversation] .gumshoe-answer').last();
+  await voiceAnswer.getByRole('button', { name: 'Play briefing' }).click();
+  const briefingPlayer = voiceAnswer.getByRole('region', { name: 'Watson briefing' });
+  await briefingPlayer.getByText('Case briefing', { exact: true }).waitFor();
+  await briefingPlayer.getByRole('button', { name: 'Next', exact: true }).click();
+  await briefingPlayer.getByText('The advisory gives an availability date.', { exact: true }).waitFor();
+  await briefingPlayer.getByText('Sources for this answer', { exact: true }).click();
+  await briefingPlayer.locator('.gumshoe-citation > summary').click();
+  await briefingPlayer.getByText(quote, { exact: true }).waitFor();
+  await briefingPlayer.getByRole('button', { name: 'Next question', exact: true }).click();
+  await briefingPlayer.getByRole('button', { name: 'Replay', exact: true }).click();
+  await briefingPlayer.getByText('Case briefing', { exact: true }).waitFor();
+  await briefingPlayer.evaluate(() => {
+    const original = window.SpeechSynthesisUtterance;
+    let pending;
+    Object.assign(window.speechSynthesis, {
+      getVoices: () => [{ localService: true, lang: 'en-US' }],
+      speak: utterance => { pending = utterance; },
+      cancel: () => { pending = undefined; },
+    });
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    window.finishBriefingSpeech = () => pending.onend();
+    window.restoreBriefingSpeech = () => {
+      for (const method of ['getVoices', 'speak', 'cancel']) delete window.speechSynthesis[method];
+      window.SpeechSynthesisUtterance = original;
+      delete window.finishBriefingSpeech;
+      delete window.restoreBriefingSpeech;
+    };
+  });
+  await briefingPlayer.getByRole('button', { name: 'Voice', exact: true }).click();
+  await briefingPlayer.getByRole('button', { name: 'Closed captions' }).click();
+  await briefingPlayer.locator('.watson-caption').filter({ hasText: 'When was the update available?' }).waitFor();
+  await briefingPlayer.evaluate(() => window.finishBriefingSpeech());
+  await briefingPlayer.locator('.watson-caption').filter({ hasText: 'The advisory gives an availability date.' }).waitFor();
+  await briefingPlayer.getByText('Sources for this answer', { exact: true }).click();
+  await briefingPlayer.getByRole('button', { name: 'Play narration' }).waitFor();
+  await briefingPlayer.evaluate(() => window.restoreBriefingSpeech());
+  await briefingPlayer.getByRole('button', { name: 'Next question', exact: true }).click();
+  await briefingPlayer.getByRole('button', { name: 'Read full response' }).click();
+  await briefingPlayer.waitFor({ state: 'hidden' });
+  assert.equal(await formatted.evaluate(node => document.activeElement === node), true);
   const countBeforePermission=await app.evaluate(()=>global.voiceFixture.requests.length);
   await voiceAnswer.getByRole('button', { name: 'Play answer' }).click();
   const speechPermission=panel.getByRole('region',{name:'ElevenLabs permission'});

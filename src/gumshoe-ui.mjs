@@ -3,6 +3,7 @@ import { labelWithIcon } from './icons.mjs';
 import { mountGumshoeVoice } from './gumshoe-voice-ui.mjs';
 import { canonicalURL } from './research-watches.mjs';
 import { renderGumshoeAnswer } from './gumshoe-answer.mjs';
+import { attachGumshoeBriefing } from './gumshoe-briefing.mjs';
 import { gumshoeContext, gumshoeRequestLinks, publicLink, savedWebContext } from './gumshoe-context.mjs';
 import { gumshoeAutoBoardSelection, gumshoeDraftNeedsPlacement, gumshoeDraftSize, gumshoePeopleMatches, gumshoePlacements } from './gumshoe-board.mjs';
 
@@ -54,6 +55,11 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   let history = [], historyCase = null, previousContext = null, visibleContext = null;
 
   const voice = mountGumshoeVoice({ panel, desktop, getContext, saveAudio: saveVoiceAudio });
+  let activeBriefing;
+  function closeBriefing() {
+    activeBriefing?.close(false);
+    activeBriefing = undefined;
+  }
   let autoplayLatest;
   const settingsDialog = find('[data-gumshoe-settings]');
   find('[data-open-settings]').onclick = () => settingsDialog.showModal();
@@ -90,6 +96,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     }
   }
   function switchTab(name, focus = false) {
+    if (name !== 'chat') closeBriefing();
     if (hasComposer(currentTab) && currentTab !== name) {
       composers.set(currentTab, { fields: composerFields.map(field => [field.value, field.checked]) });
     }
@@ -614,6 +621,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     }
   }
   function renderHistory() {
+    closeBriefing();
     voice.stop();
     autoplayLatest = null;
     const list = find('[data-conversation]');
@@ -650,7 +658,16 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       const footer = element('footer','','gumshoe-answer-footer');
       footer.append(save);
       answer.append(footer);
-      autoplayLatest = voice.attach(answer, turn, footer);
+      attachGumshoeBriefing({
+        answer, formatted, turn, footer, element,
+        activate(briefing) {
+          if (activeBriefing !== briefing) closeBriefing();
+          activeBriefing = briefing;
+          voice.stop();
+        },
+        renderSources: host => renderPassages(host, turn.result.citations, turn.result.sources),
+      });
+      autoplayLatest = voice.attach(answer, turn, footer, () => activeBriefing?.pause());
       list.append(answer);
     }
   }
@@ -1258,6 +1275,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     refreshContext();
   }
   function hidePanel() {
+    closeBriefing();
     voice.stop(); panel.hidden = true; toggle.setAttribute('aria-expanded', 'false'); previewConnections([]);
   }
   find('[data-close-gumshoe]').onclick = () => { hidePanel(); toggle.focus(); };

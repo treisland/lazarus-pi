@@ -220,7 +220,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
     } catch (error) { report(error); }
   };
 
-  function attach(answer, turn, footer) {
+  function attach(answer, turn, footer, beforePlayback) {
     const actions = node('div');
     actions.className = 'gumshoe-voice-actions';
     const message = node('p');
@@ -265,6 +265,7 @@ export function mountGumshoeVoice({ panel, desktop, getContext, saveAudio }) {
           cache.set(turn, clip);
         }
         if (current !== generation || panel.hidden || !answer.isConnected) return;
+        beforePlayback?.();
         mountPlayer(audioHost, clip);
         addClipActions(clip);
         message.textContent = '';

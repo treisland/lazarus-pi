@@ -211,3 +211,44 @@
 [data-speak-replies][aria-checked=true] > span::before { background:var(--accent); }
 .gumshoe-voice-consent { border:1px solid var(--border); border-radius:6px; padding:6px 9px; }
 #gumshoe-panel .gumshoe-voice-consent .gumshoe-actions { justify-content:flex-start; }
+.watson-briefing {
+  background: #161b22;
+  color: #f7ecda;
+  border: 1px solid #42454a;
+  border-radius: 10px;
+  padding: 10px;
+  margin-block: 10px;
+}
+.watson-stage {
+  background: radial-gradient(ellipse at top right, #60462e, #20242b 72%);
+  border-radius: 6px;
+  padding: 12px;
+}
+.watson-card {
+  background: #fbefdb;
+  color: #201b16;
+  border-inline-start: 4px solid #ae631d;
+  border-radius: 5px;
+  min-height: 126px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.watson-frame { animation: watson-enter 220ms ease-out both; }
+.watson-frame p { font: 600 1.25rem/1.35 Georgia, serif; margin: 8px 0 0; }
+.watson-label { font-size: .73rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.watson-caption { background: #101215; color: #fff; text-align: center; padding: 6px; margin: 8px 0 0; }
+.watson-controls, .watson-timeline { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-block: 5px; }
+.watson-timeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(24px, 1fr)); }
+#gumshoe-panel .watson-timeline button { min-height: 26px; padding: 0; border-color: #777c84; }
+#gumshoe-panel .watson-timeline button[aria-current=true],
+#gumshoe-panel .watson-controls button[aria-pressed=true] { background: #fbc47a; color: #211406; border-color: #fbc47a; }
+.watson-status:empty { display: none; }
+.watson-sources { margin-block: 8px; }
+.watson-sources summary { cursor: pointer; }
+@keyframes watson-enter {
+  from { opacity: 0; transform: translateX(8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .watson-frame { animation: none; }
+}
