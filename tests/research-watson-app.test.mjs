@@ -36,7 +36,12 @@ const latest = {
 };
 const otherJobNotice = {
   ...earlier, hash: 'other-job-capture-hash', at: '2025-11-22T12:00:00.000Z', private: false,
-  text: 'The public notice lists a separate hearing on December 10.',
+  text: 'The public notice lists a separate hearing on December 10.', contentKind: 'excerpt',
+};
+const article = {
+  url: otherJobNotice.url, title: 'Permit notice', version: 'b'.repeat(64), capturedAt: '2025-11-24T12:00:00.000Z',
+  text: 'The full hearing notice includes an attendance statement and a signed revision. The hearing is set for December 17.',
+  links: [],
 };
 for (const capture of [earlier, latest]) {
   recordJobRun(job, { captures: [capture], checked: 1, errors: [] }, Date.parse(capture.at));
@@ -62,8 +67,9 @@ try {
     args: process.env.TH_PACKAGED_EXE ? [] : ['.'],
     env,
   });
-  await app.evaluate(({ ipcMain }) => {
+  await app.evaluate(({ ipcMain }, article) => {
     globalThis.researchWatsonRequests = [];
+    globalThis.researchArticleRequests = [];
     ipcMain.removeHandler('gumshoe:connections');
     ipcMain.handle('gumshoe:connections', () => ({ ollama: { provider: 'ollama', model: 'fixture', port: 11434 } }));
     ipcMain.removeHandler('gumshoe:run');
@@ -71,7 +77,12 @@ try {
       globalThis.researchWatsonRequests.push(request);
       throw new Error('Test fixture intercepted the requested model run.');
     });
-  });
+    ipcMain.removeHandler('source:capture');
+    ipcMain.handle('source:capture', (_, request) => {
+      globalThis.researchArticleRequests.push(request);
+      return article;
+    });
+  }, article);
   const page = await app.firstWindow();
   page.setDefaultTimeout(10000);
   await page.waitForSelector('html[data-startup-state=ready]');
@@ -90,10 +101,39 @@ try {
   const rowsForCapture = workspace.locator('.research-capture-list').getByRole('button', { name: /Permit notice/ });
   assert.equal(await rowsForCapture.count(), 2);
   await rowsForCapture.filter({ hasText: 'Analyze council notice' }).click();
+  const otherVersions = detail.getByLabel('Captured version');
+  const originalExcerpt = await otherVersions.inputValue();
+  await detail.getByRole('button', { name: 'Fetch article text', exact: true }).click();
+  await detail.getByRole('heading', { name: 'Captured article', exact: true }).waitFor();
+  assert.match(await detail.innerText(), /The full hearing notice includes an attendance statement/);
+  assert.equal(await app.evaluate(() => globalThis.researchWatsonRequests.length), 0);
+  const [articleRequest] = await app.evaluate(() => globalThis.researchArticleRequests);
+  assert.equal(articleRequest.url, article.url);
+  assert.equal(articleRequest.discover, false);
+  const articleVersion = await otherVersions.inputValue();
+  assert.notEqual(articleVersion, originalExcerpt);
+  await otherVersions.selectOption(originalExcerpt);
+  await detail.locator('[data-content-kind=excerpt]').getByText(otherJobNotice.text, { exact: true }).waitFor();
   await workspace.getByText('More actions', { exact: true }).click();
   await workspace.getByRole('button', { name: 'Ask Watson', exact: true }).click();
   await attached.getByText('Permit notice', { exact: true }).waitFor();
   assert.match(await attached.innerText(), /2025-11-22.*other-job-capture-hash/);
+  await panel.getByRole('button', { name: 'Close Watson' }).click();
+  await otherVersions.selectOption(articleVersion);
+  await workspace.getByText('More actions', { exact: true }).click();
+  await workspace.getByRole('button', { name: 'Ask Watson', exact: true }).click();
+  await attached.getByText('Permit notice', { exact: true }).waitFor();
+  assert.match(await attached.innerText(), /2025-11-24.*bbbbbb/);
+  assert.equal(await app.evaluate(() => globalThis.researchWatsonRequests.length), 0);
+  await panel.getByLabel('Research question').fill('What does the full article say?');
+  await panel.getByRole('button', { name: 'Ask Watson', exact: true }).click();
+  await panel.getByText(/Test fixture intercepted/).waitFor();
+  const [articleRun] = await app.evaluate(() => globalThis.researchWatsonRequests);
+  assert.equal(articleRun.sources.length, 1);
+  assert.equal(articleRun.sources[0].text, article.text);
+  assert.equal(articleRun.sources[0].capturedAt, article.capturedAt);
+  assert.match(articleRun.sources[0].references, new RegExp(article.version));
+  assert.deepEqual(articleRun.urls, []);
   await panel.getByRole('button', { name: 'Close Watson' }).click();
 
   await rowsForCapture.filter({ hasText: 'Council notice', hasNotText: 'Analyze council notice' }).click();
@@ -105,11 +145,11 @@ try {
 
   await attached.getByText('Permit notice', { exact: true }).waitFor();
   assert.match(await attached.innerText(), /Private.*2025-11-20.*earlier-capture-hash/);
-  assert.equal(await app.evaluate(() => globalThis.researchWatsonRequests.length), 0);
+  assert.equal(await app.evaluate(() => globalThis.researchWatsonRequests.length), 1);
   await panel.getByLabel('Research question').fill('What did this version say?');
   await panel.getByRole('button', { name: 'Ask Watson', exact: true }).click();
   await panel.getByText(/Test fixture intercepted/).waitFor();
-  const [request] = await app.evaluate(() => globalThis.researchWatsonRequests);
+  const [, request] = await app.evaluate(() => globalThis.researchWatsonRequests);
   assert.equal(request.sources.length, 1);
   assert.equal(request.sources[0].text, earlier.text);
   assert.equal(request.sources[0].capturedAt, earlier.at);
@@ -139,8 +179,8 @@ try {
   await captureJob.getByRole('button', { name: 'Run now' }).click();
   await workspace.getByText('Earlier runs (2)', { exact: true }).waitFor();
   assert.equal(await captureJob.getByText('Finished', { exact: true }).isVisible(), true);
-  assert.equal(await app.evaluate(() => globalThis.researchWatsonRequests.length), 1);
-  console.log('PASS Research stages the exact capture with provenance and keeps capture-only Jobs available without Watson');
+  assert.equal(await app.evaluate(() => globalThis.researchWatsonRequests.length), 2);
+  console.log('PASS Article retrieval preserves earlier captures, Watson stages the requested version, and capture-only Jobs run with Watson disabled');
 } finally {
   await app?.close();
   await rm(root, { recursive: true, force: true });

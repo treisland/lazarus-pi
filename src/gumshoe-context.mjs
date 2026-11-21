@@ -53,7 +53,11 @@ export function gumshoeContext({ project, boardId, selection, selectedKind }, sc
         const [, capturedAt, capturedText] = /^Captured ([^\n]+)\n\n([\s\S]+)$/.exec(source.description) || [];
         if (capturedText) {
           snapshots.add(source.id);
-          saved.push({ title: source.title, text: (source.youtubeTranscript || capturedText).slice(0, 10000), projectSourceId: source.id, capturedAt, private: Boolean(item.private || privateSource) });
+          const references = { excerpt: 'Search excerpt · Article text unavailable', headline: 'Headline only · Article text unavailable' }[source.gumshoeCaptureKind];
+          const annotation = { excerpt: 'Search excerpt\n', headline: 'Headline only\n' }[source.gumshoeCaptureKind];
+          const text = annotation && capturedText.startsWith(annotation) ? capturedText.slice(annotation.length) : capturedText;
+          saved.push({ title: source.title, text: (source.youtubeTranscript || text).slice(0, 10000), projectSourceId: source.id, capturedAt,
+            ...(references ? { references } : {}), private: Boolean(item.private || privateSource) });
         }
       }
       const capture = savedWebContext(source, item.private);
@@ -62,7 +66,7 @@ export function gumshoeContext({ project, boardId, selection, selectedKind }, sc
         saved.push(capture);
       }
       const url = publicLink(source.url);
-      if (url && !capture) urls.add(url);
+      if (url && !snapshots.has(source.id)) urls.add(url);
       if (named) references.push([source.title, url, locator].filter(Boolean).join(' · '));
     }
     if (named) {

@@ -106,9 +106,12 @@ function validateJob(job) {
     check(text(item.key, 4000) && text(item.title, 200) && text(item.url, 4000) && Array.isArray(item.versions) && item.versions.length > 0 && item.versions.length <= 12,
       'Invalid captured source.');
     check(!item.url || validPublicURL(item.url), 'Invalid captured source URL.');
+    check(item.searchExcerpt === undefined || text(item.searchExcerpt, 600), 'Invalid search excerpt.');
     check(item.versions.every(version => text(version.hash, 128) && date(version.at)
       && (version.private === undefined || typeof version.private === 'boolean')
       && (version.transcript === undefined || typeof version.transcript === 'boolean')
+      && (version.contentKind === undefined || ['article', 'excerpt', 'headline'].includes(version.contentKind))
+      && (version.searchExcerpt === undefined || text(version.searchExcerpt, 600))
       && text(version.text, version.transcript === true ? transcriptLimit : 10000)), 'Invalid source version.');
     check(new Set(item.versions.map(version => JSON.stringify([version.hash, version.at]))).size === item.versions.length,
       'Duplicate source version reference.');
@@ -117,6 +120,18 @@ function validateJob(job) {
     check((item.reviewedAt === undefined || date(item.reviewedAt))
       && (item.reviewed === null ? item.reviewedAt === undefined : Boolean(reviewedJobVersion(item))), 'Invalid reviewed source version.');
   }
+}
+
+export function appendJobVersion(capture, version, {keep} = {}) {
+  const latest = capture.versions.at(-1);
+  if (latest?.hash === version.hash && Boolean(latest.private) === Boolean(version.private)) return latest;
+  capture.versions.push(version);
+  if (capture.versions.length > 12) {
+    const baseline = reviewedJobVersion(capture);
+    const removable = capture.versions.findIndex(item => item !== baseline && item !== version && item !== keep);
+    capture.versions.splice(removable, 1);
+  }
+  return version;
 }
 
 export function validateJobs(project) {
@@ -172,14 +187,12 @@ export function recordJobRun(job, result, now = Date.now()) {
     item.lastCapturedAt = data.at;
     if (data.reportedDate) item.reportedDate = data.reportedDate;
     const latest = item.versions.at(-1);
-    if (latest?.hash === data.hash && Boolean(latest.private) === Boolean(data.private)) { repeats++; continue; }
-    item.versions.push({ hash: data.hash, at: data.at, text: data.text, private: Boolean(data.private), ...(data.transcript ? { transcript: true } : {}) });
+    const version = appendJobVersion(item, { hash: data.hash, at: data.at, text: data.text,
+      private: Boolean(data.private), ...(data.transcript ? { transcript: true } : {}),
+      ...(data.searchExcerpt && !data.private ? { searchExcerpt: data.searchExcerpt } : {}),
+      ...(data.contentKind ? { contentKind: data.contentKind } : {}) });
+    if (version === latest) { repeats++; continue; }
     remember(key, data.hash, data.at);
-    if (item.versions.length > 12) {
-      const baseline = reviewedJobVersion(item);
-      const removable = item.versions.findIndex(version => version !== baseline && version !== item.versions.at(-1));
-      item.versions.splice(removable, 1);
-    }
     changed++;
     if (data.transcript) transcripts++;
   }

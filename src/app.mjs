@@ -2,6 +2,8 @@ import {boardSpacing,optimizationSignature,planBoardRoom,planConnectionOptimizat
 import {mountWorkspaceCommands} from './workspace-commands.mjs';
 import {applyGumshoeConnections} from './gumshoe-connections-board.mjs';
 import {mountGumshoeJobs} from './gumshoe-jobs-ui.mjs';
+import {appendJobVersion} from './gumshoe-jobs-model.mjs';
+import {isCaptureHeadline} from './research-capture-text.mjs';
 import {acceptGumshoeClaim} from './gumshoe-claims.mjs';
 import {setupGumshoe} from './gumshoe-ui.mjs';
 import {applyGumshoe} from './gumshoe-board.mjs';
@@ -153,11 +155,50 @@ function run(fn){return Promise.resolve().then(fn).catch(e=>toast(e.message,true
 function updateSave(){const e=$('#save-status');e.textContent=dirty?(projectPath?'Unsaved changes':'Not saved to a folder'):projectPath?(isDraftProject?'Saved draft locally':'Saved locally'):'Unsaved sample';e.classList.toggle('unsaved',dirty||!projectPath);e.title=(isDraftProject?'Saved inside Lazarus PI. Choose a permanent location when ready.':projectPath)||'Choose a permanent location when ready.';const location=$('#save-location');location.hidden=!hasWorkspace;location.textContent=isDraftProject||!projectPath?'Choose permanent location':'Show folder';location.title=projectPath||'Create an investigation folder';}
 function changed({reviewViews=true}={}){$('#undo').disabled=!history.past.length;$('#redo').disabled=!history.future.length;project.updatedAt=new Date().toISOString();revision++;dirty=true;for(const v of project.views)if(reviewViews&&mode==='research')v.needsReview=true;updateSave();clearTimeout(saveTimer);if(projectPath)saveTimer=setTimeout(()=>run(()=>persist()),650);}
 let resumeWatsonAfterJob=null;
+function editJobProject(change){
+ const next=structuredClone(project);
+ change(next);
+ validateProject(next);
+ mutate(()=>{project=next;});
+}
+async function fetchReviewContext(job, capture, version,{token,isCurrent}){
+ const caseId=project.id, generation=loadGeneration;
+ const locate=target=>target.gumshoeJobs?.jobs.find(item=>item.id===job.id)?.captures.find(item=>item.key===capture.key);
+ const original=locate(project);
+ if(!isCurrent()||!original||original.url!==capture.url||JSON.stringify(original.versions.at(-1))!==JSON.stringify(version)||version.private||version.transcript){
+  throw Error('Refresh Review and select the latest public page capture.');
+ }
+ const origin=new URL(capture.url).origin;
+ let result;
+ try{
+  result=await window.desktop.captureSourcePage({token,url:capture.url,discover:false,origin,textOnly:true});
+ }catch{
+  throw Error('Article text could not be fetched. Open the original to read the page.');
+ }
+ if(!isCurrent()||deskOpen||generation!==loadGeneration||project.id!==caseId)throw Error('The investigation changed.');
+ if(!result?.text||result.text.length>10000||new URL(result.url).origin!==origin||
+  result.text.trim()===version.text.trim()||isCaptureHeadline(result.text,result.title||capture.title)){
+  throw Error('The page didn’t provide more readable article text. Open the original to read it.');
+ }
+ let saved;
+ editJobProject(next=>{
+  const current=locate(next);
+  const latest=current?.versions.at(-1);
+  if(!current||current.url!==capture.url||JSON.stringify(latest)!==JSON.stringify(version))throw Error('A newer capture is available. Refresh Review before trying again.');
+  const snapshot={hash:result.version,at:result.capturedAt,text:result.text,private:false,contentKind:'article'};
+  saved=appendJobVersion(current,snapshot,{keep:latest});
+  current.lastCapturedAt=saved.at;
+  const fullTitle=result.title?.trim();
+  if(fullTitle?.length>current.title.length&&/(?:\.{3}|…)$/u.test(current.title)){
+   current.title=fullTitle.slice(0,200);
+  }
+ });
+ return saved;
+}
 const gumshoeJobs=mountGumshoeJobs({
  desktop:window.desktop,getProject:()=>project,getBoard:()=>activeBoardId,isAvailable:()=>hasWorkspace&&!deskOpen,
  change:fn=>{fn(project);changed({reviewViews:false});},
- edit:fn=>{const next=structuredClone(project);fn(next);validateProject(next);mutate(()=>{project=next;});},
- apply:fn=>{const next=structuredClone(project);fn(next);validateProject(next);mutate(()=>{project=next;});},
+ edit:editJobProject,apply:editJobProject,fetchReviewContext,
  showWorkspace:()=>{if(hasWorkspace&&!deskOpen)openWorkspacePanel('research-hub');},
  leaveWorkspace:()=>{restoreLocation(-1);if(panel==='research-hub')openWorkspacePanel('board');},
  isVisible:()=>hasWorkspace&&!deskOpen&&mode==='research'&&panel==='research-hub',

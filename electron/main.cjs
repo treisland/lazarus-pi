@@ -38,14 +38,15 @@ const {linkPreview}=require('./link-preview.cjs');
 handle('evidence:link-preview',url=>linkPreview(url));
 const {captureSourcePage}=require('./source-capture.cjs');
 let sourceCapture;
-handle('source:capture', async ({token,url,discover,origin})=>{
+handle('source:capture', async ({token,url,discover,origin,textOnly=false})=>{
  if(sourceCapture)throw Error('Another source page is being fetched.');
  if(typeof token!=='string'||token.length!==36||typeof url!=='string'||url.length>3000||
-    typeof discover!=='boolean'||(origin!==undefined&&(typeof origin!=='string'||new URL(origin).origin!==origin)))throw Error('Invalid source capture.');
+    typeof discover!=='boolean'||typeof textOnly!=='boolean'||(textOnly&&(discover||origin===undefined))||
+    (origin!==undefined&&(typeof origin!=='string'||new URL(origin).origin!==origin)))throw Error('Invalid source capture.');
  const controller=new AbortController();
  sourceCapture={token,controller};
  try {
-  return await captureSourcePage(url,{signal:controller.signal,discover,origin,onExtract:()=>{if(editor&&!editor.isDestroyed())editor.webContents.send('source:capture-progress',{token});},decodeThumbnail:bytes=>{
+  return await captureSourcePage(url,{signal:controller.signal,discover,origin,textOnly,onExtract:()=>{if(editor&&!editor.isDestroyed())editor.webContents.send('source:capture-progress',{token});},decodeThumbnail:bytes=>{
    const image=nativeImage.createFromBuffer(bytes);
    if(image.isEmpty())return;
    const {width,height}=image.getSize();

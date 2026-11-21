@@ -337,3 +337,32 @@ test('discovery keeps failed captures eligible after the hit leaves search resul
   assert.equal(unchanged.search.unchanged, 1);
   assert.equal(unchanged.search.updated, 0);
 });
+
+test('blocked discovery keeps the search excerpt and later stores article text as a separate snapshot', async () => {
+  const { runGumshoeJob } = await import('../electron/gumshoe-jobs.mjs');
+  const url = 'https://example.com/new-permit';
+  const title = 'County publishes a new permit';
+  const excerpt = 'The planning office posted a public notice on Monday.';
+  const article = 'The office will accept comments until Friday. The permit hearing is next Tuesday.';
+  const discovery = { backend: 'brave', query: 'permit', domain: 'example.com', limit: 1 };
+  const input = { resources: [], provider: '', goal: 'Find permits', instructions: '', task: 'web', output: ['capture'], discovery, targets: [] };
+  const connections = { get: async () => ({ key: 'fixture-key' }) };
+  const signal = new AbortController().signal;
+  const run = (fetchPublic, previous = []) => runGumshoeJob({ ...input, previous }, connections, signal, undefined, {
+    fetch: async () => Response.json({ web: { results: [{ url, title, description: excerpt }] } }), fetchPublic,
+  });
+  const job = newJob({ ...input, title: 'Permit watch', schedule: {kind:'manual'} });
+  const thin = await run(async () => ({ url, body: '<main><h1>' + title + '</h1></main>' }));
+  assert.equal(thin.search.failed, 1);
+  assert.deepEqual(thin.search.retryURLs, [url]);
+  assert.equal(thin.captures[0].contentKind, 'excerpt');
+  assert.equal(thin.captures[0].text, excerpt);
+  recordJobRun(job, thin);
+  const older = job.captures[0].versions[0];
+  const full = await run(async () => ({ url, body: '<main><p>Unrelated page menu</p><article>' + article + '</article></main>' }),
+    [{ key: url, hash: '', capturedHash: older.hash, text: '' }]);
+  assert.equal(full.search.failed, 0);
+  recordJobRun(job, full);
+  assert.equal(job.captures[0].versions[0].searchExcerpt, excerpt);
+  assert.deepEqual(job.captures[0].versions.map(item => [item.contentKind, item.text]), [['excerpt', excerpt], ['article', article]]);
+});

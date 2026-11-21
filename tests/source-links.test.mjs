@@ -29,6 +29,25 @@ test('web captures discover only related same-origin pages and fall back to anot
   assert.deepEqual(calls, [[url,false],['https://cdn.example/unreadable',true],['https://example.com/harbor.jpg',true]]);
 });
 
+test('article-only capture stays on the requested origin and skips thumbnail loading', async () => {
+  const url = 'https://example.com/notice', origin = new URL(url).origin;
+  const article = 'The review period starts next Monday.';
+  const calls = [];
+  const snapshot = await captureSourcePage(url, {
+    origin, discover: false, textOnly: true,
+    decodeThumbnail: () => assert.fail('Text capture should not decode a thumbnail'),
+    fetcher: async (target, options) => {
+      calls.push([target, options.allowedOrigin]);
+      return { url, body: '<head><meta property="og:image" content="https://images.example.com/notice.png">'
+        + '<script>const example = "<article>Example template</article>";</script></head>'
+        + '<body><article>' + article + '</article></body>' };
+    },
+  });
+  assert.equal(snapshot.text, article);
+  assert.equal(snapshot.thumbnail, undefined);
+  assert.deepEqual(calls, [[url, origin]]);
+});
+
 test('a captured source is supplied to Watson without refetching its URL and claims retain the cited version', () => {
   const p = blankProject('Saved source context');
   const source = {id:crypto.randomUUID(), kind:'url', title:'Archive', url:'https://example.com/archive'};

@@ -31,7 +31,7 @@ Use **Research provider settings…** in **Settings** for Firecrawl and Brave Se
 
 1. In **Research → Search**, enter a query and select an available provider. Use **Save to Sources** for a result or **Monitor this search** to check the query again while the case is open.
 2. In **Jobs**, select the monitor to inspect its latest outcome. Open its review queue from the job or latest run.
-3. Compare captures in **Review**, then save the chosen version or mark it reviewed. Choose **Attach to existing evidence** when the capture belongs with a finding already in the case.
+3. Compare captures in **Review**, then save the chosen version or mark it reviewed. For a short public capture, choose **Fetch article text** to try to retrieve more context. Choose **Attach to existing evidence** when the capture belongs with a finding already in the case.
 
 Search, capture-only monitoring, and review are available without Watson. [Research workspace](research-workspace.md)
 

@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import research from './research-fetch.cjs';
+import sourceCapture from './source-capture.cjs';
+import { isCaptureHeadline } from '../src/research-capture-text.mjs';
 import { canonicalURL, validPublicURL } from '../src/research-watches.mjs';
 import { jobAnalysisRules } from '../src/gumshoe-jobs-model.mjs';
 import { capture } from './gumshoe-run.mjs';
@@ -58,7 +60,8 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
     if (item.url && !validPublicURL(item.url)) return;
     if (item.url) key = canonicalURL(item.url);
     if (captures.some(entry => entry.key === key && entry.hash === hash)) return;
-    captures.push({ key, url: item.url || '', title: (item.title || item.url || 'Case resource').slice(0, 200), text: body, hash, at, ...(item.reportedDate ? { reportedDate: item.reportedDate } : {}), private: Boolean(item.private), ...(item.transcript ? { transcript: true } : {}) });
+    captures.push({ key, url: item.url || '', title: (item.title || item.url || 'Case resource').slice(0, 200), text: body, hash, at, ...(item.reportedDate ? { reportedDate: item.reportedDate } : {}), private: Boolean(item.private), ...(item.transcript ? { transcript: true } : {}),
+      ...(item.contentKind ? { contentKind: item.contentKind } : {}), ...(item.searchExcerpt ? { searchExcerpt: item.searchExcerpt } : {}) });
   }
   for (const [index, item] of input.resources.entries()) {
     signal.throwIfAborted();
@@ -91,7 +94,7 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
         add(page.url, page);
       } else {
         const page = await fetchPage(item.value);
-        const body = research.plain(page.body, 10000);
+        const body = sourceCapture.articleText(page.body);
         if (!body) throw new Error('Page has no readable text.');
         add(page.url, { url: page.url, title: item.title, text: body });
       }
@@ -147,32 +150,40 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
         continue;
       }
       attempted.add(key);
+      const title = typeof hit.title === 'string' ? research.plain(hit.title, 200) : '';
+      const snippet = typeof hit.description === 'string' ? research.plain(hit.description, 600) : '';
+      const searchExcerpt = snippet && !isCaptureHeadline(snippet, title) ? snippet : '';
       try {
         const page = await fetchPage(discovered.href, domain);
         if (!approvedHost(new URL(page.url).hostname, domain)) throw new Error('Result left the approved domain.');
         const finalKey = canonicalURL(page.url);
         if (seen.has(finalKey)) continue;
-        const body = research.plain(page.body, 10000).trim();
-        if (!body || captures.length >= 60) throw new Error('Result could not be captured.');
+        const body = sourceCapture.articleText(page.body);
+        if (!body || isCaptureHeadline(body, title) || captures.length >= 60) throw new Error('Result could not be captured.');
         seen.add(finalKey);
         const known = input.previous.find(item => item.key === finalKey);
         if (!known) search.newLinks++;
         else if ((known.capturedHash || known.hash) === createHash('sha256').update(body).digest('hex')) search.unchanged++;
         else search.updated++;
         search.captured++;
-        add(page.url, { url: page.url, title: typeof hit.title === 'string' ? hit.title : '', text: body, reportedDate: hit.reportedDate });
+        add(page.url, { url: page.url, title, text: body, reportedDate: hit.reportedDate, contentKind: 'article', searchExcerpt });
       } catch {
         signal.throwIfAborted();
         search.failed++;
         if (search.retryURLs.length < 20) search.retryURLs.push(discovered.href);
         errors.push({ resource: discovered.hostname.slice(0, 200), message: 'Could not capture a search result.' });
+        if (!input.previous.some(item => item.key === key) && (searchExcerpt || title)) {
+          add(discovered.href, { url: discovered.href, title, text: searchExcerpt || title, reportedDate: hit.reportedDate,
+            contentKind: searchExcerpt ? 'excerpt' : 'headline', searchExcerpt });
+        }
       }
     }
   }
   const findings = [], analyzed = [];
   const analysisEnabled = input.task !== 'capture' && input.output.some(kind => kind !== 'capture');
   const unseen = captures.filter(item => !input.previous.some(previous => previous.key === item.key && previous.hash === item.hash));
-  const current = (input.reanalyze ? captures : unseen).slice(0, 15);
+  const current = (input.reanalyze ? captures : unseen)
+    .filter(item => !['excerpt', 'headline'].includes(item.contentKind)).slice(0, 15);
   const analysisSkipped = analysisEnabled && !input.reanalyze && captures.length > 0 && unseen.length === 0;
   if (analysisEnabled && current.length) {
     advance(input.reanalyze ? 'Reanalyzing captures with the saved model' : 'Comparing captures with case evidence and earlier versions');

@@ -1501,6 +1501,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const references = [
       capturedAt && 'Captured ' + capturedAt,
       version.hash && 'Version ' + version.hash,
+      version.contentKind === 'excerpt' && 'Search excerpt',
+      version.contentKind === 'headline' && 'Headline only',
       publicLink(capture.url),
     ].filter(Boolean).join(' · ');
     return askContext({ records: [{ title: capture.title || 'Source capture', text: version.text,

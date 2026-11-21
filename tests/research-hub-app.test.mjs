@@ -21,6 +21,8 @@ const latestDate = '2025-11-21T12:00:00.000Z';
 const previousPassage = 'The hearing is scheduled for November 26.';
 const revisedPassage = 'The hearing was moved to December 3.';
 const register = 'County permit register';
+const fullTitle = 'County hearing notice for the permit amendments submitted along the East Riverside waterfront and reviewed by the regional planning authority';
+const articleText = 'The planning authority will hear the waterfront permit amendments in December. Neighboring residents can submit written comments for the public record.';
 
 function addCaptureJob(title, interval) {
   const job = newJob({
@@ -54,7 +56,7 @@ county.captures[0].reviewed = county.captures[0].versions[0].hash;
 runFixture(county, [
   capture(county, 1, register, revisedPassage, latestDate),
   ...Array.from({ length: 17 }, (_, index) =>
-    capture(county, index + 3, 'County filing ' + (index + 3), 'County filing awaiting review.', latestDate)),
+    capture(county, index + 3, index === 1 ? fullTitle : 'County filing ' + (index + 3), 'County filing awaiting review.', latestDate)),
 ], latestDate);
 runFixture(council, [
   capture(council, 1, 'Register cited in the hearing', 'The council referred to the same URL in its hearing.', latestDate),
@@ -63,7 +65,7 @@ runFixture(council, [
       'Council record awaiting review.', latestDate)),
 ], latestDate);
 runFixture(appeals, [
-  capture(appeals, 999, 'Appeal hearing notice', 'The permit appeal has a separate hearing.', latestDate),
+  capture(appeals, 999, 'Appeal hearing notice', 'Appeal hearing notice', latestDate),
 ], latestDate);
 county.nextRunAt = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
 
@@ -76,10 +78,26 @@ try {
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await app.evaluate(({ ipcMain }) => {
+  await app.evaluate(({ ipcMain, nativeImage }, fixture) => {
     ipcMain.removeHandler('evidence:link-preview');
-    ipcMain.handle('evidence:link-preview', () => ({}));
-  });
+    ipcMain.handle('evidence:link-preview', (_event, url) => url === 'https://example.com/permit/4' ? {
+      title: 'Planning council chamber',
+      image: { type: 'image/png', bytes: nativeImage.createFromBitmap(Buffer.from([160, 145, 38, 255]), { width: 1, height: 1 }).toPNG() },
+    } : {});
+    globalThis.researchOpenedURLs = [];
+    globalThis.researchArticleRequests = [];
+    ipcMain.removeHandler('research:open-url');
+    ipcMain.handle('research:open-url', (_event, url) => { globalThis.researchOpenedURLs.push(url); });
+    ipcMain.removeHandler('source:capture');
+    ipcMain.handle('source:capture', (_event, request) => {
+      globalThis.researchArticleRequests.push(request);
+      if (request.url !== 'https://example.com/permit/4') throw new Error('This publisher does not provide article text.');
+      return {
+        url: request.url, title: fixture.title, text: fixture.text, capturedAt: '2025-11-22T12:00:00.000Z',
+        version: 'e'.repeat(64), links: [],
+      };
+    });
+  }, { title: fullTitle, text: articleText });
   await page.waitForSelector('html[data-startup-state=ready]');
   await page.locator('[data-case-action=open]').click();
   await page.waitForFunction(() => document.querySelector('#project-title').textContent === 'Riverside permits' && !document.body.classList.contains('case-desk-open'));
@@ -98,12 +116,51 @@ try {
   assert.equal(await detail.count(), 1);
   assert.equal(await mark.count(), 1);
   assert.equal(await save.count(), 1);
+  const layouts = hub.getByRole('group', { name: 'Review layout' });
+  assert.equal(await queue.getAttribute('data-layout'), 'compact');
+  await queue.getByRole('button', { name: /Appeal hearing notice/ }).click();
+  await detail.getByRole('heading', { name: 'Headline only', exact: true }).waitFor();
+  await detail.getByRole('button', { name: 'Open original', exact: true }).waitFor();
+  await detail.locator('.research-inline-preview').getByText('example.com', { exact: true }).waitFor();
+  await queue.getByRole('button', { name: new RegExp(fullTitle) }).click();
+  const fullTitleHeading = detail.getByRole('heading', { name: fullTitle, exact: true });
+  await fullTitleHeading.waitFor();
+  assert.equal(await fullTitleHeading.evaluate(heading => heading.scrollWidth <= heading.clientWidth
+    && getComputedStyle(heading).webkitLineClamp === 'none'), true);
+  for (const layout of ['List', 'Grid', 'Compact']) {
+    const viewButton = layouts.getByRole('button', { name: layout, exact: true });
+    await viewButton.click();
+    assert.equal(await viewButton.getAttribute('aria-pressed'), 'true');
+    assert.equal(await queue.getAttribute('data-layout'), layout.toLowerCase());
+    assert.equal(await queue.getByRole('button').count(), 35);
+    await fullTitleHeading.waitFor();
+  }
+  const inlinePreview = detail.locator('.research-inline-preview');
+  await inlinePreview.locator('img').waitFor();
+  const openOriginal = detail.getByRole('button', { name: 'Open original', exact: true });
+  await openOriginal.click();
+  assert.deepEqual(await app.evaluate(() => globalThis.researchOpenedURLs), ['https://example.com/permit/4']);
+  assert.deepEqual(await app.evaluate(() => globalThis.researchArticleRequests), []);
+  await detail.getByRole('button', { name: 'Fetch article text', exact: true }).click();
+  await detail.getByRole('heading', { name: 'Captured article', exact: true }).waitFor();
+  await detail.getByText(articleText, { exact: true }).first().waitFor();
+  assert.deepEqual(await app.evaluate(() => globalThis.researchArticleRequests.map(({ url, discover, origin, textOnly }) => ({
+    url, discover, origin, textOnly,
+  }))), [{ url: 'https://example.com/permit/4', discover: false, origin: 'https://example.com', textOnly: true }]);
+  await fullTitleHeading.waitFor();
   await queue.getByRole('button', { name: /Register cited in the hearing/ }).click();
   await detail.getByRole('heading', { name: 'Register cited in the hearing', exact: true }).waitFor();
   await queue.getByRole('button', { name: /County permit register/ }).click();
   await detail.getByRole('heading', { name: register, exact: true }).waitFor();
+  await detail.getByRole('heading', { name: 'Captured excerpt', exact: true }).waitFor();
   await detail.getByText(previousPassage, { exact: true }).first().waitFor();
   await detail.getByText(revisedPassage, { exact: true }).first().waitFor();
+  await detail.getByRole('button', { name: 'Fetch article text', exact: true }).click();
+  await detail.getByRole('status').filter({ hasText: 'Article text could not be fetched. Open the original to read the page.' }).waitFor();
+  await detail.getByText(revisedPassage, { exact: true }).first().waitFor();
+  await openOriginal.click();
+  assert.deepEqual(await app.evaluate(() => globalThis.researchOpenedURLs),
+    ['https://example.com/permit/4', 'https://example.com/permit/1']);
   const capturedVersion = detail.getByLabel('Captured version');
   await capturedVersion.selectOption({ index: 1 });
   assert.equal(await mark.isDisabled(), true);
@@ -121,6 +178,12 @@ try {
   await hub.getByRole('button', { name: 'Review 2 selected jobs', exact: true }).click();
   assert.equal(await queue.getByRole('button').count(), 34);
   assert.equal(await queue.getByRole('button', { name: /Appeal hearing notice/ }).count(), 0);
+  await layouts.getByRole('button', { name: 'Grid', exact: true }).click();
+  await hub.getByRole('button', { name: 'Back to jobs' }).click();
+  await review.click();
+  assert.equal(await queue.getAttribute('data-layout'), 'grid');
+  assert.equal(await queue.getByRole('button').count(), 34);
+  await layouts.getByRole('button', { name: 'Compact', exact: true }).click();
   await queue.getByRole('button', { name: /County filing 3 Council hearings/ }).click();
   await detail.getByText('Council record awaiting review.').first().waitFor();
   await queue.getByRole('button', { name: /County filing 3 County notices/ }).click();
@@ -200,8 +263,12 @@ try {
   assert.equal(savedRegister.length, 1);
   assert.match(savedRegister[0].description, /December 3/);
   assert.equal(saved.sources.length, 1, 'Mark reviewed should not save a source');
+  const savedContext = saved.gumshoeJobs.jobs.find(job => job.id === county.id)
+    .captures.find(capture => capture.title === fullTitle).versions.at(-1);
+  assert.equal(savedContext.contentKind, 'article');
+  assert.equal(savedContext.text, articleText);
   assert.deepEqual(errors, []);
-  console.log('PASS Research workspace handles 35 sources, multi-job and run filters, version review, save and advance, and visible archive');
+  console.log('PASS Research workspace handles 35 sources, three layouts, combined filters, inline previews, article retrieval and fallback, and review decisions');
 } finally {
   await app?.close();
   await rm(root, { recursive: true, force: true });

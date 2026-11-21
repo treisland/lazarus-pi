@@ -1,5 +1,5 @@
 const {createHash} = require('node:crypto');
-const {fetchPublic, plain} = require('./research-fetch.cjs');
+const {fetchPublic, plain, tags} = require('./research-fetch.cjs');
 const {metadata} = require('./link-preview.cjs');
 
 function pageLinks(html, base) {
@@ -20,17 +20,46 @@ function pageLinks(html, base) {
   return [...links.values()];
 }
 
-async function captureSourcePage(url, {signal, discover, decodeThumbnail, fetcher = fetchPublic, origin, onExtract = () => {}}) {
+function articleText(html) {
+  const skipped = new Set(['script', 'style', 'template', 'noscript', 'textarea', 'svg']);
+  const regions = new Map();
+  let skip;
+  for (const tag of tags(html)) {
+    if (skip) {
+      if (tag.name === skip && tag.closing) skip = null;
+      continue;
+    }
+    if (skipped.has(tag.name) && !tag.closing && !tag.raw.endsWith('/')) {
+      skip = tag.name;
+      continue;
+    }
+    if (!['article', 'main', 'body'].includes(tag.name)) continue;
+    const region = regions.get(tag.name);
+    if (!tag.closing && !region) regions.set(tag.name, { start: tag.end });
+    else if (tag.closing && region && region.end === undefined) {
+      region.end = tag.start;
+      if (tag.name === 'article') break;
+    }
+  }
+  for (const name of ['article', 'main', 'body']) {
+    const region = regions.get(name);
+    if (region?.end === undefined) continue;
+    const text = plain(html.slice(region.start, region.end), 10000);
+    if (text) return text;
+  }
+  return plain(html, 10000);
+}
+
+async function captureSourcePage(url, {signal, discover, decodeThumbnail, fetcher = fetchPublic, origin, textOnly = false, onExtract = () => {}}) {
   const budget = {deadline: Date.now() + 16000, limit: 8, requests: 0};
   const page = await fetcher(url, {signal, budget, allowedOrigin: origin});
   onExtract();
   const {title, imageUrls} = metadata(page.body, page.url);
-  const content = /<(?:main|article)\b[^>]*>([\s\S]*?)<\/(?:main|article)\s*>/i.exec(page.body)?.[1] || page.body;
-  const text = plain(content, 10000);
+  const text = articleText(page.body);
   const links = discover ? pageLinks(page.body, page.url) : [];
   if (!text && !links.length) throw Error('No readable text was found.');
   let thumbnail, thumbnailFallback;
-  for (const imageUrl of text ? imageUrls : []) {
+  for (const imageUrl of text && !textOnly ? imageUrls : []) {
     budget.pageOrigin = new URL(page.url).origin;
     try {
       const response = await fetcher(imageUrl, {signal, budget, image: true});
@@ -46,4 +75,4 @@ async function captureSourcePage(url, {signal, discover, decodeThumbnail, fetche
     capturedAt: new Date().toISOString(), version: createHash('sha256').update(text).digest('hex')};
 }
 
-module.exports = {captureSourcePage, pageLinks};
+module.exports = {captureSourcePage, pageLinks, articleText};

@@ -47,6 +47,19 @@ test('case context prioritizes new and updated evidence and uses accepted job sn
   assert.equal(privateContext.privateContext, true);
 });
 
+test('a saved search excerpt keeps its exact text and distinct provenance without refetching the linked page', () => {
+  const excerpt = 'The proposal remains open for comments.';
+  const project = {
+    cards: [], evidence: [{ id: 'note', title: 'Permit', sourceId: 'capture', citations: [], text: '' }],
+    sources: [{ id: 'capture', title: 'County notice', url: 'https://example.com/permit', gumshoeVersion: 'excerpt',
+      gumshoeCaptureKind: 'excerpt', description: 'Captured 2026-11-20\n\nSearch excerpt\n' + excerpt }],
+  };
+  const context = gumshoeContext({ project, boardId: 'board', selection: ['note'], selectedKind: 'evidence' }, 'selected');
+  assert.equal(context.sources[0].text, excerpt);
+  assert.equal(context.sources[0].references, 'Search excerpt · Article text unavailable');
+  assert.deepEqual(context.urls, []);
+});
+
 test('named attachments survive context shaping and keep their change identity in all case evidence', () => {
   const record = (id, locator) => ({ id, title: id, text: '', citations: [{ sourceId: 'shared', locator }] });
   const project = { cards: [], sources: [{ id: 'shared', title: 'Shared report', url: 'https://example.com/report' }],

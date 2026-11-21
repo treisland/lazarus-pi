@@ -23,9 +23,17 @@ Capture jobs collect pages, feeds, and text. For model-assisted work, open **Edi
 ## Review captured changes
 
 1. Open **Research → Review** for the case queue, select **Review** beside a job, or use **Review latest run** when its latest run has pending items. For an older run that records its review items, expand **Earlier runs** and choose **Review this run**.
-2. Select a source. Check **What changed**, or **Captured excerpt** for a first capture. Use **Captured version** to switch snapshots and **Read captured text** to inspect the selected snapshot in full. Use the job and run filters to narrow the pending queue.
+2. Select a source to see its full title, an inline preview when available, and the captured text. Check **What changed** for an updated capture. Use **Captured version** to switch snapshots. When only part of the snapshot is visible, expand **Read full capture**. Use the job and run filters to narrow the pending queue.
 3. **Save to Sources** keeps the chosen snapshot in the case. **Mark reviewed** acknowledges the latest capture. A source stays in the queue while it has pending proposals. **More actions → Attach to existing evidence** adds a citation. Check Watson’s cited passage before choosing the proposed edit or **Dismiss proposal**.
 4. With Watson enabled, use **More actions → Ask Watson** to stage the selected version. Check the destination model and remove any unwanted attachments in Watson before sending. [Watson usage guide](gumshoe-milestones.md)
+
+### Change the queue layout
+
+Use **Compact**, the default, to scan more titles at once. **List** places a thumbnail beside the title and source. **Grid** puts the image above them. Switching layouts keeps the same source selected and saves your preference on this device.
+
+### Read an article with a short capture
+
+If the latest public capture has only a headline or excerpt, choose **Fetch article text** to try to get more context. When more text is available, the fetch saves a new version and keeps the preceding snapshot available for comparison. When the article text is unavailable, Review shows the search excerpt if one was saved. Choose **Open original** to read the article on the source website.
 
 ### Review several jobs together
 

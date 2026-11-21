@@ -212,6 +212,55 @@ body.research-hub-open :is(#breadcrumb, #panel-subtitle, #evidence-header-option
   box-shadow: inset 3px 0 0 var(--accent);
 }
 .research-queue-row:hover { background: var(--accent-soft); }
+.research-review-layout {
+  align-self: flex-start;
+  flex-wrap: wrap;
+}
+.research-review-layout button { padding: 5px 9px; }
+.research-capture-list .research-queue-copy {
+  display: grid;
+  gap: 3px;
+  min-inline-size: 0;
+}
+.research-capture-list .research-queue-copy strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.research-capture-list[data-layout="list"] .research-queue-row {
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+.research-capture-list[data-layout="grid"] {
+  grid-template-columns: repeat(auto-fit, minmax(min(111px, 100%), 1fr));
+  gap: 6px;
+}
+.research-capture-list[data-layout="grid"] .research-queue-row {
+  grid-template-rows: auto 1fr;
+  gap: 6px;
+  align-content: start;
+  border-color: var(--border);
+  padding: 6px;
+}
+.research-capture-list[data-layout="grid"] .research-queue-row[aria-current="true"] {
+  border-color: var(--accent);
+}
+.research-capture-list[data-layout="grid"] .research-queue-row:only-child { max-inline-size: 220px; }
+.research-queue-thumbnail {
+  max-block-size: 112px;
+  overflow: hidden;
+  font-size: 10px;
+}
+:is(.research-queue-thumbnail, .research-inline-preview) > span {
+  max-inline-size: 100%;
+  padding: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .research-workspace .research-review-content {
   flex: 1;
   min-block-size: 0;
@@ -222,8 +271,30 @@ body.research-hub-open :is(#breadcrumb, #panel-subtitle, #evidence-header-option
   padding: 3px 5px 3px 3px;
   scrollbar-gutter: stable;
 }
-.research-review-content > h3 { font-size: 21px; }
+.research-review-content > h3 {
+  font-size: 21px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.22;
+}
 .research-review-content > p { color: var(--muted); }
+.research-selected-source {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-block: 6px 12px;
+}
+.research-selected-meta { min-inline-size: 0; }
+.research-selected-meta > p { color: var(--muted); }
+.research-selected-meta > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  margin: 0;
+}
+.research-selected-meta > button .outline-icon { inline-size: 14px; block-size: 14px; }
 .research-review-content > label {
   display: grid;
   gap: 4px;
@@ -236,7 +307,11 @@ body.research-hub-open :is(#breadcrumb, #panel-subtitle, #evidence-header-option
   min-block-size: 34px;
   padding-block: 5px;
 }
-.research-review-content :is(.watson-preview-media, video, img) { max-inline-size: min(100%, 340px); }
+.research-review-content .research-inline-preview {
+  flex: 0 0 clamp(62px, 21%, 132px);
+  min-inline-size: 0;
+  font-size: 11px;
+}
 .research-review-content .watson-review-excerpt { margin-block: 8px; }
 .research-review-content details > summary { cursor: pointer; }
 .research-review-content details { margin-block: 8px; }
@@ -250,6 +325,20 @@ body.research-hub-open :is(#breadcrumb, #panel-subtitle, #evidence-header-option
 .research-capture-change > strong { color: var(--muted); font-size: 12px; }
 .research-capture-change blockquote { margin-block: 3px 10px; }
 .research-capture-change details:last-child { margin-block-end: 0; }
+.research-capture-context {
+  margin-block: 12px 8px;
+  color: var(--text);
+}
+.research-capture-context h4 { margin-block: 0 7px; }
+.research-capture-context > p { color: var(--muted); }
+.research-context-status:empty { display: none; }
+.research-captured-text {
+  max-inline-size: 74ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.research-capture-context > details .research-captured-text { margin-block-start: 8px; }
 .research-detail .watson-run-stats dd { color: var(--accent); }
 .research-detail .watson-run-stats div { background: var(--panel); }
 .research-decision-bar {
@@ -266,11 +355,22 @@ body.research-hub-open :is(#breadcrumb, #panel-subtitle, #evidence-header-option
   background: var(--surface);
 }
 .research-decision-bar :is(button, summary) { min-block-size: 34px; }
-.research-decision-bar > span {
+.research-review-pagination {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: auto;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.research-decision-bar > button:nth-last-child(3) { margin-inline-start: auto; }
+.research-review-pagination button {
+  display: grid;
+  place-items: center;
+  inline-size: 34px;
+  padding: 0;
+}
+.research-review-pagination .outline-icon { inline-size: 14px; block-size: 14px; }
 .research-decision-bar > details { position: relative; }
 .research-decision-bar > details > summary {
   padding: 7px 8px;
@@ -303,6 +403,7 @@ body.research-hub-open :is(#breadcrumb, #panel-subtitle, #evidence-header-option
     overflow: auto;
   }
   .research-split .research-queue { max-block-size: 225px; }
+  .research-split .research-review-queue { max-block-size: min(340px, 56vh); }
   .research-workspace-tabs > button { padding-inline: 8px; }
 }
 
@@ -321,8 +422,20 @@ body.research-hub-open :is(#breadcrumb, #panel-subtitle, #evidence-header-option
   #gumshoe-jobs.research-workspace > header button { padding-block: 5px; }
   .research-split :is(.research-queue, .research-detail) { padding: 8px; gap: 6px; }
   .research-review-content > h3 { font-size: 17px; }
+  .research-selected-source { margin-block: 4px 8px; }
+  .research-selected-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .research-selected-meta > p { margin: 0; }
+  .research-review-content .research-inline-preview { flex-basis: clamp(62px, 17%, 100px); }
   .research-decision-bar :is(button, summary) { padding: 4px 7px; }
-  .research-decision-bar > button:nth-last-child(3) { margin-inline-start: 0; }
+  .research-decision-bar > details > summary {
+    display: grid;
+    place-items: center;
+    inline-size: 34px;
+    font-size: 0;
+    list-style: none;
+  }
+  .research-decision-bar > details > summary::before { content: '⋯'; font-size: 18px; }
+  .research-decision-bar .research-review-pagination button { inline-size: 32px; padding: 0; }
 }
 
 @media (forced-colors: active) {

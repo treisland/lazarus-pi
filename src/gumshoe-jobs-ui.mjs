@@ -3,6 +3,7 @@ import { youtubeId } from './media-viewer.mjs';
 import { linkPreviewThumbnail, youtubeThumbnail } from './source-previews.mjs';
 import { transcriptJumpURL, youtubeWatchURL } from './youtube-transcripts.mjs';
 import { canonicalURL, validPublicURL } from './research-watches.mjs';
+import { isCaptureHeadline } from './research-capture-text.mjs';
 import { dueJobs, jobAnalysisRules, jobsState, newJob, nextJobRun, recordJobRun, recoverJobs, reviewedJobVersion } from './gumshoe-jobs-model.mjs';
 import { reviewJobCapture } from './gumshoe-jobs-review.mjs';
 
@@ -36,7 +37,15 @@ function resultExcerpt(value) {
     .replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, change, edit, apply, form, viewSource, showWorkspace, leaveWorkspace, isVisible, openResearchSettings, openWatsonSettings, isWatsonEnabled, askCapture }) {
+function captureContentKind(capture, version) {
+  if (version.transcript) return 'transcript';
+  if (version.contentKind) return version.contentKind;
+  const text = resultExcerpt(version.text);
+  if (!text || isCaptureHeadline(text, capture.title)) return 'headline';
+  return text.length > 600 ? 'article' : 'excerpt';
+}
+
+export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, change, edit, apply, form, viewSource, showWorkspace, leaveWorkspace, isVisible, openResearchSettings, openWatsonSettings, isWatsonEnabled, askCapture, fetchReviewContext }) {
   const dialog = document.querySelector('#gumshoe-jobs');
   const body = dialog.querySelector('[data-jobs-body]');
   const tabs = dialog.querySelector('.research-workspace-tabs');
@@ -81,8 +90,8 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     }
   }
 
-  function previewMedia(url, update) {
-    const host = make('div');
+  function previewMedia(url, update = () => {}, { controls = true, root = dialog } = {}) {
+    const host = make(controls ? 'div' : 'span');
     host.className = 'watson-preview-media';
     const video = youtubeId(url);
     const domain = new URL(url).hostname.replace(/^www\./, '');
@@ -100,10 +109,12 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     };
     if (video) {
       showImage(youtubeThumbnail(video));
-      const play = button('▶', () => desktop.openResearchURL(url));
-      play.className = 'watson-preview-play';
-      play.setAttribute('aria-label', 'Open video on YouTube');
-      host.append(play);
+      if (controls) {
+        const play = button('▶', () => desktop.openResearchURL(url));
+        play.className = 'watson-preview-play';
+        play.setAttribute('aria-label', 'Open video on YouTube');
+        host.append(play);
+      }
     }
     const key = canonicalURL(url);
     const load = async () => {
@@ -126,7 +137,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
         update(data);
       } });
       pumpMetadata();
-    }, { root: dialog, rootMargin: '100px' });
+    }, { root, rootMargin: '100px' });
     observer.observe(host);
     return host;
   }
@@ -693,6 +704,11 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
   }
 
   let reviewJobId = '', reviewJobGroup = [], reviewCombined = false, reviewRun = '', reviewQuery = '', reviewSelection = null, reviewVersion = null, reviewFindingId = null;
+  const reviewLayouts = ['compact', 'list', 'grid'];
+  let reviewLayout = localStorage.getItem('research-review-layout');
+  if (!reviewLayouts.includes(reviewLayout)) reviewLayout = 'compact';
+  let visibleReviewContext = null;
+  const contextRequests = new Map();
   const capturePending = (job, capture) => reviewedJobVersion(capture) !== capture.versions.at(-1) ||
     job.findings.some(item => item.state === 'pending' && item.captureKey === capture.key);
   const sameCapture = (row, key = reviewSelection) => key?.job === row.job.id && key.capture === row.capture.key;
@@ -717,6 +733,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     heading.textContent = 'Review findings';
     status.textContent = confirmation;
     refreshReview.hidden = true;
+    visibleReviewContext = null;
     const jobs = current();
     const group = new Set(reviewJobGroup.filter(id => jobs.some(job => job.id === id)));
     let groupOption = ':selected-jobs';
@@ -736,7 +753,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const split = make('div');
     split.className = 'research-split';
     const queue = make('section');
-    queue.className = 'research-queue';
+    queue.className = 'research-queue research-review-queue';
     const count = make('h3', rows.length + (rows.length === 1 ? ' source to review' : ' sources to review'));
     const jobFilter = select([['', 'All jobs'], ...(group.size || reviewCombined ? [[groupOption, 'Selected jobs (' + group.size + ')']] : []),
       ...jobs.map(job => [job.id, job.title + (job.archived ? ' · Archived' : '')])], reviewCombined ? groupOption : reviewJobId);
@@ -771,17 +788,74 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     if (filteredJob && runFilter.options.length > 1) controls.append(runFilter);
     const list = make('div');
     list.className = 'research-capture-list';
+    const layouts = make('div');
+    layouts.className = 'watson-layout-switch research-review-layout';
+    layouts.setAttribute('role', 'group');
+    layouts.setAttribute('aria-label', 'Review layout');
+    for (const layout of reviewLayouts) {
+      const control = button(layout[0].toUpperCase() + layout.slice(1), () => {
+        if (reviewLayout === layout) return;
+        reviewLayout = layout;
+        localStorage.setItem('research-review-layout', layout);
+        renderQueue();
+        list.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+      });
+      control.dataset.reviewLayout = layout;
+      layouts.append(control);
+    }
     queue.append(iconButton('Back to jobs', 'back', () => {
       showList();
       body.querySelector('.is-selected .watson-job-name button')?.focus();
-    }), count, controls, list);
+    }), count, controls, layouts, list);
     const detail = make('section');
     detail.className = 'research-detail';
     const oldScroll = body.querySelector('.research-capture-list')?.scrollTop || 0;
     split.append(queue, detail);
     body.replaceChildren(split);
     const selectedRow = rows.find(row => sameCapture(row)) || rows[0];
+    const pendingProposals = row => row.job.findings.filter(item => item.state === 'pending' && item.captureKey === row.capture.key);
+    function selectedSnapshot(row, proposals = pendingProposals(row)) {
+      const capture = row.capture;
+      const latest = capture.versions.at(-1);
+      return (sameCapture(row) && capture.versions.find(item => matchesVersion(item, reviewVersion)))
+        || capture.versions.findLast(item => matchesVersion(item, matches.get(capture.key)))
+        || (latest === reviewedJobVersion(capture) && capture.versions.findLast(item => proposals.some(proposal => matchesVersion(item, proposal))))
+        || latest;
+    }
+
+    function renderQueue() {
+      for (const control of layouts.children) control.setAttribute('aria-pressed', String(control.dataset.reviewLayout === reviewLayout));
+      list.dataset.layout = reviewLayout;
+      list.replaceChildren(...rows.map(row => {
+        const control = button('', () => {
+          if (sameCapture(row)) return;
+          reviewSelection = { job: row.job.id, capture: row.capture.key };
+          reviewVersion = reviewFindingId = null;
+          showReview();
+          body.querySelector('.research-capture-list [aria-current="true"]')?.focus();
+        });
+        control.className = 'research-queue-row';
+        control.setAttribute('aria-current', String(sameCapture(row)));
+        control.title = row.capture.title;
+        if (reviewLayout !== 'compact') {
+          const thumbnailVersion = selectedSnapshot(row);
+          const media = !thumbnailVersion.private && validPublicURL(row.capture.url)
+            ? previewMedia(row.capture.url, undefined, { controls: false, root: list })
+            : make('span', thumbnailVersion.private ? 'Private' : 'Captured text');
+          media.classList.add('watson-preview-media', 'research-queue-thumbnail');
+          media.setAttribute('aria-hidden', 'true');
+          control.append(media);
+        }
+        const copy = make('span');
+        copy.className = 'research-queue-copy';
+        copy.append(make('strong', row.capture.title || 'Untitled source'), make('small', row.job.title + ' · ' +
+          (row.capture.reviewed ? 'Updated capture' : 'New capture')));
+        control.append(copy);
+        return control;
+      }));
+    }
     if (!selectedRow) {
+      renderQueue();
       detail.append(make('p', 'Nothing waiting for review in this view.'));
       return;
     }
@@ -789,30 +863,23 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const { job, capture } = selectedRow;
     const ownerGeneration = generation;
     reviewSelection = { job: job.id, capture: capture.key };
-    for (const row of rows) {
-      const control = button('', () => {
-        reviewSelection = { job: row.job.id, capture: row.capture.key };
-        reviewVersion = reviewFindingId = null;
-        showReview();
-        body.querySelector('.research-capture-list [aria-current="true"]')?.focus();
-      });
-      control.className = 'research-queue-row';
-      control.setAttribute('aria-current', String(sameCapture(row)));
-      control.append(make('strong', row.capture.title), make('small', row.job.title + ' · ' +
-        (row.capture.reviewed ? 'Updated capture' : 'New capture')));
-      list.append(control);
-    }
+    renderQueue();
     list.scrollTop = oldScroll;
     const latest = capture.versions.at(-1);
     const reviewed = reviewedJobVersion(capture);
-    const proposals = job.findings.filter(item => item.state === 'pending' && item.captureKey === capture.key);
-    const version = capture.versions.find(item => matchesVersion(item, reviewVersion))
-      || capture.versions.findLast(item => matchesVersion(item, matches.get(capture.key)))
-      || (latest === reviewed && capture.versions.findLast(item => proposals.some(proposal => matchesVersion(item, proposal)))) || latest;
+    const proposals = pendingProposals(selectedRow);
+    const version = selectedSnapshot(selectedRow, proposals);
     const pending = proposals.filter(item => matchesVersion(version, item));
+    const contextKey = JSON.stringify([ownerGeneration, job.id, capture.key, version.hash, version.at]);
+    visibleReviewContext = contextKey;
+    const isSameReview = () => ownerGeneration === generation && view === 'review' && isVisible() && visibleReviewContext === contextKey;
+    const hasPublicSource = !version.private && validPublicURL(capture.url);
+    const kind = captureContentKind(capture, version);
+    const searchExcerpt = !version.private && (version.searchExcerpt || (version === latest && capture.searchExcerpt));
     const panel = make('article');
     panel.className = 'gumshoe-job-capture research-review-content';
     panel.dataset.captureKey = capture.key;
+    panel.dataset.captureVersion = versionChoice(capture, version);
     const versionPicker = select([...capture.versions].reverse().map(item => [
       versionChoice(capture, item), dateLabel(item.at) + (item === latest ? ' · Latest' : '') + (item === reviewed ? ' · Reviewed' : ''),
     ]), versionChoice(capture, version));
@@ -824,27 +891,116 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       body.querySelector('[aria-label="Captured version"]').focus();
     };
     versionPicker.setAttribute('aria-label', 'Captured version');
-    panel.append(make('h3', capture.title), make('p', job.title + ' · ' + dateLabel(version.at) + (version.private ? ' · Private' : '')));
-    if (capture.reportedDate) panel.append(make('p', 'Reported date ' + capture.reportedDate));
+    const title = make('h3', capture.title || 'Untitled source');
+    const pageDescription = make('div');
+    pageDescription.hidden = true;
+    panel.append(title);
+    const sourceHeader = make('div');
+    sourceHeader.className = 'research-selected-source';
+    const sourceMeta = make('div');
+    sourceMeta.className = 'research-selected-meta';
+    sourceMeta.append(make('p', job.title + ' · ' + dateLabel(version.at) + (version.private ? ' · Private' : '')));
+    if (capture.reportedDate) sourceMeta.append(make('p', 'Reported date ' + capture.reportedDate));
+    sourceHeader.append(sourceMeta);
+    if (hasPublicSource) {
+      sourceMeta.append(iconButton('Open original', 'external', () => desktop.openResearchURL(capture.url)));
+      const media = previewMedia(capture.url, data => {
+        const fullTitle = typeof data.title === 'string' ? data.title.trim() : '';
+        if (fullTitle.length > capture.title.length && /(?:\.{3}|…)\s*$/u.test(capture.title)
+          && isCaptureHeadline(fullTitle, capture.title)) title.textContent = fullTitle;
+        const description = typeof data.description === 'string' ? resultExcerpt(data.description).slice(0, 800) : '';
+        if (kind === 'headline' && !searchExcerpt && description && !isCaptureHeadline(description, title.textContent)) {
+          pageDescription.replaceChildren(make('p', 'Page description'), make('blockquote', description));
+          pageDescription.hidden = false;
+        }
+      }, { controls: false, root: panel });
+      media.classList.add('research-inline-preview');
+      media.setAttribute('aria-hidden', 'true');
+      sourceHeader.append(media);
+    }
+    panel.append(sourceHeader);
     const earlier = capture.versions.slice(0, capture.versions.indexOf(version));
     const baseline = (earlier.includes(reviewed) && reviewed) || earlier.at(-1);
-    const comparison = make('section');
-    comparison.className = 'research-capture-change';
-    comparison.append(make('h4', baseline ? 'What changed' : 'Captured excerpt'));
+    let selectedExcerpt = '';
     if (baseline) {
+      const comparison = make('section');
+      comparison.className = 'research-capture-change';
+      comparison.append(make('h4', 'What changed'));
       let prefix = 0;
       while (prefix < Math.min(baseline.text.length, version.text.length) && baseline.text[prefix] === version.text[prefix]) prefix++;
       let start = Math.max(0, prefix - 70);
       const boundary = version.text.lastIndexOf(' ', start);
       if (boundary >= 0) start = boundary + 1;
+      selectedExcerpt = version.text.slice(start, start + 600);
       comparison.append(make('strong', 'Before · ' + dateLabel(baseline.at)), make('blockquote', baseline.text.slice(start, start + 600)),
-        make('strong', 'After · ' + dateLabel(version.at)));
-      comparison.append(make('blockquote', version.text.slice(start, start + 600)));
-    } else comparison.append(make('blockquote', version.text.slice(0, 600)));
-    const fullText = make('details');
-    fullText.append(make('summary', 'Read captured text'), make('blockquote', version.text));
-    comparison.append(fullText);
-    panel.append(comparison, label('Captured version', versionPicker));
+        make('strong', 'After · ' + dateLabel(version.at)), make('blockquote', selectedExcerpt));
+      panel.append(comparison);
+    }
+    const context = make('section');
+    context.className = 'research-capture-context';
+    context.dataset.contentKind = kind;
+    const contextTitles = { article: 'Captured article', excerpt: version.contentKind === 'excerpt' ? 'Search excerpt' : 'Captured excerpt',
+      headline: 'Headline only', transcript: 'Captured transcript' };
+    context.append(make('h4', contextTitles[kind]));
+    if (kind === 'headline') {
+      if (searchExcerpt && resultExcerpt(searchExcerpt).toLowerCase() !== resultExcerpt(capture.title).toLowerCase()) {
+        context.append(make('p', 'Search result excerpt'), make('blockquote', searchExcerpt));
+      }
+      context.append(pageDescription, make('p', 'Article text is unavailable in this capture.'));
+    } else if (version.text !== selectedExcerpt) {
+      const excerpt = version.text.slice(0, 600);
+      if (!baseline) {
+        const preview = make('div', excerpt);
+        preview.className = 'research-captured-text';
+        context.append(preview);
+      }
+      if (baseline || excerpt !== version.text) {
+        const article = make('div', version.text);
+        article.className = 'research-captured-text';
+        const fullText = make('details');
+        fullText.append(make('summary', 'Read full capture'), article);
+        context.append(fullText);
+      }
+    }
+    if (version === latest && hasPublicSource && ['headline', 'excerpt'].includes(kind) && fetchReviewContext) {
+      const requestStatus = make('p');
+      requestStatus.className = 'research-context-status';
+      requestStatus.setAttribute('role', 'status');
+      const getArticle = button('Fetch article text', async () => {
+        if (contextRequests.has(contextKey)) return;
+        const token = crypto.randomUUID();
+        const isCurrent = () => ownerGeneration === generation && contextRequests.get(contextKey) === token;
+        contextRequests.set(contextKey, token);
+        getArticle.disabled = true;
+        requestStatus.textContent = 'Fetching article text…';
+        try {
+          const observation = await fetchReviewContext(job, capture, version, { token, isCurrent });
+          if (!isCurrent() || !isSameReview()) return;
+          contextRequests.delete(contextKey);
+          reviewVersion = { hash: observation.hash, captureAt: observation.at };
+          reviewFindingId = null;
+          showReview('Article text captured.');
+          body.querySelector('[aria-label="Captured version"]')?.focus({ preventScroll: true });
+        } catch (error) {
+          if (!isCurrent() || !isSameReview()) return;
+          const activeStatus = body.querySelector('.research-context-status');
+          if (activeStatus) activeStatus.textContent = error.message;
+        } finally {
+          if (isCurrent()) contextRequests.delete(contextKey);
+          if (isSameReview() && !contextRequests.has(contextKey)) {
+            const activeButton = body.querySelector('.research-fetch-context');
+            if (activeButton) activeButton.disabled = false;
+          }
+        }
+      });
+      getArticle.className = 'research-fetch-context';
+      if (contextRequests.has(contextKey)) {
+        getArticle.disabled = true;
+        requestStatus.textContent = 'Fetching article text…';
+      }
+      context.append(getArticle, requestStatus);
+    }
+    panel.append(context, label('Captured version', versionPicker));
     detail.append(panel);
 
     function decide(action, finding, targetId) {
@@ -929,12 +1085,12 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     footer.className = 'research-decision-bar';
     const more = make('details');
     const summary = make('summary', 'More actions');
+    summary.setAttribute('aria-label', 'More actions');
     const menu = make('div');
     more.append(summary, menu);
     menu.append(iconButton('Attach to existing evidence', 'linkAdd', chooseTarget),
       button('Create evidence card', () => decide('evidence')));
-    if (capture.url && !version.private) {
-      menu.append(iconButton('Open original', 'external', () => desktop.openResearchURL(capture.url)));
+    if (hasPublicSource) {
       const isWatched = item => ['url', 'rss'].includes(item.kind)
         && canonicalURL(item.capture === 'transcript' ? youtubeWatchURL(item.value) : item.value) === capture.key;
       if (!job.archived && !job.resources.some(isWatched)) {
@@ -948,10 +1104,6 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
           showReview('Source added to the job.');
         }));
       }
-      const media = make('details');
-      media.append(make('summary', 'Page preview'));
-      media.ontoggle = () => { if (media.open && media.childElementCount === 1) media.append(previewMedia(capture.url, () => {})); };
-      panel.append(media);
     }
     if (isWatsonEnabled()) menu.append(button('Ask Watson', () => askCapture(capture, version)));
     const index = rows.indexOf(selectedRow);
@@ -964,12 +1116,21 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     };
     const previous = button('Previous', () => move(-1));
     const next = button('Next', () => move(1));
+    labelWithIcon(previous, 'back', '');
+    labelWithIcon(next, 'forward', '');
+    for (const [control, name] of [[previous, 'Previous'], [next, 'Next']]) {
+      control.setAttribute('aria-label', name);
+      control.title = name;
+    }
     previous.disabled = index === 0;
     next.disabled = index === rows.length - 1;
     const mark = button('Mark reviewed', () => decide('dismiss'));
     mark.disabled = version !== latest;
+    const pagination = make('div');
+    pagination.className = 'research-review-pagination';
+    pagination.append(previous, make('span', (index + 1) + ' of ' + rows.length), next);
     footer.append(button(version.transcript ? 'Save transcript' : 'Save to Sources', () => decide('capture'), true),
-      mark, more, previous, make('span', (index + 1) + ' of ' + rows.length), next);
+      mark, more, pagination);
     detail.append(footer);
   }
   function logLine(entry) {
@@ -1371,6 +1532,8 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
   }
   function reset() {
     generation++;
+    for (const token of contextRequests.values()) desktop.cancelSourceCapture(token).catch(() => {});
+    contextRequests.clear();
     selectedId = null;
     jobFilter = 'all';
     selectedJobs.clear();

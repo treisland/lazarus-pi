@@ -35,8 +35,11 @@ export function reviewJobCapture(project, job, capture, hash, { action, targetId
     && Boolean(item.gumshoeJobPrivate) === Boolean(version.private));
   if (!source) {
     source = { id: crypto.randomUUID(), title: capture.title, kind: capture.url ? 'url' : 'reference',
-      url: capture.url, date: '', author: '', description: 'Captured ' + version.at + '\n\n' + version.text.slice(0, 10000),
+      url: capture.url, date: '', author: '', description: 'Captured ' + version.at + '\n\n'
+        + (version.contentKind === 'excerpt' ? 'Search excerpt\n' : version.contentKind === 'headline' ? 'Headline only\n' : '')
+        + version.text.slice(0, 10000),
       ...(version.transcript ? { youtubeTranscript: version.text } : {}),
+      ...(version.contentKind ? { gumshoeCaptureKind: version.contentKind } : {}),
       gumshoeJobKey: capture.key, gumshoeVersion: hash, gumshoeCaptureAt: version.at, gumshoeJobPrivate: Boolean(version.private) };
     project.sources.push(source);
   }
