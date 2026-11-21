@@ -109,8 +109,9 @@ export function branchGeometry(connection, position, obstacles = []) {
     const split = splits[end];
     sides[end] = sides[end].map(point => ({
       id: point.id, ...orient(point), path: pathTo([{x: split.x, y: point.y}, point]),
+      pathFromSplit: pathTo([split, {x: split.x, y: point.y}, point]),
       angle: (split.x <= point.x ? 0 : Math.PI) + (vertical ? Math.PI / 2 : 0) * (split.x <= point.x ? 1 : -1)
     }));
   }
-  return {center: orient(center), splits: {from: orient(splits.from), to: orient(splits.to)}, sides, path};
+  return {center: orient(center), splits: {from: orient(splits.from), to: orient(splits.to)}, sides, path, trunkPath:pathTo(trace(splits,center))};
 }
