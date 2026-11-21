@@ -89,5 +89,34 @@ try{
  assert.deepEqual(animationCounts,[1,0]);
  await page.locator('#fit').click();
  console.log('PASS board fit modifiers, preview focus and content, connection traversal, reduced motion and palette board lookup');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ const beforeFit=await camera(),beforeFitSave=await save();
+ const otherCardOpacity=await node(b.id).evaluate(card=>getComputedStyle(card).opacity);
+ await context(a.id);await action(null,'Fit connected cards');
+ assert.notEqual(await camera(),beforeFit);
+ assert.deepEqual(await page.locator('#cards-layer .board-fit-card').evaluateAll(cards=>cards.map(card=>card.dataset.card).sort()),[a.id,c.id].sort());
+ assert.equal(await page.locator('#connections-layer .board-fit-path').count(),1);
+ assert.equal(await node(b.id).evaluate(card=>getComputedStyle(card).opacity),otherCardOpacity);
+ assert(await page.locator('#cards-layer').evaluate(layer=>{
+  const viewport=document.querySelector('#viewport').getBoundingClientRect();
+  return [...layer.querySelectorAll('.board-fit-card')].every(card=>{
+   const rect=card.getBoundingClientRect();
+   return rect.left>=viewport.left&&rect.top>=viewport.top&&rect.right<=viewport.right&&rect.bottom<=viewport.bottom;
+  });
+ }));
+ assert.deepEqual((await save()).cards,beforeFitSave.cards);
+ await page.locator('#return-board-view').click();
+ assert.equal(await camera(),beforeFit);
+ assert.equal(await page.locator('.board-fit-path,.board-fit-card').count(),0);
+ await context(b.id);
+ assert.equal(await menu.getByRole('menuitem',{name:'Fit connected cards',exact:true}).getAttribute('aria-disabled'),'true');
+ await page.keyboard.press('Escape');
+ await select(a.id);
+ await page.keyboard.press('Control+Shift+p');
+ await palette.getByRole('searchbox').fill('fit connected cards');
+ await palette.getByRole('button',{name:'Fit connected cards',exact:true}).click();
+ assert.notEqual(await camera(),beforeFit);
+ console.log('PASS fitting connected cards frames direct links, preserves unrelated cards and layout, and restores the camera');
+
 
 }catch(error){console.log('RENDERER',errors);await page.screenshot({path:'test-results/board-actions-failure.png'});throw error;}finally{await app.close();}
