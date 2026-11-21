@@ -30,6 +30,14 @@ Use **Ask Watson** from a source, on selected board cards, in the evidence inspe
 
 The contextual action opens Chat and focuses the question field. It preserves the visible conversation and sets the scope to the items you chose. Review the attachment list before sending. When the context changes, you can choose **Include previous exchange** to carry it forward. Private notes and evidence are labeled, and the model selector shows where the request goes. A long note attachment shows when it is limited to the first 10,000 characters.
 
+## Revisit a chat
+
+Open **Chat history** in Watson to search the current case’s conversations. Choose **New chat** for a separate conversation. Use a chat’s menu to rename it, move it to **Archived**, restore it, or delete it after confirming.
+
+When you reopen a chat, its answers keep their original citations and capture references where available. Review the composer’s current context before continuing. Saved chats are stored in the case and included in full case backups. Deleting a chat leaves any evidence, notes, and sources you already saved to the case.
+
+If this device has chat history from an earlier version of Lazarus PI, **Import previous chats** lets you bring it into the current case.
+
 ## Speak replies
 
 **Play answer** plays one reply. Turn on **Speak replies** beside **Ask Watson** to generate and play audio when new Chat replies finish. It starts off. Configure the ElevenLabs key and voice under **Watson → Settings → Voice**. On first use, **Allow ElevenLabs** appears inline. Watson sends the reply text to ElevenLabs Cloud for speech generation, and that text can include case details.

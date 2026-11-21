@@ -164,6 +164,12 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
   );
   firstQuestion.append(recipe);
 
+  const conversations = section('Revisit a chat', 'In Ask Watson, open Chat history to search the current case’s active or archived chats. Start a New chat to keep a separate conversation.');
+  conversations.append(
+    element('p', 'Open a saved chat to read its earlier answers and citations. Check the current context before sending your next question.'),
+    element('p', 'Use the chat’s menu to rename it, archive it, or delete it. You can restore an archived chat. Deleting a chat leaves any sources, notes, and evidence you saved to the case.'),
+  );
+
   const nextSteps = section('Choose a workflow', 'For a question about specific evidence, use Chat. When you want to make changes to the case, choose a workflow below.');
   const paths = element('ul');
   paths.append(
@@ -173,7 +179,7 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
     element('li', 'Claims drafts evidence-backed claims or open hypotheses.'),
   );
   nextSteps.append(paths, element('p', 'Use Review drafts to check citations and apply only the changes you choose.'));
-  watsonGuide.append(setup, firstQuestion, nextSteps);
+  watsonGuide.append(setup, firstQuestion, conversations, nextSteps);
   const showWatsonGuide = () => { if (!watsonGuide.open) watsonGuide.showModal(); };
 
   const useCases = dialog('application-use-cases', 'Use cases');

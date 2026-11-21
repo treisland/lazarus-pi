@@ -1,5 +1,6 @@
 import { transcriptLimit, youtubeWatchURL } from './youtube-transcripts.mjs';
 import {validateJobs} from './gumshoe-jobs-model.mjs';
+import {validateWatsonChats} from './watson-chats.mjs';
 import {validateBriefings} from './gumshoe-briefings-model.mjs';
 import {validateEvidenceOrganization} from './evidence-organization.mjs';
 import {validCover} from './project-cover.mjs';
@@ -121,7 +122,7 @@ export function validateProject(p,{legacy=false}={}) {
  for(const j of p.junctions||[]){assert(j&&str(j.id,200)&&/^[a-zA-Z0-9_-]+$/.test(j.id)&&!all.has(j.id),'Invalid connection point identity.');all.add(j.id);assert(p.boards.some(b=>b.id===j.boardId)&&str(j.title,200)&&number(j.x,-100000,100000)&&number(j.y,-100000,100000),'Invalid connection point.');}
  validateClaims(p,all);validateBulkClaims(p,all);validateCardAppearances(p);validateConnectionSettings(p);validateNotes(p,all);validateBriefings(p,all);validateEvidenceAssociations(p);validateTags(p,all);validateAudioResearch(p);validateEvidenceOrganization(p);
  for(const item of [...(p.tags||[]),...(p.cardTags||[]),...(p.bookmarks||[]),...(p.research?.watches||[]),...(p.research?.findings||[])]){assert(item&&str(item.id,200)&&/^[a-zA-Z0-9_-]+$/.test(item.id)&&!all.has(item.id),'Invalid or duplicated registry identity.');all.add(item.id);}
- validateRecordFields(p,all);
+ validateWatsonChats(p,all);validateRecordFields(p,all);
  const cs=new Map(p.cards.map(x=>[x.id,x])),ss=new Set(p.sources.map(x=>x.id)),sections=new Map(p.sections.map(x=>[x.id,x])),chs=new Set(p.chapters.map(x=>x.id)),boards=new Set(p.boards.map(x=>x.id)),evs=new Set(p.evidence.map(e=>e.id)),folders=new Map(p.folders.map(x=>[x.id,x]));
  const cites=arr=>{assert(Array.isArray(arr)&&arr.length<=100,'Invalid citations.');for(const c of arr){assert(c&&ss.has(c.sourceId)&&str(c.locator,2000),'Invalid citation.');if(c.captureVersion!==undefined)assert(typeof c.captureVersion==='string'&&/^[a-f0-9]{64}$/.test(c.captureVersion),'Invalid citation capture version.');if(c.page!==undefined)assert(Number.isInteger(c.page)&&c.page>0&&c.page<=10000,'Invalid citation page.');if(c.start!==undefined)assert(number(c.start,0,1e7)&&number(c.end,c.start,1e7),'Invalid citation time range.');}};
  for(const b of p.boards){assert(str(b.title,200)&&(!b.folderId||folders.has(b.folderId)),'Invalid board.');validateBoardLayout(b);validateBoardOptimization(b);}
@@ -249,9 +250,11 @@ export function audienceProjection(p,viewId){
 export function timeline(p,boardId){return allCards(p).filter(c=>(!boardId||c.boardId===boardId)&&!c.attributes?.archived&&c.type==='event').sort(compareEvents);}
 export class History {
  constructor(){this.past=[];this.future=[];}
- record(p){this.past.push(clone(p));if(this.past.length>80)this.past.shift();this.future=[];}
- undo(p){if(!this.past.length)return p;this.future.push(clone(p));return this.past.pop();}
- redo(p){if(!this.future.length)return p;this.past.push(clone(p));return this.future.pop();}
+ snapshot({watsonChats,...project}){return clone(project);}
+ restore(previous,current){if(current.watsonChats!==undefined)previous.watsonChats=current.watsonChats;return previous;}
+ record(p){this.past.push(this.snapshot(p));if(this.past.length>80)this.past.shift();this.future=[];}
+ undo(p){if(!this.past.length)return p;this.future.push(this.snapshot(p));return this.restore(this.past.pop(),p);}
+ redo(p){if(!this.future.length)return p;this.past.push(this.snapshot(p));return this.restore(this.future.pop(),p);}
 }
 export function anchor(c,side){return side==='top'?{x:c.x+c.width/2,y:c.y}:side==='bottom'?{x:c.x+c.width/2,y:c.y+c.height}:side==='left'?{x:c.x,y:c.y+c.height/2}:{x:c.x+c.width,y:c.y+c.height/2};}
 export function connectionPath(a,b,style='clean',bend=null){

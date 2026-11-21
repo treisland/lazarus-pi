@@ -8,6 +8,8 @@ import { mountBriefingLibrary } from './gumshoe-briefings-ui.mjs';
 import { linkPreviewThumbnail } from './source-previews.mjs';
 import { gumshoeContext, gumshoeRequestLinks, publicLink, savedWebContext } from './gumshoe-context.mjs';
 import { mountResearchProviderSettings } from './research-provider-settings.mjs';
+import { mountWatsonChatHistory } from './watson-chat-history-ui.mjs';
+import { appendWatsonTurn, archiveWatsonChat, createWatsonChat, deleteWatsonChat, maxWatsonChats, maxWatsonTurns, renameWatsonChat, sanitizeWatsonTurns } from './watson-chats.mjs';
 import { gumshoeAutoBoardSelection, gumshoeDraftNeedsPlacement, gumshoeDraftSize, gumshoePeopleMatches, gumshoePlacements } from './gumshoe-board.mjs';
 
 const stages = { collect: 'Collect sources', draft: 'Draft findings', check: 'Check citations', organize: 'Organize board', prepare: 'Prepare board preview' };
@@ -23,7 +25,7 @@ const presets = {
   'Draft timeline': 'Draft a timeline of supported events. Distinguish different meanings of dates.',
 };
 
-export function setupGumshoe({ desktop, getContext, apply, openEvidence, openProjectSource, saveNote, saveVoiceAudio, acceptClaim, openClaim, openJobs, applyConnections, previewConnections, updateBriefings }) {
+export function setupGumshoe({ desktop, getContext, apply, openEvidence, openProjectSource, saveNote, saveVoiceAudio, acceptClaim, openClaim, openJobs, applyConnections, previewConnections, updateBriefings, updateChats }) {
   const panel = document.querySelector('#gumshoe-panel');
   const toggle = document.querySelector('#gumshoe-toggle');
   const enabled = () => localStorage.getItem(enabledKey) !== 'off';
@@ -59,7 +61,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   const runButtons = [...panel.querySelectorAll('[data-gumshoe-mode]')];
   let connections = {}, active = null, result = null, resultContext = null, extraction = null;
   let claimsResult = null, lastReviewTab = null;
-  let history = [], historyCase = null, previousContext = null, visibleContext = null;
+  let history = [], historyCase = null, chatId = null, previousContext = null, visibleContext = null;
 
   let activeBriefing;
   const pauseBriefing = () => activeBriefing?.pause();
@@ -94,6 +96,15 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   const views = new Map(tabs.map(tab => [tab.id.split('-')[1], find('#' + tab.getAttribute('aria-controls'))]));
   const hasComposer = name => ['chat', 'investigation', 'claims'].includes(name);
   const claimsView = views.get('claims');
+  const chatWorkspace = element('div', '', 'watson-chat-workspace');
+  const chatMain = element('div', '', 'watson-chat-main');
+  chatMain.append(...views.get('chat').childNodes);
+  const conversationHistory = mountWatsonChatHistory({
+    getChats, onNew: newConversation, onOpen: selectConversation, onRename: renameConversation,
+    onArchive: setConversationArchived, onDelete: removeConversation, canImportLegacy, onImportLegacy: importLegacy,
+  });
+  chatWorkspace.append(conversationHistory.element, chatMain);
+  views.get('chat').append(chatWorkspace);
   const work = find('[data-gumshoe-work]');
   const composers = new Map();
   const workflowUsage = new Map();
@@ -128,14 +139,13 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       if (selected && focus) tab.focus();
     }
     for (const [key, view] of views) view.hidden = key !== name;
-    find('[data-clear]').hidden = name !== 'chat';
     if (hasComposer(name) && currentTab !== name) {
       const saved = composers.get(name);
       composerFields.forEach((field, index) => {
         field.value = saved?.fields[index][0] ?? field.defaultValue;
         field.checked = saved?.fields[index][1] ?? field.defaultChecked;
       });
-      views.get(name).append(form);
+      (name === 'chat' ? chatMain : views.get(name)).append(form);
       investigationBrief(name === 'investigation', name === 'claims');
     }
     if (name === 'connections') find('[data-connection-model]').append(modelSwitch);
@@ -213,12 +223,12 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   setColor(localStorage.getItem(colorKey) || '');
   responseColor.oninput = () => { setColor(responseColor.value); localStorage.setItem(colorKey, responseColor.value); };
   find('[data-reset-response-color]').onclick = () => { setColor(''); localStorage.removeItem(colorKey); };
-  const element = (tag, text, className) => {
+  function element(tag, text, className) {
     const node = document.createElement(tag);
     node.textContent = text;
     if (className) node.className = className;
     return node;
-  };
+  }
   function investigationBrief(open, claims = false) {
     find('[data-investigation-brief]').hidden = !open;
     find('[data-open-investigation]').hidden = open || claims;
@@ -401,6 +411,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   }
   function refreshContext() {
     if (panel.hidden) return;
+    find('[data-gumshoe-mode=chat]').disabled = Boolean(active || currentConversation()?.archived);
     if (currentTab === 'briefings') library.render();
     linkUI.refresh();
     renderAttachments();
@@ -608,6 +619,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         try { key = canonicalURL(source.url); }
         catch { key = source.url; }
       }
+      key = JSON.stringify([key, source.projectSourceId || '', source.evidenceId || '', source.version || '', source.capturedAt || '']);
       if (!groups.has(key)) groups.set(key, { source, quotes: new Map() });
       const group = groups.get(key);
       const quoteKey = citation.quote.replace(/\s+/g, ' ').trim();
@@ -640,6 +652,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     autoplayLatest = null;
     const list = find('[data-conversation]');
     list.replaceChildren();
+    conversationHistory.render(chatId);
     for (const turn of history) {
       const answer = element('article', '', 'gumshoe-answer');
       const formatted = element('div', '', 'gumshoe-agent-text');
@@ -653,7 +666,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         try { saveNote(turn.result.summary); setStatus('Saved to Notebook.'); }
         catch (failure) { error(failure.message); }
       };
-      if (turn === history.at(-1) && turn.result.followups?.length) {
+      if (turn === history.at(-1) && turn.result.followups?.length && !currentConversation()?.archived) {
         const actions = element('div', '', 'gumshoe-actions gumshoe-followups');
         for (const item of turn.result.followups) {
           const follow = element('button', item.label);
@@ -1095,7 +1108,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     }
   }
   function progress({ stage, count, failures = 0, text, cards, connections, ...usage }) {
-    if (!active) return;
+    if (!active || active.cancelled) return;
     if (stage === 'usage') {
       active.usage.set(usage.step, usage);
       if (currentTab === active.tab) renderRunUsage(active);
@@ -1139,6 +1152,12 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const autoBoard = mode === 'auto-board';
     if (autoBoard) mode = 'investigate';
     if (active || linkUI.busy()) return;
+    if (mode === 'chat') {
+      const chat = currentConversation();
+      if (chat?.archived) { error('Restore this chat before continuing it.'); return; }
+      if (chat?.turns.length >= maxWatsonTurns) { error('This chat is full. Start a new chat to keep this transcript.'); return; }
+      if (!chat && getChats().length >= maxWatsonChats) { error('This case has reached its Watson chat limit.'); return; }
+    }
     if (!autoBoard && !form.reportValidity()) return;
     if (!provider.value) { error('Save a connection in Watson settings first.'); return; }
     const context = getContext();
@@ -1169,7 +1188,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     }
     const firecrawl = usesFirecrawl();
     const runProvider = provider.value;
-    const operation = { mode, tab: currentTab, usage: new Map() };
+    const operation = { mode, tab: currentTab, chatId, usage: new Map() };
     workflowUsage.set(currentTab, operation);
     active = operation;
     panel.classList.add('gumshoe-workflow-running');
@@ -1193,14 +1212,13 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     progress({ stage: 'collect', count: sources.length });
     try {
       const response = await desktop.runGumshoe({ mode, style: voice.style(), provider: runProvider, question: concise ? prompt.slice(0, 5880) + '\n\nAnswer in at most 120 words. Include only the most relevant findings and citations.' : prompt, urls, sources, privateContext: selected.privateContext || Boolean(includePrevious && previous.result.privateContext !== false), firecrawl });
-      if (active !== operation || getContext().project.id !== context.project.id) return;
+      if (active !== operation || operation.cancelled || getContext().project.id !== context.project.id) return;
       unavailableLinks = new Set(response.failures);
       recordRun(mode, response.provider, 'Ready', started, response.sources.length, response.drafts.length);
       if (mode === 'chat') {
+        if (operation.chatId !== chatId) return;
+        saveChatTurn({ question: brief, result: { summary: response.summary, privateContext: Boolean(response.privateContext), followups: response.followups, citations: response.citations, sources: response.sources.map(({ id, title, url, evidenceId, projectSourceId, capturedAt, version }) => ({ id, title, url, evidenceId, projectSourceId, capturedAt, version })) } });
         previousContext = signature;
-        history.push({ question: brief, result: { summary: response.summary, privateContext: Boolean(response.privateContext), followups: response.followups, citations: response.citations, sources: response.sources.map(({ id, title, url, evidenceId, projectSourceId, capturedAt, version }) => ({ id, title, url, evidenceId, projectSourceId, capturedAt, version })) } });
-        history = history.slice(-20);
-        persistHistory();
         renderHistory();
       }
       find('[data-pending]').hidden = true;
@@ -1251,7 +1269,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       if (mode === 'chat' && currentTab === 'chat') find('[data-conversation]').lastElementChild?.scrollIntoView({ block: 'start' });
       if (mode === 'chat' && !panel.hidden && currentTab === 'chat') autoplayLatest?.();
     } catch (failure) {
-      if (active === operation) {
+      if (active === operation && !operation.cancelled) {
         recordRun(mode, runProvider, 'Interrupted', started);
         find('[data-progress]').hidden = true;
         const partial = mode === 'chat' && Boolean(find('[data-stream-answer]').textContent.trim());
@@ -1269,12 +1287,12 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       if (active === operation) {
         active = null;
         for (const row of operation.usage.values()) row.settled = true;
-        if (currentTab === operation.tab) renderRunUsage(operation);
-        refreshContext();
+        if (currentTab === operation.tab && !operation.cancelled) renderRunUsage(operation);
         panel.classList.remove('gumshoe-workflow-running');
         find('[data-cancel]').hidden = true;
         runButtons.forEach(button => button.disabled = false);
         if (currentTab !== operation.tab || draftRun && draftReady) placeWork();
+        refreshContext();
         linkUI.refresh();
       }
     }
@@ -1297,9 +1315,127 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       output.textContent = entries.length ? JSON.stringify(entries, null, 2) : 'No run diagnostics yet.';
     } catch { output.textContent = 'Diagnostics unavailable.'; }
   };
-  function persistHistory() {
-    try { localStorage.setItem('lazarus-pi:gumshoe:' + historyCase, JSON.stringify(history)); }
-    catch { /* Chat remains available for this session if storage is full. */ }
+  function getChats() {
+    return getContext().project.watsonChats || [];
+  }
+  function currentConversation() {
+    return getChats().find(chat => chat.id === chatId);
+  }
+  function latestConversation() {
+    return getChats().filter(chat => !chat.archived).sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0];
+  }
+  function saveChatTurn(turn) {
+    const current = currentConversation();
+    const updated = current ? appendWatsonTurn(current, turn) : createWatsonChat([turn]);
+    updateChats(historyCase, current ? getChats().map(chat => chat.id === current.id ? updated : chat) : [...getChats(), updated]);
+    chatId = updated.id;
+    history = updated.turns;
+  }
+  function cancelCurrentRun() {
+    if (active?.mode === 'chat') {
+      active.cancelled = true;
+      find('[data-pending]').hidden = true;
+      find('[data-stream-answer]').textContent = '';
+      find('[data-cancel]').hidden = true;
+      workflowUsage.delete('chat');
+      renderRunUsage(null);
+      setStatus('Reply cancelled.');
+    }
+    void desktop.cancelGumshoe().catch(failure => error(failure.message));
+  }
+  function clearConversationComposer() {
+    if (active?.mode === 'chat' && !active.cancelled) {
+      active.cancelled = true;
+      void desktop.cancelGumshoe().catch(() => {});
+    }
+    switchTab('chat');
+    question.value = '';
+    find('[name=gumshoe-urls]').value = '';
+    find('[name=gumshoe-notes]').value = '';
+    find('[name=gumshoe-scope]').value = 'selected';
+    find('[name=gumshoe-private-context]').checked = false;
+    find('[name=gumshoe-include-previous]').checked = false;
+    attachedIds = [];
+    attachedSourceIds = [];
+    contextRecords = [];
+    contextLabels.clear();
+    droppedUrls = [];
+    unavailableLinks.clear();
+    contextual = true;
+    previousContext = visibleContext = null;
+    workflowUsage.delete('chat');
+    renderRunUsage(null);
+    find('[data-pending]').hidden = true;
+    find('[data-stream-answer]').textContent = '';
+    if (!active || active.cancelled) find('[data-cancel]').hidden = true;
+    find('[data-partial-warning]').hidden = find('[data-retry-actions]').hidden = true;
+    setStatus(currentConversation()?.archived ? 'Restore this chat before continuing it.' : '');
+  }
+  function selectConversation(id) {
+    const chat = getChats().find(item => item.id === id);
+    if (!chat || chat.id === chatId) return;
+    chatId = chat.id;
+    history = chat.turns;
+    clearConversationComposer();
+    renderHistory();
+    refreshContext();
+  }
+  function leaveArchivedConversation() {
+    if (!currentConversation()?.archived) return;
+    chatId = null;
+    history = [];
+    clearConversationComposer();
+    renderHistory();
+  }
+  function newConversation() {
+    const chat = createWatsonChat();
+    updateChats(historyCase, [...getChats(), chat]);
+    selectConversation(chat.id);
+    question.focus();
+  }
+  function reviseConversation(id, transform) {
+    updateChats(historyCase, getChats().map(chat => chat.id === id ? transform(chat) : chat));
+    conversationHistory.render(chatId);
+    refreshContext();
+  }
+  function renameConversation(id, title) {
+    reviseConversation(id, chat => renameWatsonChat(chat, title));
+  }
+  function setConversationArchived(id, archived) {
+    reviseConversation(id, chat => archiveWatsonChat(chat, archived));
+    if (id !== chatId) return;
+    if (archived) clearConversationComposer();
+    else setStatus('');
+    renderHistory();
+    refreshContext();
+  }
+  function removeConversation(id) {
+    updateChats(historyCase, deleteWatsonChat(getChats(), id));
+    if (id !== chatId) { conversationHistory.render(chatId); return; }
+    const next = latestConversation();
+    chatId = null;
+    history = [];
+    if (next) { selectConversation(next.id); return; }
+    clearConversationComposer();
+    renderHistory();
+    refreshContext();
+  }
+  function legacyTurns() {
+    if (!historyCase || getChats().some(chat => chat.legacy)) return [];
+    try {
+      const value = localStorage.getItem('lazarus-pi:gumshoe:' + historyCase);
+      return value?.length <= 1_000_000 ? sanitizeWatsonTurns(JSON.parse(value)) : [];
+    } catch { return []; }
+  }
+  function canImportLegacy() {
+    return legacyTurns().length > 0;
+  }
+  function importLegacy() {
+    const turns = legacyTurns();
+    if (!turns.length) return;
+    const chat = createWatsonChat(turns, { title: 'Previous chat', legacy: true });
+    updateChats(historyCase, [...getChats(), chat]);
+    selectConversation(chat.id);
   }
   function reset() {
     void cancelSourceExtraction();
@@ -1341,8 +1477,12 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     find('[data-cancel]').hidden = find('[data-progress]').hidden = find('[data-ready]').hidden = true;
     runButtons.forEach(button => button.disabled = false);
     historyCase = getContext().project.id;
-    try { history = JSON.parse(localStorage.getItem('lazarus-pi:gumshoe:' + historyCase) || '[]'); }
-    catch { history = []; }
+    const initial = latestConversation();
+    chatId = initial?.id ?? null;
+    history = initial?.turns ?? [];
+    contextual = Boolean(initial);
+    visibleContext = null;
+    conversationHistory.reset();
     renderHistory();
     setStatus('');
     refreshContext();
@@ -1420,7 +1560,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     }
   };
   find('[data-list-models]').onclick = () => void loadLocalModels(true);
-  find('[data-cancel]').onclick = () => desktop.cancelGumshoe().catch(failure => error(failure.message));
+  find('[data-cancel]').onclick = cancelCurrentRun;
   find('[data-ready]').onclick = () => {
     renderReview();
     find('[data-ready]').hidden = true;
@@ -1428,11 +1568,10 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   };
   panel.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || settingsDialog.open) return;
-    if (active || linkUI.busy()) desktop.cancelGumshoe().catch(failure => error(failure.message));
+    if (active || linkUI.busy()) cancelCurrentRun();
     else { hidePanel(); toggle.focus(); }
     event.stopPropagation();
   });
-  find('[data-clear]').onclick = () => { if (active) return; history = []; previousContext = null; persistHistory(); renderHistory(); refreshContext(); };
   function close() {
     reset();
     panel.hidden = true;
@@ -1449,6 +1588,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     if (!enabled()) return;
     if (panel.hidden) toggle.click();
     if (active) return;
+    if (workflow === 'chat') leaveArchivedConversation();
     if (workflow === 'review') {
       if (pendingClaimReview() && (lastReviewTab === 'claims' || !draftReady || !result)) switchTab('claims', true);
       else if (draftReady && result) {
@@ -1474,6 +1614,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   function askContext({evidenceIds=[],sourceIds=[],records=[],labels=[]}) {
     if (!enabled() || active || linkUI.busy()) return false;
     if (panel.hidden) toggle.click();
+    leaveArchivedConversation();
     switchTab('chat');
     contextual=true;
     contextLabels=new Map(labels);
@@ -1516,7 +1657,9 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     toggle.hidden = !value;
     if (!value) {
       void cancelSourceExtraction();
+      if (active) active.cancelled = true;
       if (active || linkUI.busy()) void desktop.cancelGumshoe().catch(() => {});
+      find('[data-pending]').hidden = true;
       hidePanel();
     }
   }

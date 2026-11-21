@@ -263,6 +263,13 @@ const gumshoe=setupGumshoe({
  },
  desktop:window.desktop,
  getContext:()=>({project,boardId:activeBoardId,selection,selectedKind}),
+ updateChats:(caseId,next)=>{
+  if(project.id!==caseId||deskOpen)throw Error('Open the original case to update this chat.');
+  const candidate=validateProject({...project,watsonChats:next});
+  if(new TextEncoder().encode(JSON.stringify(candidate,null,2)).length>20*1024*1024)throw Error('This chat would exceed the 20 MB case document limit.');
+  project.watsonChats=next;
+  changed({reviewViews:false});
+ },
  updateBriefings:async (caseId, next)=>{
   if(project.id!==caseId)throw Error('Return to the original case to save this briefing.');
   const candidate=validateProject({...project,briefings:next});
