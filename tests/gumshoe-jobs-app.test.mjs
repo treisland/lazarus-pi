@@ -37,12 +37,16 @@ try {
   await jobs.getByText('Every 2 hours', { exact: true }).waitFor();
   await jobs.locator('.gumshoe-job-list').getByRole('button', { name: 'Run now' }).click();
   await jobs.locator('.gumshoe-job-detail').getByText(/1 source version ready to review/).waitFor();
+  const activity = jobs.locator('.watson-latest-run').getByText('Activity log', { exact: true });
+  assert.equal(await activity.locator('..').getAttribute('open'), null);
+  await activity.click();
   await jobs.locator('.gumshoe-job-detail').getByText('Manual run started', { exact: true }).waitFor();
   await jobs.locator('.gumshoe-job-detail').getByText('Checking resource 1 of 1 · Depot note', { exact: true }).waitFor();
   await jobs.getByRole('button', { name: 'Needs review (1)', exact: true }).click();
   assert.equal(await jobs.getByRole('button', { name: 'Needs review (1)', exact: true }).getAttribute('aria-pressed'), 'true');
   await jobs.getByRole('button', { name: 'Review 1', exact: true }).click();
   await jobs.getByRole('heading', { name: 'Depot note' }).waitFor();
+  await jobs.getByText('More actions', { exact: true }).click();
   await jobs.getByRole('button', { name: 'Attach to existing evidence' }).click();
   await fields.getByLabel('Evidence card').selectOption({ index: 0 });
   await fields.getByRole('button', { name: 'Attach source' }).click();
@@ -104,6 +108,15 @@ try {
   assert.equal(await jobs.getByLabel(/^Schedule/).inputValue(), 'interval');
   await jobs.getByRole('button', { name: 'Save job' }).click();
   await jobs.getByRole('button', { name: 'announcements', exact: true }).waitFor();
+  await jobs.getByRole('button', { name: 'Edit job', exact: true }).click();
+  await jobs.getByLabel('Search query').waitFor();
+  const sectionOrder = await jobs.locator('.gumshoe-job-editor').evaluate(form => [...form.children].map(section => section.querySelector('summary, h3')?.textContent));
+  assert.deepEqual(sectionOrder.slice(0, 3), ['Web search', 'Job settings', 'Watched sources']);
+  assert.equal(await jobs.locator('.watson-job-analysis select').first().isVisible(), false);
+  await jobs.getByText('Outputs and model', { exact: true }).click();
+  await jobs.locator('.watson-job-analysis select').first().waitFor();
+  await jobs.getByRole('button', { name: 'Cancel', exact: true }).click();
+
   await app.evaluate(() => {
     const original = global.fetch;
     const dns = process.getBuiltinModule('node:dns').promises;
@@ -134,7 +147,7 @@ try {
   await page.getByRole('menuitem', { name: 'Watch for transcript' }).click();
   assert.equal(await jobs.getByLabel('Job name').inputValue(), 'Watch transcript · Vendor video');
   assert.equal(await jobs.getByLabel('Task type').inputValue(), 'capture');
-  await jobs.getByText('YouTube transcript · Firecrawl', { exact: true }).waitFor();
+  await jobs.getByText(/YouTube transcript.*Firecrawl/).waitFor();
   await jobs.getByRole('button', { name: 'Save job' }).click();
   await jobs.getByRole('button', { name: 'Run now · Watch transcript · Vendor video', exact: true }).click();
   await jobs.locator('.gumshoe-job-detail').getByText(/Transcript ready/).waitFor();

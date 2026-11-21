@@ -131,3 +131,29 @@
 .watson-review-excerpt { white-space:pre-wrap; margin-bottom:8px; }
 .watson-layout-switch .label-with-icon { display:inline-flex; align-items:center; gap:5px; }
 .watson-layout-switch .outline-icon { width:16px; height:16px; }
+
+.watson-latest-run { border-top:1px solid var(--border); margin-top:12px; padding-top:10px; }
+.watson-latest-run h4 { margin:0 0 3px; }
+.watson-latest-run > p { color:var(--muted); font-size:12px; margin:0 0 6px; }
+.watson-run-content p { margin:0 0 8px; overflow-wrap:anywhere; }
+.watson-run-content summary, .watson-run-history summary { cursor:pointer; }
+.watson-run-content li { overflow-wrap:anywhere; }
+.watson-run-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(95px,1fr)); gap:6px; margin:8px 0; }
+.watson-run-stats div { display:flex; flex-direction:column-reverse; gap:2px; border:1px solid var(--border); border-radius:6px; padding:6px 8px; }
+.watson-run-stats dt { font-size:11px; color:var(--muted); }
+.watson-run-stats dd { margin:0; font-size:17px; font-weight:650; }
+.watson-review-captures[data-layout="grid"] { align-items:stretch; }
+.watson-review-captures .gumshoe-job-capture { display:flex; flex-direction:column; margin:0; }
+.watson-review-captures .gumshoe-job-capture > .watson-preview-media { margin-bottom:8px; }
+.watson-review-captures h3 { margin-bottom:5px; }
+.watson-review-captures[data-layout="grid"] .watson-review-excerpt { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.watson-review-captures .gumshoe-job-capture > .watson-review-actions { margin-top:auto; }
+.watson-capture-secondary { display:grid; gap:5px; padding:5px 0; justify-items:start; }
+.watson-job-analysis { border:1px solid var(--border); border-radius:7px; padding:8px; min-width:0; }
+.watson-job-analysis > summary { font-weight:600; cursor:pointer; }
+.watson-job-analysis[open] > :not(summary) { display:block; margin-top:8px; }
+.gumshoe-job-editor > .watson-editor-footer { position:sticky; bottom:0; z-index:2; background:var(--surface); border-top:1px solid var(--border); padding-block:8px; }
+
+.watson-job-resources > article { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; padding:8px 0; }
+.watson-job-resources > article > div { min-width:0; display:grid; gap:3px; }
+.watson-job-resources small { color:var(--muted); }
