@@ -304,11 +304,16 @@
   padding: 14px;
   overflow-wrap: anywhere;
 }
-.watson-frame { animation: watson-enter 220ms ease-out both; }
 .watson-frame p { font: 600 1.25rem/1.35 Georgia, serif; margin: 8px 0 0; }
 .watson-frame p.watson-context { font: 400 1rem/1.5 Georgia, serif; }
 .watson-label { font-size: .73rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.watson-caption { background: #101215; color: #fff; text-align: center; padding: 6px; margin: 8px 0 0; }
+.watson-opening-takeaway {
+  margin-block-start: 14px;
+  border-block-start: 1px solid #c7a67c;
+  padding-block-start: 10px;
+}
+.watson-opening-takeaway p { font: 400 1rem/1.45 Georgia, serif; margin-block-start: 4px; }
+.watson-caption { background: #101215; color: #fff; text-align: center; padding: 6px; margin: 0; }
 .watson-controls, .watson-timeline { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-block: 5px; }
 .watson-timeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(24px, 1fr)); }
 #gumshoe-panel .watson-timeline button { min-height: 26px; padding: 0; border-color: #777c84; }
@@ -355,17 +360,36 @@
 }
 .watson-fullscreen[open] .watson-card { padding: clamp(16px, 3vw, 40px); }
 .watson-fullscreen[open] .watson-frame p { font-size: clamp(1.5rem, 2.7vw, 3rem); }
-.watson-fullscreen[open] .watson-frame p.watson-context { font-size: clamp(1rem, 1.45vw, 1.4rem); }
-.watson-fullscreen[open] .watson-caption { font-size: clamp(1rem, 1.35vw, 1.3rem); max-height: 18vh; overflow: auto; }
+.watson-fullscreen[open] .watson-frame :is(.watson-context, .watson-opening-takeaway p) { font-size: clamp(1rem, 1.45vw, 1.4rem); }
+.watson-fullscreen[open] .watson-caption-slot { block-size: clamp(3.2rem, 10vh, 5rem); overflow: auto; }
+.watson-fullscreen[open] .watson-caption { font-size: clamp(1rem, 1.35vw, 1.3rem); }
 @media (min-width: 820px) {
   .watson-fullscreen[open] .watson-composition:has(.watson-exhibit:not([hidden])) {
     grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
   }
 }
-@keyframes watson-enter {
-  from { opacity: 0; transform: translateX(8px); }
+@media (prefers-reduced-motion: no-preference) {
+  .watson-frame[data-scene=opening] > :is(.watson-label, p) { animation: watson-fade 180ms ease-out both; }
+  .watson-opening-takeaway { animation: watson-fade 220ms 100ms ease-out both; }
+  .watson-frame[data-scene=finding] {
+    --watson-shift: 10px;
+    animation: watson-headline 200ms ease-out both;
+  }
+  .watson-frame[data-direction=backward] { --watson-shift: -10px; }
+  .watson-frame[data-scene=closing] { animation: watson-fade 260ms ease-out both; }
+  .watson-closing-actions:not([hidden]) { animation: watson-fade 180ms 80ms ease-out both; }
+  .watson-exhibit-enter { animation: watson-fade 180ms ease-out both; }
+  .watson-evidence-focus { animation: watson-emphasis 370ms ease-out; }
+}
+@keyframes watson-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes watson-headline {
+  from { opacity: 0; transform: translateX(var(--watson-shift)); }
   to { opacity: 1; transform: translateX(0); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .watson-frame { animation: none; }
+@keyframes watson-emphasis {
+  from { background-color: #6c4a28; }
+  to { background-color: transparent; }
 }

@@ -79,6 +79,9 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
   composition.append(card, exhibitPanel);
   const caption = element('p', '', 'watson-caption');
   caption.hidden = true;
+  const captionSlot = element('div', '', 'watson-caption-slot');
+  captionSlot.append(caption);
+  captionSlot.hidden = true;
   stage.append(composition);
   const timeline = element('div', '', 'watson-timeline');
   timeline.setAttribute('role', 'group');
@@ -195,7 +198,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     formatted.focus();
   });
   const replay = button('Replay', () => { seek(0); if (narrated) start(); });
-  const actions = element('div', '', 'watson-controls');
+  const actions = element('div', '', 'watson-controls watson-closing-actions');
   const review = button('Review evidence', () => {
     pause();
     exhibitIndex.hidden = !exhibitIndex.hidden;
@@ -214,8 +217,8 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
   });
   controls.append(prev, next, position, voice, play, cc, sound, fullscreen, save);
   const dock = element('div', '', 'watson-dock');
-  dock.append(caption, timeline, controls, status);
-  stage.append(actions, exhibitIndex, sources);
+  dock.append(captionSlot, timeline, controls);
+  stage.append(status, actions, exhibitIndex, sources);
   region.append(stage, dock);
   footer.append(open);
   answer.insertBefore(region, footer);
@@ -234,6 +237,7 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     voice.setAttribute('aria-pressed', String(narrated));
     cc.setAttribute('aria-pressed', String(captions));
     cc.disabled = !narrated;
+    captionSlot.hidden = !(captions && narrated);
     caption.hidden = !(captions && narrated && caption.textContent);
     sound.setAttribute('aria-pressed', String(musicEnabled));
     play.hidden = !narrated;
@@ -276,13 +280,24 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
     sync();
   }
 
-  function draw() {
+  function draw(direction = 'forward') {
     stage.scrollTop = 0;
     const frame = element('div', '', 'watson-frame');
+    frame.dataset.scene = index === 0 ? 'opening' : index === cards.length - 1 ? 'closing' : 'finding';
+    frame.dataset.direction = direction;
     const text = cards[index].text.replace(marker, '').trim();
     const [lead, ...rest] = [...sentences.segment(text)].map(({ segment }) => segment.trim());
     frame.append(element('span', cards[index].label, 'watson-label'), element('p', lead || text));
     if (rest.length) frame.append(element('p', rest.join(' '), 'watson-context'));
+    if (index === 0) {
+      const firstFinding = cards[1].text.replace(marker, '').trim();
+      const takeaway = sentences.segment(firstFinding).containing(0)?.segment.trim();
+      if (takeaway && takeaway.length <= 155 && takeaway !== lead) {
+        const preview = element('div', '', 'watson-opening-takeaway');
+        preview.append(element('span', 'First finding', 'watson-label'), element('p', takeaway));
+        frame.append(preview);
+      }
+    }
     const reference = plan?.references[index];
     if (reference && canOpen(reference.source)) {
       const link = button(reference.source.title, () => viewOriginal(reference.source, reference.quote));
@@ -336,11 +351,11 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
       activeTitle = element('strong');
       activeDetail = element(exhibit.kind === 'code' ? 'pre' : 'blockquote', '', 'watson-excerpt');
       original = button('View original');
-      const footer = element('div', '', 'watson-exhibit-footer');
+      const footer = element('div', '', 'watson-exhibit-footer watson-exhibit-enter');
       footer.append(activeTitle, original);
       exhibitPanel.replaceChildren(footer, activeDetail);
       if (exhibit.kind === 'image') {
-        const img = element('img', '', 'watson-exhibit-image');
+        const img = element('img', '', 'watson-exhibit-image watson-exhibit-enter');
         const unavailable = () => {
           if (img.parentNode === exhibitPanel) img.replaceWith(element('small', 'Image preview unavailable.'));
         };
@@ -366,12 +381,8 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
       }
       activeDetail.replaceChildren(code);
     } else if (activeDetail.textContent !== quote) {
-      activeDetail.textContent = quote;
-      if (exhibit.kind === 'image' && !matchMedia('(prefers-reduced-motion: reduce)').matches
-        && !document.body.classList.contains('reduced')) {
-        activeDetail.getAnimations().forEach(animation => animation.cancel());
-        activeDetail.animate([{ backgroundColor: '#6c4a28' }, { backgroundColor: 'transparent' }], { duration: 450 });
-      }
+      const passage = element('span', quote, exhibit.kind === 'image' ? 'watson-evidence-focus' : 'watson-exhibit-enter');
+      activeDetail.replaceChildren(passage);
     }
     original.hidden = !canOpen(source);
     original.onclick = () => viewOriginal(source, quote);
@@ -379,11 +390,12 @@ export function attachGumshoeBriefing({ answer, formatted, turn, footer, element
 
   function seek(part) {
     const resume = playing;
+    const direction = part < index ? 'backward' : 'forward';
     pause();
     index = part;
     audio = undefined;
     ended = false;
-    draw();
+    draw(direction);
     if (resume) start();
     else if (!narrated && index !== cards.length - 1) updateMusic();
   }
