@@ -16,7 +16,7 @@ Open `http://127.0.0.1:4173/` in a browser. For a different port, run `npm run s
 
 1. Build from the branch and commit you want to test. Record `git rev-parse HEAD` with your test results.
 2. Publish the **contents** of `release/web` as the site's document root. Serve `index.html` at the site URL and retain relative paths such as `vendor/pdfjs/`. The site requires no API, server-side rendering, environment secrets, or database.
-3. Configure the server to send `.mjs` as `text/javascript` or `application/javascript` and `sample.lpbundle` as `application/octet-stream`. Serve the site over HTTPS and keep the same origin between updates so the browser can reopen cases. Avoid caching HTML independently from its modules across a release.
+3. Serve from a dedicated HTTPS origin and keep that origin between updates so the browser can reopen cases. Send `.mjs` as `text/javascript` or `application/javascript` and `sample.lpbundle` as `application/octet-stream`. If the host supports custom response headers, set `Content-Security-Policy: frame-ancestors 'none'` to prevent embedding. Publish HTML and modules together to avoid serving mismatched versions.
 4. Check the deployed files with `curl -I` or your browser's Network panel. The site root should return HTML, `app.mjs` should return JavaScript, and `sample.lpbundle` should return the bundle file. The PDF worker must also load from the same site.
 
 ## Maintainer test
@@ -24,3 +24,9 @@ Open `http://127.0.0.1:4173/` in a browser. For a different port, run `npm run s
 In a clean browser profile, open the HTTPS URL, explore the Harbor sample, and create a new investigation. Add and move evidence cards, connect them, edit a claim, add a citation and a Notebook note, then reload and reopen the case. Download a project bundle and import it in another profile to verify recovery. Import the downloaded bundle in the packaged desktop app, make an edit there, export a fresh bundle, and import that bundle in the browser. Try the same round trip starting from a desktop case with an embedded attachment.
 
 Cases are stored under the browser profile and site origin. A different hostname, scheme, port, or browser profile has its own storage. Download a backup before clearing site data or using a temporary browser session. Exported project bundles can contain private research and attachments.
+
+## Bundle limits
+
+The companion reads and writes Lazarus PI version 1 research bundles. Each bundle can contain up to 150 MiB, including 20 MiB of project data in the desktop save format, 100 MiB of decoded assets, and 5,000 asset entries. Files added directly in the browser can be up to 50 MiB each. Browser storage availability depends on the browser and device.
+
+Run `npm run test:web` for the served browser workflow and storage tests. Run `npm run package` followed by `npm run test:web-transfer` to verify bidirectional transfer with the packaged desktop app. Set `LAZARUS_WEB_TEST_URL` to the hosted URL to run the browser journey against that deployment.

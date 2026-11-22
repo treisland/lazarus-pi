@@ -1,6 +1,6 @@
 import {blankProject, validateProject} from './core.mjs';
 import {openWebCaseStore} from './web-case-store.mjs';
-import {readWebBundle, writeWebBundle} from './web-bundle.mjs';
+import {MAX_ASSET_BYTES, MAX_ASSETS, readWebBundle, writeWebBundle} from './web-bundle.mjs';
 
 const types = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
@@ -13,14 +13,27 @@ const unavailable = async () => { throw Error('This action is available in the d
 
 function pickFile(accept) {
   return new Promise(resolve => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'project-files-dialog';
+    dialog.setAttribute('aria-label', accept === '.lpbundle' ? 'Import research bundle' : 'Import local file');
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = accept;
     input.hidden = true;
-    const finish = file => { input.remove(); resolve(file); };
-    input.onchange = () => finish(input.files[0]);
-    input.oncancel = () => finish(null);
-    document.body.append(input);
+    const choose = document.createElement('button'), cancel = document.createElement('button');
+    choose.type = cancel.type = 'button';
+    choose.textContent = accept === '.lpbundle' ? 'Choose a research bundle…' : 'Choose a local file…';
+    cancel.textContent = 'Cancel';
+    choose.onclick = () => input.click();
+    const finish = file => { dialog.remove(); resolve(file); };
+    cancel.onclick = () => finish(null);
+    dialog.oncancel = event => {
+      if (event.target === dialog) { event.preventDefault(); finish(null); }
+    };
+    input.onchange = () => { if (input.files.length) finish(input.files[0]); };
+    dialog.append(choose, cancel, input);
+    document.body.append(dialog);
+    dialog.showModal();
     input.click();
   });
 }
@@ -85,19 +98,23 @@ export function createWebDesktop() {
     if (project.id !== active?.project.id) throw Error('The active investigation has changed.');
     const caseId = active.id;
     if (files.length > 64) throw Error('Import up to 64 files at a time.');
-    let total = referencedAssets(project).reduce((sum, asset) => sum + asset.bytes.length, 0);
+    const existing = referencedAssets(project);
+    let total = existing.reduce((sum, asset) => sum + asset.bytes.length, 0);
+    let count = existing.length;
     const results = [];
     for (const file of files) {
       try {
         const ext = extension(file.name), type = types[ext];
         const kind = type && (['pdf', 'txt'].includes(ext) ? 'document' : type.split('/')[0]);
         if (!kind || (kindFilter && kind !== kindFilter)) throw Error('Unsupported file type.');
-        if (file.size > 50 * 1024 * 1024 || total + file.size > 100 * 1024 * 1024)
+        if (count >= MAX_ASSETS) throw Error('An investigation can contain up to 5,000 files.');
+        if (file.size > 50 * 1024 * 1024 || total + file.size > MAX_ASSET_BYTES)
           throw Error('Files may be up to 50 MiB each and 100 MiB per case.');
         const id = crypto.randomUUID(), path = 'assets/' + id + '.' + ext;
         const bytes = new Uint8Array(await file.arrayBuffer());
         if (active.id !== caseId) throw Error('The active investigation has changed.');
         availableAssets.set(path, {path, bytes});
+        count++;
         total += bytes.length;
         results.push({name: file.name, source: {
           id, title: file.name.slice(0, 200), fileName: file.name.slice(0, 255), asset: path, kind,
@@ -118,7 +135,7 @@ export function createWebDesktop() {
     if (!asset) return null;
     const type = types[extension(asset.path)];
     if (!type || type.startsWith('application/') || type.startsWith('text/')) return null;
-    if (type.startsWith('image/')) return 'data:' + type + ';base64,' + base64(asset.bytes);
+    if (type.startsWith('image/') || type.startsWith('audio/')) return 'data:' + type + ';base64,' + base64(asset.bytes);
     if (!media.has(asset.path)) media.set(asset.path, URL.createObjectURL(new Blob([asset.bytes], {type})));
     return media.get(asset.path);
   }
@@ -203,6 +220,16 @@ export function createWebDesktop() {
         new TextDecoder().decode(asset.bytes.subarray(0, 5)) === '%PDF-')
         return {format: 'pdf', data: base64(asset.bytes)};
       throw Error('Document is invalid or exceeds the browser preview limit.');
+    },
+    async importTranscript(id) {
+      if (sourceAsset(id).source?.kind !== 'audio') throw Error('Choose an audio source first.');
+      const file = await pickFile('.txt,.srt,.vtt');
+      if (!file) return null;
+      if (!/\.(txt|srt|vtt)$/i.test(file.name) || file.size > 2 * 1024 * 1024)
+        throw Error('Choose a TXT, SRT or VTT transcript under 2 MiB.');
+      const text = await file.text();
+      if (text.length > 500000) throw Error('Transcript limit: 500,000 characters.');
+      return {name: file.name, text};
     },
     async imageSize(id) {
       const url = await readAsset(id);

@@ -5,8 +5,8 @@ const VERSION = 1;
 const MIB = 1024 * 1024;
 const MAX_BUNDLE_BYTES = 150 * MIB;
 const MAX_PROJECT_BYTES = 20 * MIB;
-const MAX_ASSET_BYTES = 100 * MIB;
-const MAX_ASSETS = 5000;
+export const MAX_ASSET_BYTES = 100 * MIB;
+export const MAX_ASSETS = 5000;
 const ASSET_PATH = /^assets\/[a-zA-Z0-9_.-]+$/;
 const ASSET_EXTENSION = /\.(png|jpe?g|webp|gif|mp3|wav|ogg|m4a|mp4|webm|mov|pdf|txt)$/i;
 const WINDOWS_DEVICE = /^assets\/(?:con|prn|aux|nul|com[1-9]|lpt[1-9])\./i;
@@ -21,10 +21,10 @@ function assetKey(path) {
   return path.toLowerCase();
 }
 
-function checkProjectSize(project) {
+export function checkProjectSize(project) {
   // The desktop importer writes an indented project.json after reading the bundle.
   if (new Blob([JSON.stringify(project, null, 2)]).size > MAX_PROJECT_BYTES) {
-    throw Error('Bundle project exceeds the 20 MiB document limit.');
+    throw Error('The investigation exceeds the 20 MiB project data limit.');
   }
 }
 

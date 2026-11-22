@@ -103,6 +103,20 @@ test('browser case storage commits revisions, rejects stale saves, and restores 
   }, id);
   assert.match(quotaError, /Browser storage is full/);
 
+  const sizeError = await page.evaluate(async caseId => {
+    const {addEvidence, card} = await import('/core.mjs');
+    const {project} = await window.store.read(caseId);
+    const text = 'a'.repeat(10000);
+    for (let i = 0; i < 2200; i++) addEvidence(project, {...card('note'), text});
+    try {
+      await window.store.save(caseId, 2, {project});
+    } catch (error) {
+      return error.message;
+    }
+    return null;
+  }, id);
+  assert.match(sizeError, /20 MiB project data limit/);
+
   const recovered = await other.evaluate(async caseId => {
     const saved = await window.store.read(caseId);
     const restored = await window.store.recover(caseId, saved.revision);

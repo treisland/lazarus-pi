@@ -1,4 +1,5 @@
 import {validateProject} from './core.mjs';
+import {checkProjectSize} from './web-bundle.mjs';
 
 const DATABASE_NAME = 'lazarus-pi-web';
 const CASES = 'cases';
@@ -122,10 +123,12 @@ function createStore(db) {
   return {
     async create(initial) {
       const {project, assets = [], workspace = null, isDraft = false} = structuredClone(initial);
+      validateProject(project);
+      checkProjectSize(project);
       const id = globalThis.crypto.randomUUID();
       const revision = 1;
       const assetVersion = assets.length ? revision : null;
-      const current = {project: validateProject(project), workspace, isDraft, updatedAt: new Date().toISOString(), assetVersion};
+      const current = {project, workspace, isDraft, updatedAt: new Date().toISOString(), assetVersion};
       const record = {id, revision, current, previous: null};
       return transact([CASES, ASSETS], 'readwrite', (tx, _read, done) => {
         tx.objectStore(CASES).add(record);
@@ -157,7 +160,10 @@ function createStore(db) {
 
     async save(id, expectedRevision, changes) {
       const {project, assets, workspace, isDraft} = structuredClone(changes);
-      if (project !== undefined) validateProject(project);
+      if (project !== undefined) {
+        validateProject(project);
+        checkProjectSize(project);
+      }
       return update(id, expectedRevision, (tx, cases, _read, done, before) => {
         const revision = before.revision + 1;
         const current = {...before.current, updatedAt: new Date().toISOString()};

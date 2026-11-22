@@ -156,6 +156,9 @@ for (const name of selected) {
       await page.locator('body:not(.case-desk-open)').waitFor();
       assert.match(await page.locator('#project-title').textContent(), /^The Harbor Archive/);
       assert(await page.locator('.evidence-card').count() >= 5);
+      await (await boardControl(page, '[data-panel=sources]', 'navigation')).click();
+      await page.getByRole('button', {name: 'Synthetic calibration tone · not testimony', exact: true}).dblclick();
+      await page.locator('.audio-waveform[data-waveform-decoded=true]').waitFor();
       await rename(page, 'My Harbor sample');
       await waitForSave(page);
       await projectAction(page, 'case-desk');
@@ -189,6 +192,7 @@ for (const name of selected) {
       ]);
       await sourceChooser.setFiles({name: 'original.txt', mimeType: 'text/plain', buffer: Buffer.from(sourceText)});
       await page.getByText(sourceText, {exact: true}).first().waitFor();
+      await (await boardControl(page, '[data-panel=sources]', 'navigation')).click();
       await clickSourceAction(page, '#add-source');
       await page.locator('#input-dialog [name=title]').fill('Saved web reference');
       await page.locator('#input-dialog [name=url]').fill(`https://private.invalid/${marker}`);
@@ -201,6 +205,7 @@ for (const name of selected) {
       assert.equal(await observation.evaluate(node => parseFloat(node.style.left)), x + 5);
       await inspectorTab(page, 'Details');
       await (await revealInspector(page, '#inspector [data-action=cite]')).click();
+      await page.locator('#input-dialog [name=sourceId]').selectOption({label: 'original.txt'});
       await page.locator('#input-dialog [name=locator]').fill('Paragraph 1');
       await submit(page);
       await page.getByText(/original\.txt.*Paragraph 1/).first().waitFor();
