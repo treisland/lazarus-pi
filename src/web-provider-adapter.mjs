@@ -82,6 +82,7 @@ export function createWebProviderAdapter(client, {available, audienceMedia, brie
       return result;
     },
     ...(available && {
+      fetchYouTubeTitle: id => request('youtube-title', {id}, {key: 'youtube-title:' + id}),
       async fetchLinkPreview(url) {
         const result = await request('preview', {url});
         if (result?.image) result.image = {type: result.image.type, bytes: dataBytes(result.image.data)};

@@ -15,7 +15,7 @@ const marker = '.lazarus-pi-web-build';
 const markerContents = 'Lazarus PI generated web application\n';
 const policy = [
   "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:", 'media-src data: blob:', "connect-src 'self'",
+  "img-src 'self' data: blob: https://i.ytimg.com", 'media-src data: blob:', "connect-src 'self'",
   "worker-src 'self' blob:", "object-src 'none'", 'frame-src https://www.youtube-nocookie.com',
   "form-action 'none'", "base-uri 'none'"
 ].join('; ');

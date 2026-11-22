@@ -53,11 +53,20 @@ test('served browser uses desktop provider settings, Watson Chat, Research Searc
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const researchRequests = [];
+  let thumbnailRequests = 0;
+  await page.route('https://i.ytimg.com/**', async route => {
+    thumbnailRequests++;
+    assert.equal(route.request().headers().referer, undefined);
+    await route.fulfill({contentType: 'image/png', body: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2IAAAAASUVORK5CYII=', 'base64')});
+  });
+  await page.route('**/api/parity/youtube-title', route => route.fulfill({json: {result: 'Harbor interview video'}}));
   await page.route('**/api/parity/search', async route => {
     researchRequests.push(route.request().postDataJSON());
     await route.fulfill({json: {result: {
-      results: [{title: 'Harbor announcement', url: 'https://example.org/harbor', description: 'Fixture research result.'}],
-      matches: 1, limitReached: false,
+      results: [{title: 'Harbor announcement', url: 'https://example.org/harbor', description: 'Fixture research result.'},
+        {title: 'Harbor interview', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', description: 'Video fixture.'}],
+      matches: 2, limitReached: false,
     }}});
   });
 
@@ -119,6 +128,10 @@ test('served browser uses desktop provider settings, Watson Chat, Research Searc
   await research.getByLabel(/Search query/).fill('Harbor timeline');
   await research.getByRole('button', {name: 'Search now'}).click();
   await research.getByText('Harbor announcement', {exact: true}).waitFor();
+  assert.equal(thumbnailRequests, 0);
+  await research.getByRole('button', {name: 'Load thumbnail'}).click();
+  await research.getByText('Harbor interview video', {exact: true}).waitFor();
+  assert.equal(thumbnailRequests, 1);
   assert.equal(researchRequests.length, 1);
   assert.equal(researchRequests[0].input.query, 'Harbor timeline');
   assert.deepEqual(researchRequests[0].connections, {brave: {key: 'browser-qa-fixture-key'}});

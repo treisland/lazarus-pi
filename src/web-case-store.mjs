@@ -194,7 +194,8 @@ function createStore(db) {
         read(tx.objectStore(CASES).getAll(), records => {
           const cases = records.map(record => {
             const {project, ...summary} = publicRecord(record);
-            return {...summary, title: project.title, cards: project.cards.length};
+            const thumbnail = project.cover?.preview || null;
+            return {...summary, title: project.title, cards: project.cards.length, thumbnail, customCover: Boolean(thumbnail)};
           });
           done(cases.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
         });
@@ -202,7 +203,7 @@ function createStore(db) {
     },
 
     async save(id, expectedRevision, changes) {
-      const {project, assets, workspace, isDraft} = structuredClone(changes);
+      const {project, assets, workspace, isDraft, replaceRecovery = false} = structuredClone(changes);
       if (project !== undefined) {
         validateProject(project);
         checkProjectSize(project);
@@ -217,7 +218,7 @@ function createStore(db) {
           current.assetVersion = assets.length ? revision : null;
           if (assets.length) tx.objectStore(ASSETS).add(assets, [id, revision]);
         }
-        const previous = project !== undefined || assets !== undefined ? before.current : before.previous;
+        const previous = replaceRecovery ? current : project !== undefined || assets !== undefined ? before.current : before.previous;
         const record = {id, revision, current, previous};
         cases.put(record);
         pruneAssets(tx, before, record);

@@ -1,5 +1,6 @@
 import {audienceProjection, blankProject, migrateProject, validateProject} from './core.mjs';
 import {openWebCaseStore} from './web-case-store.mjs';
+import {sourceUsage} from './evidence-lifecycle.mjs';
 import {recordingDuration} from './audio-model.mjs';
 import {spokenGumshoeText} from './gumshoe-voice-model.mjs';
 import {hashBytes, prepareWebView, webAudienceHTML} from './web-audience-export.mjs';
@@ -67,6 +68,7 @@ function fromBase64(data) {
 export function createWebDesktop(capabilities = {}) {
   let storage, active, workspace, recording, audienceExport, viewPreparation, audience;
   let audienceMediaConsent = false;
+  let cleanupReview;
   let caseEpoch = 0, briefingExport, soundtrackPreview;
   const audienceCommands = new Set(), audienceClosed = new Set();
   const media = new Map();
@@ -98,6 +100,7 @@ export function createWebDesktop(capabilities = {}) {
     voiceClips.clear();
     briefingClips.clear();
     briefingClipBytes = 0;
+    cleanupReview = null;
     for (const asset of record.assets) availableAssets.set(asset.path, asset);
     active = record;
     recording = null;
@@ -135,6 +138,7 @@ export function createWebDesktop(capabilities = {}) {
   }
   async function importFile(file) {
     if (!file) return null;
+    if (file.name.toLowerCase() === 'project.json') return importFolder(file, async () => null);
     const {project, assets} = await readWebBundle(file);
     return create(project, assets);
   }
@@ -143,7 +147,13 @@ export function createWebDesktop(capabilities = {}) {
     const files = await pickFile('', {directory: true});
     if (!files) return null;
     const registry = new Map(files.map(file => [file.webkitRelativePath.split('/').slice(1).join('/').toLowerCase(), file]));
-    const manifest = registry.get('project.json');
+    return importFolder(registry.get('project.json'), async path => registry.get(path.toLowerCase()));
+  }
+  function entryFile(entry, name) {
+    return new Promise((resolve, reject) => entry.getFile(name, {}, file => file.file(resolve, reject), reject))
+      .catch(error => { if (error.name !== 'NotFoundError') throw error; return null; });
+  }
+  async function importFolder(manifest, assetFile) {
     if (!manifest || manifest.size > 20 * 1024 * 1024) throw Error('Choose an investigation folder with a valid project.json file.');
     const project = migrateProject(JSON.parse(await manifest.text()));
     const assets = [];
@@ -151,14 +161,37 @@ export function createWebDesktop(capabilities = {}) {
     if (paths.length > MAX_ASSETS) throw Error('The investigation has too many assets.');
     let size = 0;
     for (const path of paths) {
-      const file = registry.get(path.toLowerCase());
-      if (!file) throw Error('The investigation folder is missing an asset. Export a research bundle from the original case.');
+      const file = await assetFile(path);
+      if (!file) throw Error('The project refers to copied files. Open its investigation folder with the assets subfolder or import a research bundle.');
       size += file.size;
       if (size > MAX_ASSET_BYTES) throw Error('The investigation folder exceeds the browser asset limit.');
       assets.push({path, bytes: new Uint8Array(await file.arrayBuffer())});
     }
     checkBundleCapacity(project, assets);
     return create(project, assets);
+  }
+  function openDroppedProject(file, directory) {
+    if (!directory) return importFile(file);
+    return entryFile(directory, 'project.json').then(manifest => importFolder(manifest, path => entryFile(directory, path)));
+  }
+  function cleanupCandidates(record) {
+    const {project} = record;
+    const byAsset = new Map();
+    for (const source of project.sources) {
+      if (!source.asset) continue;
+      if (!byAsset.has(source.asset)) byAsset.set(source.asset, []);
+      byAsset.get(source.asset).push(source);
+    }
+    const protectedIds = new Set([
+      ...(project.materialProviders || []).filter(link => link.kind === 'source').map(link => link.materialId),
+      ...(project.gumshoeJobs?.jobs || []).flatMap(job => job.resources.filter(resource => resource.kind === 'source').map(resource => resource.value)),
+    ]);
+    return record.assets.flatMap(asset => {
+      const sources = byAsset.get(asset.path) || [];
+      if (sources.some(source => source.linked || protectedIds.has(source.id) || sourceUsage(project, source.id).length)) return [];
+      return [{asset: asset.path, title: sources.map(source => source.title).join(' / ') || asset.path.split('/').pop(),
+        sourceIds: sources.map(source => source.id), bytes: asset.bytes.length}];
+    });
   }
   async function stageFiles(project, files, kindFilter) {
     if (project.id !== active?.project.id) throw Error('The active investigation has changed.');
@@ -399,7 +432,30 @@ export function createWebDesktop(capabilities = {}) {
       download(blob, name + '.lpbundle');
       return true;
     },
-    importProject, openCaseProject: importProject, openFolder, openDroppedProject: importFile,
+    importProject, openCaseProject: openFolder, openFolder, openDroppedProject,
+    openProjectFile: async () => importFile(await pickFile('.json')),
+    async previewMediaCleanup() {
+      const record = active;
+      if (!record || await api.assertCaseRevision() !== record.id) throw Error('Open an investigation first.');
+      const review = {token: crypto.randomUUID(), files: cleanupCandidates(record)};
+      cleanupReview = {...review, record};
+      return review;
+    },
+    async purgeMediaCleanup(token, paths) {
+      const review = cleanupReview, record = active;
+      if (!review || token !== review.token || record !== review.record || !Array.isArray(paths) || !paths.length ||
+          new Set(paths).size !== paths.length || paths.some(path => !review.files.some(file => file.asset === path)))
+        throw Error('The investigation changed. Review unused media again.');
+      if (recording || audience || audienceExport || viewPreparation) throw Error('Finish recording or presenting before media cleanup.');
+      if (!confirm('Permanently purge the selected copied files? This also replaces the previous recovery snapshot.')) return null;
+      const removed = new Set(paths), project = structuredClone(record.project);
+      project.sources = project.sources.filter(source => !removed.has(source.asset));
+      project.updatedAt = new Date().toISOString();
+      const assets = record.assets.filter(asset => !removed.has(asset.path));
+      const next = await (await store()).save(record.id, record.revision, {project, assets, workspace, replaceRecovery: true});
+      if (active !== record) throw Error('The active investigation changed. Reopen the cleaned case to continue.');
+      return {...use(next), removed: [...removed], failed: []};
+    },
     async saveCopy(project, title) {
       const copy = {...project, id: crypto.randomUUID(), title};
       const caseId = active.id;

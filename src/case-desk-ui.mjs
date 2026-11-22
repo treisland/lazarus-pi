@@ -75,8 +75,8 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
   document.body.append(dialog);dialog.showModal();input.select();
  }
  const recentGrid=node('div',undefined,'case-desk-recent-grid');recentSection.append(recentHeading,recentFilterSummary,recentGrid);
- const dropzone=node('section',undefined,'case-desk-dropzone');dropzone.setAttribute('aria-label','Open a dropped project or research bundle');const dropCopy=node('div');dropCopy.append(node('strong','Bring your research to the desk'),node('p',desktop.web?'Drop a .lpbundle research bundle here, or choose a file.':'Drop a project folder, project.json file or .lpbundle research bundle here, or choose a file.'));
- const fileInput=node('input');fileInput.type='file';fileInput.accept=desktop.web?'.lpbundle':'.json,.lpbundle';fileInput.hidden=true;fileInput.setAttribute('aria-label','Choose a Lazarus PI project file or bundle');dropzone.append(glyph('folder'),dropCopy);
+ const dropzone=node('section',undefined,'case-desk-dropzone');dropzone.setAttribute('aria-label','Open a dropped project or research bundle');const dropCopy=node('div');dropCopy.append(node('strong','Bring your research to the desk'),node('p','Drop a project folder, project.json file or .lpbundle research bundle here, or choose a file.'));
+ const fileInput=node('input');fileInput.type='file';fileInput.accept='.json,.lpbundle';fileInput.hidden=true;fileInput.setAttribute('aria-label','Choose a Lazarus PI project file or bundle');dropzone.append(glyph('folder'),dropCopy);
  const footer=node('footer',undefined,'case-desk-footer'),privacy=node('span',undefined,'case-desk-privacy');privacy.append(glyph('shield'),node('span',desktop.web?'Cases are saved in this browser profile. Download a backup before clearing site data or changing browsers.':'Local files. Your research stays with you.'));
  const preference=node('label',undefined,'case-desk-preference'),checkbox=node('input');checkbox.type='checkbox';checkbox.dataset.casePreference='reopen-last';preference.append(checkbox,node('span','Reopen last investigation on launch'));footer.append(privacy,preference);
  const coverPreference=node('label',undefined,'case-desk-preference'), hideCovers=node('input');
@@ -210,7 +210,16 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
  dropzone.addEventListener('dragenter',e=>{if(!e.dataTransfer?.types?.includes('Files'))return;e.preventDefault();dragDepth++;dropzone.classList.add('drag-over');});
  dropzone.addEventListener('dragover',e=>{if(!e.dataTransfer?.types?.includes('Files'))return;e.preventDefault();e.dataTransfer.dropEffect=busy?'none':'copy';});
  dropzone.addEventListener('dragleave',e=>{e.preventDefault();if(--dragDepth<=0){dragDepth=0;dropzone.classList.remove('drag-over');}});
- dropzone.addEventListener('drop',e=>{e.preventDefault();dragDepth=0;dropzone.classList.remove('drag-over');const files=e.dataTransfer?.files;if(files?.length>1){setMessage('Open one project folder, project.json file or .lpbundle bundle at a time.',true);return;}const file=files?.[0];if(!file){setMessage('Drop a local project folder, project.json file or .lpbundle bundle. Website links cannot open a project.',true);return;}dispatch('drop',{file});});
+ dropzone.addEventListener('drop',e=>{
+  e.preventDefault();dragDepth=0;dropzone.classList.remove('drag-over');
+  const files=e.dataTransfer?.files;
+  const items=[...(e.dataTransfer?.items||[])].filter(item=>item.kind==='file');
+  if(files?.length>1||items.length>1){setMessage('Open one project folder, project.json file or .lpbundle bundle at a time.',true);return;}
+  const file=files?.[0],entry=desktop.web?items[0]?.webkitGetAsEntry?.():null;
+  const directory=entry?.isDirectory?entry:null;
+  if(!file&&!directory){setMessage('Drop a local investigation folder, project.json file, or .lpbundle bundle.',true);return;}
+  dispatch('drop',{file,directory});
+ });
  document.addEventListener('keydown',e=>{if(!visible||host.hidden||document.querySelector('dialog[open]'))return;if(e.key==='Escape'&&recentFilters.panel.matches(':popover-open'))return;e.stopPropagation();if((e.ctrlKey||e.metaKey)&&['n','o','s'].includes(e.key.toLowerCase())){e.preventDefault();if(e.key.toLowerCase()==='n')dispatch('new');else if(e.key.toLowerCase()==='o')dispatch('open');else setMessage('Return to an investigation to save changes.');}if(e.key==='Escape'){e.preventDefault();if(query){query='';search.value='';renderRecents();search.focus();}else if(getCurrent()?.title)dispatch('current');}},true);
  return {show,hide,refresh,setMessage,setReopenLast,get reopenLast(){return !!state.reopenLast;},setHideCovers(value){hideCovers.checked=value;hideCovers.onchange();}};
 }

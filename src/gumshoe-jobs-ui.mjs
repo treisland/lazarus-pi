@@ -99,13 +99,13 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
     const domain = new URL(url).hostname.replace(/^www\./, '');
     const fallback = make('span', video ? 'YouTube' : domain);
     host.append(fallback);
-    const showImage = src => {
+    const showImage = (src, loaded, failed) => {
       const image = make('img');
       image.alt = '';
       image.referrerPolicy = 'no-referrer';
       image.loading = 'lazy';
-      image.onload = () => { fallback.hidden = true; };
-      image.onerror = () => image.remove();
+      image.onload = () => { fallback.hidden = true; loaded?.(); };
+      image.onerror = () => { image.remove(); failed?.(); };
       image.src = src;
       host.prepend(image);
     };
@@ -116,6 +116,16 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
         play.className = 'watson-preview-play';
         play.setAttribute('aria-label', 'Open video on YouTube');
         host.append(play);
+        if (desktop.web) {
+          const thumbnail = button('Load thumbnail', () => {
+            thumbnail.disabled = true;
+            showImage(youtubeThumbnail(video), () => thumbnail.remove(), () => { thumbnail.disabled = false; });
+            void desktop.fetchYouTubeTitle(video).then(title => { if (title) update({title}); }).catch(() => {});
+          });
+          thumbnail.className = 'watson-preview-thumbnail';
+          thumbnail.title = 'Load the thumbnail from YouTube';
+          host.append(thumbnail);
+        }
       }
       if (desktop.web) return host;
     }

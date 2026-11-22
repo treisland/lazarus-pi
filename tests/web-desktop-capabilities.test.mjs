@@ -251,3 +251,51 @@ test('Chromium retains linked file handles and exports portable bytes after reli
   assert.equal(portable.project.sources[0].linked, undefined);
   assert.equal(new TextDecoder().decode(portable.assets[0].bytes), 'Replacement linked bytes');
 });
+
+test('Case Desk accepts project files and dropped folders; cleanup keeps referenced assets', {timeout: 25000}, async t => {
+  const {page} = await browserApp(t);
+  const projectJSON = await page.evaluate(async () => {
+    const {blankProject} = await import('./core.mjs');
+    return JSON.stringify(blankProject('Standalone manifest'));
+  });
+  await page.locator('[data-case-action=open]').click();
+  await page.locator('[data-file-choice=file]').click();
+  await page.locator('.project-files-dialog input[type=file]').setInputFiles({name: 'project.json',
+    mimeType: 'application/json', buffer: Buffer.from(projectJSON)});
+  await page.locator('#project-title').filter({hasText: 'Standalone manifest'}).waitFor();
+  await page.evaluate(() => document.querySelector('[data-file=case-desk]').click());
+  await page.locator('#case-desk').waitFor();
+  await page.evaluate(async () => {
+    const {addEvidence, blankProject, card} = await import('./core.mjs');
+    const project = blankProject('Dropped folder');
+    project.sources = [
+      {id: 'used-file', title: 'Referenced file', kind: 'document', asset: 'assets/used.txt'},
+      {id: 'unused-file', title: 'Unused file', kind: 'document', asset: 'assets/unused.txt'},
+    ];
+    addEvidence(project, {...card('source'), title: 'Evidence', sourceId: 'used-file'});
+    const files = new Map([
+      ['project.json', new File([JSON.stringify(project)], 'project.json')],
+      ['assets/used.txt', new File(['Keep these bytes'], 'used.txt')],
+      ['assets/unused.txt', new File(['Cleanup target'], 'unused.txt')],
+    ]);
+    const entry = {isDirectory: true, getFile(name, _options, deliver, fail) {
+      if (!files.has(name)) fail(new DOMException('File unavailable', 'NotFoundError'));
+      else deliver({file: resolve => resolve(files.get(name))});
+    }};
+    const data = new DataTransfer();
+    Object.defineProperty(data, 'items', {value: [{kind: 'file', webkitGetAsEntry: () => entry}]});
+    document.querySelector('.case-desk-dropzone').dispatchEvent(new DragEvent('drop', {bubbles: true, dataTransfer: data}));
+  });
+  await page.locator('#project-title').filter({hasText: 'Dropped folder'}).waitFor();
+  const review = await page.evaluate(() => window.desktop.previewMediaCleanup());
+  assert.deepEqual(review.files.map(item => item.sourceIds), [['unused-file']]);
+  page.once('dialog', dialog => dialog.accept());
+  const cleaned = await page.evaluate(review => window.desktop.purgeMediaCleanup(review.token, [review.files[0].asset]), review);
+  assert.deepEqual(cleaned.removed, ['assets/unused.txt']);
+  page.once('dialog', dialog => dialog.accept());
+  const recovered = await page.evaluate(async () => {
+    const state = await window.desktop.recover();
+    return {ids: state.project.sources.map(source => source.id), document: await window.desktop.readDocument('used-file')};
+  });
+  assert.deepEqual(recovered, {ids: ['used-file'], document: {format: 'text', text: 'Keep these bytes'}});
+});
