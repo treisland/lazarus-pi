@@ -14,6 +14,7 @@ await fs.mkdir(dir);
 const project = blankProject('Card attachments');
 const event = card('event', 100, 100);
 event.title = 'Expedition departs';
+event.text = 'The expedition departed with supplies and a documented itinerary. Its route was recorded in the expedition log, along with observations from the first leg of the journey.';
 event.height = 620;
 addEvidence(project, event, project.boards[0].id);
 await fs.writeFile(path.join(dir, 'project.json'), JSON.stringify(project));
@@ -49,6 +50,7 @@ try {
  await page.locator('[data-file=open]').click();
  await cardNode.waitFor();
  await page.route('https://i.ytimg.com/**', route => route.abort());
+ await page.route('https://www.youtube-nocookie.com/**', route => route.fulfill({body:'<html></html>',contentType:'text/html'}));
  await app.evaluate(() => {
   const fetch = globalThis.fetch;
   globalThis.fetch = (url, options) => String(url).startsWith('https://www.youtube.com/oembed?') ?
@@ -82,6 +84,25 @@ try {
  saved = await save();
  assert.equal(saved.evidence[0].mediaAttachments[1].startTime, 763);
  assert.equal(saved.cards.length, 1);
+ await cardNode.getByRole('button',{name:/Play .*Start at 12:43/}).click();
+ await cardNode.locator('iframe').waitFor();
+ await cardNode.evaluate(node => {
+  const frame = node.querySelector('iframe');
+  const preview = frame.parentElement;
+  if (Math.abs(frame.clientWidth / frame.clientHeight - 16 / 9) > .04 ||
+      frame.clientWidth > preview.clientWidth || frame.clientHeight > preview.clientHeight) {
+   throw Error('The inline video player exceeds its preview or has the wrong aspect ratio.');
+  }
+  const height = node.style.height;
+  node.style.height = '245px';
+  const footer = node.querySelector('footer').getBoundingClientRect().top;
+  for (const selector of ['.board-attachment-list', ':scope > p']) {
+   if (node.querySelector(selector).getBoundingClientRect().bottom > footer + 1) {
+    throw Error(selector + ' overlaps the footer of a short card.');
+   }
+  }
+  node.style.height = height;
+ });
  await cardNode.locator('h3').click();
  await inspectorTab(page, 'Details');
  const rename = await boardControl(page, '.card-attachment-settings button', 'dossier');
@@ -101,6 +122,12 @@ try {
  saved = await save();
  assert.equal(saved.sources.length, 2);
  assert.equal(saved.evidence[0].mediaAttachments[0].id, imageId);
+ await dispatchDrop(page.locator('#viewport'), {'text/uri-list': 'https://youtu.be/lmnopqrstuv'});
+ await page.locator('[data-card]').nth(1).waitFor();
+ saved = await save();
+ assert.equal(saved.cards.length, 2);
+ assert.equal(saved.evidence[0].mediaAttachments.length, 2);
+ assert.equal(saved.evidence[1].mediaAttachments, undefined);
  assert.deepEqual(errors, []);
  console.log('PASS image and video drops, source rename, timestamps, replacement, and Undo');
 } finally {
