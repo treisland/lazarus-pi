@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0-alpha.17 — 2026-11-22
+
+- Use the Watson Context pill to attach material from Boards, Sources, Evidence, and Notebook. Review scope, private material, and links that will fetch before sending. Press **Shift+Enter** to send a chat message.
+- Keep working while Watson drafts. Review from another board, see when a cited source has changed, and open an applied question directly in Evidence.
+- Open Watson Drafts to review supporting passages, resolve blocked proposals, and stage unanswered items as open questions. Revisit saved chats in the same case.
+- Edit and play fullscreen briefings with a soundtrack and captions. Download an offline briefing, narration audio, or captions.
+- Add images and videos directly to evidence cards, reuse sources, and choose whether to keep a YouTube start time. Each card shows one media slot with placement-specific fit controls.
+- Assess source trust and configure Research Jobs to use verified or minimum-rated sources, or to limit discovery by publisher. Review saved searches, captures, and proposals in Research.
+- Filter cards without leaving the board. Use Enter to create a named case, save it to a folder, or apply an Evidence search.
+
 ## 1.0.0-alpha.16 — 2026-11-20
 
 - Turn Watson answers into fullscreen briefings with an animated opening, findings, and closing. Show cited source exhibits, add optional ElevenLabs narration, and save briefings within the investigation.

@@ -41,7 +41,7 @@ await fs.writeFile(path.join(caseDirectory, 'project.json'), JSON.stringify(proj
 const env = { ...process.env, TH_TEST_DIR: caseDirectory, TH_TEST_USERDATA: path.join(directory, 'profile') };
 delete env.ELECTRON_RUN_AS_NODE;
 const require = createRequire(import.meta.url);
-const app = await electron.launch({ executablePath: require('electron'), args: ['.'], env, cwd: process.cwd() });
+const app = await electron.launch({ executablePath: process.env.TH_PACKAGED_EXE||require('electron'), args: process.env.TH_PACKAGED_EXE?[]:['.'], env, cwd: process.cwd() });
 const page = await app.firstWindow();
 page.setDefaultTimeout(10000);
 const panel = page.locator('#gumshoe-panel');

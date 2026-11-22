@@ -32,7 +32,7 @@ await Promise.all([
 const env={...process.env,TH_TEST_DIR:dir,TH_TEST_USERDATA:path.join(root,'profile')};
 delete env.ELECTRON_RUN_AS_NODE;
 const require=createRequire(import.meta.url);
-const app=await electron.launch({executablePath:require('electron'),args:['.'],env,cwd:process.cwd()});
+const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||require('electron'),args:process.env.TH_PACKAGED_EXE?[]:['.'],env,cwd:process.cwd()});
 const page=await app.firstWindow();
 page.setDefaultTimeout(12000);
 const errors=[];

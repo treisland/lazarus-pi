@@ -28,7 +28,7 @@ await fs.writeFile(path.join(projectDir,'project.json'),JSON.stringify(project))
 const env = {...process.env,TH_TEST_DIR:projectDir,TH_TEST_USERDATA:path.join(dir,'profile')};
 delete env.ELECTRON_RUN_AS_NODE;
 const require = createRequire(import.meta.url);
-const app = await electron.launch({executablePath:require('electron'),args:['.'],env,cwd:process.cwd()});
+const app = await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||require('electron'),args:process.env.TH_PACKAGED_EXE?[]:['.'],env,cwd:process.cwd()});
 const page = await app.firstWindow();
 page.setDefaultTimeout(9000);
 const errors = [];
