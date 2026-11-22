@@ -61,8 +61,9 @@ async function editNotebook(page, before, after) {
 }
 
 async function browserImport(page, file, title) {
+  await page.locator('html[data-startup-state=ready]').waitFor();
   const chooser = page.waitForEvent('filechooser');
-  if (await page.locator('#case-desk').isVisible()) await page.locator('[data-case-action=open]').click();
+  if (await page.locator('#case-desk').isVisible()) await page.locator('[data-case-action=import]').first().click();
   else await projectAction(page, 'import');
   await (await chooser).setFiles(file);
   await waitForProject(page, title);

@@ -3,6 +3,22 @@ export function youtubeId(value){
 }
 export function viewerKind(source){return source&&(source.asset||source.linked)&&['image','video'].includes(source.kind)?source.kind:youtubeId(source?.url)?'youtube':null;}
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+export function createYouTubeFrame(id, title, {web = false, autoplay = false, startTime = 0, api = false} = {}) {
+ const frame = el('iframe');
+ frame.title = title;
+ frame.allow = 'autoplay; encrypted-media; picture-in-picture';
+ frame.referrerPolicy = web ? 'strict-origin' : 'strict-origin-when-cross-origin';
+ frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+ const embed = new URL('https://www.youtube-nocookie.com/embed/' + id);
+ if (autoplay) embed.searchParams.set('autoplay', '1');
+ if (startTime) embed.searchParams.set('start', String(Math.floor(startTime)));
+ if (api) {
+  embed.searchParams.set('enablejsapi', '1');
+  embed.searchParams.set('origin', web ? window.location.origin : 'https://true-holmes.local');
+ }
+ frame.src = embed.href;
+ return frame;
+}
 export function mountMediaViewer({desktop,getSources}){
  const host=el('aside');host.id='media-viewer';host.hidden=true;host.setAttribute('aria-label','Media viewer');document.querySelector('.workspace').append(host);
  const handle=el('div');handle.className='media-viewer-resize';handle.tabIndex=0;handle.setAttribute('role','separator');handle.setAttribute('aria-label','Resize media viewer');handle.setAttribute('aria-orientation','vertical');handle.setAttribute('aria-valuemin','320');handle.setAttribute('aria-valuemax','900');
@@ -29,8 +45,28 @@ export function mountMediaViewer({desktop,getSources}){
   for(const item of getSources().filter(viewerKind)){const b=el('button');b.dataset.mediaSource=item.id;b.setAttribute('aria-label',item.title);b.setAttribute('aria-pressed',String(item.id===source.id));b.append(el('span',viewerKind(item)==='youtube'?'▶ YouTube':item.kind==='video'?'▶ Video':'▧ Image'),el('span',item.title));thumbs.append(b);b.onclick=()=>show(item,{focus:false});if((item.asset||item.linked)&&['image','video'].includes(item.kind))observer.observe(b);}
 
   if(kind==='youtube'){
-   if(desktop.web){status.textContent='Choose Open on YouTube to watch this video.';return;}
-   const frame=el('iframe');media=frame;frame.title=source.title;frame.allow='autoplay; encrypted-media; picture-in-picture';frame.referrerPolicy='strict-origin-when-cross-origin';frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');frame.src='https://www.youtube-nocookie.com/embed/'+youtubeId(source.url)+'?enablejsapi=1&origin=https%3A%2F%2Ftrue-holmes.local';frame.onload=()=>{frame.contentWindow?.postMessage(JSON.stringify({event:'listening',id:'true-holmes-viewer'}),'https://www.youtube-nocookie.com');};stage.append(frame);status.textContent='Loading YouTube player…';timer=setTimeout(()=>{if(token===generation)status.textContent='Player unavailable or taking too long? Choose Open on YouTube.';},15000);return;
+   const load = () => {
+    if (token !== generation) return;
+    const frame = createYouTubeFrame(youtubeId(source.url), source.title, {web: desktop.web, api: true});
+    media = frame;
+    frame.onload = () => frame.contentWindow?.postMessage(JSON.stringify({event:'listening',id:'true-holmes-viewer'}),'https://www.youtube-nocookie.com');
+    stage.replaceChildren(frame);
+    status.textContent = 'Loading YouTube player…';
+    timer = setTimeout(() => {
+     if (token === generation) status.textContent = 'Player unavailable or taking too long? Choose Open on YouTube.';
+    }, 15000);
+   };
+   if (desktop.web) {
+    const consent = el('button', 'Load YouTube video');
+    consent.type = 'button';
+    consent.onclick = () => {
+     load();
+     media?.focus();
+    };
+    stage.append(consent);
+    status.textContent = 'Loading the player connects to YouTube.';
+   } else load();
+   return;
   }
   status.textContent='Loading media…';try{const data=await desktop.readAsset(source.id);if(token!==generation)return;const node=el(kind==='image'?'img':'video');media=node;if(kind==='image'){node.alt=source.title;node.onload=()=>{if(token===generation)status.textContent='';};}else{node.controls=true;node.preload='metadata';node.onloadedmetadata=()=>{if(token===generation)status.textContent='';};}node.onerror=()=>{if(token===generation)status.textContent='Media unavailable or unsupported. Locate / relink the source or replace the file.';};if(typeof data!=='string')throw Error('The original media is not attached.');node.src=data;stage.append(node);}catch(e){if(token===generation)status.textContent='Media unavailable. '+e.message;}
  }

@@ -14,6 +14,7 @@
     "test:web-transfer": "node --test tests/web-desktop-transfer.test.mjs",
     "test:web-watson": "npm run build:web && node --test tests/web-watson-server.test.mjs tests/web-watson-app.test.mjs",
     "test:web-research": "npm run build:web && node --test tests/web-research-model.test.mjs tests/web-research-server.test.mjs tests/web-research-app.test.mjs",
+    "test:web-parity": "npm run build:web && node --test tests/web-provider-settings.test.mjs tests/web-parity-provider.test.mjs tests/web-audience-media.test.mjs tests/web-briefing-export.test.mjs tests/web-desktop-capabilities.test.mjs tests/web-parity-shared-ui.test.mjs tests/web-research-migration.test.mjs tests/web-research-migration-app.test.mjs",
     "demo": "node scripts/create-demo.mjs",
     "test:demo": "node --test tests/demo.test.mjs && node tests/demo-app.test.mjs",
     "test": "node --test tests/core.test.mjs tests/storage.test.cjs tests/notebook.test.mjs tests/bookmarks.test.mjs tests/folders.test.mjs tests/source-links.test.mjs tests/schema3.test.mjs tests/story-layout.test.mjs",

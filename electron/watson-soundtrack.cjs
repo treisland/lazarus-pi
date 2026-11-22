@@ -93,4 +93,4 @@ function watsonSoundtrack(profile) {
   };
 }
 
-module.exports = { watsonSoundtrack };
+module.exports = { watsonSoundtrack, validMp3 };

@@ -162,7 +162,7 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
       if (backend === 'model') {
         const { settings, key } = await connections.get('openai');
         if (input.provider !== 'openai') throw new Error('Choose an OpenAI model.');
-        const model = input.model ? connectionOptions({ ...settings, model: input.model }) : settings;
+        const model = input.model ? connectionOptions({ ...settings, model: input.model }, settings) : settings;
         hits = await (io.searchWithModel || searchWithModel)(model, key, { query, domain: scopes[0], limit, signal: collectionSignal });
         search.matches = hits.length;
         search.limitReached = hits.length >= limit;
@@ -267,7 +267,7 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
     advance(input.reanalyze ? 'Reanalyzing captures with the saved model' : 'Comparing captures with case evidence and earlier versions');
     try {
       const { settings, key } = await connections.get(input.provider);
-      const selectedModel = input.model ? connectionOptions({ ...settings, model: input.model }) : settings;
+      const selectedModel = input.model ? connectionOptions({ ...settings, model: input.model }, settings) : settings;
       const previous = current.map(item => restricted ? null : input.previous.find(old => old.key === item.key));
       const privateContext = current.some(item => item.private) || previous.some(item => item?.private && item.text) || targets.some(item => item.private);
       const sources = current.map((item, index) => ({

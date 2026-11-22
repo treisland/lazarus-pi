@@ -86,10 +86,10 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
  fetchAll.title='Fetch or refresh all saved web links';
  const fetchProgress=el('span','','source-fetch-progress');
  fetchProgress.setAttribute('role','status');
- if(!desktop.web)toolbar.append(fetchAll,fetchProgress);
+ if(!desktop.web||desktop.webParity)toolbar.append(fetchAll,fetchProgress);
  const capture=mountSourceCapture({host,getProject,desktop,save:saveCapture,onChange:updateFetchAll});
  function updateFetchAll(){
-  if(desktop.web)return;
+  if(desktop.web&&!desktop.webParity)return;
   fetchAll.hidden=tab!=='sources';
   const progress=capture.batchProgress();
   const fetching=Boolean(progress?.remaining);

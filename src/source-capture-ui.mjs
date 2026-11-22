@@ -19,7 +19,7 @@ async function decodeThumbnail(fallback) {
 }
 
 export function mountSourceCapture({host, getProject, desktop, save, onChange}) {
-  const canCapture = !desktop.web;
+  const canCapture = !desktop.web || desktop.webParity;
   const runs = new Map(), mounted = new Map();
   let pending = Promise.resolve(), lastRequest = 0, opened, batch = [];
   const dialog = document.createElement('dialog');

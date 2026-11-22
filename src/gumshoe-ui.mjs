@@ -34,7 +34,7 @@ const presets = {
 export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, openEvidence, openProjectSource, saveNote, saveVoiceAudio, acceptClaim, openClaim, openJobs, applyConnections, previewConnections, updateBriefings, updateChats, draftsHost, openDrafts, closeDrafts, isDraftsOpen, viewDraftEvidence }) {
   const panel = document.querySelector('#gumshoe-panel');
   const toggle = document.querySelector('#gumshoe-toggle');
-  const enabled = () => !desktop.web && localStorage.getItem(enabledKey) !== 'off';
+  const enabled = () => (!desktop.web || desktop.webParity) && localStorage.getItem(enabledKey) !== 'off';
   document.body.toggleAttribute('data-watson-disabled', !enabled());
   toggle.hidden = !enabled();
   const find = selector => panel.querySelector(selector);
@@ -867,7 +867,8 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
       const getSources = () => briefingSources(turn.result.sources);
       const briefingOptions = {
         answer, formatted, turn, footer, element, narration: voice.briefingAudio, soundtrack, getSources,
-        downloadControl: player => mountBriefingDownloads({ desktop, getProject: () => getContext().project, turn, getSources, ...player }),
+        downloadControl: !desktop.web || desktop.webBriefingExport
+          ? player => mountBriefingDownloads({ desktop, getProject: () => getContext().project, turn, getSources, ...player }) : undefined,
         activate: activateBriefing,
         renderSources: host => renderPassages(host, turn.result.citations, turn.result.sources),
         async onSave(input) {
@@ -1011,7 +1012,8 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
       return attachGumshoeBriefing({
         answer, formatted, footer, turn, element, narration: voice.briefingAudio, soundtrack, savedCards: saved.cards,
         presentationTitle: saved.title, presentationSubtitle: saved.subtitle, activate: activateBriefing, getSources,
-        downloadControl: player => mountBriefingDownloads({ desktop, getProject: () => getContext().project, turn, getSources, ...player }),
+        downloadControl: !desktop.web || desktop.webBriefingExport
+          ? player => mountBriefingDownloads({ desktop, getProject: () => getContext().project, turn, getSources, ...player }) : undefined,
         renderSources: host => renderPassages(host, saved.citations, saved.sources),
       });
     },

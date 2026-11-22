@@ -67,6 +67,8 @@ test('browser case storage commits revisions, rejects stale saves, and restores 
   });
   assert.equal(stale?.name, 'WebCaseConflict');
   assert.match(stale.message, /Download a backup/);
+  await page.evaluate(caseId => window.store.assertRevision(caseId, 2), id);
+  await assert.rejects(other.evaluate(caseId => window.store.assertRevision(caseId, 1), id), /This case changed in another tab/);
 
   const aborted = await page.evaluate(async caseId => {
     const put = IDBObjectStore.prototype.put;
@@ -130,6 +132,26 @@ test('browser case storage commits revisions, rejects stale saves, and restores 
   assert.deepEqual(recovered, {
     saved: {revision: 2, title: 'Committed title', bytes: [4, 5, 6]},
     restored: {revision: 3, title: 'First revision', bytes: [1, 2, 3]},
-    listed: {title: 'First revision', isDraft: true, canRecover: true}
+    listed: {title: 'First revision', isDraft: false, canRecover: true}
   });
+
+  const discard = await page.evaluate(async caseId => {
+    const draft = await window.store.create({project: window.caseFile.project, isDraft: true});
+    const editedDraft = await window.store.save(draft.id, draft.revision, {workspace: {panel: 'board'}});
+    const failure = async (id, revision) => {
+      try {
+        await window.store.remove(id, revision, {draftOnly: true});
+        return null;
+      } catch (error) {
+        return {name: error.name, message: error.message};
+      }
+    };
+    const stale = await failure(draft.id, draft.revision);
+    const promoted = await failure(caseId, 3);
+    await window.store.remove(draft.id, editedDraft.revision, {draftOnly: true});
+    return {stale, promoted, removed: await window.store.read(draft.id)};
+  }, id);
+  assert.equal(discard.stale.name, 'WebCaseConflict');
+  assert.match(discard.promoted.message, /already saved/);
+  assert.equal(discard.removed, null);
 });

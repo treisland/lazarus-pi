@@ -4,6 +4,8 @@ import {checkProjectSize} from './web-bundle.mjs';
 const DATABASE_NAME = 'lazarus-pi-web';
 const CASES = 'cases';
 const ASSETS = 'assets';
+const LINKS = 'linked-files';
+const SETTINGS = 'settings';
 
 function storageError(error) {
   if (error?.name === 'QuotaExceededError') {
@@ -27,13 +29,17 @@ export function openWebCaseStore({indexedDB = globalThis.indexedDB, name = DATAB
     if (!indexedDB) throw storageError();
     let request;
     try {
-      request = indexedDB.open(name, 1);
+      request = indexedDB.open(name, 3);
     } catch (error) {
       throw storageError(error);
     }
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore(CASES, {keyPath: 'id'});
-      request.result.createObjectStore(ASSETS);
+    request.onupgradeneeded = event => {
+      if (event.oldVersion === 0) {
+        request.result.createObjectStore(CASES, {keyPath: 'id'});
+        request.result.createObjectStore(ASSETS);
+      }
+      if (event.oldVersion < 2) request.result.createObjectStore(LINKS);
+      if (event.oldVersion < 3) request.result.createObjectStore(SETTINGS);
     };
     request.onerror = () => reject(storageError(request.error));
     let blocked = false;
@@ -104,7 +110,7 @@ function createStore(db) {
   }
 
   function update(id, expectedRevision, change) {
-    return transact([CASES, ASSETS], 'readwrite', (tx, read, done) => {
+    return transact([CASES, ASSETS, LINKS], 'readwrite', (tx, read, done) => {
       const cases = tx.objectStore(CASES);
       read(cases.get(id), record => {
         if (!record || record.revision !== expectedRevision) throw new WebCaseConflict();
@@ -121,8 +127,21 @@ function createStore(db) {
   }
 
   return {
+    watsonSoundtrack() {
+      return transact([SETTINGS], 'readonly', (tx, read, done) => {
+        read(tx.objectStore(SETTINGS).get('watson-soundtrack'), done);
+      });
+    },
+    setWatsonSoundtrack(track) {
+      return transact([SETTINGS], 'readwrite', tx => {
+        const settings = tx.objectStore(SETTINGS);
+        if (track) settings.put(track, 'watson-soundtrack');
+        else settings.delete('watson-soundtrack');
+      });
+    },
+
     async create(initial) {
-      const {project, assets = [], workspace = null, isDraft = false} = structuredClone(initial);
+      const {project, assets = [], workspace = null, isDraft = false, links = []} = structuredClone(initial);
       validateProject(project);
       checkProjectSize(project);
       const id = globalThis.crypto.randomUUID();
@@ -130,10 +149,26 @@ function createStore(db) {
       const assetVersion = assets.length ? revision : null;
       const current = {project, workspace, isDraft, updatedAt: new Date().toISOString(), assetVersion};
       const record = {id, revision, current, previous: null};
-      return transact([CASES, ASSETS], 'readwrite', (tx, _read, done) => {
+      return transact([CASES, ASSETS, LINKS], 'readwrite', (tx, _read, done) => {
         tx.objectStore(CASES).add(record);
         if (assetVersion !== null) tx.objectStore(ASSETS).add(assets, [id, assetVersion]);
+        for (const {sourceId, handle} of links) tx.objectStore(LINKS).add(handle, [id, sourceId]);
         done({...publicRecord(record), assets});
+      });
+    },
+
+    link(caseId, sourceId, handle) {
+      return transact([CASES, LINKS], 'readwrite', (tx, read) => {
+        read(tx.objectStore(CASES).getKey(caseId), key => {
+          if (!key) throw new Error('This investigation is unavailable.');
+          tx.objectStore(LINKS).put(handle, [caseId, sourceId]);
+        });
+      });
+    },
+
+    linked(caseId, sourceId) {
+      return transact([LINKS], 'readonly', (tx, read, done) => {
+        read(tx.objectStore(LINKS).get([caseId, sourceId]), done);
       });
     },
 
@@ -146,12 +181,20 @@ function createStore(db) {
       });
     },
 
+    assertRevision(id, expectedRevision) {
+      return transact([CASES], 'readonly', (tx, read) => {
+        read(tx.objectStore(CASES).get(id), record => {
+          if (!record || record.revision !== expectedRevision) throw new WebCaseConflict();
+        });
+      });
+    },
+
     list() {
       return transact([CASES], 'readonly', (tx, read, done) => {
         read(tx.objectStore(CASES).getAll(), records => {
           const cases = records.map(record => {
             const {project, ...summary} = publicRecord(record);
-            return {...summary, title: project.title};
+            return {...summary, title: project.title, cards: project.cards.length};
           });
           done(cases.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
         });
@@ -185,16 +228,18 @@ function createStore(db) {
     recover(id, expectedRevision) {
       return update(id, expectedRevision, (tx, cases, read, done, before) => {
         if (!before.previous) throw new Error('There is no earlier saved version of this case.');
-        const current = {...before.previous, updatedAt: new Date().toISOString()};
+        const current = {...before.previous, isDraft: before.current.isDraft, updatedAt: new Date().toISOString()};
         const record = {id, revision: before.revision + 1, current, previous: before.current};
         cases.put(record);
         readFull(tx, read, record, done);
       });
     },
 
-    remove(id, expectedRevision) {
+    remove(id, expectedRevision, {draftOnly = false} = {}) {
       return update(id, expectedRevision, (tx, cases, _read, _done, record) => {
+        if (draftOnly && !record.current.isDraft) throw Error('This investigation is already saved.');
         cases.delete(id);
+        tx.objectStore(LINKS).delete(IDBKeyRange.bound([id, ''], [id, '\uffff']));
         pruneAssets(tx, record);
       });
     },

@@ -306,5 +306,12 @@
     "url": "https://github.com/treisland/lazarus-pi/milestone/59",
     "issue": null,
     "issueUrl": null
+  },
+  {
+    "number": 60,
+    "title": "Browser parity with the Windows app",
+    "url": "https://github.com/treisland/lazarus-pi/milestone/60",
+    "issue": null,
+    "issueUrl": null
   }
 ]

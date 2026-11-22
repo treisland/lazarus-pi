@@ -1,11 +1,18 @@
-html[data-platform="web"] :is(
-  #gumshoe-toggle, #gumshoe-jobs-toggle, #watson-guide-button, #present,
-  [data-panel="research"], #gumshoe-jobs, [data-panel="watson-drafts"],
-  [data-file="auto-link-previews"], [data-action="export-audience"], [data-action="inline-export-audience"],
-  [data-relink], [data-source-relink], [data-watch-action], [data-field="audienceMedia"],
-  [data-field="audienceImage"], [data-action="approve-image"], [data-action="approve-media"],
-  [data-watson-action], .source-context-check, #link-source, #record-note,
-  [data-record-audio], [data-record-narration], [data-record-evidence]
+html[data-platform="web"]:not([data-web-file-links="enabled"]) :is(
+  [data-relink], [data-source-relink], #link-source
+),
+html[data-platform="web"]:not([data-web-audience-media="enabled"]) :is(
+  [data-field="audienceMedia"], [data-action="approve-media"]
+),
+html[data-platform="web"]:not([data-web-providers="enabled"]) :is(
+  #gumshoe-toggle, #gumshoe-jobs-toggle, #watson-guide-button, #gumshoe-jobs,
+  [data-panel="research"], [data-panel="watson-drafts"], [data-watson-action], .source-context-check,
+  [data-file="auto-link-previews"]
+),
+html[data-platform="web"]:not([data-web-recording="enabled"]) :is(
+  #record-note, [data-record-audio], [data-record-narration], [data-record-evidence]
 ) {
   display: none !important;
 }
+#browser-service-access label { display: grid; gap: 4px; margin-block: 12px; }
+#browser-service-access .gumshoe-actions { justify-content: flex-start; margin-block-end: 14px; }

@@ -1,5 +1,20 @@
 const finite=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
 export const MAX_RECORDING_SECONDS=300,MAX_WAVEFORM_SECONDS=600;
+
+export function recordingDuration(bytes) {
+ if(!(bytes instanceof Uint8Array)||bytes.length<46||bytes.length>50*1024*1024)throw Error('Recording must be a WAV file under 50 MB.');
+ const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const word=(offset,length)=>String.fromCharCode(...bytes.subarray(offset,offset+length));
+ if(word(0,4)!=='RIFF'||view.getUint32(4,true)!==bytes.length-8||word(8,8)!=='WAVEfmt '||
+    view.getUint32(16,true)!==16||view.getUint16(20,true)!==1||view.getUint16(34,true)!==16||
+    word(36,4)!=='data'||view.getUint32(40,true)!==bytes.length-44)throw Error('Invalid PCM WAV recording.');
+ const channels=view.getUint16(22,true),sampleRate=view.getUint32(24,true),align=channels*2;
+ if(channels<1||channels>2||sampleRate<8000||sampleRate>96000||view.getUint16(32,true)!==align||
+    view.getUint32(28,true)!==sampleRate*align||(bytes.length-44)%align)throw Error('Invalid recording format.');
+ const duration=(bytes.length-44)/(sampleRate*align);
+ if(duration<=0||duration>MAX_RECORDING_SECONDS+.5)throw Error('Recording limit: five minutes.');
+ return duration;
+}
 export function timestamp(value){const n=Math.max(0,Number(value)||0),m=Math.floor(n/60);return m+':'+(n%60).toFixed(1).padStart(4,'0');}
 function time(s){const match=/^(?:(\d{2,6}):)?([0-5]\d):([0-5]\d)[.,](\d{3})$/.exec(s.trim());if(!match)throw Error('Invalid transcript timestamp. Use HH:MM:SS.mmm or MM:SS.mmm with minutes and seconds from 00 to 59.');return Number(match[1]||0)*3600+Number(match[2])*60+Number(match[3])+Number(match[4])/1000;}
 export function parseTranscript(text,name='Transcript.txt'){

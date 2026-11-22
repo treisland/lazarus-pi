@@ -98,8 +98,15 @@ function checkbox(label, onChange) {
   return { field, control };
 }
 
-export function mountApplicationGuide({ needsSample, visit, openAppearance, openWatsonSettings, openResearchSettings, getWatsonEnabled, setWatsonEnabled, getPreferences, setReopenLast, setHideCovers, setReduced, resetLayout, hasWorkspace, web = false }) {
-  const workflows = web ? desktopWorkflows.filter(workflow => ['sources', 'board', 'notebook'].includes(workflow.id)) : desktopWorkflows;
+export function mountApplicationGuide({ needsSample, visit, openAppearance, openWatsonSettings, openResearchSettings, openBrowserServiceSettings, getWatsonEnabled, setWatsonEnabled, getPreferences, setReopenLast, setHideCovers, setReduced, resetLayout, hasWorkspace, web = false }) {
+  const workflows = web ? desktopWorkflows.filter(workflow => workflow.id !== 'watson' || openBrowserServiceSettings).map(workflow => {
+    if (workflow.id === 'watson') return {...workflow, steps: workflow.steps.filter(step => !step.includes('Ctrl+Shift+W'))};
+    if (workflow.id === 'story') return {...workflow, steps: [
+      workflow.steps[0], 'Review the evidence that appears in the audience preview, then rehearse with Next cue.',
+      'Choose an available presentation action for your browser. Use Backup & share for a complete research bundle with private material.',
+    ]};
+    return workflow;
+  }) : desktopWorkflows;
   const tour = dialog('application-tour', 'Lazarus PI feature tour');
   const steps = element('nav');
   steps.setAttribute('aria-label', 'Tour steps');
@@ -180,7 +187,9 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
     element('p', 'Wider scopes exclude private material by default. Review any private material you deliberately include, along with the included and omitted counts, before sending.'),
   );
 
-  const shortcuts = section('Keep writing while Watson answers', 'Press Ctrl+Shift+N for Quick note and Ctrl+Shift+W for Watson. Each shortcut returns you to its editor and keeps both drafts in the current investigation.');
+  const shortcuts = section('Keep writing while Watson answers', web
+    ? 'Choose Watson from the Research menu, or press ? while the board canvas or a card has keyboard focus. Use Ctrl+Shift+N for Quick note.'
+    : 'Press Ctrl+Shift+N for Quick note and Ctrl+Shift+W for Watson. Each shortcut returns you to its editor and keeps both drafts in the current investigation.');
   shortcuts.append(
     element('p', 'In a compact window, use the Quick note and Watson buttons to switch between open panels. Press Escape to dismiss a popover first. With both panels open, Escape from an editor returns keyboard focus to the workspace.'),
     element('p', 'In Quick note, choose Add note to Watson context for the whole note, or highlight a passage and choose Add selection to Watson context. Review what you added in the Context pill.'),
@@ -257,7 +266,14 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
   const watsonEnabled = checkbox('Enable Watson AI', control => setWatsonEnabled(control.checked));
   assistant.append(watsonEnabled.field, button('Watson configuration…', openWatsonSettings));
   settings.append(startup, display);
-  if (!web) settings.append(research, assistant);
+  if (!web || openBrowserServiceSettings) settings.append(research, assistant);
+  if (web && openBrowserServiceSettings) {
+    const browser = section('Browser services', 'Provider keys and settings are saved in this browser profile. Other people using this profile can use those connections. Provider keys are sent to this site’s service for authorized requests.');
+    browser.append(button('Browser service access…', openBrowserServiceSettings));
+    settings.append(browser);
+    const connections = document.querySelector('[data-gumshoe-settings] [data-setting-section="connections"]');
+    connections?.prepend(element('p', 'Model settings and API keys are saved in this browser profile. Ollama connections use the site operator’s configured service.'));
+  }
 
   return {
     showTour: () => { if (!visiting) showTour(); },

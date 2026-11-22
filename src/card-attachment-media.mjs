@@ -1,5 +1,6 @@
 import {applyMediaFit} from './media-fit.mjs';
-import {youtubeId} from './media-viewer.mjs';
+import {createYouTubeFrame,youtubeId} from './media-viewer.mjs';
+import {youtubeThumbnail} from './source-previews.mjs';
 import {attachmentSourceAllowed} from './card-attachments.mjs';
 
 function element(tag, className, label) {
@@ -82,33 +83,29 @@ function mountPreview(slot, source, data, youtube, startTime) {
  if (youtube) {
   const metadata = element('div', 'attachment-caption');
   metadata.append(element('span', '', startLabel(startTime)), externalButton(source, youtube, startTime));
-  if (window.desktop.web) {
-   slot.append(metadata);
-   return;
-  }
+  const web = window.desktop.web;
   const poster = button('attachment-poster');
-  poster.setAttribute('aria-label', 'Play ' + source.title + ' · ' + startLabel(startTime));
-  const image = element('img');
-  image.src = 'https://i.ytimg.com/vi/' + youtube + '/hqdefault.jpg';
-  image.alt = '';
-  image.loading = 'lazy';
-  image.referrerPolicy = 'no-referrer';
-  image.draggable = false;
-  image.onerror = () => image.remove();
-  poster.append(image, element('span', 'attachment-play', '▶'));
+  poster.setAttribute('aria-label', (web ? 'Load YouTube video · ' : 'Play ') + source.title + ' · ' + startLabel(startTime));
+  if (web) {
+   const label = element('span', '', '▶ Load YouTube video');
+   label.style.color = '#fff';
+   poster.append(label);
+  } else {
+   const image = element('img');
+   image.src = youtubeThumbnail(youtube);
+   image.alt = '';
+   image.loading = 'lazy';
+   image.referrerPolicy = 'no-referrer';
+   image.draggable = false;
+   image.onerror = () => image.remove();
+   poster.append(image, element('span', 'attachment-play', '▶'));
+  }
   poster.onclick = () => {
-   const frame = element('iframe');
-   frame.title = source.title;
+   const frame = createYouTubeFrame(youtube, source.title, {web, autoplay: true, startTime});
    frame.dataset.boardYoutube = '';
-   frame.allow = 'autoplay; encrypted-media; picture-in-picture';
-   frame.referrerPolicy = 'strict-origin-when-cross-origin';
-   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
-   const embed = new URL('https://www.youtube-nocookie.com/embed/' + youtube);
-   embed.searchParams.set('autoplay', '1');
-   if (startTime) embed.searchParams.set('start', String(Math.floor(startTime)));
-   frame.src = embed.href;
    frame.resetBoardAttachment = () => frame.replaceWith(poster);
    poster.replaceWith(frame);
+   if (web) frame.focus();
   };
   const preview = element('div', 'attachment-video-preview');
   preview.append(poster);

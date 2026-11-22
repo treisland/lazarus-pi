@@ -34,8 +34,8 @@ async function readBytes(response, limit) {
   return Buffer.concat(chunks);
 }
 
-export async function listGumshoeVoices(key) {
-  const response = await request('/v2/voices?page_size=50', key, { headers: { Accept: 'application/json' } });
+export async function listGumshoeVoices(key, signal) {
+  const response = await request('/v2/voices?page_size=50', key, { signal, headers: { Accept: 'application/json' } });
   const result = JSON.parse((await readBytes(response, 1024 * 1024)).toString('utf8'));
   return (Array.isArray(result.voices) ? result.voices : []).slice(0, 50)
     .filter(voice => typeof voice.voice_id === 'string' && voiceId.test(voice.voice_id) && typeof voice.name === 'string')

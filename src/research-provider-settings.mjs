@@ -5,6 +5,13 @@ export function mountResearchProviderSettings({ desktop, onChange }) {
   const status = dialog.querySelector('[data-research-status]');
   const save = dialog.querySelector('[data-research-save]');
   const remove = dialog.querySelector('[data-research-remove]');
+  const test = desktop.web && document.createElement('button');
+  if (test) {
+    test.type = 'button';
+    test.textContent = 'Test connection';
+    save.after(test);
+    dialog.querySelector('section').prepend(document.createTextNode('Provider keys are saved in this browser profile. A connection test sends a sample query to the selected provider.'));
+  }
   const descriptions = { brave: 'Web and news search', firecrawl: 'Web search and page capture' };
   let connections = {};
   let busy = false;
@@ -15,12 +22,14 @@ export function mountResearchProviderSettings({ desktop, onChange }) {
       option.textContent = label + (connections[option.value]?.hasKey ? ' · Configured' : '');
     }
     remove.hidden = !connections[provider.value]?.hasKey;
+    if (test) test.disabled = remove.hidden;
     status.textContent = descriptions[provider.value] + (remove.hidden ? ' · API key required' : ' · API key saved');
   }
 
   function setBusy(value) {
     busy = value;
     for (const field of [provider, key, save, remove]) field.disabled = value;
+    if (test) test.disabled = value || !connections[provider.value]?.hasKey;
   }
 
   async function saveConnection(removeKey) {
@@ -49,6 +58,19 @@ export function mountResearchProviderSettings({ desktop, onChange }) {
   provider.onchange = () => { key.value = ''; render(); };
   save.onclick = () => void saveConnection(false);
   remove.onclick = () => void saveConnection(true);
+  if (test) test.onclick = async () => {
+    if (busy) return;
+    setBusy(true);
+    status.textContent = 'Testing connection…';
+    try {
+      await desktop.testGumshoe(provider.value);
+      status.textContent = descriptions[provider.value] + ' · Connection verified';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return async function openResearchSettings() {
     if (dialog.open) return;

@@ -1,0 +1,14 @@
+**
+!package.json
+!package-lock.json
+!src/
+!src/**
+!electron/
+!electron/**
+!scripts/
+!scripts/**
+**/.env
+**/.env.*
+**/*.log
+**/*.lpbundle
+**/node_modules/

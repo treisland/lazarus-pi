@@ -25,7 +25,7 @@ export async function boundedJson(response, maxBytes = 1024 * 1024) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-export function connectionOptions(input) {
+export function connectionOptions(input, {ollamaBaseURL} = {}) {
   const provider = input?.provider;
   if (!['ollama', 'openai', 'anthropic'].includes(provider)) throw new Error('Select an AI provider.');
   const model = typeof input.model === 'string' ? input.model.trim() : '';
@@ -34,13 +34,14 @@ export function connectionOptions(input) {
   if (provider === 'ollama' && (!Number.isInteger(port) || port < 1 || port > 65535)) {
     throw new Error('Enter a valid Ollama port.');
   }
-  return { provider, model, port };
+  return { provider, model, port, ...(provider === 'ollama' && ollamaBaseURL && {ollamaBaseURL}) };
 }
 
-export async function localModels(port = 11434) {
+export async function localModels(port = 11434, {baseURL, signal} = {}) {
   const settings = connectionOptions({ provider: 'ollama', model: 'list', port });
-  const response = await noRedirect(`http://127.0.0.1:${settings.port}/api/tags`, {
-    signal: AbortSignal.timeout(5000),
+  const timeout = AbortSignal.timeout(5000);
+  const response = await noRedirect(`${baseURL ?? `http://127.0.0.1:${settings.port}`}/api/tags`, {
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (!response.ok) throw new Error('Ollama is unavailable.');
   return z.object({ models: z.array(z.object({ name: z.string() })).max(512) })
@@ -78,7 +79,7 @@ async function requestModel(settings, key, { system, prompt, schema, signal: abo
   if (settings.provider === 'ollama') {
     onUsage?.({ outputLimit: 4096 });
     if (settings.model.endsWith(':cloud')) throw new Error('Select a local Ollama model.');
-    const response = await noRedirect(`http://127.0.0.1:${settings.port}/api/chat`, {
+    const response = await noRedirect(`${settings.ollamaBaseURL ?? `http://127.0.0.1:${settings.port}`}/api/chat`, {
       method: 'POST', signal: abortSignal, headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: settings.model, stream: Boolean(onSummary), format: z.toJSONSchema(schema),

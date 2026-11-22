@@ -1,0 +1,14 @@
+{
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+			}
+		}
+	}
+}
+
+{$LAZARUS_WEB_SITE} {
+	reverse_proxy web:4173
+}

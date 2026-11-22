@@ -1,6 +1,41 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {blankProject,card,addEvidence,History,clone,validateProject,audienceProjection,deleteEvidence,captureView,migrateProject,removeCard} from '../src/core.mjs';import {researchState,createWatch,applyWatchResult,dueWatches,approveFinding,canonicalURL} from '../src/research-watches.mjs';
 const require=createRequire(import.meta.url),{plain,parseFeed,runWatch,publicAddress,resolvePublic}=require('../electron/research-fetch.cjs');
 const feed='<rss><channel><item><title>Production delayed</title><link>https://example.com/item?utm_source=feed</link><description>Acme will begin production in Q4.</description><pubDate>2026-11-17</pubDate></item></channel></rss>';
+
+test('public source throttle expires bounded entries without dropping active origin limits', () => {
+ let clock=0;
+ const track=require('../electron/research-fetch.cjs').createOriginThrottle(2,()=>clock);
+ track('https://a.example');
+ track('https://b.example');
+ assert.throws(()=>track('https://a.example'),/throttled/);
+ assert.throws(()=>track('https://c.example'),/busy/);
+ clock=500;
+ track('https://a.example',true);
+ clock=1000;
+ track('https://c.example');
+ assert.throws(()=>track('https://a.example'),/throttled/);
+ clock=1500;
+ track('https://a.example');
+});
+
+test('browser watch byte limit keeps successful sources and resumes at the deferred feed', async () => {
+ const urls=['https://one.example/feed','https://two.example/feed'];
+ const watch={kind:'rss',urls,requestBudget:2};
+ const request=async url=>({url,body:feed.replace('Acme will begin production in Q4.','あ'.repeat(160))});
+ const maxReplyItemBytes=1000;
+ const first=await runWatch(watch,request,undefined,{maxReplyItemBytes});
+ assert.equal(first.items.length,1);
+ assert.equal(first.cursor,1);
+ assert.equal(first.error,null);
+ assert.match(first.warning,/remaining URLs/);
+ assert(Buffer.byteLength(JSON.stringify(first.items)) <= maxReplyItemBytes);
+ const next=await runWatch({...watch,cursor:first.cursor,requestBudget:1},request,undefined,{maxReplyItemBytes});
+ assert.equal(next.items.length,1);
+ assert.equal(next.cursor,0);
+ const oversized=await runWatch({...watch,urls:[urls[0]]},request,undefined,{maxReplyItemBytes:128});
+ assert.equal(oversized.items.length,0);
+ assert.match(oversized.error,/smaller page or feed/);
+});
 function fixture(kind='rss'){const p=blankProject(),w=createWatch({title:'Acme',kind,urls:'https://example.com/feed',keywords:'Acme',exclusions:'advertisement',boardId:p.boards[0].id,intervalMinutes:15,requestBudget:2},1000);researchState(p).watches.push(w);return {p,w};}
 test('legacy schema2 extension normalization is lossless and invalid watch data fails closed',()=>{let p=blankProject();p.schemaVersion=2;delete p.research;const original=clone(p);assert.equal(p.research,undefined);p=migrateProject(p);assert.equal(p.research.version,1);assert.deepEqual({...p,research:undefined,schemaVersion:2},{...original,research:undefined});validateProject(p);p.research.watches.push({id:'bad'});assert.throws(()=>validateProject(p),/Invalid research/);});
 test('RSS adapters, query matching and cross-watch dedupe preserve provenance without duplicate alerts',async()=>{const {p,w}=fixture();const result=await runWatch(w,async url=>({url,body:feed,type:'application/rss+xml'}));assert.equal(result.items.length,1);assert.equal(applyWatchResult(p,w.id,result,1000).added,1);assert.equal(applyWatchResult(p,w.id,result,2000).added,0);const other=createWatch({...w,urls:w.urls.join('\n')},2000);p.research.watches.push(other);assert.equal(applyWatchResult(p,other.id,result,3000).added,0);assert.deepEqual(p.research.findings[0].watchIds,[w.id,other.id]);assert.equal(p.research.findings[0].url,'https://example.com/item');validateProject(p);});

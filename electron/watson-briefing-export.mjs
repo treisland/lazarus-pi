@@ -149,6 +149,12 @@ export async function prepareBriefingAudio(briefing, clips, { signal, mp3 = true
   return { audio, captions: briefingVTT(cues) };
 }
 
+export async function prepareBriefingSoundtrack(bytes, signal) {
+  return transcode(['-f', 'mp3', '-i', 'pipe:0', '-map', '0:a:0', '-vn', '-sn', '-dn',
+    '-map_metadata', '-1', '-codec:a', 'libmp3lame', '-b:a', '96k', '-f', 'mp3', 'pipe:1'],
+  bytes, { signal, byteLimit: maxSoundtrackBytes });
+}
+
 export function offlineBriefingHTML(briefing, narration, soundtrack) {
   validateBriefings({ briefings: [briefing] }, new Set());
   if (narration && (!Buffer.isBuffer(narration.audio) || narration.audio.length > maxMP3Bytes

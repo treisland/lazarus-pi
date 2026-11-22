@@ -2,8 +2,10 @@ import {copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
+import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {createDemo} from '../electron/sample-project.mjs';
+import audienceExport from '../electron/audience-export.cjs';
 
 const root = await realpath(fileURLToPath(new URL('..', import.meta.url)));
 const source = path.join(root, 'src');
@@ -14,7 +16,7 @@ const markerContents = 'Lazarus PI generated web application\n';
 const policy = [
   "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:", 'media-src data: blob:', "connect-src 'self'",
-  "worker-src 'self' blob:", "object-src 'none'", "frame-src 'none'",
+  "worker-src 'self' blob:", "object-src 'none'", 'frame-src https://www.youtube-nocookie.com',
   "form-action 'none'", "base-uri 'none'"
 ].join('; ');
 
@@ -91,6 +93,20 @@ try {
 
   const {bundlePath} = await createDemo({output: path.join(demoDirectory, 'Harbor'), bundle: true});
   await copyFile(bundlePath, path.join(site, 'sample.lpbundle'));
+  const template = await audienceExport.audienceHTML([{title: 'Lazarus PI', cards: []}]);
+  await writeFile(path.join(site, 'audience-template.txt'), template);
+  const liveAudience = await readFile(path.join(source, 'audience.html'), 'utf8');
+  await writeFile(path.join(site, 'web-audience.html'), liveAudience.replace('src="audience.mjs"', 'src="web-audience.mjs"'));
+  await copyFile(path.join(source, 'audience.mjs'), path.join(site, 'audience.mjs'));
+  const assets = (await readdir(site, {recursive: true, withFileTypes: true}))
+    .filter(entry => entry.isFile())
+    .map(entry => path.relative(site, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+    .sort();
+  const workerSource = await readFile(path.join(root, 'scripts', 'web-static-worker.js'), 'utf8');
+  const hash = createHash('sha256').update(workerSource);
+  for (const name of assets) hash.update(name).update(await readFile(path.join(site, name)));
+  const manifest = JSON.stringify({version: hash.digest('hex'), assets});
+  await writeFile(path.join(site, 'web-worker.js'), workerSource.replace('__WEB_STATIC_MANIFEST__', manifest));
   await writeFile(path.join(site, marker), markerContents);
 
   const previous = path.join(staging, 'previous');

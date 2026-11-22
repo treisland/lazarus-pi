@@ -18,4 +18,4 @@ async function renderApprovedMediaRaw({file,expectedHash,kind,start=0,end=300,te
 }
 const pool=require('./media-render-pool.cjs').createRenderPool(renderApprovedMediaRaw);
 const renderApprovedMedia=options=>pool.request(options);
-module.exports={renderApprovedMedia,ffmpegPath,boundedRead,mediaRenderStats:pool.stats,shutdownMediaRendering:()=>pool.shutdown()};
+module.exports={renderApprovedMedia,renderApprovedMediaRaw,ffmpegPath,boundedRead,mediaRenderStats:pool.stats,shutdownMediaRendering:()=>pool.shutdown()};
