@@ -136,11 +136,11 @@ registry=await catalog();let entry=registry.recents.find(e=>e.path===saved);asse
  const collections=page.getByRole('dialog',{name:'Move to collection'});
  await collections.getByLabel('Collection name').fill('Active cases');
  await collections.getByRole('button',{name:'Save collection'}).click();
+ await collections.waitFor({state:'hidden',timeout:15000});
  const deskFilters=page.locator('.case-desk-recents-heading .workspace-filter-trigger');
- await page.waitForFunction(()=>document.querySelector('#case-desk').getAttribute('aria-busy')==='false');
- await deskFilters.focus();
- await page.keyboard.press('Enter');
- await page.locator('#case-desk-filters:popover-open').waitFor();
+ await page.waitForFunction(()=>document.querySelector('#case-desk').getAttribute('aria-busy')==='false',undefined,{timeout:15000});
+ await deskFilters.press('Enter');
+ await page.locator('#case-desk-filters:popover-open').waitFor({timeout:15000});
  await page.keyboard.press('Tab');
  assert.equal(await page.getByLabel('Investigation collection').evaluate(control=>document.activeElement===control),true);
  await page.getByLabel('Investigation collection').selectOption('Active cases');
