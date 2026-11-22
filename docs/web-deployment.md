@@ -30,3 +30,17 @@ Cases are stored under the browser profile and site origin. A different hostname
 The companion reads and writes Lazarus PI version 1 research bundles. Each bundle can contain up to 150 MiB, including 20 MiB of project data in the desktop save format, 100 MiB of decoded assets, and 5,000 asset entries. Files added directly in the browser can be up to 50 MiB each. Browser storage availability depends on the browser and device.
 
 Run `npm run test:web` for the served browser workflow and storage tests. Run `npm run package` followed by `npm run test:web-transfer` to verify bidirectional transfer with the packaged desktop app. Set `LAZARUS_WEB_TEST_URL` to the hosted URL to run the browser journey against that deployment.
+
+## Candidate verification
+
+Source candidate `67b0153` passed all eight web tests on Windows x64. The browser journey ran at 1440 × 900 in Playwright Chromium 159.0.8154.6, Firefox 159.0, and WebKit 27.2. It covered editing, keyboard navigation, saving and reopening, conflicting tabs, failed writes, backup restore, and request monitoring. The Windows WebKit runner exercised the audio fallback because its build lacks waveform decoding.
+
+The packaged Windows build from `67b0153` passed bidirectional browser transfer, the 21 core editor journeys, and the audio workflows and regression suites. The initial integration build at `7f1b928` passed all 52 packaged suites.
+
+To repeat the full browser matrix in PowerShell:
+
+```powershell
+npx playwright install chromium firefox webkit
+$env:LAZARUS_WEB_BROWSERS = 'chromium,firefox,webkit'
+npm run test:web
+```
