@@ -61,6 +61,11 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
   const searchView = el('section', undefined, {'aria-label': 'Search'});
   const monitorsView = el('section', undefined, {'aria-label': 'Monitors'});
   const reviewView = el('section', undefined, {'aria-label': 'Research review'});
+  const reviewFilter = el('select', undefined, {name: 'findingStatus'});
+  options(reviewFilter, [['pending', 'Pending'], ['reviewed', 'Reviewed'], ['saved', 'Saved'], ['all', 'All findings']]);
+  reviewFilter.onchange = () => review();
+  const reviewResults = el('div', undefined, {class: 'web-research-review-results'});
+  reviewView.append(el('h3', 'Review findings'), field('Finding status', reviewFilter), reviewResults);
   const tickets = new Map();
   let selectedTab = 'search', capabilities = null, current = null, captured = null, pending = null;
   let scheduleEnabled = false, hasScheduleLease = false, scheduleRelease = null, scheduleAttempt = 0;
@@ -436,9 +441,10 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
     }
   }
   function review() {
-    reviewView.replaceChildren(el('h3', 'Review findings'));
-    if (!state().findings.length) reviewView.append(el('p', 'Results found by your monitors appear here for review.'));
-    for (const result of state().findings) reviewView.append(resultTile(result, result));
+    const findings = state().findings;
+    const shown = findings.filter(finding => reviewFilter.value === 'all' || finding.state === reviewFilter.value);
+    reviewResults.replaceChildren(...shown.map(result => resultTile(result, result)));
+    if (!shown.length) reviewResults.append(el('p', findings.length ? 'No findings match this status.' : 'Results found by your monitors appear here for review.'));
   }
   function refresh() {
     if (selectedTab === 'search') { searchResults(); history(); renderCapture(); }
@@ -457,6 +463,7 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
     scheduleDialog?.close();
     tickets.clear();
     token.value = '';
+    reviewFilter.value = 'pending';
     searchForm.reset();
     message('');
     show('search');

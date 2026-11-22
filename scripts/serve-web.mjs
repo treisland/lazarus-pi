@@ -9,6 +9,11 @@ import {createWebResearchHandler} from './web-research-server.mjs';
 
 const port = Number(process.argv[2] ?? 4173);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Use a port between 1 and 65535.');
+const {WATSON_WEB_ENABLED, RESEARCH_WEB_ENABLED, WATSON_WEB_ACCESS_TOKEN, RESEARCH_WEB_ACCESS_TOKEN} = process.env;
+if (WATSON_WEB_ENABLED === '1' && RESEARCH_WEB_ENABLED === '1' &&
+    WATSON_WEB_ACCESS_TOKEN && WATSON_WEB_ACCESS_TOKEN === RESEARCH_WEB_ACCESS_TOKEN) {
+  throw Error('Configure different access tokens for Watson and Research.');
+}
 
 const destination = fileURLToPath(new URL('../release/web', import.meta.url));
 const root = await realpath(destination).catch(() => {

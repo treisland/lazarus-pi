@@ -15,13 +15,14 @@ const trackedURL = resultURL + '?utm_source=provider';
 const query = 'harbor register';
 const articleText = 'Sample article text. <img src="https://private.invalid/embedded">';
 
-async function startPreview(t) {
+async function startPreview(t, settings = () => ({})) {
   const probe = createServer().listen(0, '127.0.0.1');
   await once(probe, 'listening');
   const {port} = probe.address();
   await new Promise((resolve, reject) => probe.close(error => error ? reject(error) : resolve()));
+  const origin = 'http://127.0.0.1:' + port;
   const child = spawn(process.execPath, ['scripts/serve-web.mjs', String(port)], {
-    windowsHide: true, env: {...process.env, RESEARCH_WEB_ENABLED: '', WATSON_WEB_ENABLED: ''},
+    windowsHide: true, env: {...process.env, RESEARCH_WEB_ENABLED: '', WATSON_WEB_ENABLED: '', ...settings(origin)},
   });
   const exited = once(child, 'exit');
   t.after(async () => {
@@ -32,8 +33,40 @@ async function startPreview(t) {
     once(child.stdout, 'data'),
     exited.then(([code]) => { throw Error('Web preview failed with code ' + code); }),
   ]);
-  return 'http://127.0.0.1:' + port + '/';
+  return origin + '/';
 }
+
+test('the shared server enforces distinct Watson and Research access tokens', async t => {
+  const watsonToken = 'test_access_token_for_watson_12345678';
+  const duplicate = spawn(process.execPath, ['scripts/serve-web.mjs'], {windowsHide: true, env: {
+    ...process.env, WATSON_WEB_ENABLED: '1', RESEARCH_WEB_ENABLED: '1',
+    WATSON_WEB_ACCESS_TOKEN: token, RESEARCH_WEB_ACCESS_TOKEN: token,
+  }});
+  let diagnostic = '';
+  duplicate.stderr.on('data', chunk => { diagnostic += chunk; });
+  const [code] = await once(duplicate, 'close');
+  assert.equal(code, 1);
+  assert.match(diagnostic, /Configure different access tokens/);
+  assert(!diagnostic.includes(token));
+
+  const url = await startPreview(t, origin => ({
+    WATSON_WEB_ENABLED: '1', WATSON_WEB_ORIGIN: origin, WATSON_WEB_ACCESS_TOKEN: watsonToken,
+    WATSON_WEB_PROVIDER: 'ollama', WATSON_WEB_MODEL: 'fixture',
+    RESEARCH_WEB_ENABLED: '1', RESEARCH_WEB_ORIGIN: origin, RESEARCH_WEB_ACCESS_TOKEN: token,
+    RESEARCH_WEB_BRAVE_KEY: 'fixture',
+  }));
+  const origin = new URL(url).origin;
+  for (const [resource, accessToken] of [['watson/ask', token], ['research/search', watsonToken]]) {
+    const result = await fetch(url + 'api/' + resource, {method: 'POST', headers: {
+      Origin: origin, Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json',
+    }, body: '{}'});
+    assert.equal(result.status, 401);
+  }
+  for (const service of ['watson', 'research']) {
+    const status = await fetch(url + 'api/' + service + '/status');
+    assert.equal((await status.json()).available, true);
+  }
+});
 
 async function openResearch(page) {
   await (await boardControl(page, '[data-panel=research-hub]', 'navigation')).click();
@@ -122,6 +155,8 @@ test('serves Research with explicit search and capture, case-local monitoring, a
   assert.equal(await changed.getByText('Previous excerpt').count(), 1);
   await changed.getByText(/^Changed result · Harbor follow-up/).waitFor();
   await changed.getByRole('button', {name: 'Mark reviewed'}).click();
+  await changed.waitFor({state: 'hidden'});
+  await review.getByLabel('Finding status').selectOption('reviewed');
   await changed.getByText('Reviewed', {exact: true}).waitFor();
   assert(sent.every(entry => entry.authorization === 'Bearer ' + token));
 
@@ -152,6 +187,7 @@ test('serves Research with explicit search and capture, case-local monitoring, a
   const offlineResearch = await openResearch(restored);
   await offlineResearch.getByText(/Research search is unavailable/).waitFor();
   await offlineResearch.getByRole('button', {name: 'Review', exact: true}).click();
+  await offlineResearch.getByLabel('Finding status').selectOption('reviewed');
   await offlineResearch.getByText('Changed search excerpt.', {exact: true}).waitFor();
   assert.equal(await offlineResearch.getByLabel('Research access token').inputValue(), '');
   assert.deepEqual(external, []);

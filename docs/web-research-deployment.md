@@ -4,7 +4,7 @@ Search, monitoring and article capture use the same Node server as the browser c
 
 ## Configure the service
 
-Use Node.js 22.13 or newer and install the checkout's dependencies. Set the following variables on the **server**. Use a different access token from the Watson service.
+Use Node.js 22.13 or newer and install the checkout's dependencies. Set the following variables on the **server**. When both services are enabled, the server requires different Watson and Research access tokens.
 
 | Variable | Value |
 | --- | --- |
@@ -28,7 +28,7 @@ Open `http://127.0.0.1:4173/` locally. On a hosted site, proxy `/api/research/st
 
 1. Open a case and go to **Research**. Enter the Research access token. Check the provider, query and filters, then run a search. Save one result to Sources.
 2. If Firecrawl is configured, fetch a recent search result's article text, review it, and save it. Confirm the saved source shows the captured text. Capture sends the displayed public URL to Firecrawl, which makes the downstream request. The service checks the requested host and the address Firecrawl reports. Capture authorization expires after ten minutes. Run the search again to obtain a fresh one. [Firecrawl Scrape API](https://docs.firecrawl.dev/api-reference/endpoint/scrape)
-3. Save a search as a monitor. Run it and review its findings. Use **Enable scheduled checks in this session** and confirm the exact settings in **Review scheduled searches**. Scheduled searches run while the case is open in a visible tab. Approve again after adding a scheduled search or changing its query settings. Browsers with Web Locks restrict scheduling to one tab per local case.
+3. Save a search as a monitor. Run it and review its findings. Mark one reviewed and confirm it leaves the Pending queue and appears under Reviewed. Use **Enable scheduled checks in this session** and confirm the exact settings in **Review scheduled searches**. Scheduled searches run while the case is open in a visible tab. Approve again after adding a scheduled search or changing its query settings. Browsers with Web Locks restrict scheduling to one tab per local case.
 4. Reload the case and check the saved search history and Review queue. Download a research bundle and import it in a clean profile. Check that Research history and saved sources transfer.
 5. Restart the server with Research disabled. Confirm saved history and findings can still be reviewed locally and normal editing continues. Watson uses its own configuration.
 
