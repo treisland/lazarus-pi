@@ -112,6 +112,9 @@
 .gumshoe-tabs button:last-child .gumshoe-tab-tooltip { inset-inline-start: auto; inset-inline-end: 0; translate: none; }
 .gumshoe-tabs button:is(:hover, :focus-visible) .gumshoe-tab-tooltip { display: block; }
 #gumshoe-panel .gumshoe-view-title { font-size: 1em; overflow-wrap: anywhere; }
+#gumshoe-panel .gumshoe-view-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#gumshoe-panel .gumshoe-view-header .gumshoe-view-title { min-width: 0; }
+#gumshoe-panel .gumshoe-view-header > button { flex: none; }
 #gumshoe-panel { container-type: inline-size; }
 @container (min-width: 340px) {
   #gumshoe-panel .gumshoe-tabs { grid-template-columns: max-content max-content repeat(4, minmax(0, 1fr)); }

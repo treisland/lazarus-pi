@@ -185,7 +185,7 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
     element('p', 'In Quick note, choose Add note to Watson context for the whole note, or highlight a passage and choose Add selection to Watson context. Review what you added in the Context pill.'),
   );
 
-  const conversations = section('Revisit a chat', 'Open the Chat History tab to search the current case’s active or archived chats. Hover over an icon or focus it with the keyboard to see its label. Choose New chat to start a separate conversation.');
+  const conversations = section('Revisit a chat', 'Open the Chat History tab to search the current case’s active or archived chats. Hover over an icon or focus it with the keyboard to see its label. Choose New chat in Chat or History to start a separate conversation.');
   conversations.append(
     element('p', 'Open a saved chat to read its earlier answers and citations. Check the current context before sending your next question.'),
     element('p', 'Use the chat’s menu to rename it, archive it, or delete it. You can restore an archived chat. Deleting a chat leaves any sources, notes, and evidence you saved to the case.'),

@@ -141,8 +141,10 @@ try {
   await renameDialog.getByLabel('Chat title').fill(renamed);
   await renameDialog.getByRole('button', { name: 'Save name', exact: true }).click();
   await chatTitle(history, renamed).waitFor();
-  await history.getByRole('button', { name: 'New chat', exact: true }).click();
+  await chatTab.click();
+  await panel.getByRole('button', { name: 'New chat', exact: true }).click();
   assert.equal(await chatTab.getAttribute('aria-selected'), 'true');
+  assert(await panel.locator('[name=gumshoe-question]').evaluate(editor => document.activeElement === editor));
   assert.equal(await panel.locator('[data-conversation]').getByText(savedAnswer, { exact: true }).count(), 0);
   await ask(secondQuestion, 'The witness made a separate note.');
   assert.equal(await panel.locator('[data-conversation]').getByText(savedAnswer, { exact: true }).count(), 0);

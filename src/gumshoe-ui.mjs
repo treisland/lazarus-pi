@@ -115,7 +115,14 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
     tab.append(element('span', label, 'gumshoe-tab-label'), tooltip);
   }
   const viewTitle = element('h3', '', 'gumshoe-view-title');
-  find('.gumshoe-tabs').after(viewTitle);
+  const viewHeader = element('div', '', 'gumshoe-view-header');
+  const newChat = element('button', 'New chat');
+  newChat.type = 'button';
+  newChat.hidden = true;
+  newChat.title = 'Start a new chat. Previous chats stay in History.';
+  newChat.onclick = newConversation;
+  viewHeader.append(viewTitle, newChat);
+  find('.gumshoe-tabs').after(viewHeader);
   const hasComposer = name => ['chat', 'investigation', 'claims'].includes(name);
   const claimsView = views.get('claims');
   const chatMain = views.get('chat');
@@ -223,6 +230,7 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
     if (name === 'connections') find('[data-connection-model]').append(modelSwitch);
     else if (hasComposer(name)) question.closest('label').after(modelSwitch);
     currentTab = name;
+    newChat.hidden = name !== 'chat';
     if (name === 'history') conversationHistory.render(chatId);
     renderConversationTitle();
     if (name === 'briefings') library.render(true);
