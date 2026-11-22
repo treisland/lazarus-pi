@@ -114,6 +114,11 @@ try {
     return validateProject(JSON.parse(await readFile(join(directory, 'project.json'), 'utf8')));
   };
   await openCase(firstPath, project.title);
+  await (await boardControl(page, '[data-panel=list]', 'navigation')).click();
+  const evidenceList = page.locator('#list-panel');
+  const unreviewedFilter = evidenceList.locator('[data-evidence-focus=quick-unreviewed]');
+  await unreviewedFilter.click();
+  await (await boardControl(page, '[data-panel=board]', 'navigation')).click();
   await page.locator('#gumshoe-toggle').click();
   const panel = page.locator('#gumshoe-panel');
   await panel.locator('[data-open-context-picker]').click();
@@ -183,6 +188,9 @@ try {
   await questionEdit.getByLabel('Draft text', { exact: true }).fill('Find the missing delivery records before drawing a conclusion.');
   await questionEdit.getByRole('button', { name: 'Stage as open question', exact: true }).click();
   await draftCheckbox(question).waitFor();
+  await focusDraft(question).click();
+  assert.equal(await focusDraft(question).getAttribute('aria-current'), 'true');
+  assert.equal(await review.getByRole('region', { name: 'Draft details', exact: true }).getByRole('heading', { name: question, exact: true }).count(), 1);
   const duplicateEdit = await editDraft(drafts[2].title);
   await duplicateEdit.getByRole('button', { name: 'Dismiss draft', exact: true }).click();
   await draftCheckbox(drafts[2].title).waitFor({ state: 'detached' });
@@ -231,10 +239,22 @@ try {
   assert.equal(openQuestion.status, 'Open question');
   assert.deepEqual(openQuestion.citations, []);
 
-  await review.getByRole('button', { name: 'View question', exact: true }).click();
+  const appliedQuestion = review.getByRole('button', { name: 'View question · '+question, exact: true });
+  assert.equal(await appliedQuestion.innerText(), question);
+  await appliedQuestion.click();
   await review.waitFor({ state: 'hidden' });
-  await page.locator('#list-panel').getByText(question, { exact: true }).first().waitFor();
+  const questionRow = evidenceList.locator('[data-select-evidence="'+openQuestion.id+'"]');
+  await questionRow.waitFor();
+  assert.equal(await questionRow.getAttribute('aria-pressed'), 'true');
+  assert.equal(await questionRow.evaluate(element => element === document.activeElement), true);
+  assert.equal(await unreviewedFilter.getAttribute('aria-pressed'), 'true');
+  await evidenceList.getByText('Opened from Watson. This record is outside the current Evidence filters.').waitFor();
   assert.equal(await page.locator('#inspector [data-field=title]').inputValue(), question);
+  await page.locator('#history-back').click();
+  await appliedQuestion.waitFor();
+  await page.keyboard.press('Alt+ArrowRight');
+  await questionRow.waitFor();
+  assert.equal(await unreviewedFilter.getAttribute('aria-pressed'), 'true');
 
   const reopenDrafts = async () => {
     if (!await panel.isVisible()) await page.locator('#gumshoe-toggle').click();

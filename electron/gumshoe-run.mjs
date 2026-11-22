@@ -141,7 +141,7 @@ export async function investigate(raw, connections, signal, progress) {
     try {
       const source = await capture(url, connector, signal);
       if (!source.text.trim()) throw new Error('No readable text.');
-      sources.push(source);
+      sources.push({ ...source, requestedUrl: url });
     } catch {
       signal.throwIfAborted();
       failures.push(url);

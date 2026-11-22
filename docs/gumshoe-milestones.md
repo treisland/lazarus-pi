@@ -93,11 +93,17 @@ Open **Investigation** after choosing your evidence or attaching sources. A rese
 
 Generated evidence cards start private and generated links start unverified. Open the cited passages when reviewing the result. One **Undo** reverses the applied changes.
 
+You can keep working in the case while Watson drafts. The Watson button shows the run state even when the panel is closed. **Cancel draft** stops the run. When it finishes, open **Review results** from another board in the same case. Review shows the board that started the draft and lets you choose where to apply it.
+
+Switching to another case cancels an in-progress run. Completed drafts for recently opened saved cases remain available during the current app session when you return to the same case folder.
+
 ### Review in Watson Drafts
 
 Choose **Review results** after an investigation or board generation run. You can reopen the page from **Review drafts → Investigation draft** in the Watson header. **Watson Drafts** fills the workspace. Open an item in **Draft queue** to see its **Draft details** and **Supporting sources** side by side. Expand **Board preview and options** to see the proposed placements and choices for the current run. **Back to Watson** returns to the investigation panel.
 
-Opening a draft shows its details. Staging a corrected draft or open question makes it eligible to apply. Check its box to select it, then choose **Apply selected changes** to save the checked changes to the case. The other drafts stay queued. The confirmation offers **View question** for an applied open question or **View evidence** for an applied evidence draft.
+Opening a draft shows its details. Staging a corrected draft or open question makes it eligible to apply. Check its box to select it, then choose **Apply selected changes** to save the checked changes to the case. The other drafts stay queued. If a supporting source has changed, Watson flags the affected proposal so you can review the source and run **Draft** again.
+
+Click an applied question’s title in the confirmation to open that exact record in Evidence. For other applied drafts, choose **View evidence**. Use **Back** to return to the draft review.
 
 Watson Drafts holds the current Watson investigation run. **Research → Review** is the case queue for captures and proposals from research jobs. [Research workspace](research-workspace.md)
 

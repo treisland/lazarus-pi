@@ -9,6 +9,7 @@ import {extractionTargets,promoteSourceExtraction} from './watson-extraction.mjs
 import {acceptGumshoeClaim} from './gumshoe-claims.mjs';
 import {setupGumshoe} from './gumshoe-ui.mjs';
 import {applyGumshoe} from './gumshoe-board.mjs';
+import {assertInvestigationDraftFreshness} from './watson-investigation-freshness.mjs';
 import {duplicateBoard} from './board-reuse.mjs';
 import {mountConnectionReuse} from './connection-reuse-ui.mjs';
 import {mountEvidenceTray} from './evidence-tray.mjs';
@@ -108,6 +109,7 @@ const cardIcon=type=>type==='statement'?icon('source'):icons[type];
 const researchUI=setupResearchUI({getProject:()=>project,getBoard:()=>activeBoardId,mutate,form,toast,jumpCard,navigateEvidence,onBoard:switchBoard,showPanel:()=>{panel='research';mode='research';selection=[];renderAll();}});
 let isDraftProject=false,exportingAudience=false;
 let activeBoardId=project.boards[0].id,storyToken=0,navigation=[],navigationIndex=-1;
+let draftEvidenceLocation=null;
 const workspaceAppearance=mountWorkspaceAppearance({interfaceZoom:()=>interfaceZoom.settings,onChange:settings=>{for(const node of document.querySelectorAll('#cards-layer [data-card]')){const c=resolvedCard(project,node.dataset.card);if(c)applyWorkspaceCardTreatment(node,c,settings);}}});
 document.addEventListener('open-workspace-appearance',()=>workspaceAppearance.show());
 const narrationUI=setupNarration({getProject:()=>project,getView:()=>project.views[viewIndex],mutate,persist,desktop:window.desktop,toast});
@@ -287,16 +289,19 @@ const gumshoe=setupGumshoe({
   gumshoeJobs.open(preset);
  },
  desktop:window.desktop,
- getContext:()=>({project,boardId:activeBoardId,selection,selectedKind}),
+ getContext:()=>({project,casePath:projectPath,boardId:activeBoardId,selection,selectedKind}),
  draftsHost:$('#watson-drafts-panel'),
  openDrafts:()=>{if(hasWorkspace&&!deskOpen)openWorkspacePanel('watson-drafts');},
  isDraftsOpen:()=>hasWorkspace&&!deskOpen&&mode==='research'&&panel==='watson-drafts',
  closeDrafts:()=>{if(panel==='watson-drafts'){restoreLocation(-1);if(panel==='watson-drafts')openWorkspacePanel('board');}},
  viewDraftEvidence:({caseId,evidenceId})=>{
   if(deskOpen||!gumshoe.enabled()||project.id!==caseId||panel!=='watson-drafts'||!project.evidence.some(item=>item.id===evidenceId))throw Error('This saved item is no longer available here.');
-  rememberLocation();mode='research';panel='list';selection=[evidenceId];selectedKind='evidence';search=$('#search').value='';
-  personEvidence.reset();Object.assign(tagUI.filter,{scope:'project',include:[],exclude:[],cardInclude:[],cardExclude:[],match:'any',untagged:false,type:'',status:'',privacy:'',dateFrom:'',dateTo:'',...classificationDefaults()});
-  renderAll();workspaceLayout.showRight();finishLocation();
+  rememberLocation();mode='research';panel='list';selection=[evidenceId];selectedKind='evidence';
+  draftEvidenceLocation={caseId,evidenceId};
+  mediaViewer.hide();renderAll();workspaceLayout.showRight();finishLocation();
+  const record=$('#list-panel [data-select-evidence="'+CSS.escape(evidenceId)+'"]');
+  record?.scrollIntoView({block:'nearest'});
+  record?.focus({preventScroll:true});
  },
  updateChats:(caseId,next)=>{
   if(project.id!==caseId||deskOpen)throw Error('Open the original case to update this chat.');
@@ -344,8 +349,10 @@ const gumshoe=setupGumshoe({
   validateProject(next);
   mutate(()=>{project=next;});
  },
- apply:({caseId,boardId,newBoard},result,indices,saveBriefing,links)=>{
-  if(deskOpen||panel!=='watson-drafts'||!gumshoe.enabled()||project.id!==caseId||activeBoardId!==boardId)throw Error('Return to the original case and board to apply this draft.');
+ apply:({caseId,boardId,newBoard,inputSnapshot},result,indices,saveBriefing,links)=>{
+  if(deskOpen||panel!=='watson-drafts'||!gumshoe.enabled()||project.id!==caseId)throw Error('Open this draft in its original case before applying changes.');
+  if(!newBoard&&!project.boards.some(board=>board.id===boardId))throw Error('The original board is no longer available. Choose Create new board.');
+  assertInvestigationDraftFreshness(project,inputSnapshot,result,indices,links,saveBriefing);
   let base=project;
   if(newBoard){
    base=structuredClone(project);
@@ -451,7 +458,7 @@ function form(title,fields,submit='Continue',validate){
 }
 
 let sourceCleanup=null,sourceAbort=null,sourceLocation=null;
-function context(){return {boardId:activeBoardId,panel,mode,selection:[...selection],selectedKind,viewport:{...viewport},viewIndex,step,sourceLocation:panel==='preview'?sourceLocation:null,search,searchValue:$('#search').value,filters:clone(tagUI.filter),evidenceScroll:panel==='list'?$('#list-panel').scrollTop:0};}
+function context(){return {boardId:activeBoardId,panel,mode,selection:[...selection],selectedKind,viewport:{...viewport},viewIndex,step,sourceLocation:panel==='preview'?sourceLocation:null,draftEvidenceLocation:panel==='list'?draftEvidenceLocation:null,search,searchValue:$('#search').value,filters:clone(tagUI.filter),evidenceScroll:panel==='list'?$('#list-panel').scrollTop:0};}
 function rememberLocation(){
  const c={...context(),bookmarkId:navigation[navigationIndex]?.bookmarkId};if(navigationIndex<0){navigation=[c];navigationIndex=0;}else navigation[navigationIndex]=c;
  navigation=navigation.slice(0,navigationIndex+1);navigation.push(null);navigationIndex++;
@@ -491,6 +498,7 @@ function restoreLocation(delta){
  if(next<0||next>=navigation.length)return;
  navigation[navigationIndex]={...context(),bookmarkId:navigation[navigationIndex]?.bookmarkId};navigationIndex=next;const state=navigation[next];if(!state)return;
  activeBoardId=state.boardId;panel=state.panel;mode=state.mode;selection=[...state.selection];selectedKind=state.selectedKind;viewport={...state.viewport};
+ draftEvidenceLocation=state.draftEvidenceLocation||null;
  viewIndex=state.viewIndex;step=state.step;search=state.search;$('#search').value=state.searchValue;
  Object.assign(tagUI.filter,state.filters);
  renderAll();transformWorld();if(panel==='list')$('#list-panel').scrollTop=state.evidenceScroll||0;if(panel==='preview'&&selection[0])run(()=>preview(selection[0],{...state.sourceLocation,remember:false}));
@@ -1691,8 +1699,10 @@ function renderSources(){sourceLibrary.render();}
 
 function renderList(){
  if(researchWorkspaces){
-  if(mode==='research'&&panel==='list'&&!personEvidence.render($('#list-panel'),()=>search)){
-   researchWorkspaces.evidence($('#list-panel'),filteredCards());
+  const reveal=mode==='research'&&panel==='list'&&selectedKind==='evidence'&&draftEvidenceLocation?.caseId===project.id&&draftEvidenceLocation.evidenceId===selection[0]
+   ?evidenceRows(project,activeBoardId,'project').find(record=>record.evidenceId===selection[0]):null;
+  if(mode==='research'&&panel==='list'&&(reveal||!personEvidence.render($('#list-panel'),()=>search))){
+   researchWorkspaces.evidence($('#list-panel'),filteredCards(),reveal);
    personEvidence.chooser($('#list-panel'));
    const add=document.createElement('button');add.type='button';add.textContent='Add witness statement';
    add.onclick=()=>run(()=>investigations.createStatement());$('#list-panel .workspace-actions')?.append(add);
@@ -3416,6 +3426,7 @@ boardActions=mountBoardActions({fitConnected:fitConnectedCards,canFitConnected:i
  },bulkAction:claimOnly=>openBulkDialog(claimOnly),host:$('#viewport'),getProject:()=>project,getBoard:()=>activeBoardId,getSelection:()=>({kind:selectedKind,ids:[...selection]}),select,mutate,toast,fitSelection:()=>boardNavigation.fitSelection(),focusSelection:()=>workspaceLayout.enter({selection:true}),openMedia:async id=>{const c=resolvedCard(project,id);const sourceId=entityImageSourceId(c)||c?.sourceId;if(sourceId)await preview(sourceId,{viewer:!!viewerKind(project.sources.find(s=>s.id===sourceId))});},replaceMedia,attachMedia,locateOriginal:async id=>{await persist();const result=await window.desktop.relinkSource(id);if(result){assetCache.delete(id);sourceLibrary.refresh(id);renderAll();}},inspect:tab=>{mediaViewer.hide();workspaceLayout.showRight();renderInspector();$('#inspector [data-dossier-tab='+tab+']')?.click();},duplicate:ids=>mutate(()=>{selection=duplicateCards(project,ids);selectedKind='card';}),remove:(ids,kind)=>kind==='connection'?run(()=>deleteBoardConnections(ids)):mutate(()=>{ids.forEach(id=>removeCard(project,id));selection=[];}),addBendHere:(id,point)=>{const c=project.connections.find(c=>c.id===id);const r=$('#viewport').getBoundingClientRect(),p={x:(point.x-r.left-viewport.x)/viewport.zoom,y:(point.y-r.top-viewport.y)/viewport.zoom};if((c.bends?.length||0)>=20){toast('Connection limit: 20 bends.',true);return;}mutate(()=>{const points=c.bends?.length?[...c.bends]:c.bend?[{...c.bend}]:[];points.push(p);c.bends=points;c.bend={...points[0]};overrideConnection(project,c,'routing','manual');});}});
 researchWorkspaces=mountResearchWorkspaces({
  evidenceHost:$('#list-panel'),relationshipsHost:$('#relationships-panel'),openBulkClaim:openBulkClaimOnBoard,
+ showEvidenceOnBoard:id=>navigateEvidence(id,{focusBoardCard:true}),
  addToWatson:evidenceIds=>addWatsonContext({evidenceIds}),
  getProject:()=>project,getBoard:()=>activeBoardId,thumbnail:entityThumbnail,recordPreview:evidencePreview,
  citationLabel:evidenceCitationLabel,openRecordCitation:openEvidenceCitation,
@@ -3423,6 +3434,7 @@ researchWorkspaces=mountResearchWorkspaces({
  getScope:()=>tagUI.filter.scope,setScope:scope=>{tagUI.filter.scope=scope;renderAll();},
  getSelection:()=>({kind:selectedKind,ids:selection}),
  select:(id,kind)=>{
+  if(kind==='evidence'&&id!==draftEvidenceLocation?.evidenceId)draftEvidenceLocation=null;
   if(kind==='claim'||kind==='evidence')panel=kind==='claim'?'relationships':'list';
   if(kind==='evidence'&&id){mediaViewer.hide();workspaceLayout?.showRight();}
   select(id,kind);renderAll();

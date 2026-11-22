@@ -187,7 +187,7 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
     element('li', 'Claims drafts evidence-backed claims or open hypotheses.'),
   );
   nextSteps.append(paths,
-    element('p', 'Review results opens the full-width Watson Drafts page. Open a draft to read its details and supporting sources, then check its box to select it. Apply selected changes saves the checked items. The others stay queued. View question opens a question you just added.'),
+    element('p', 'You can keep working in the case while Watson drafts. When the draft is ready, Review results opens Watson Drafts from any board in the case. Review the details and supporting sources before applying. Watson flags items affected by a changed source. Click the title of an applied question to open that exact record in Evidence.'),
     element('p', 'For a Needs review draft, choose an exact source passage and Mark ready to add. For an unresolved lead, choose Stage as open question, or use Dismiss draft. Research → Review holds captures and proposals from research jobs.'),
   );
   const briefings = section('Create a briefing', 'Choose Play briefing for a quick walkthrough of an answer. Choose Generate briefing to have the selected model draft slides and separate narration from the question, answer, and cited excerpts.');

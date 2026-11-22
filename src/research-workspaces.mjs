@@ -9,7 +9,7 @@ import {assignTags,createTag,tagKey} from './tags.mjs';
 import {isEntity,entityCategory,newClaim,addClaim,updateClaim,placeClaim,promoteConnector,claimNeighborhood,reportingLevels} from './relationship-claims.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const reviewStates=['Unreviewed','Reported','Documented','Interpretation','Open question'];
-export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,openBulkClaim,assignCategory,manageCategories,addToWatson}){
+export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,showEvidenceOnBoard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,openBulkClaim,assignCategory,manageCategories,addToWatson}){
  let archiveFilter='active',lastFocus='',center='',mode='direct',depth=1,relationshipQuery='',certainty='';
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=e=>{e.stopPropagation();Promise.resolve().then(fn).catch(e=>toast(e.message,true));};return b;};
  const entities=()=>getProject().evidence.filter(isEntity),name=id=>getProject().evidence.find(e=>e.id===id)?.title||'Unknown record';
@@ -30,7 +30,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   input.onchange=()=>change(input.value);
   return input;
  }
- function evidence(host,rows){
+ function evidence(host,rows,reveal){
   const p=getProject();
   syncEvidenceProject(p.id);
   const focused=document.activeElement?.closest('[data-evidence-focus]');
@@ -56,6 +56,8 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   for(const id of checked)if(!visibleIds.has(id))checked.delete(id);
   const active=getSelection();
   const recordId=active.kind==='evidence'?active.ids[0]:null;
+  const outsideFilters=Boolean(reveal&&reveal.evidenceId===recordId&&!visibleIds.has(recordId));
+  const displayed=outsideFilters?[reveal,...visible]:visible;
   if(recordId!==lastRecord||visibleIds.has(recordId))outsideIndex=-1;
   else if(lastVisible.includes(recordId))outsideIndex=lastVisible.indexOf(recordId);
   const next=outsideIndex>=0?visible[Math.min(outsideIndex,visible.length-1)]?.evidenceId:null;
@@ -85,7 +87,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
    searchInput.value=query.value;
    searchInput.dispatchEvent(new Event('input'));
   };
-  const rebuild=()=>evidence(host,rows);
+  const rebuild=()=>evidence(host,rows,reveal);
   const archive=options('Evidence archive filter',[['active','Active evidence'],['archived','Archived evidence'],['all','All evidence']],archiveFilter,value=>{archiveFilter=value;rebuild();});
   archive.id='evidence-archive-filter';
   filters.append(query,
@@ -106,7 +108,11 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
    toggle.setAttribute('aria-pressed',String(quick===key));presets.append(toggle);
   }
   actions.append(heading,filters,presets);
-  if(outsideIndex>=0){
+  if(outsideFilters){
+   const notice=el('p','Opened from Watson. This record is outside the current Evidence filters.','evidence-controls');
+   notice.setAttribute('role','status');
+   actions.append(notice);
+  }else if(outsideIndex>=0){
    const notice=el('div','The selected record is outside this view.','evidence-controls');
    notice.setAttribute('role','status');
    if(next)notice.append(button('Review next result',()=>select(next,'evidence')));
@@ -161,7 +167,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   }
   actions.append(bulk);
   const table=el('div',undefined,'evidence-record-table evidence-'+layout);
-  if(layout==='list'&&visible.length){
+  if(layout==='list'&&displayed.length){
    const header=el('div',undefined,'evidence-list-header');
    for(const label of ['','Record','Status','Citation'])header.append(el('span',label));
    table.append(header);
@@ -179,7 +185,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
     }
    },{root:host,rootMargin:'200px'});
   }
-  for(const record of visible){
+  for(const record of displayed){
    const id=record.evidenceId;
    const row=el('div',undefined,'evidence-workspace-row');
    row.dataset.evidenceRow=id;
@@ -188,6 +194,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
    const checkbox=keyed(el('input'),'check-'+id);
    checkbox.type='checkbox';checkbox.checked=checked.has(id);
    checkbox.setAttribute('aria-label','Select '+record.title);
+   checkbox.disabled=!visibleIds.has(id);
    checkbox.onchange=()=>{if(checkbox.checked)checked.add(id);else checked.delete(id);rebuild();};
    const choose=keyed(button('',()=>select(id,'evidence')),'record-'+id);
    choose.className='evidence-record-button';
@@ -216,7 +223,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
    table.append(row);
   }
   host.replaceChildren(actions);
-  if(visible.length)host.append(table);
+  if(displayed.length)host.append(table);
   else host.append(el('p','No records match these filters.','muted'));
   if(focusKey){
    const replacement=host.querySelector('[data-evidence-focus="'+CSS.escape(focusKey)+'"]');
@@ -317,6 +324,8 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
  }
  const tags=el('section');tags.innerHTML=tagMarkup();panels.details.append(tags);const citations=el('section');citations.innerHTML=citationMarkup(e);panels.sources.append(citations);
  const placements=p.cards.filter(c=>c.evidenceId===id),used=el('section',undefined,'workspace-used');
+ if(e.type==='question'&&!e.attributes?.archived&&placements.length&&showEvidenceOnBoard)
+  panels.details.append(button('Show on board',()=>showEvidenceOnBoard(id)));
  const placementRows=[];
  for(const c of placements){
   const row=el('div',undefined,'evidence-placement');

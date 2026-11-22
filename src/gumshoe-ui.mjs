@@ -10,6 +10,7 @@ import { mountBriefingDownloads } from './watson-briefing-downloads.mjs';
 import { renderWatsonDraftReview } from './watson-draft-review-ui.mjs';
 import { createWatsonDraftsPage, createWatsonDraftQueueRow, setDraftQueueFocus } from './watson-drafts-page.mjs';
 import { resolveWatsonDraft, watsonDraftPassages } from './watson-draft-review.mjs';
+import { investigationChangeMessage, investigationFreshness, snapshotInvestigationInputs } from './watson-investigation-freshness.mjs';
 import { linkPreviewThumbnail } from './source-previews.mjs';
 import { gumshoeRequestLinks, publicLink, savedWebContext, watsonContext, watsonSourceContext } from './gumshoe-context.mjs';
 import { mountResearchProviderSettings } from './research-provider-settings.mjs';
@@ -130,10 +131,56 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   const work = find('[data-gumshoe-work]');
   const composers = new Map();
   const workflowUsage = new Map();
+  const completedDrafts = new Map();
+  const draftAnnouncement = document.querySelector('#gumshoe-draft-announcement');
+  const draftNotice = find('[data-draft-notice]');
+  const draftBackground = find('[data-draft-background]');
+  const cancelBackgroundDraft = find('[data-cancel-background-draft]');
+  const reviewBackgroundDraft = find('[data-review-background-draft]');
+  const cancelButton = find('[data-cancel]');
   let currentTab, draftStatus = '', draftReady = false;
+  let draftNoticeSeen = false, draftJob = null;
   const composerFields = [...form.querySelectorAll('textarea, input:not([type=search]), [name=gumshoe-scope]')];
   const claimTarget = find('[name=gumshoe-claim-target]');
+  const investigationCaseKey = ({project, casePath}) => casePath ? JSON.stringify([project.id, casePath]) : null;
+  function refreshDraftStatus() {
+    const {project} = getContext();
+    const running = active?.mode === 'investigate' && active.caseId === project.id;
+    const ready = !running && draftReady && !draftNoticeSeen && resultContext?.mode === 'investigate' && resultContext.caseId === project.id;
+    const state = running ? 'running' : ready ? 'ready' : '';
+    const board = (running ? active : resultContext)?.boardTitle;
+    const message = state ? (running ? 'Watson is drafting' : 'Draft ready') + (board ? ' · '+board : '') : '';
+    if (state) toggle.dataset.draftState = state;
+    else delete toggle.dataset.draftState;
+    toggle.title = message;
+    if (message) toggle.setAttribute('aria-describedby', draftAnnouncement.id);
+    else toggle.removeAttribute('aria-describedby');
+    if (draftAnnouncement.textContent !== message) draftAnnouncement.textContent = message;
+    draftNotice.hidden = !state || running && currentTab === 'investigation' || ready && currentTab === 'investigation' && !board;
+    find('[data-draft-notice-text]').textContent = running ? message + '. Keep working in this case.'
+      : currentTab === 'investigation' && board ? 'Original board · ' + board : message;
+    reviewBackgroundDraft.hidden = !ready || currentTab === 'investigation';
+    cancelBackgroundDraft.hidden = !running || currentTab === 'investigation';
+    cancelBackgroundDraft.disabled = Boolean(active?.cancelled);
+    const onDraftTab = running && currentTab === 'investigation';
+    draftBackground.hidden = !onDraftTab;
+    form.inert = onDraftTab;
+    panel.toggleAttribute('data-draft-running', onDraftTab);
+    cancelButton.textContent = running ? 'Cancel draft' : 'Cancel';
+    cancelButton.disabled = Boolean(active?.cancelled);
+  }
+  function renderDraftJob() {
+    find('[data-save-as-job]')?.remove();
+    if (!draftJob) return;
+    const save = element('button', 'Save as job');
+    labelWithIcon(save, 'clockAdd');
+    save.type = 'button';
+    save.dataset.saveAsJob = '';
+    save.onclick = () => openJobs(structuredClone(draftJob));
+    find('[data-ready]').after(save);
+  }
   function placeWork() {
+    refreshDraftStatus();
     const owner = active ? active.tab : currentTab;
     work.hidden = !hasComposer(currentTab) || currentTab !== owner;
     if (work.hidden) return;
@@ -511,6 +558,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       context.privateContext, usesFirecrawl()]);
   }
   function refreshContext() {
+    refreshDraftStatus();
     if (panel.hidden) return;
     find('[data-gumshoe-mode=chat]').disabled = Boolean(active || currentConversation()?.archived);
     if (currentTab === 'briefings') library.render();
@@ -1048,6 +1096,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     draftsHost.replaceChildren(review);
     const reviewNotice = element('p', previous?.message || '');
     reviewNotice.hidden = !previous?.message;
+    const originalBoardTitle = context?.boardTitle || getContext().project.boards.find(board => board.id === context?.boardId)?.title;
+    if (originalBoardTitle) page.notice.append(element('p', 'Original board · ' + originalBoardTitle));
     page.notice.append(reviewNotice);
     page.footer.prepend(page.summary);
     page.summary.setAttribute('aria-live', 'polite');
@@ -1055,15 +1105,18 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       for (const item of previous.receipt.applied) {
         const line = element('div', '', 'watson-drafts-receipt');
         const name = element('strong', item.openQuestion ? 'Open question added' : 'Draft applied');
-        const view = element('button', item.openQuestion ? 'View question' : 'View evidence');
+        const view = element('button', item.openQuestion ? item.title : 'View evidence');
         view.type = 'button';
+        if (item.openQuestion) view.setAttribute('aria-label', 'View question · ' + item.title);
         view.onclick = () => {
           try {
             if (!isDraftsOpen() || draftsHost.firstElementChild !== review) throw Error('Open the current draft review to see this item.');
             viewDraftEvidence({ caseId: previous.receipt.caseId, evidenceId: item.evidenceId });
           } catch (failure) { reviewNotice.hidden = false; reviewNotice.textContent = failure.message; }
         };
-        line.append(name, element('span', item.title + ' · Evidence' + (item.boardTitle ? ' · ' + item.boardTitle : '')), view);
+        const location = 'Evidence' + (item.boardTitle ? ' · ' + item.boardTitle : '');
+        if (item.openQuestion) line.append(name, view, element('span', location));
+        else line.append(name, element('span', item.title + ' · ' + location), view);
         page.notice.append(line);
       }
       appendClaimsAction();
@@ -1073,6 +1126,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       return;
     }
     const optionPanel = page.options;
+    const { project: reviewProject, boardId: currentBoardId } = getContext();
+    const freshness = investigationFreshness(reviewProject, context.inputSnapshot, result);
     const checks = [];
     const rows = [];
     let focusedRef;
@@ -1098,8 +1153,11 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     labelWithIcon(applyButton, 'cardsCheck');
     applyButton.setAttribute('aria-describedby', preview.id);
     const destination = element('select', '');
-    destination.append(new Option('Create new board', 'new'), new Option('Add to current board', 'current'));
-    if (previous?.destination) destination.value = previous.destination;
+    const originalBoard = reviewProject.boards.find(board => board.id === context.boardId);
+    const originalDestination = new Option(currentBoardId === context.boardId ? 'Add to current board' : 'Add to original board', 'current');
+    originalDestination.disabled = !originalBoard;
+    destination.append(new Option('Create new board', 'new'), originalDestination);
+    if (previous?.destination && !(previous.destination === 'current' && !originalBoard)) destination.value = previous.destination;
     if (resultContext.autoBoard) {
       const destinationLabel = element('label', 'Destination');
       destinationLabel.append(destination);
@@ -1111,7 +1169,13 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       return { project, boardId };
     };
     const includeNote = result.summary && !result.briefingSaved;
-    const eligible = () => checks.filter(check => !check.disabled).concat(includeNote ? [note] : []);
+    const briefingChange = freshness.briefingChanges()[0];
+    if (briefingChange) {
+      note.disabled = true;
+      note.checked = false;
+      noteLabel.append(element('small', investigationChangeMessage(briefingChange), 'gumshoe-warning'));
+    }
+    const eligible = () => checks.filter(check => !check.disabled).concat(includeNote && !note.disabled ? [note] : []);
     selectAll.onchange = () => {
       for (const check of eligible()) check.checked = selectAll.checked;
       updatePreview();
@@ -1131,7 +1195,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         if (project.cards.some(card => card.boardId === boardId && card.evidenceId === source.evidenceId)) selectedRefs.add(source.id);
       }
       for (const { link, check, dependency } of proposedLinks) {
-        check.disabled = !selectedRefs.has(link.from) || !selectedRefs.has(link.to);
+        check.disabled = Boolean(freshness.linkChanges(link).length) || !selectedRefs.has(link.from) || !selectedRefs.has(link.to);
         dependency.hidden = !check.disabled;
         if (check.disabled) check.checked = false;
       }
@@ -1166,31 +1230,51 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       const row = element('article', '', 'gumshoe-draft');
       const isCurrentDraft = () => enabled() && isDraftsOpen() && draftsHost.firstElementChild === review
         && review.contains(row) && result === current && resultContext === context && result?.drafts[index] === draft
-        && getContext().project.id === context.caseId && getContext().boardId === context.boardId;
+        && getContext().project.id === context.caseId;
       const check = element('input', '');
       check.type = 'checkbox';
       check.value = index;
       check.dataset.draftRef = draft.ref;
       const target = draft.targetEvidenceId && getContext().project.evidence.find(item => item.id === draft.targetEvidenceId);
       const privateConflict = target && result.privateContext && !target.private;
-      check.disabled = !draft.supported || privateConflict;
+      const staleNotice = element('p', '', 'gumshoe-warning');
+      function updateFreshness() {
+        const changes = freshness.draftChanges(draft);
+        staleNotice.hidden = !changes.length;
+        staleNotice.replaceChildren();
+        for (const change of changes) {
+          const line = element('span', investigationChangeMessage(change));
+          if (!change.removed) {
+            const open = element('button', change.kind === 'source' ? 'Review source' : 'Review evidence');
+            open.type = 'button';
+            open.onclick = () => Promise.resolve().then(() => change.kind === 'source'
+              ? openProjectSource(change.id, {}) : openEvidence(change.id))
+              .catch(failure => { reviewNotice.hidden = false; reviewNotice.textContent = failure.message; });
+            line.append(' ', open);
+          }
+          staleNotice.append(line);
+        }
+        return Boolean(changes.length);
+      }
+      const stale = updateFreshness();
+      check.disabled = !draft.supported || privateConflict || stale;
       check.checked = !check.disabled && Boolean(previous?.selected.has(draft.ref));
       check.onchange = updatePreview;
       checks.push(check);
       check.setAttribute('aria-label', draft.title);
       const kind = draft.targetEvidenceId ? 'Timeline correction' : draft.kind === 'event' ? 'New timeline event' : 'New evidence';
       row.append(element('small', kind), element('p', draft.date ? (draft.targetEvidenceId ? (draft.previousDate || 'Date unknown') + ' → ' : '') + draft.date + ' · ' + draft.text : draft.text));
+      row.append(staleNotice);
       const sourcePane = element('div');
       if (privateConflict) row.append(element('p', 'Private context cannot update a public event. Run again with public sources or use a private event.', 'gumshoe-warning'));
-      if (!draft.supported) {
+      if (!draft.supported && !stale) {
         const run = result;
         const context = resultContext;
         const currentProject = () => {
-          const { project, boardId } = getContext();
-          if (!isCurrentDraft() || project.id !== context.caseId || boardId !== context.boardId) {
-            throw Error('Return to the original case and board to review this draft.');
+          if (!isCurrentDraft()) {
+            throw Error('Open this draft in its original case to review it.');
           }
-          return project;
+          return getContext().project;
         };
         const rerender = (message, selectedRef) => {
           const state = reviewState(message);
@@ -1254,7 +1338,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         const update = () => {
           draft.personChoice = selector.value;
           draft.personEvidenceId = selector.value === 'new' ? null : selector.value || null;
-          check.disabled = !draft.supported || privateConflict || !selector.value;
+          check.disabled = !draft.supported || privateConflict || !selector.value || updateFreshness();
           if (check.disabled) check.checked = false;
           role.disabled = Boolean(draft.personEvidenceId);
         };
@@ -1275,7 +1359,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       if (draft.citations.length) renderPassages(sourcePane, draft.citations, result.sources);
       if (!sourcePane.childElementCount) sourcePane.append(element('p', 'No cited passage.'));
       const queued = createWatsonDraftQueueRow({ element, title: draft.title, check,
-        status: check.disabled ? 'Needs review' : draft.humanReview === 'open-question' ? 'Ready to add as open question' : 'Ready to add',
+        status: stale ? 'Changed since drafting' : check.disabled ? 'Needs review' : draft.humanReview === 'open-question' ? 'Ready to add as open question' : 'Ready to add',
         focused: false, onFocus: () => focusDraft(draft.ref) });
       rows.push({ ref: draft.ref, title: draft.title, row, sourcePane, queued });
       page.queue.append(queued);
@@ -1298,7 +1382,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         name.setAttribute('aria-label', 'Connection label');
         row.append(label, name, element('p', link.reason));
         graph.append(row);
-        const dependency = element('small', 'Select both endpoint drafts or place their evidence on this board first.');
+        const change = freshness.linkChanges(link)[0];
+        const dependency = element('small', change ? investigationChangeMessage(change) : 'Select both endpoint drafts or place their evidence on this board first.');
         row.append(dependency);
         proposedLinks.push({ link, check, name, dependency });
       }
@@ -1330,7 +1415,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         const indices = checks.filter(check => check.checked && !check.disabled).map(check => Number(check.value));
         const savedRefs = new Set(indices.map(index => result.drafts[index].ref));
         const newBoard = resultContext.autoBoard && destination.value === 'new';
-        const receipt = apply({ ...resultContext, newBoard }, result, indices, note.checked, proposedLinks.filter(item => item.check.checked).map(({ link, name }) => ({ ...link, label: name.value.trim() || link.label })));
+        const links = proposedLinks.filter(item => item.check.checked).map(({ link, name }) => ({ ...link, label: name.value.trim() || link.label }));
+        const receipt = apply({ ...resultContext, newBoard }, result, indices, note.checked, links);
         if (result.drafts.some(draft => !savedRefs.has(draft.ref))) {
           const state = reviewState('Selected drafts saved. Remaining drafts are available below.');
           result.drafts = result.drafts.filter(draft => !savedRefs.has(draft.ref));
@@ -1512,6 +1598,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     catch (failure) { error(failure.message); return; }
     const signature = contextSignature(selected, urls);
     if (!sources.length && !urls.length) { error(mode === 'claims' ? 'Choose case evidence with readable text or a source link before drafting claims.' : 'Select evidence, paste text, or add a link.'); return; }
+    const inputSnapshot = boardDraft ? snapshotInvestigationInputs(context.project, sources, urls) : null;
     const brief = question.value.trim() || (mode === 'claims' ? 'What claims or alternative hypotheses does this case evidence support?' : boardDraft
       ? 'Build a board from this material. Create distinct cited cards for key people, events, evidence, and open questions, then connect the cards where the sources establish a specific relationship.' : '');
     const previous = history.at(-1);
@@ -1521,6 +1608,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     find('[name=gumshoe-include-previous]').checked = false;
     const draftRun = ['investigate', 'people'].includes(mode);
     if (draftRun) {
+      draftJob = null;
+      draftNoticeSeen = false;
       find('[data-save-as-job]')?.remove();
       result = resultContext = null;
       draftReady = false;
@@ -1528,7 +1617,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     }
     const firecrawl = usesFirecrawl();
     const runProvider = provider.value;
-    const operation = { mode, tab: currentTab, chatId, usage: new Map() };
+    const boardTitle = context.project.boards.find(board => board.id === context.boardId)?.title;
+    const operation = { mode, tab: currentTab, chatId, caseId: context.project.id, boardTitle, usage: new Map() };
     workflowUsage.set(currentTab, operation);
     active = operation;
     panel.classList.add('gumshoe-workflow-running');
@@ -1562,10 +1652,10 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       }
       find('[data-pending]').hidden = true;
       refreshContext();
-      const completedContext = { caseId: context.project.id, boardId: context.boardId, mode, claim: claim ? structuredClone(claim) : null };
+      const completedContext = { caseId: context.project.id, boardId: context.boardId, boardTitle, mode, claim: claim ? structuredClone(claim) : null };
       if (draftRun) {
         result = response;
-        resultContext = boardDraft ? { ...completedContext, autoBoard: true } : completedContext;
+        resultContext = boardDraft ? { ...completedContext, caseKey: investigationCaseKey(context), autoBoard: true, inputSnapshot } : completedContext;
         draftReady = true;
         lastReviewTab = 'investigation';
       }
@@ -1583,17 +1673,13 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       const ready = find('[data-ready]');
       ready.hidden = !['investigate', 'people'].includes(mode);
       if (mode === 'investigate') {
-        const save = element('button', 'Save as job');
-        labelWithIcon(save, 'clockAdd');
-        save.type = 'button';
-        save.setAttribute('data-save-as-job', '');
-        save.onclick = () => openJobs({
+        draftJob = {
           goal: brief, provider: response.provider,
           resources: [...urls.map(value => ({ kind: 'url', title: new URL(value).hostname, value, capture: firecrawl ? 'firecrawl' : 'direct' })),
             ...sources.filter(item => item.evidenceId).map(item => ({ kind: 'evidence', title: item.title, value: item.evidenceId })),
             ...(pastedNotes ? [{ kind: 'text', title: 'Pasted notes', value: pastedNotes }] : [])],
-        });
-        ready.after(save);
+        };
+        renderDraftJob();
       }
       if (draftRun) draftStatus = 'Draft ready to review' + misses;
       if (currentTab === operation.tab) question.value = '';
@@ -1622,7 +1708,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         panel.classList.remove('gumshoe-workflow-running');
         find('[data-cancel]').hidden = true;
         runButtons.forEach(button => button.disabled = false);
-        if (currentTab !== operation.tab || draftRun && draftReady) placeWork();
+        if (currentTab !== operation.tab || draftRun) placeWork();
         refreshContext();
         linkUI.refresh();
       }
@@ -1663,6 +1749,21 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     history = updated.turns;
   }
   function cancelCurrentRun() {
+    if (active?.mode === 'investigate' && !active.cancelled) {
+      const operation = active;
+      operation.cancelled = true;
+      draftStatus = 'Draft cancelled. Review the brief and try again.';
+      setStatus(draftStatus);
+      refreshDraftStatus();
+      void desktop.cancelGumshoe().catch(failure => {
+        if (active !== operation) return;
+        operation.cancelled = false;
+        error(failure.message);
+        draftStatus = status.textContent;
+        refreshDraftStatus();
+      });
+      return;
+    }
     if (active?.mode === 'chat') {
       active.cancelled = true;
       find('[data-pending]').hidden = true;
@@ -1773,6 +1874,15 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     selectConversation(chat.id);
   }
   function reset() {
+    if (draftReady && result && resultContext?.mode === 'investigate' && resultContext.caseKey) {
+      completedDrafts.delete(resultContext.caseKey);
+      completedDrafts.set(resultContext.caseKey, {result, resultContext, draftStatus, draftNoticeSeen, draftJob});
+      if (completedDrafts.size > 3) completedDrafts.delete(completedDrafts.keys().next().value);
+    }
+    const nextCase = getContext();
+    const nextCaseKey = investigationCaseKey(nextCase);
+    const cachedDraft = completedDrafts.get(nextCaseKey);
+    completedDrafts.delete(nextCaseKey);
     draftsHost.replaceChildren();
     soundtrack.stopPreview();
     cancelBriefingRequest();
@@ -1785,8 +1895,13 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     if (settingsDialog.open) settingsDialog.close();
     renderClaims();
     currentTab = undefined;
-    draftReady = false;
-    draftStatus = '';
+    draftReady = Boolean(cachedDraft);
+    draftStatus = cachedDraft?.draftStatus || '';
+    draftNoticeSeen = cachedDraft?.draftNoticeSeen || false;
+    draftJob = cachedDraft?.draftJob || null;
+    result = cachedDraft?.result || null;
+    resultContext = cachedDraft?.resultContext || null;
+    if (cachedDraft) lastReviewTab = 'investigation';
     composers.clear();
     workflowUsage.clear();
     find('[data-run-details]').open = false;
@@ -1796,7 +1911,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     find('[name=gumshoe-urls]').value = '';
     find('[name=gumshoe-notes]').value = '';
     linkCapture.value = 'direct';
-    find('[data-save-as-job]')?.remove();
+    renderDraftJob();
     find('[name=gumshoe-scope]').value = 'selected';
     find('[name=gumshoe-private-context]').checked = false;
     attachedIds = [];
@@ -1811,7 +1926,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     find('[data-log]').hidden = true;
     find('[data-cancel]').hidden = find('[data-progress]').hidden = find('[data-ready]').hidden = true;
     runButtons.forEach(button => button.disabled = false);
-    historyCase = getContext().project.id;
+    historyCase = nextCase.project.id;
     const initial = latestConversation();
     chatId = initial?.id ?? null;
     history = initial?.turns ?? [];
@@ -1899,18 +2014,28 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   };
   find('[data-list-models]').onclick = () => void loadLocalModels();
   find('[data-cancel]').onclick = cancelCurrentRun;
-  find('[data-ready]').onclick = () => {
-    if (!result || getContext().project.id !== resultContext.caseId || getContext().boardId !== resultContext.boardId) {
-      error('Return to the original case and board to review these drafts.');
+  cancelBackgroundDraft.onclick = cancelCurrentRun;
+  function reviewInvestigationDraft() {
+    const {project} = getContext();
+    if (!result || !resultContext || project.id !== resultContext.caseId) {
+      error('Return to the original case to review these drafts.');
+      return;
+    }
+    if (!resultContext.autoBoard && !project.boards.some(board => board.id === resultContext.boardId)) {
+      error('The original board is no longer available.');
       return;
     }
     openDrafts();
     if (!isDraftsOpen()) return;
     if (!draftsHost.firstElementChild) renderReview();
+    draftNoticeSeen = true;
+    refreshDraftStatus();
     hidePanel();
     const heading = draftsHost.querySelector('h1,h2');
     if (heading) { heading.tabIndex = -1; heading.focus(); }
-  };
+  }
+  find('[data-ready]').onclick = reviewInvestigationDraft;
+  reviewBackgroundDraft.onclick = reviewInvestigationDraft;
   panel.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || settingsDialog.open) return;
     const popup = contextPicker.matches(':popover-open') ? contextPicker
