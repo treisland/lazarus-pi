@@ -21,6 +21,14 @@ export function mountWorkspaceCommands({ groups, paletteItems=()=>[], viewMenu, 
   for(const menu of menus.keys())menu.open=false;
   if(helpMenu.matches(':popover-open'))helpMenu.hidePopover();
  }
+ function fitMenu(contents){
+  contents.style.removeProperty('--command-menu-offset');
+  const bounds=contents.getBoundingClientRect();
+  if(!bounds.width)return;
+  const right=document.documentElement.clientWidth-8;
+  const offset=Math.max(8-bounds.left,0)-Math.max(bounds.right-right,0);
+  if(offset)contents.style.setProperty('--command-menu-offset',offset*contents.offsetWidth/bounds.width+'px');
+ }
  function commandButton(command){
   const button=document.createElement('button');
   button.type='button';
@@ -67,9 +75,13 @@ export function mountWorkspaceCommands({ groups, paletteItems=()=>[], viewMenu, 
     for(const other of menus.keys())if(other!==menu)other.open=false;
     if(helpMenu.matches(':popover-open'))helpMenu.hidePopover();
     for(const row of rows)row.update();
+    fitMenu(contents);
    }
   });
  }
+ window.addEventListener('resize',()=>{
+  for(const menu of menus.keys())if(menu.open)fitMenu(menu.lastElementChild);
+ });
  for(const [group,commands] of Object.entries(groups)){
   if(group==='Help'){
    bar.append(helpButton);

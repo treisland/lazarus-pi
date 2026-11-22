@@ -12,7 +12,7 @@ export function projectFilesUI(desktop){
    ['bundle','Import research bundle','Choose a .lpbundle to create a separate editable copy.'],
   ]);
   return which==='folder'?desktop.openFolder():which==='file'?desktop.openProjectFile():which==='bundle'?desktop.importProject():null;
- },share:()=>choice('Download a backup',[
+ },share:()=>choice('Backup & share',[
   ['research','Research bundle · .lpbundle','Open this backup in Lazarus PI on the web or desktop. The bundle can include private case content.'],
   ['audience','Audience story · .html','Share a standalone story with audience-visible cards and approved images.'],
  ],'Download a backup before clearing site data or moving to another browser.'),options};

@@ -4,6 +4,7 @@ import {once} from 'node:events';
 import {createServer} from 'node:http';
 import test from 'node:test';
 import {chromium} from 'playwright';
+import {blankProject} from '../src/core.mjs';
 
 async function listen(t, listener) {
   const server = createServer(listener).listen(0, '127.0.0.1');
@@ -15,6 +16,8 @@ async function listen(t, listener) {
 test('served browser uses desktop provider settings, Watson Chat, Research Search and Jobs', {timeout: 60000}, async t => {
   const providerCalls = [];
   const answer = 'The fixture model answered from the selected board.';
+  const passage = 'Maya Chen checked the east gate at 21:32.';
+  const proposalTitle = 'East gate check';
   const modelServer = await listen(t, async (request, response) => {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
@@ -26,8 +29,14 @@ test('served browser uses desktop provider settings, Watson Chat, Research Searc
       return;
     }
     const question = input.messages.find(message => message.role === 'user').content;
-    const result = question === 'Set the value of ready to true.'
-      ? {ready: true}
+    const system = input.messages.find(message => message.role === 'system').content;
+    const citation = {sourceId: 'S1', quote: passage};
+    const result = question === 'Set the value of ready to true.' ? {ready: true}
+      : question.includes('"source"') ? {items: [{kind: 'person', title: 'Maya Chen', passage, date: null}]}
+      : system.startsWith('Check whether') ? {reviews: [{index: 0, supported: true, reason: 'Verified in gate log.'}]}
+      : system.startsWith('You are the board planner') ? {cards: [{ref: 'D1', type: 'note'}], connections: []}
+      : question.includes('"mode":"investigate"') ? {summary: 'Gate log update.', citations: [citation],
+        drafts: [{kind: 'evidence', title: proposalTitle, text: passage, date: null, targetSourceId: null, citations: [citation]}]}
       : {summary: answer, citations: [], followups: []};
     response.end(JSON.stringify({done_reason: 'stop', message: {content: JSON.stringify(result)}}));
   });
@@ -141,6 +150,7 @@ test('served browser uses desktop provider settings, Watson Chat, Research Searc
 
   await research.getByRole('button', {name: 'Jobs', exact: true}).click();
   await research.getByRole('button', {name: 'New job'}).click();
+  assert(await research.getByLabel('Job name').evaluate(field => document.activeElement === field));
   await research.getByLabel('Job name').fill('Read a supplied note');
   await research.getByLabel('Task type').selectOption('capture');
   await research.getByLabel('Goal').fill('Keep a source record for the timeline.');
@@ -211,5 +221,75 @@ test('served browser uses desktop provider settings, Watson Chat, Research Searc
   });
   await approve.waitFor();
   assert.equal(runs, 1);
+
+  await page.setViewportSize({width: 390, height: 844});
+  await page.locator('#workspace-commands summary').getByText('Research', {exact: true}).click();
+  await page.waitForFunction(() => {
+    const menu = document.querySelector('#workspace-commands details[open] .workspace-command-list');
+    const bounds = menu?.getBoundingClientRect();
+    return bounds && bounds.left >= 0 && bounds.right <= document.documentElement.clientWidth;
+  });
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({width: 1440, height: 900});
+
+  const reviewCase = blankProject('Gate log review');
+  const version = 'a'.repeat(64);
+  const log = {id: 'gate-log', kind: 'url', title: 'Gate log', url: 'https://example.org/gate-log', webCaptures: [
+    {title: 'Gate log', url: 'https://example.org/gate-log', version, capturedAt: '2025-11-21T12:00:00.000Z', text: passage},
+    {title: 'Gate log', url: 'https://example.org/gate-log', version: 'b'.repeat(64), capturedAt: '2025-11-22T12:00:00.000Z', text: 'NEW_VERSION_CANARY ' + passage},
+  ]};
+  reviewCase.sources.push(log);
+  await page.evaluate(() => document.querySelector('[data-file=case-desk]').click());
+  await page.locator('[data-case-action=open]').click();
+  await page.locator('[data-file-choice=file]').click();
+  await page.locator('.project-files-dialog input[type=file]').setInputFiles({name: 'project.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(reviewCase))});
+  await page.locator('#project-title').filter({hasText: reviewCase.title}).waitFor();
+  await page.locator('[data-panel=sources]').click();
+  await page.locator('[data-inspect-source=gate-log]').dblclick();
+  const preview = page.locator('#preview-panel');
+  await preview.getByLabel('Captured version', {exact: true}).selectOption(version);
+  await preview.getByRole('button', {name: 'Extract evidence with Watson', exact: true}).click();
+  const extraction = page.getByRole('dialog', {name: 'Extract evidence with Watson', exact: true});
+  await extraction.getByRole('button', {name: 'Extract evidence', exact: true}).click();
+  await extraction.getByRole('checkbox', {name: 'Select Maya Chen'}).check();
+  await extraction.getByRole('button', {name: 'Add to Evidence'}).click();
+  await extraction.getByRole('status').filter({hasText: /1 added/}).waitFor();
+  await extraction.getByRole('button', {name: 'Close', exact: true}).click();
+  async function readReviewCase() {
+    return page.evaluate(async () => {
+      if (!await window.flushProject()) throw Error('Fixture save failed.');
+      const {openWebCaseStore} = await import('./web-case-store.mjs');
+      const store = await openWebCaseStore();
+      try { return (await store.read((await window.desktop.caseDeskState()).lastId)).project; }
+      finally { store.close(); }
+    });
+  }
+  const extracted = (await readReviewCase()).evidence.find(record => record.title === 'Maya Chen');
+  assert.ok(extracted?.citations.some(item => item.sourceId === log.id && item.captureVersion === version && item.locator === passage));
+  assert(!JSON.stringify(providerCalls.find(call => call.input?.messages.some(message => message.content.includes('"source"')))).includes('NEW_VERSION_CANARY'));
+  await page.keyboard.press('Control+z');
+  assert.equal((await readReviewCase()).evidence.length, 0);
+
+  await page.locator('[data-panel=board]').click();
+  await page.locator('#gumshoe-toggle').click();
+  await panel.locator('[data-open-context-picker]').click();
+  const picker = panel.locator('[data-context-picker]');
+  await picker.getByRole('checkbox', {name: /Gate log/}).check();
+  await picker.getByRole('button', {name: 'Add selected'}).click();
+  await panel.getByRole('tab', {name: 'Investigation', exact: true}).click();
+  await panel.getByRole('button', {name: 'Draft', exact: true}).click();
+  await panel.getByRole('button', {name: 'Review results', exact: true}).click();
+  const review = page.locator('#watson-drafts-panel');
+  await review.getByRole('heading', {name: 'Watson Drafts'}).waitFor();
+  await review.getByRole('button', {name: proposalTitle, exact: true}).click();
+  await review.getByRole('checkbox', {name: proposalTitle, exact: true}).check();
+  assert.equal((await readReviewCase()).evidence.length, 0);
+  await review.getByRole('button', {name: 'Apply selected changes', exact: true}).click();
+  await review.getByText(/Selected drafts saved/).waitFor();
+  const applied = (await readReviewCase()).evidence.find(record => record.title === proposalTitle);
+  assert.ok(applied?.citations.some(item => item.sourceId === log.id && item.locator === passage));
+  await page.keyboard.press('Control+z');
+  assert.equal((await readReviewCase()).evidence.length, 0);
   assert.deepEqual(errors, []);
 });

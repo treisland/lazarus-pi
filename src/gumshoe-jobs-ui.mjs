@@ -903,6 +903,7 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
     else setup.append(settings, sourcePanel, discovery, footer);
     body.append(setup);
     if (searchFirst) { searchForm = setup; query.focus(); }
+    else title.focus();
     setup.onsubmit = event => {
       event.preventDefault();
       try {

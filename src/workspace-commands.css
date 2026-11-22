@@ -8,7 +8,8 @@
 #workspace-commands>details>summary:hover,#workspace-commands>details[open]>summary,#workspace-commands>#help-menu-button:hover{background:var(--accent-soft)}
 #workspace-commands>#workspace-view-menu>summary::after{content:none}
 #workspace-commands>details>.workspace-command-list{
- position:absolute;z-index:50;top:calc(100% + 5px);left:0;right:auto;min-width:250px;
+ position:absolute;z-index:50;top:calc(100% + 5px);left:var(--command-menu-offset,0px);right:auto;
+ width:250px;max-width:calc(100vw - 16px);
  padding:5px;background:var(--surface);border:1px solid var(--border);border-radius:7px;box-shadow:var(--shadow);
 }
 #workspace-commands>details:not([open])>.workspace-command-list{display:none}

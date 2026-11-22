@@ -3973,7 +3973,7 @@ const commandGroups={
   command('Open investigation…',clickCommand('[data-file=open]')),
   command('Recent investigations',clickCommand('[data-file=case-desk]')),
   command('Save project',clickCommand('[data-file=save]'),null,'Ctrl+S'),
- command(webCompanion?'Download a backup…':'Backup & share…',clickCommand('[data-file=export]')),
+ command('Backup & share…',clickCommand('[data-file=export]')),
   command('Import research bundle…',clickCommand('[data-file=import]')),
   command('Settings…',applicationGuide.showSettings)
  ],
@@ -4056,7 +4056,6 @@ if(webCompanion){
  commandGroups.Research.push(command('Set up Watson and Research…',()=>window.open('./web-service-setup.html','_blank','noopener')));
 
  if(!sharedBrowserServices)commandGroups.Help=commandGroups.Help.filter(item=>item.name!=='Watson guide');
- $('[data-file=export]').textContent='Download a backup…';
 }
 workspaceCommands=mountWorkspaceCommands({groups:commandGroups,paletteItems:()=>{
  const boards=new Map(project.boards.map(board=>[board.id,board.title]));
