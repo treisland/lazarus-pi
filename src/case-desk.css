@@ -201,3 +201,8 @@ body.reduced .case-desk *, body.reduced .case-desk *::before, body.reduced .case
 .case-desk-collection-dialog { width: min(420px, 92vw); }
 .case-desk-collection-dialog label { display: grid; gap: .4rem; }
 .case-desk-collection-dialog button + button { margin-inline-start: .5rem; }
+.case-desk-filter-summary{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-block:8px 12px}
+.case-desk-filter-count{color:var(--muted);font-size:12px;margin:0}
+.case-desk-draft-filter-summary{flex-basis:100%}
+.case-desk-draft-filter-summary:empty{display:none}
+#case-desk-filters label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}

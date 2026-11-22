@@ -1,3 +1,4 @@
+import {createFilterPopover,filterResultText,renderFilterChips} from './workspace-filters.mjs';
 const NS='http://www.w3.org/2000/svg';
 const node=(tag,text,className)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=String(text);if(className)el.className=className;return el;};
 const paths={folder:'M3 6h6l2 2h10v12H3z',plus:'M12 5v14M5 12h14',arrow:'M5 12h14m-6-6 6 6-6 6',pin:'m8 3 8 0-1 7 3 4H6l3-4zM12 14v7',search:'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14m5-2 6 6',close:'m6 6 12 12M6 18 18 6',shield:'m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6z',recover:'M4 11a8 8 0 1 1 2 7M4 4v7h7'};
@@ -28,7 +29,22 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
  const collectionFilter=node('select',undefined,'case-desk-collection-filter');
  collectionFilter.setAttribute('aria-label','Investigation collection');
  collectionFilter.onchange=()=>renderRecents();
- recentHeading.append(collectionFilter);
+ const recentFilters=createFilterPopover('case-desk-filters',{title:'Investigation filters'});
+ recentFilters.trigger.classList.add('case-desk-button','compact');
+ const collectionLabel=node('label','Collection');collectionLabel.append(collectionFilter);
+ const pinnedOnly=node('input'),pinnedLabel=node('label','Pinned only');pinnedOnly.type='checkbox';pinnedLabel.prepend(pinnedOnly);
+ const availability=node('select'),availabilityLabel=node('label','Location');
+ availability.setAttribute('aria-label','Investigation location status');
+ availability.append(new Option('Any location',''),new Option('Available','available'),new Option('Folder unavailable','missing'));
+ availabilityLabel.append(availability);
+ pinnedOnly.onchange=availability.onchange=()=>renderRecents();
+ recentFilters.body.append(collectionLabel,pinnedLabel,availabilityLabel);
+ recentHeading.append(recentFilters.trigger,recentFilters.panel);
+ const recentFilterSummary=node('div',undefined,'case-desk-filter-summary'),recentChips=node('div'),recentCount=node('p','','case-desk-filter-count');
+ recentCount.setAttribute('role','status');recentFilterSummary.append(recentChips,recentCount);
+ function clearRecentFilters(){
+  query=search.value='';collectionFilter.value='';pinnedOnly.checked=false;availability.value='';renderRecents();
+ }
  const collectionNames=()=>[...new Set((state.recents||[]).map(entry=>entry.collection).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
  function changeCollection(entry){
   const dialog=node('dialog',undefined,'case-desk-collection-dialog');
@@ -51,7 +67,7 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
   dialog.onclose=()=>dialog.remove();
   document.body.append(dialog);dialog.showModal();input.select();
  }
- const recentGrid=node('div',undefined,'case-desk-recent-grid');recentSection.append(recentHeading,recentGrid);
+ const recentGrid=node('div',undefined,'case-desk-recent-grid');recentSection.append(recentHeading,recentFilterSummary,recentGrid);
  const dropzone=node('section',undefined,'case-desk-dropzone');dropzone.setAttribute('aria-label','Open a dropped project or research bundle');const dropCopy=node('div');dropCopy.append(node('strong','Bring your research to the desk'),node('p','Drop a project folder, project.json file or .lpbundle research bundle here, or choose a file.'));
  const fileInput=node('input');fileInput.type='file';fileInput.accept='.json,.lpbundle';fileInput.hidden=true;fileInput.setAttribute('aria-label','Choose a Lazarus PI project file or bundle');dropzone.append(glyph('folder'),dropCopy);
  const footer=node('footer',undefined,'case-desk-footer'),privacy=node('span',undefined,'case-desk-privacy');privacy.append(glyph('shield'),node('span','Local files. Your research stays with you.'));
@@ -63,7 +79,7 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
  main.append(header,status,hero,recentSection,recovery,dropzone,footer);host.replaceChildren(banner,main,fileInput);
 
  function setMessage(text='',error=false){message=String(text||'');messageError=!!error;status.textContent=message;status.hidden=!message;status.classList.toggle('error',messageError);status.setAttribute('role',messageError?'alert':'status');}
- function setBusy(value){busy=value;host.setAttribute('aria-busy',String(value));for(const el of host.querySelectorAll('button,input'))el.disabled=value;}
+ function setBusy(value){busy=value;host.setAttribute('aria-busy',String(value));for(const el of host.querySelectorAll('button,input,select'))el.disabled=value||el===collectionFilter&&!collectionNames().length;}
  function button(label,action,payload,style='case-desk-button',symbol){const b=node('button',undefined,style);b.type='button';b.dataset.caseAction=action;if(action==='sample')b.setAttribute('aria-label','Explore sample case');b.dataset.focusKey=action+':'+(payload?.id||'');if(symbol)b.append(glyph(symbol));b.append(node('span',label));b.addEventListener('click',()=>dispatch(action,payload));return b;}
  async function dispatch(action,payload){
   if(busy)return;const focusKey=document.activeElement?.dataset.focusKey;setBusy(true);
@@ -91,9 +107,21 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
   collectionFilter.replaceChildren(new Option('All investigations',''),...names.map(name=>new Option(name,name)));
   if(names.includes(selectedCollection))collectionFilter.value=selectedCollection;
   collectionFilter.disabled=busy||!names.length;
-  const recents=(state.recents||[]).filter(r=>query?
-    [r.title,r.path,r.collection].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase()):
-    !collectionFilter.value||r.collection===collectionFilter.value).slice().sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||String(b.lastOpenedAt||'').localeCompare(String(a.lastOpenedAt||'')));
+  const all=state.recents||[],needle=query.trim().toLocaleLowerCase();
+  const recents=all.filter(entry=>
+    (!needle||[entry.title,entry.path,entry.collection].join(' ').toLocaleLowerCase().includes(needle))&&
+    (!collectionFilter.value||entry.collection===collectionFilter.value)&&
+    (!pinnedOnly.checked||entry.pinned)&&
+    (!availability.value||(entry.available===false?'missing':'available')===availability.value)
+  ).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||String(b.lastOpenedAt||'').localeCompare(String(a.lastOpenedAt||'')));
+  const entries=[];
+  if(needle)entries.push({label:'Search · '+query.trim(),remove:()=>{query=search.value='';renderRecents();}});
+  if(collectionFilter.value)entries.push({label:'Collection · '+collectionFilter.value,remove:()=>{collectionFilter.value='';renderRecents();}});
+  if(pinnedOnly.checked)entries.push({label:'Pinned only',remove:()=>{pinnedOnly.checked=false;renderRecents();}});
+  if(availability.value)entries.push({label:availability.selectedOptions[0].text,remove:()=>{availability.value='';renderRecents();}});
+  recentFilters.setCount(entries.length);
+  renderFilterChips(recentChips,entries,{clear:clearRecentFilters,focusFallback:recentFilters.trigger});
+  recentCount.textContent=filterResultText(recents.length,all.length,'investigation');
   let group=null;for(const entry of recents){const next=entry.pinned?'Pinned investigations':'Recent investigations';if(group!==next){group=next;recentGrid.append(node('h3',next,'case-desk-pinned-heading'));}
    const card=node('article',undefined,'case-desk-recent'+(entry.available===false?' unavailable':''));card.dataset.caseRecent=entry.id;
    const open=button('',entry.available===false?'locate':'resume',{id:entry.id},'case-desk-recent-open');open.setAttribute('aria-label',(entry.available===false?'Locate ':'Resume ')+(entry.title||'Untitled investigation'));open.append(thumbnail(entry.customCover?entry.thumbnail:null,entry.title||'Untitled investigation','case-desk-thumbnail',entry.customCover),node('h3',entry.title||'Untitled investigation'));
@@ -108,13 +136,34 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
    tools.append(pin,move,remove);card.append(open,location,meta,tools);
    if(entry.available===false)card.append(button('Locate folder…','locate',{id:entry.id},'case-desk-locate','folder'));recentGrid.append(card);
   }
-  if(!recents.length&&query)recentGrid.append(node('p','No investigations match “'+query+'”.','case-desk-no-results'));
+  if(!recents.length&&entries.length){
+   const empty=node('div',undefined,'case-desk-no-results');
+   empty.append(node('p','No investigations match these filters.'),shortcut('Clear filters',()=>{clearRecentFilters();search.focus();}));
+   recentGrid.append(empty);
+  }
   recentSection.hidden=!(state.recents||[]).length;
  }
  function draftRow(draft,{manager=false,selected=null,onSelected=null}={}){const row=node('div',undefined,'case-desk-draft');row.dataset.draftId=draft.id;const active=getCurrent()?.path===draft.path;if(manager){const check=node('input');check.type='checkbox';check.checked=selected.has(draft.id);check.disabled=active;check.setAttribute('aria-label','Select '+draft.title);check.onchange=()=>onSelected(draft.id,check.checked);row.append(check);if(draft.customCover&&safePNG(draft.thumbnail)&&localStorage.getItem('th-case-cover-images')!=='off'){const img=node('img');img.src=draft.thumbnail;img.alt='Preview for '+draft.title;img.className='draft-preview';row.append(img);}}const details=node('div');details.append(node('strong',draft.title||'Untitled draft'),node('small',(Number.isFinite(draft.cards)?draft.cards+' cards · ':'')+'Updated '+(manager?new Date(draft.updatedAt).toLocaleString():dateLabel(draft.updatedAt))+(draft.recoveryAvailable?' · Recovery copy available':' · Saved locally')+(active?' · Active investigation':'')));if(manager){const location=node('details');location.append(node('summary','Storage location'),node('small',draft.path));details.append(location);}row.append(details,button(draft.recoveryAvailable?'Restore & review':'Continue','recover-draft',{id:draft.id},'case-desk-button compact','arrow'));if(manager)row.append(button('Save to folder…','save-draft',{id:draft.id},'case-desk-button compact'));return row;}
  function renderDraftSummary(){recovery.replaceChildren();const drafts=state.drafts||[],count=drafts.filter(d=>d.recoveryAvailable).length;recovery.classList.toggle('has-recovery',count>0);recovery.hidden=!drafts.length;if(!drafts.length)return;const heading=node('div',undefined,'case-desk-drafts-summary'),copy=node('div');copy.append(node('h2','Local drafts · '+drafts.length),node('p','Safely stored by Lazarus PI. Choose a permanent folder when ready.'+(count?' '+count+' recovery '+(count===1?'copy needs':'copies need')+' review.':'')));const manage=node('button','Manage drafts…','case-desk-button');manage.type='button';manage.dataset.manageDrafts='';manage.onclick=async()=>{await refresh();showDraftManager();};heading.append(copy,manage);const list=node('div',undefined,'case-desk-draft-list');for(const draft of drafts.slice(0,3))list.append(draftRow(draft));recovery.append(heading,list);if(drafts.length>3)recovery.append(node('p','Showing 3 of '+drafts.length+' local drafts. Manage drafts to search, save or discard.'));
  }
- function showDraftManager(){document.querySelector('#case-desk-draft-manager')?.remove();const dialog=node('dialog');dialog.id='case-desk-draft-manager';dialog.className='case-desk-draft-manager';dialog.setAttribute('aria-label','Manage local drafts');const heading=node('h2','Local drafts & recovery'),intro=node('p','Local drafts are ordinary saved work inside Lazarus PI. Recovery copies are identified separately. Saved investigations outside this list are unaffected.'),tools=node('div',undefined,'draft-manager-tools'),find=node('input'),sort=node('select'),filter=node('select'),selection=new Set(),list=node('div'),status=node('p'),discard=node('button','Discard selected (0)'),previous=node('button','Previous'),next=node('button','Next'),all=node('button','Select this page'),done=node('button','Done'),reload=node('button','Refresh drafts');let page=0;find.type='search';find.placeholder='Search drafts…';find.setAttribute('aria-label','Search local drafts');sort.setAttribute('aria-label','Sort local drafts');for(const [value,label]of [['updated','Recently updated'],['name','Name']]){const o=node('option',label);o.value=value;sort.append(o);}filter.setAttribute('aria-label','Draft type');for(const [value,label]of [['all','All local drafts'],['recovery','Recovery available']]){const o=node('option',label);o.value=value;filter.append(o);}status.setAttribute('role','status');tools.append(find,sort,filter);dialog.append(heading,intro,tools,status,list,all,discard,previous,next,reload,done);let currentRows=[];function render(){list.replaceChildren();const rows=(state.drafts||[]).filter(d=>(filter.value!=='recovery'||d.recoveryAvailable)&&d.title.toLowerCase().includes(find.value.toLowerCase())).sort((a,b)=>sort.value==='name'?a.title.localeCompare(b.title):b.updatedAt.localeCompare(a.updatedAt));page=Math.max(0,Math.min(page,Math.ceil(rows.length/20)-1));currentRows=rows.slice(page*20,page*20+20);for(const draft of currentRows)list.append(draftRow(draft,{manager:true,selected:selection,onSelected:(id,checked)=>{checked?selection.add(id):selection.delete(id);render();}}));status.textContent=rows.length+' drafts · Page '+(page+1)+' of '+Math.max(1,Math.ceil(rows.length/20))+' · '+selection.size+' selected';discard.textContent='Discard selected ('+selection.size+')';discard.disabled=!selection.size||selection.size>100;previous.disabled=page===0;next.disabled=(page+1)*20>=rows.length;}
+ function showDraftManager(){document.querySelector('#case-desk-draft-manager')?.remove();const dialog=node('dialog');dialog.id='case-desk-draft-manager';dialog.className='case-desk-draft-manager';dialog.setAttribute('aria-label','Manage local drafts');const heading=node('h2','Local drafts & recovery'),intro=node('p','Local drafts are ordinary saved work inside Lazarus PI. Recovery copies are identified separately. Saved investigations outside this list are unaffected.'),tools=node('div',undefined,'draft-manager-tools'),find=node('input'),sort=node('select'),filter=node('select'),selection=new Set(),list=node('div'),status=node('p'),discard=node('button','Discard selected (0)'),previous=node('button','Previous'),next=node('button','Next'),all=node('button','Select this page'),done=node('button','Done'),reload=node('button','Refresh drafts');let page=0;find.type='search';find.placeholder='Search drafts…';find.setAttribute('aria-label','Search local drafts');sort.setAttribute('aria-label','Sort local drafts');for(const [value,label]of [['updated','Recently updated'],['name','Name']]){const o=node('option',label);o.value=value;sort.append(o);}filter.setAttribute('aria-label','Draft type');for(const [value,label]of [['all','All local drafts'],['recovery','Recovery available']]){const o=node('option',label);o.value=value;filter.append(o);}status.setAttribute('role','status');
+ const draftFilters=createFilterPopover('case-desk-draft-filters',{title:'Draft filters'});
+ draftFilters.trigger.classList.add('case-desk-button','compact');
+ for(const [name,field] of [['Draft type',filter],['Sort',sort]]){const label=node('label',name);label.append(field);draftFilters.body.append(label);}
+ const draftChips=node('div',undefined,'case-desk-draft-filter-summary');
+ tools.append(find,draftFilters.trigger,draftFilters.panel,draftChips);dialog.append(heading,intro,tools,status,list,all,discard,previous,next,reload,done);let currentRows=[];
+ function clearDraftFilters(){find.value='';filter.value='all';page=0;render();}
+ function render(){
+  const all=state.drafts||[],query=find.value.trim().toLowerCase();
+  const rows=all.filter(draft=>(filter.value!=='recovery'||draft.recoveryAvailable)&&draft.title.toLowerCase().includes(query))
+   .sort((a,b)=>sort.value==='name'?a.title.localeCompare(b.title):b.updatedAt.localeCompare(a.updatedAt));
+  const entries=[];
+  if(query)entries.push({label:'Search · '+find.value.trim(),remove:()=>{find.value='';page=0;render();}});
+  if(filter.value!=='all')entries.push({label:'Recovery available',remove:()=>{filter.value='all';page=0;render();}});
+  draftFilters.setCount(entries.length);renderFilterChips(draftChips,entries,{clear:clearDraftFilters,focusFallback:draftFilters.trigger});
+  list.replaceChildren();
+  if(!rows.length&&entries.length)list.append(node('p','No drafts match these filters.'),shortcut('Clear filters',()=>{clearDraftFilters();find.focus();}));
+  page=Math.max(0,Math.min(page,Math.ceil(rows.length/20)-1));currentRows=rows.slice(page*20,page*20+20);for(const draft of currentRows)list.append(draftRow(draft,{manager:true,selected:selection,onSelected:(id,checked)=>{checked?selection.add(id):selection.delete(id);render();}}));status.textContent=filterResultText(rows.length,all.length,'draft')+' · Page '+(page+1)+' of '+Math.max(1,Math.ceil(rows.length/20))+' · '+selection.size+' selected';discard.textContent='Discard selected ('+selection.size+')';discard.disabled=!selection.size||selection.size>100;previous.disabled=page===0;next.disabled=(page+1)*20>=rows.length;}
  find.oninput=()=>{page=0;render();};sort.onchange=filter.onchange=()=>{page=0;render();};all.onclick=()=>{for(const d of currentRows)if(getCurrent()?.path!==d.path&&selection.size<100)selection.add(d.id);render();};discard.dataset.discardDrafts='';discard.onclick=async()=>{discard.disabled=true;try{const result=await desktop.discardDrafts([...selection]);await refresh();for(const id of result.discarded)selection.delete(id);render();if(result.failed.length)status.textContent=result.failed.map(f=>f.error).join(' ');else if(result.discarded.length)status.textContent='Moved '+result.discarded.length+' drafts to Recycle Bin.';}catch(e){status.textContent=e.message;discard.disabled=false;}};previous.onclick=()=>{page--;render();};next.onclick=()=>{page++;render();};reload.onclick=async()=>{reload.disabled=true;try{await refresh();render();}finally{reload.disabled=false;}};done.onclick=()=>dialog.remove();dialog.addEventListener('cancel',()=>dialog.remove());list.addEventListener('click',e=>{if(e.target.closest('[data-case-action]'))dialog.remove();});document.body.append(dialog);dialog.showModal();find.focus();render();}
  function render(){
   const focused=host.contains(document.activeElement)?document.activeElement?.dataset.focusKey:null;
@@ -138,8 +187,8 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
  }
  async function refresh(text){const token=++refreshToken;try{const next=await desktop.caseDeskState();if(token!==refreshToken)return;state=next||{recents:[],drafts:[]};if(text!==undefined)setMessage(text);else if(state.message)setMessage(state.message,true);render();return state;}catch(error){if(token===refreshToken)setMessage(error.message||'Case Desk could not load your recent investigations.',true);}}
  async function show(next,text){visible=true;host.hidden=false;document.body.classList.add('case-desk-open');if(next){state=next;setMessage(text??next.message??'',!!(text||next.message));render();}else{render();await refresh(text);}if(!visible)return;const preferred=host.querySelector('[data-case-action=resume]')||host.querySelector('[data-case-action=new]');preferred?.focus();}
- function hide(){visible=false;refreshToken++;host.hidden=true;document.body.classList.remove('case-desk-open');}
- search.addEventListener('input',()=>{query=search.value;renderRecents();});
+ function hide(){visible=false;refreshToken++;if(recentFilters.panel.matches(':popover-open'))recentFilters.panel.hidePopover();host.hidden=true;document.body.classList.remove('case-desk-open');}
+ search.addEventListener('input',event=>{if(event.isComposing)return;query=search.value;renderRecents();});
  async function setReopenLast(value){
   await desktop.caseDeskPreference(value);
   state.reopenLast=value;
@@ -152,6 +201,6 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
  dropzone.addEventListener('dragover',e=>{if(!e.dataTransfer?.types?.includes('Files'))return;e.preventDefault();e.dataTransfer.dropEffect=busy?'none':'copy';});
  dropzone.addEventListener('dragleave',e=>{e.preventDefault();if(--dragDepth<=0){dragDepth=0;dropzone.classList.remove('drag-over');}});
  dropzone.addEventListener('drop',e=>{e.preventDefault();dragDepth=0;dropzone.classList.remove('drag-over');const files=e.dataTransfer?.files;if(files?.length>1){setMessage('Open one project folder, project.json file or .lpbundle bundle at a time.',true);return;}const file=files?.[0];if(!file){setMessage('Drop a local project folder, project.json file or .lpbundle bundle. Website links cannot open a project.',true);return;}dispatch('drop',{file});});
- document.addEventListener('keydown',e=>{if(!visible||host.hidden||document.querySelector('dialog[open]'))return;e.stopPropagation();if((e.ctrlKey||e.metaKey)&&['n','o','s'].includes(e.key.toLowerCase())){e.preventDefault();if(e.key.toLowerCase()==='n')dispatch('new');else if(e.key.toLowerCase()==='o')dispatch('open');else setMessage('Return to an investigation to save changes.');}if(e.key==='Escape'){e.preventDefault();if(query){query='';search.value='';renderRecents();search.focus();}else if(getCurrent()?.title)dispatch('current');}},true);
+ document.addEventListener('keydown',e=>{if(!visible||host.hidden||document.querySelector('dialog[open]'))return;if(e.key==='Escape'&&recentFilters.panel.matches(':popover-open'))return;e.stopPropagation();if((e.ctrlKey||e.metaKey)&&['n','o','s'].includes(e.key.toLowerCase())){e.preventDefault();if(e.key.toLowerCase()==='n')dispatch('new');else if(e.key.toLowerCase()==='o')dispatch('open');else setMessage('Return to an investigation to save changes.');}if(e.key==='Escape'){e.preventDefault();if(query){query='';search.value='';renderRecents();search.focus();}else if(getCurrent()?.title)dispatch('current');}},true);
  return {show,hide,refresh,setMessage,setReopenLast,get reopenLast(){return !!state.reopenLast;},setHideCovers(value){hideCovers.checked=value;hideCovers.onchange();}};
 }

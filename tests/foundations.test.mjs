@@ -172,15 +172,17 @@ try{
  await page.locator('#board-select').selectOption(comparisonBoard);
  await (await boardControl(page,'#reuse-evidence','navigation')).click();
  assert.equal(await tray.getByLabel('Preview size').inputValue(),'large');
+ await tray.getByRole('button',{name:'Filters',exact:true}).click();
  await tray.getByLabel('Not on this board').check();
  await tray.getByLabel('Evidence type').selectOption('image');
+ await tray.getByLabel('Evidence type').press('Escape');
  await search.fill(image.title);
  await tile.getByRole('button',{name:/Add to board/}).press('Enter');
  await tile.waitFor({state:'detached'});
  const buttonPlaced=await save();
  assert.equal(buttonPlaced.cards.at(-1).boardId,comparisonBoard);
  assert.equal(buttonPlaced.cards.at(-1).evidenceId,image.id);
- await tray.getByLabel('Not on this board').uncheck();
+ await tray.getByRole('button',{name:'Remove filter Not on this board',exact:true}).click();
  await tile.getByRole('button',{name:/Show on board/}).press('Enter');
  assert(await page.locator('[data-card="'+buttonPlaced.cards.at(-1).id+'"]').evaluate(node=>node.classList.contains('selected')));
  await tray.getByRole('button',{name:'Collapse'}).click();

@@ -1,3 +1,4 @@
+import {createFilterPopover,filterResultText,renderFilterChips} from './workspace-filters.mjs';
 import {publicLink} from './gumshoe-context.mjs';
 import {mountSourceCapture} from "./source-capture-ui.mjs";
 import {evidenceTags} from './tags.mjs';
@@ -11,10 +12,10 @@ export function sourceUse(project,id){return project.evidence.filter(e=>e.source
 export function sourceTitle(source){if(!/^https?:\/\//i.test(source.title))return source.title;try{const u=new URL(source.url||source.title);return /(^|\.)youtu(?:be\.com|\.be)$/.test(u.hostname)?'YouTube video':decodeURIComponent(u.pathname.split('/').filter(Boolean).at(-1)||u.hostname).replace(/[-_]/g,' ');}catch{return source.title;}}
 export function sourceMetadata(source){if(source.kind==='image'&&source.fileName)return source.fileName;if(source.url){try{return new URL(source.url).hostname;}catch{return source.url;}}return source.fileName||source.author||source.title;}
 export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,onSelect,onPreview,onAdd,onAsk,onAddToWatson,onRelink,onOpen,onBatch,onReview,saveCapture,previews,desktop,
- renderRecordFilters,matchRecordFields=()=>true}){
+ renderRecordFilters,clearSharedFilters,matchRecordFields=()=>true}){
  let query='',tab='sources',type='all',missing=false,unused=false,caseTag='',sort='newest',view=localStorage.getItem('th-source-view')||'grid',epoch=0,frame=null,observer=null,scan=false;const info=new Map(),versions=new Map();
  let assessmentType='',assessmentRating='';
- const toolbar=el('div',undefined,'source-library-toolbar'),count=el('p','','muted'),add=el('details',undefined,'source-add-menu'),summary=el('summary','＋ Add source'),actions=el('div',undefined,'source-add-actions');add.append(summary,actions);for(const [id,label]of [['import-source','Import file'],['link-source','Link local file'],['record-audio','Record audio'],['add-source','Add reference / link']]){const button=el('button',label);button.type='button';if(id==='record-audio')button.dataset.recordAudio='';else button.id=id;button.addEventListener('click',()=>add.open=false);actions.append(button);}toolbar.append(count,add);
+ const toolbar=el('div',undefined,'source-library-toolbar'),add=el('details',undefined,'source-add-menu'),summary=el('summary','＋ Add source'),actions=el('div',undefined,'source-add-actions');add.append(summary,actions);for(const [id,label]of [['import-source','Import file'],['link-source','Link local file'],['record-audio','Record audio'],['add-source','Add reference / link']]){const button=el('button',label);button.type='button';if(id==='record-audio')button.dataset.recordAudio='';else button.id=id;button.addEventListener('click',()=>add.open=false);actions.append(button);}toolbar.append(add);
  const tabs=el('nav',undefined,'source-library-tabs');tabs.setAttribute('aria-label','Source views');
  const tabNames={sources:'Sources',assets:'Assets',intake:'Intake'};
  const tabButtons=Object.fromEntries(Object.entries(tabNames).map(([value,label])=>{
@@ -48,13 +49,17 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
  toolbar.append(addContext);
  const controls=el('div',undefined,'source-library-controls'),search=el('input'),sorting=el('select'),gridButton=el('button','Grid'),listButton=el('button','List');search.type='search';search.id='source-search';search.placeholder='Search sources…';search.setAttribute('aria-label','Search sources');sorting.setAttribute('aria-label','Sort sources');for(const [value,label]of [['newest','Recently added'],['title','Title'],['date','Publication date'],['used','Most used']]){const option=el('option',label);option.value=value;sorting.append(option);}controls.append(search,sorting,gridButton,listButton);
  sorting.append(new Option('Highest reliability','reliability'));
+ const filterMenu=createFilterPopover('source-filters',{title:'Source filters'});
+ controls.append(filterMenu.trigger,filterMenu.panel);
+ const filterSummary=el('div',undefined,'source-filter-summary'),chips=el('div'),resultCount=el('p','','source-filter-count');
+ resultCount.setAttribute('role','status');filterSummary.append(chips,resultCount);
  const filters=el('div',undefined,'source-library-filters'),types={all:'All',image:'Images',video:'Video',audio:'Audio',document:'Documents',link:'Links'},typeButtons={};for(const [value,label]of Object.entries(types)){const button=el('button',label);button.type='button';button.dataset.sourceFilter=value;button.onclick=()=>{type=value;paint();};filters.append(button);typeButtons[value]=button;}
- const unusedLabel=el('label','Not on a board'),unusedCheck=el('input'),missingLabel=el('label','Missing files'),missingCheck=el('input');unusedCheck.type=missingCheck.type='checkbox';unusedLabel.prepend(unusedCheck);missingLabel.prepend(missingCheck);filters.append(unusedLabel,missingLabel);
+ const unusedLabel=el('label','Not on a board'),unusedCheck=el('input'),missingLabel=el('label','Missing files'),missingCheck=el('input');unusedCheck.type=missingCheck.type='checkbox';unusedLabel.prepend(unusedCheck);missingLabel.prepend(missingCheck);filterMenu.body.append(unusedLabel,missingLabel);
  const tagFilter=el('select'),tagLabel=el('label','Case tag');
  tagFilter.setAttribute('aria-label','Filter sources by case tag');
  tagFilter.onchange=()=>{caseTag=tagFilter.value;paint();};
  tagLabel.append(tagFilter);
- filters.append(tagLabel);
+ filterMenu.body.append(tagLabel);
  const assessmentFilters=el('div',undefined,'source-assessment-filters');
  const typeFilter=el('select'),typeLabel=el('label','Source type');
  typeFilter.setAttribute('aria-label','Filter sources by source type');
@@ -69,10 +74,10 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
  ratingFilter.onchange=()=>{assessmentRating=ratingFilter.value;paint();};
  ratingLabel.append(ratingFilter);
  assessmentFilters.append(typeLabel,ratingLabel);
- filters.append(assessmentFilters);
+ filterMenu.body.append(assessmentFilters);
  const recordFilters=el('div',undefined,'source-record-filters');
- filters.append(recordFilters);
- const status=el('p','','muted');status.setAttribute('role','status');const grid=el('div',undefined,'source-grid'),drop=el('div','Drop files or links here to add sources','source-library-drop');drop.tabIndex=0;host.replaceChildren(tabs,toolbar,controls,filters,status,grid,drop);host.classList.add('source-library');host.tabIndex=0;
+ filterMenu.body.append(recordFilters);
+ const status=el('p','','muted');status.setAttribute('role','status');const grid=el('div',undefined,'source-grid'),drop=el('div','Drop files or links here to add sources','source-library-drop');drop.tabIndex=0;host.replaceChildren(tabs,toolbar,controls,filters,filterSummary,status,grid,drop);host.classList.add('source-library');host.tabIndex=0;
  const fetchAll=el('button','Fetch all');
  fetchAll.type='button';
  fetchAll.title='Fetch or refresh all saved web links';
@@ -107,9 +112,9 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
  function paint(){
   updateContextAction();updateFetchAll();const p=getProject(),available=sources(),
    all=available.filter(source=>tab==='assets'?source.asset||source.linked:tab==='intake'?source.needsIntake:true),
-   selected=getSelected(),needle=(query+' '+getGlobalSearch()).trim().toLowerCase(),usage=new Map(all.map(s=>[s.id,sourceUse(p,s.id)]));for(const [value,button] of Object.entries(tabButtons))button.setAttribute('aria-pressed',String(value===tab));
+   selected=getSelected(),terms=[query,getGlobalSearch()].map(term=>term.trim().toLowerCase()).filter(Boolean),usage=new Map(all.map(s=>[s.id,sourceUse(p,s.id)]));for(const [value,button] of Object.entries(tabButtons))button.setAttribute('aria-pressed',String(value===tab));
  tabButtons.intake.textContent='Intake ('+available.filter(source=>source.needsIntake).length+')';
- count.textContent=all.length+(tab==='assets'?' assets':' sources')+ ' · '+all.filter(s=>usage.get(s.id).length).length+' used by evidence';for(const [value,button]of Object.entries(typeButtons)){button.textContent=types[value]+' '+all.filter(s=>value==='all'||sourceCategory(s)===value).length;button.setAttribute('aria-pressed',String(type===value));}gridButton.setAttribute('aria-pressed',String(view==='grid'));listButton.setAttribute('aria-pressed',String(view==='list'));grid.classList.toggle('source-list-view',view==='list');observer?.disconnect();grid.replaceChildren();capture.beginPaint();
+ for(const [value,button]of Object.entries(typeButtons))button.setAttribute('aria-pressed',String(type===value));gridButton.setAttribute('aria-pressed',String(view==='grid'));listButton.setAttribute('aria-pressed',String(view==='list'));grid.classList.toggle('source-list-view',view==='list');observer?.disconnect();grid.replaceChildren();capture.beginPaint();
   const tagIds=new Set(available.flatMap(source=>source.tagIds||[]));
   const tags=(p.tags||[]).filter(tag=>tagIds.has(tag.id));
   if(!tags.some(tag=>tag.id===caseTag))caseTag='';
@@ -122,10 +127,36 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
    recordFilters.replaceChildren(extraFilters);
    if(focusLabel)recordFilters.querySelector('[aria-label="'+CSS.escape(focusLabel)+'"]')?.focus();
   }else if(!extraFilters)recordFilters.replaceChildren();
-  let rows=all.filter(s=>(type==='all'||sourceCategory(s)===type)&&(!caseTag||s.tagIds?.includes(caseTag))&&matchRecordFields(s)&&assessmentMatches(s)&&
-   (!needle||[s.title,s.url,s.author,s.description,s.fileName,...evidenceTags(p,s).map(tag=>tag.name),
-    ...usage.get(s.id).flatMap(item=>evidenceTags(p,item).map(tag=>tag.name))].join(' ').toLowerCase().includes(needle))&&
+  const matchesSearch=source=>{
+   if(!terms.length)return true;
+   const fields=[source.title,source.url,source.author,source.description,source.fileName,...evidenceTags(p,source).map(tag=>tag.name),
+    ...usage.get(source.id).flatMap(item=>evidenceTags(p,item).map(tag=>tag.name))].join(' ').toLowerCase();
+   return terms.every(term=>fields.includes(term));
+  };
+  const matching=all.filter(s=>(!caseTag||s.tagIds?.includes(caseTag))&&matchRecordFields(s)&&assessmentMatches(s)&&
+   matchesSearch(s)&&
    (!missing||info.get(s.id)?.missing)&&(!unused||usage.get(s.id).every(e=>!p.cards.some(c=>c.evidenceId===e.id))));
+  let rows=matching.filter(source=>type==='all'||sourceCategory(source)===type);
+  for(const [value,button] of Object.entries(typeButtons)){
+   button.textContent=types[value]+' '+matching.filter(source=>value==='all'||sourceCategory(source)===value).length;
+  }
+  const entries=[];
+  if(terms.length)entries.push({label:'Search · '+terms.join(' + '),remove:()=>{query=search.value='';clearSharedFilters?.('search');paint();}});
+  if(type!=='all')entries.push({label:types[type],remove:()=>{type='all';paint();}});
+  if(unused)entries.push({label:'Not on a board',remove:()=>{unused=unusedCheck.checked=false;paint();}});
+  if(missing)entries.push({label:'Missing files',remove:()=>{missing=missingCheck.checked=false;paint();}});
+  if(caseTag)entries.push({label:'Case tag · '+tagFilter.selectedOptions[0].text,remove:()=>{caseTag='';paint();}});
+  if(assessmentType)entries.push({label:'Source type · '+typeFilter.selectedOptions[0].text,remove:()=>{assessmentType=typeFilter.value='';paint();}});
+  if(assessmentRating)entries.push({label:'Reliability · '+ratingFilter.selectedOptions[0].text,remove:()=>{assessmentRating=ratingFilter.value='';paint();}});
+  for(const field of recordFilters.querySelectorAll('select')){
+   if(!field.value)continue;
+   entries.push({label:field.getAttribute('aria-label')+' · '+field.selectedOptions[0].text,remove:()=>{
+    field.value='';field.dispatchEvent(new Event('change',{bubbles:true}));
+   }});
+  }
+  filterMenu.setCount(entries.length);
+  renderFilterChips(chips,entries,{clear:clearFilters,focusFallback:filterMenu.trigger});
+  resultCount.textContent=filterResultText(rows.length,all.length,tab==='assets'?'asset':'source');
   rows=rows.map((source,index)=>({source,index})).sort((a,b)=>{
    if(sort==='title')return sourceTitle(a.source).localeCompare(sourceTitle(b.source));
    if(sort==='used')return usage.get(b.source.id).length-usage.get(a.source.id).length;
@@ -144,14 +175,25 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
     check.onchange=()=>{if(check.checked)checkedSources.add(source.id);else checkedSources.delete(source.id);updateContextAction();};
     tile.append(check);
    }tile.onclick=e=>{if(!e.target.closest('button, details'))onSelect(source.id);};tile.ondblclick=e=>{if(!e.target.closest('button, details'))onPreview(source);};tile.onkeydown=e=>{if(e.target!==tile||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();onSelect(source.id);}if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();e.stopPropagation();const tiles=[...grid.children],index=tiles.indexOf(tile),columns=Math.max(1,Math.round(grid.clientWidth/Math.max(1,tile.clientWidth))),delta=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:e.key==='ArrowDown'?columns:-columns,next=tiles[Math.max(0,Math.min(tiles.length-1,index+delta))];if(next){onSelect(next.dataset.inspectSource);grid.querySelector('[data-inspect-source="'+next.dataset.inspectSource+'"]')?.focus();}}};grid.append(tile);if(!thumbnail)observer.observe(thumb);}
-  if(!rows.length)grid.append(el('p',scan?'Checking files…':tab==='intake'?'No files or links waiting for review.':'No sources match these filters.','source-library-empty'));if(!scan)status.textContent=rows.length+' shown';
+  if(!rows.length){
+   const empty=el('div',undefined,'source-library-empty');
+   empty.append(el('p',scan?'Checking files…':all.length?'No sources match these filters.':tab==='intake'?'No files or links waiting for review.':'No sources in this view.'));
+   if(entries.length&&!scan){
+    const clear=el('button','Clear filters');clear.type='button';clear.onclick=()=>{clearFilters();search.focus();};empty.append(clear);
+   }
+   grid.append(empty);
+  }
+  if(!scan)status.textContent='';
+
  }
- search.oninput=()=>{query=search.value.toLowerCase();paint();};sorting.onchange=()=>{sort=sorting.value;paint();};unusedCheck.onchange=()=>{unused=unusedCheck.checked;paint();};missingCheck.onchange=()=>{missing=missingCheck.checked;if(missing)scanMissing();paint();};gridButton.onclick=()=>{view='grid';localStorage.setItem('th-source-view',view);paint();};listButton.onclick=()=>{view='list';localStorage.setItem('th-source-view',view);paint();};
+ search.oninput=event=>{if(event.isComposing)return;query=search.value.toLowerCase();paint();};sorting.onchange=()=>{sort=sorting.value;paint();};unusedCheck.onchange=()=>{unused=unusedCheck.checked;paint();};missingCheck.onchange=()=>{missing=missingCheck.checked;if(missing)scanMissing();paint();};gridButton.onclick=()=>{view='grid';localStorage.setItem('th-source-view',view);paint();};listButton.onclick=()=>{view='list';localStorage.setItem('th-source-view',view);paint();};
+ function clearFilters(){
+  type='all';caseTag='';query=search.value='';missing=unused=false;missingCheck.checked=unusedCheck.checked=false;
+  resetAssessmentFilters();clearSharedFilters?.();paint();
+ }
  function showSelected(){
-  tab='sources';type='all';caseTag='';query=search.value='';missing=unused=false;missingCheck.checked=unusedCheck.checked=false;
-  resetAssessmentFilters();
-  paint();
+  tab='sources';clearFilters();
   grid.querySelector('[aria-pressed="true"]')?.focus();
  }
- return {showIntake(){tab='intake';type='all';resetAssessmentFilters();paint();},showSelected,render:paint,selectionChanged(){updateContextAction();const selected=getSelected();for(const tile of grid.querySelectorAll('[data-inspect-source]'))tile.setAttribute('aria-pressed',String(tile.dataset.inspectSource===selected));},refresh(id){versions.set(id,(versions.get(id)||0)+1);info.delete(id);previews.reset(id);paint();},reset(){checkedSources.clear();updateContextAction();capture.reset();epoch++;scan=false;query='';tab='sources';type='all';caseTag='';missing=unused=false;search.value='';missingCheck.checked=unusedCheck.checked=false;resetAssessmentFilters();info.clear();versions.clear();observer?.disconnect();},closeMenu(){add.open=false;}};
+ return {showIntake(){tab='intake';type='all';resetAssessmentFilters();paint();},showSelected,render:paint,selectionChanged(){updateContextAction();const selected=getSelected();for(const tile of grid.querySelectorAll('[data-inspect-source]'))tile.setAttribute('aria-pressed',String(tile.dataset.inspectSource===selected));},refresh(id){versions.set(id,(versions.get(id)||0)+1);info.delete(id);previews.reset(id);paint();},reset(){checkedSources.clear();updateContextAction();capture.reset();epoch++;scan=false;query='';tab='sources';type='all';caseTag='';missing=unused=false;search.value='';missingCheck.checked=unusedCheck.checked=false;resetAssessmentFilters();info.clear();versions.clear();observer?.disconnect();if(filterMenu.panel.matches(':popover-open'))filterMenu.panel.hidePopover();},closeMenu(){add.open=false;if(filterMenu.panel.matches(':popover-open'))filterMenu.panel.hidePopover();}};
 }

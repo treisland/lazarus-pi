@@ -56,6 +56,18 @@ try {
   await jobs.getByRole('button', { name: 'Back to jobs' }).click();
   await jobs.getByText('No jobs in this view.', { exact: true }).waitFor();
   await jobs.getByRole('button', { name: 'All jobs (1)', exact: true }).click();
+  const jobSearch = jobs.getByRole('searchbox', { name: 'Find a job' });
+  await jobSearch.fill('unmatched job');
+  assert.equal(await jobs.getByText('0 of 1 job', { exact: true }).isVisible(), true);
+  assert.equal(await jobs.getByText('This job is outside the current filters.', { exact: true }).isVisible(), true);
+  await jobs.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  assert.equal(await jobSearch.inputValue(), '');
+  await jobs.locator('.workspace-filter-trigger').click();
+  await jobs.getByLabel('Filter by schedule').selectOption('manual');
+  await page.keyboard.press('Escape');
+  assert.equal(await jobs.locator('.gumshoe-job-list article').count(), 0);
+  await jobs.getByRole('button', { name: 'Remove filter Schedule · On demand', exact: true }).click();
+  assert.equal(await jobs.locator('.gumshoe-job-list article').count(), 1);
   await jobs.locator('.gumshoe-job-list').getByRole('button', { name: 'Run now' }).click();
   await jobs.locator('.gumshoe-job-detail').getByText(/repeated captures skipped/).waitFor();
   await app.evaluate(({ ipcMain, nativeImage }) => {
@@ -67,8 +79,10 @@ try {
     ipcMain.removeHandler('source:youtube-title');
     ipcMain.handle('source:youtube-title', (_event, id) => id === 'zyxwvutsrqp' ? 'Council hearing video' : 'Vendor video');
     const original = global.fetch;
+    globalThis.researchSearchRequests = 0;
     global.fetch = (url, options) => {
       if (String(url) !== 'https://api.firecrawl.dev/v2/search') return original(url, options);
+      globalThis.researchSearchRequests++;
       const query = JSON.parse(options.body);
       if (query.tbs !== 'qdr:h' || query.query !== 'announcements') return Promise.resolve(new Response('', { status: 400 }));
       return Promise.resolve(Response.json({ data: { web: [{ url: 'https://example.com/notice', title: 'County notice', description: '# New filing [Read more](https://example.com/details)' }, { url: 'https://www.youtube.com/watch?v=zyxwvutsrqp', title: 'Video result', description: 'Meeting recording' }] } }));
@@ -86,9 +100,14 @@ try {
   await providers.getByRole('button', { name: 'Done' }).click();
   assert.equal(await jobs.getByLabel('Search query').inputValue(), 'announcements');
   await jobs.getByLabel(/^Search provider/).selectOption('firecrawl');
+  await jobs.locator('.workspace-filter-trigger').click();
   await jobs.getByLabel('Time window').selectOption('hour');
+  await page.keyboard.press('Escape');
+  await jobs.getByRole('button', { name: 'Remove filter Time · Past hour', exact: true }).waitFor();
+  assert.equal(await app.evaluate(() => globalThis.researchSearchRequests), 0);
   await jobs.getByRole('button', { name: 'Search now' }).click();
   await jobs.getByRole('button', { name: 'Official county permit notice', exact: true }).waitFor();
+  assert.equal(await app.evaluate(() => globalThis.researchSearchRequests), 1);
   await jobs.getByRole('button', { name: 'Jobs', exact: true }).click();
   await jobs.getByRole('button', { name: 'Search', exact: true }).click();
   assert.equal(await jobs.getByLabel('Search query').inputValue(), 'announcements');

@@ -148,16 +148,17 @@ body.research-hub-open :is(#breadcrumb, #panel-subtitle, #evidence-header-option
   accent-color: var(--accent);
 }
 .research-queue .watson-jobs-toolbar { margin-block: 0; }
-.research-queue .research-queue-filters {
+.research-queue :is(.research-queue-filters,.research-filter-bar) {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
+  align-items: center;
 }
-.research-queue-filters :is(input, select) {
+.research-queue :is(.research-queue-filters,.research-filter-bar) input {
   inline-size: 100%;
   min-inline-size: 0;
 }
-.research-queue .research-queue-filters > :nth-child(3) { grid-column: 1 / -1; }
+.research-filter-count { margin: 0; color: var(--muted); font-size: 12px; }
 .research-queue > .label-with-icon:first-child { align-self: flex-start; }
 .research-workspace .gumshoe-job-list .research-queue-row {
   grid-template-columns: minmax(0, 1fr) auto;

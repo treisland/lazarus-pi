@@ -7,6 +7,7 @@ import { isCaptureHeadline } from './research-capture-text.mjs';
 import { dueJobs, isDiscoveryDomain, jobAnalysisRules, jobsState, newJob, nextJobRun, recordJobRun, recoverJobs, rememberResearchSearch, reviewedJobVersion } from './gumshoe-jobs-model.mjs';
 import { reviewJobCapture } from './gumshoe-jobs-review.mjs';
 import { jobSourceRules, qualifySavedSource, usesJobSourceRules, usesSavedSourceTrust } from './gumshoe-job-trust.mjs';
+import { createFilterPopover, filterResultText, renderFilterChips } from './workspace-filters.mjs';
 
 const taskNames = { capture: 'Capture sources', changes: 'Watch for changes', evidence: 'Find new evidence', claims: 'Review open claims', web: 'Search a website' };
 const taskHelp = {
@@ -73,7 +74,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
   refreshReview.hidden = true;
   status.after(refreshReview);
 
-  let jobFilter = 'all';
+  let jobFilter = 'all', jobQuery = '', jobTask = '', jobSchedule = '';
   const selectedJobs = new Set();
   const previewCache = new Map();
   const metadataQueue = [];
@@ -456,6 +457,26 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const backend = select([['', 'Set up a search provider'], ...backends], job?.discovery?.backend || (job?.discovery ? 'brave' : backends.find(([name]) => available(name))?.[0]));
     const mode = select([['web', 'Web'], ['news', 'News']], job?.discovery?.mode || 'web');
     const freshness = select([['any', 'Any time'], ['hour', 'Past hour'], ['day', 'Past 24 hours'], ['week', 'Past week']], job?.discovery?.freshness || 'any');
+    const searchFilters = createFilterPopover(searchFirst ? 'research-search-filters' : 'research-monitor-filters',
+      { title: 'Web search filters' });
+    const searchChips = make('div');
+    function resetSearchFilters() {
+      freshness.value = 'any';
+      domain.value = '';
+      limit.value = '10';
+      syncSearchFilters();
+    }
+    function syncSearchFilters() {
+      const chips = [];
+      if (freshness.value !== 'any') chips.push({ label: 'Time · ' + freshness.selectedOptions[0].textContent,
+        remove: () => { freshness.value = 'any'; syncSearchFilters(); } });
+      if (domain.value.trim()) chips.push({ label: 'Domain · ' + domain.value.trim(),
+        remove: () => { domain.value = ''; syncSearchFilters(); } });
+      if (limit.value !== '10') chips.push({ label: 'Maximum results · ' + limit.value,
+        remove: () => { limit.value = '10'; syncSearchFilters(); } });
+      searchFilters.setCount(chips.length);
+      renderFilterChips(searchChips, chips, { clear: resetSearchFilters });
+    }
     const searchSettings = () => ({ backend: backend.value, query: query.value.trim(), domain: domain.value.trim().toLowerCase(), limit: Number(limit.value), mode: mode.value, freshness: freshness.value });
     function refreshSearchOptions() {
       mode.options[1].disabled = backend.value !== 'brave';
@@ -464,6 +485,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
         option.disabled = option.value === 'hour' ? backend.value !== 'firecrawl' : option.value !== 'any' && backend.value === 'model';
       }
       if (freshness.selectedOptions[0].disabled) freshness.value = 'any';
+      syncSearchFilters();
     }
     backend.onchange = refreshSearchOptions;
     function refreshSearchProviders() {
@@ -568,6 +590,13 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
         const count = result.results.length;
         const countLabel = make('p', count ? count + (count === 1 ? ' result' : ' results') + (result.limitReached ? ' · Limit reached' : '') : 'No matching results.');
         countLabel.setAttribute('role', 'status');
+        if (!count) {
+          const narrowed = config.domain || config.freshness !== 'any' || config.limit !== 10;
+          toolbar.append(narrowed ? button('Clear filters and search again', () => {
+            resetSearchFilters();
+            return runSearch();
+          }) : button('Edit search query', () => query.focus()));
+        }
         const hits = make('div');
         hits.className = 'watson-result-items';
         toolbar.append(countLabel, resourceCount, layoutSwitch(hits));
@@ -735,14 +764,18 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     provider.addEventListener('change', syncSearchAvailability);
     searchBar.append(label('Search query', query), search);
     query.onkeydown = event => {
-      if (event.key === 'Enter') { event.preventDefault(); search.click(); }
+      if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); search.click(); }
     };
     const filters = make('div');
-    filters.className = 'watson-search-filters';
-    filters.append(label('Search provider', backend), label('Search type', mode), label('Time window', freshness),
-      label('Approved domain (optional)', domain), label('Maximum results', limit));
+    filters.className = 'watson-search-filter-bar';
+    searchFilters.body.append(label('Time window', freshness),
+      label('Approved domain (optional)', domain), label('Maximum results', limit),
+      make('small', 'Changes apply on the next search.'));
+    filters.append(label('Search provider', backend), label('Search type', mode), searchFilters.trigger, searchFilters.panel);
+    freshness.onchange = limit.onchange = syncSearchFilters;
+    domain.oninput = syncSearchFilters;
     if (!searchFirst) discovery.append(make('summary', 'Web search'));
-    discovery.append(searchBar, filters, providersButton);
+    discovery.append(searchBar, filters, searchChips, providersButton);
     if (searchFirst) {
       recentSearches.className = 'research-recent-searches';
       renderRecentSearches();
@@ -898,17 +931,36 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     if (!run) reviewRun = '';
     const matches = new Map(run?.reviewItems?.map(item => [item.key, item]));
     const query = reviewQuery.trim().toLowerCase();
-    const rows = jobs.filter(job => reviewCombined ? group.has(job.id) : !reviewJobId || job.id === reviewJobId).flatMap(job =>
-      job.captures.filter(capture => capturePending(job, capture)
-        && (!run || capture.versions.some(version => matchesVersion(version, matches.get(capture.key))))
-        && (!query || [capture.title, capture.url, job.title].some(value => value.toLowerCase().includes(query))))
-        .map(capture => ({ job, capture })))
+    const pendingRows = jobs.flatMap(job => job.captures.filter(capture => capturePending(job, capture))
+      .map(capture => ({ job, capture })));
+    const rows = pendingRows.filter(({ job, capture }) =>
+      (reviewCombined ? group.has(job.id) : !reviewJobId || job.id === reviewJobId)
+      && (!run || capture.versions.some(version => matchesVersion(version, matches.get(capture.key))))
+      && (!query || [capture.title, capture.url, job.title].some(value => value.toLowerCase().includes(query))))
       .sort((a, b) => b.capture.versions.at(-1).at.localeCompare(a.capture.versions.at(-1).at));
     const split = make('div');
     split.className = 'research-split';
     const queue = make('section');
     queue.className = 'research-queue research-review-queue';
-    const count = make('h3', rows.length + (rows.length === 1 ? ' source to review' : ' sources to review'));
+    const queueTitle = make('h3', 'Sources to review');
+    const count = make('p', filterResultText(rows.length, pendingRows.length, 'source'));
+    count.className = 'research-filter-count';
+    count.setAttribute('role', 'status');
+    const reviewFilters = createFilterPopover('research-review-filters', { title: 'Review filters' });
+    function rerenderReviewFilters(controlLabel) {
+      showReview();
+      const nextPanel = document.getElementById(reviewFilters.panel.id);
+      nextPanel?.showPopover();
+      const control = [...(nextPanel?.querySelectorAll('select') || [])].find(item => item.getAttribute('aria-label') === controlLabel);
+      control?.focus();
+    }
+    function resetReviewFilters() {
+      reviewCombined = false;
+      reviewJobId = reviewRun = reviewQuery = '';
+      reviewVersion = reviewFindingId = null;
+      showReview();
+      body.querySelector('[aria-label="Find a source"]')?.focus();
+    }
     const jobFilter = select([['', 'All jobs'], ...(group.size || reviewCombined ? [[groupOption, 'Selected jobs (' + group.size + ')']] : []),
       ...jobs.map(job => [job.id, job.title + (job.archived ? ' · Archived' : '')])], reviewCombined ? groupOption : reviewJobId);
     jobFilter.setAttribute('aria-label', 'Filter by job');
@@ -916,12 +968,16 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       reviewCombined = jobFilter.value === groupOption;
       reviewJobId = reviewCombined ? '' : jobFilter.value;
       reviewRun = '';
-      showReview();
-      body.querySelector('[aria-label="Filter by job"]').focus();
+      reviewVersion = reviewFindingId = null;
+      rerenderReviewFilters('Filter by job');
     };
     const runFilter = select([['', 'All runs'], ...(filteredJob?.runs || []).filter(entry => entry.reviewItems?.length).map(entry => [entry.at, dateLabel(entry.at)])], reviewRun);
     runFilter.setAttribute('aria-label', 'Filter by run');
-    runFilter.onchange = () => { reviewRun = runFilter.value; reviewSelection = null; showReview(); body.querySelector('[aria-label="Filter by run"]').focus(); };
+    runFilter.onchange = () => {
+      reviewRun = runFilter.value;
+      reviewVersion = reviewFindingId = null;
+      rerenderReviewFilters('Filter by run');
+    };
     const find = field('search', reviewQuery);
     find.placeholder = 'Find a source';
     find.setAttribute('aria-label', 'Find a source');
@@ -938,8 +994,22 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     find.oncompositionend = filterSources;
     const controls = make('div');
     controls.className = 'research-queue-filters';
-    controls.append(jobFilter, find);
-    if (filteredJob && runFilter.options.length > 1) controls.append(runFilter);
+    controls.append(find, reviewFilters.trigger, reviewFilters.panel);
+    reviewFilters.body.append(label('Job', jobFilter));
+    if (filteredJob && runFilter.options.length > 1) reviewFilters.body.append(label('Run', runFilter));
+    const chips = make('div');
+    const activeFilters = [];
+    if (reviewJobId || reviewCombined) activeFilters.push({ label: 'Job · ' + jobFilter.selectedOptions[0].textContent,
+      remove: () => {
+        reviewCombined = false; reviewJobId = reviewRun = ''; reviewVersion = reviewFindingId = null;
+        showReview(); body.querySelector('[aria-label="Find a source"]')?.focus();
+      } });
+    if (reviewRun) activeFilters.push({ label: 'Run · ' + runFilter.selectedOptions[0].textContent,
+      remove: () => { reviewRun = ''; reviewVersion = reviewFindingId = null; showReview(); body.querySelector('[aria-label="Find a source"]')?.focus(); } });
+    if (query) activeFilters.push({ label: 'Search · ' + reviewQuery.trim(),
+      remove: () => { reviewQuery = ''; showReview(); body.querySelector('[aria-label="Find a source"]')?.focus(); } });
+    reviewFilters.setCount(activeFilters.length);
+    renderFilterChips(chips, activeFilters, { clear: resetReviewFilters });
     const list = make('div');
     list.className = 'research-capture-list';
     const layouts = make('div');
@@ -960,7 +1030,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     queue.append(iconButton('Back to jobs', 'back', () => {
       showList();
       body.querySelector('.is-selected .watson-job-name button')?.focus();
-    }), count, controls, layouts, list);
+    }), queueTitle, controls, chips, count, layouts, list);
     const detail = make('section');
     detail.className = 'research-detail';
     const oldScroll = body.querySelector('.research-capture-list')?.scrollTop || 0;
@@ -1010,7 +1080,9 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     }
     if (!selectedRow) {
       renderQueue();
-      detail.append(make('p', 'Nothing waiting for review in this view.'), reviewNotice);
+      detail.append(make('p', pendingRows.length ? 'Nothing waiting for review in this view.' : 'Nothing waiting for review.'));
+      if (pendingRows.length && activeFilters.length) detail.append(button('Clear filters', resetReviewFilters));
+      detail.append(reviewNotice);
       return;
     }
     if (!sameCapture(selectedRow)) reviewVersion = reviewFindingId = null;
@@ -1471,12 +1543,60 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       ['paused', 'Paused', activeJobs.filter(job => job.paused && job.schedule.kind !== 'manual')],
       ['archived', 'Archived', jobs.filter(job => job.archived)],
     ];
+    const query = jobQuery.trim().toLowerCase();
+    const matchesFilters = job => (!jobTask || job.task === jobTask)
+      && (!jobSchedule || job.schedule.kind === jobSchedule)
+      && (!query || (job.title + ' ' + job.goal).toLowerCase().includes(query));
+    const filterPanel = createFilterPopover('research-jobs-filters', { title: 'Job filters' });
+    const search = field('search', jobQuery);
+    search.placeholder = 'Find a job';
+    search.setAttribute('aria-label', 'Find a job');
+    search.maxLength = 300;
+    const filterBar = make('div');
+    filterBar.className = 'research-filter-bar';
+    function focusJobSearch() { body.querySelector('[aria-label="Find a job"]')?.focus(); }
+    function resetJobFilters() {
+      jobFilter = 'all';
+      jobQuery = jobTask = jobSchedule = '';
+      render();
+      focusJobSearch();
+    }
+    function applyJobSearch(event) {
+      if (event.isComposing) return;
+      const { selectionStart, selectionEnd } = search;
+      jobQuery = search.value;
+      render();
+      const replacement = body.querySelector('[aria-label="Find a job"]');
+      replacement?.focus();
+      replacement?.setSelectionRange(selectionStart, selectionEnd);
+    }
+    search.oninput = search.oncompositionend = applyJobSearch;
+    search.onkeydown = event => {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      applyJobSearch(event);
+    };
+    function reopenJobFilters(name) {
+      render();
+      const nextPanel = document.getElementById(filterPanel.panel.id);
+      nextPanel?.showPopover();
+      [...(nextPanel?.querySelectorAll('select') || [])].find(control => control.getAttribute('aria-label') === name)?.focus();
+    }
+    const taskFilter = select([['', 'All job types'], ...Object.entries(taskNames)], jobTask);
+    taskFilter.setAttribute('aria-label', 'Filter by job type');
+    taskFilter.onchange = () => { jobTask = taskFilter.value; reopenJobFilters('Filter by job type'); };
+    const scheduleFilter = select([['', 'All schedules'], ['manual', 'On demand'], ['interval', 'Interval'], ['daily', 'Daily'], ['weekdays', 'Weekdays']], jobSchedule);
+    scheduleFilter.setAttribute('aria-label', 'Filter by schedule');
+    scheduleFilter.onchange = () => { jobSchedule = scheduleFilter.value; reopenJobFilters('Filter by schedule'); };
+    filterPanel.body.append(label('Job type', taskFilter), label('Schedule', scheduleFilter));
+    filterBar.append(search, filterPanel.trigger, filterPanel.panel);
+    queue.append(filterBar);
     const controls = make('div');
     controls.className = 'watson-job-filters';
     controls.setAttribute('role', 'group');
     controls.setAttribute('aria-label', 'Filter jobs');
     for (const [key, label, matching] of filters) {
-      const control = button(label + ' (' + matching.length + ')', () => {
+      const control = button(label + ' (' + matching.filter(matchesFilters).length + ')', () => {
         jobFilter = key;
         render();
         body.querySelector('[aria-pressed="true"]')?.focus();
@@ -1485,8 +1605,26 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       controls.append(control);
     }
     queue.append(controls);
-    const visible = filters.find(([key]) => key === jobFilter)[2];
-    if (!visible.some(job => job.id === selectedId)) selectedId = visible[0]?.id || null;
+    const [, viewLabel, candidates] = filters.find(([key]) => key === jobFilter);
+    const visible = candidates.filter(matchesFilters);
+    if (!candidates.some(job => job.id === selectedId)) selectedId = visible[0]?.id || null;
+    const currentJobHidden = Boolean(selectedId && !visible.some(job => job.id === selectedId));
+    const activeFilters = [];
+    if (jobFilter !== 'all') activeFilters.push({ label: 'View · ' + viewLabel,
+      remove: () => { jobFilter = 'all'; render(); focusJobSearch(); } });
+    if (jobTask) activeFilters.push({ label: 'Job type · ' + taskFilter.selectedOptions[0].textContent,
+      remove: () => { jobTask = ''; render(); focusJobSearch(); } });
+    if (jobSchedule) activeFilters.push({ label: 'Schedule · ' + scheduleFilter.selectedOptions[0].textContent,
+      remove: () => { jobSchedule = ''; render(); focusJobSearch(); } });
+    if (query) activeFilters.push({ label: 'Search · ' + jobQuery.trim(),
+      remove: () => { jobQuery = ''; render(); focusJobSearch(); } });
+    filterPanel.setCount(activeFilters.length);
+    const chips = make('div');
+    renderFilterChips(chips, activeFilters, { clear: resetJobFilters });
+    const count = make('p', filterResultText(visible.length, candidates.length, 'job'));
+    count.className = 'research-filter-count';
+    count.setAttribute('role', 'status');
+    queue.append(chips, count);
     const visibleReviewable = visible.filter(job => reviewable.has(job.id));
     const bulkActions = make('div');
     bulkActions.className = 'research-job-multi';
@@ -1525,7 +1663,11 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
       syncJobSelection();
     };
     syncJobSelection();
-    if (!visible.length) { queue.append(make('p', 'No jobs in this view.')); return; }
+    if (!visible.length) {
+      queue.append(make('p', 'No jobs in this view.'));
+      if (activeFilters.length) queue.append(button('Clear filters', resetJobFilters));
+      if (!currentJobHidden) return;
+    }
 
     const list = make('div');
     list.className = 'gumshoe-job-list';
@@ -1592,6 +1734,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     const job = selected();
     const detail = make('section'); detail.className = 'gumshoe-job-detail research-detail';
     detail.append(make('h3', job.title), ...(job.goal.trim().toLowerCase() === job.title.trim().toLowerCase() || !job.goal.trim() ? [] : [make('p', job.goal)]), ...(job.schedule.kind === 'interval' ? [make('p', 'Every ' + job.schedule.every + ' ' + (job.schedule.every === 1 ? job.schedule.unit.slice(0, -1) : job.schedule.unit))] : []));
+    if (currentJobHidden) detail.append(make('p', 'This job is outside the current filters.'));
     if (!job.archived) {
       const detailActions = make('div');
       detailActions.className = 'research-job-detail-actions';
@@ -1770,6 +1913,7 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     contextRequests.clear();
     selectedId = null;
     jobFilter = 'all';
+    jobQuery = jobTask = jobSchedule = '';
     selectedJobs.clear();
     if (active) desktop.cancelGumshoeJob().catch(() => {});
     active = null;

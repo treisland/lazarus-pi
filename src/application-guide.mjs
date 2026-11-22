@@ -4,6 +4,7 @@ const workflows = [
     summary: 'Keep the original material within reach as you turn it into evidence.',
     steps: [
       'Open Sources and add a saved web link or a local document, image, audio clip, or video.',
+      'Use Search and Filters to narrow Sources, Assets, or Intake. Remove an active filter by clicking its chip.',
       'Use Source assessment in source details to record its type, reliability, and your reason. Set Verification separately after checking the source.',
       'Open the source preview. Turn a useful passage or media moment into cited evidence. In a person’s Details, use Statements or Sources to link material they provided.',
       'Open the evidence’s Details to follow the citation back to its source.',
@@ -15,6 +16,7 @@ const workflows = [
     summary: 'Lay out the people, events, and questions behind a case.',
     steps: [
       'Open Boards and choose a board. Use Add evidence to place a note, person, or event.',
+      'Use Board filters to narrow the cards on that canvas. In Evidence, choose case or board scope and use the review shortcuts above the results.',
       'Use Connect to draw a relationship. Give it a label that explains the link.',
       'Use Claims or Relationships to review the supporting citations and record certainty when evidence conflicts.',
     ],
@@ -24,6 +26,7 @@ const workflows = [
     summary: 'Capture observations and questions while you work through the material.',
     steps: [
       'Open Notebook and start a note for observations, questions, or follow-up tasks.',
+      'Search or filter the note library while the current note stays open in the editor.',
       'Keep the working note private and create an evidence excerpt for a passage you want on the board.',
       'Use Timeline to review evidence that has an event date.',
     ],

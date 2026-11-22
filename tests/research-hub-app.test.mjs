@@ -115,10 +115,16 @@ try {
   const queue = hub.locator('.research-capture-list');
   const detail = hub.locator('[data-capture-key]');
   const jobFilter = hub.getByLabel('Filter by job');
+  const selectReviewFilter = async (control, value) => {
+    await hub.locator('.workspace-filter-trigger').click();
+    await control.selectOption(value);
+    assert.equal(await control.evaluate(field => field === document.activeElement), true);
+    await page.keyboard.press('Escape');
+  };
   const mark = hub.getByRole('button', { name: 'Mark reviewed', exact: true });
   const save = hub.getByRole('button', { name: 'Save to Sources', exact: true });
   await review.click();
-  await hub.getByText('35 sources to review', { exact: true }).waitFor();
+  await hub.getByText('35 sources', { exact: true }).waitFor();
   assert.equal(await queue.getByRole('button').count(), 35);
   assert.equal(await detail.count(), 1);
   assert.equal(await mark.count(), 1);
@@ -195,9 +201,9 @@ try {
   await detail.getByText('Council record awaiting review.').first().waitFor();
   await queue.getByRole('button', { name: /County filing 3 County notices/ }).click();
   await detail.getByText('County filing awaiting review.').first().waitFor();
-  await jobFilter.selectOption({ label: 'All jobs' });
+  await selectReviewFilter(jobFilter, { label: 'All jobs' });
   assert.equal(await queue.getByRole('button').count(), 35);
-  await jobFilter.selectOption({ label: 'Selected jobs (2)' });
+  await selectReviewFilter(jobFilter, { label: 'Selected jobs (2)' });
   assert.equal(await queue.getByRole('button').count(), 34);
   await hub.getByRole('button', { name: 'Back to jobs' }).click();
   await hub.locator('.gumshoe-job-detail').getByRole('heading', { name: 'Council hearings', exact: true }).waitFor();
@@ -223,11 +229,16 @@ try {
   await job.getByRole('button', { name: 'Review 19', exact: true }).click();
   assert.equal(await jobFilter.inputValue(), county.id);
   assert.equal(await queue.getByRole('button').count(), 19);
-  await hub.getByLabel('Filter by run').selectOption(latestDate);
+  await selectReviewFilter(hub.getByLabel('Filter by run'), latestDate);
   assert.equal(await queue.getByRole('button').count(), 18);
-  await hub.getByLabel('Filter by run').selectOption('');
+  await selectReviewFilter(hub.getByLabel('Filter by run'), '');
   assert.equal(await queue.getByRole('button').count(), 19);
   const findSource = hub.getByRole('searchbox', { name: 'Find a source' });
+  await findSource.fill('not a matching source');
+  assert.equal(await queue.getByRole('button').count(), 0);
+  await hub.getByRole('button', { name: 'Remove filter Search · not a matching source', exact: true }).click();
+  assert.equal(await jobFilter.inputValue(), county.id);
+  assert.equal(await queue.getByRole('button').count(), 19);
   await findSource.fill('county permit register');
   assert.equal(await queue.getByRole('button').count(), 1);
   await findSource.clear();
@@ -258,7 +269,7 @@ try {
   assert.equal(await queue.getByRole('button').count(), 18);
 
   const runFilter = hub.getByLabel('Filter by run');
-  await runFilter.selectOption(latestDate);
+  await selectReviewFilter(runFilter, latestDate);
   await findSource.fill('County filing 3');
   await detail.getByRole('heading', { name: 'County filing 3', exact: true }).waitFor();
   await mark.click();
@@ -277,7 +288,7 @@ try {
   assert.equal(await hub.getByRole('button', { name: 'Create evidence card', exact: true }).count(), 0);
   await hub.getByRole('button', { name: 'Follow this source', exact: true }).click();
   await hub.getByText('Source added to the job.', { exact: true }).waitFor();
-  await runFilter.selectOption('');
+  await selectReviewFilter(runFilter, '');
   await findSource.clear();
   await queue.getByRole('button', { name: /County filing 3/ }).click();
   await mark.click();
@@ -285,7 +296,7 @@ try {
   assert.equal(await reviewToast.getByRole('button', { name: 'Follow this source', exact: true }).count(), 0);
   assert.equal(await jobFilter.inputValue(), county.id);
   assert.equal(await queue.getByRole('button').count(), 17);
-  await jobFilter.selectOption(appeals.id);
+  await selectReviewFilter(jobFilter, appeals.id);
   await detail.getByRole('heading', { name: 'Appeal hearing notice', exact: true }).waitFor();
   await mark.click();
   await reviewToast.getByRole('status').filter({ hasText: /1 proposal/i }).waitFor();

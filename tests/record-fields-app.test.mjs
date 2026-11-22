@@ -45,7 +45,7 @@ try {
 
   const boardFilters = page.locator('#board-filters');
   if (await boardFilters.isVisible()) await boardFilters.click();
-  const filterDisclosure = page.locator('#tag-filters > details > summary').first();
+  const filterDisclosure = page.locator('#tag-filters > [data-filter-more] > summary').first();
   if (await filterDisclosure.isVisible() && !await filterDisclosure.evaluate(node => node.parentElement.open)) {
     await filterDisclosure.click();
   }
@@ -64,6 +64,7 @@ try {
   await provenance.selectOption({ label: 'Firsthand' });
   assert.equal(await provenance.locator('option:checked').textContent(), 'Firsthand');
   assert.equal(await sourceFields.getByLabel('Review status', { exact: true }).inputValue(), 'unreviewed');
+  await page.locator('#sources-panel .workspace-filter-trigger').click();
   const sourceFilters = page.locator('#sources-panel .record-fields-filters');
   await sourceFilters.getByLabel('Custom field', { exact: true }).selectOption({ label: 'Provenance · Source' });
   await sourceFilters.getByLabel('Field option', { exact: true }).selectOption({ label: 'Firsthand' });

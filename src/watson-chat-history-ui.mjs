@@ -1,3 +1,5 @@
+import {filterResultText, renderFilterChips} from './workspace-filters.mjs';
+
 function make(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -44,12 +46,15 @@ export function mountWatsonChatHistory({ getChats, onNew, onOpen, onRename, onAr
   const activeView = button('Active', () => selectView(false));
   const archivedView = button('Archived', () => selectView(true));
   views.append(activeView, archivedView);
+  const chips = make('div'), count = make('small');
+  count.setAttribute('aria-live', 'polite');
+  const clearSearch = () => { search.value = ''; paint(); search.focus(); };
   const list = make('ul', undefined, 'watson-chat-history-list');
   const status = make('p', undefined, 'watson-chat-history-status');
   status.setAttribute('role', 'status');
   const legacy = button('Import previous chats', () => confirm(null, 'import'), 'watson-chat-import');
   legacy.hidden = true;
-  content.append(header, search, views, list, legacy);
+  content.append(header, search, views, chips, count, list, legacy);
   history.append(content, status);
 
   const menu = make('div', undefined, 'watson-chat-actions');
@@ -187,9 +192,12 @@ export function mountWatsonChatHistory({ getChats, onNew, onOpen, onRename, onAr
     archivedView.setAttribute('aria-pressed', String(archive));
     legacy.hidden = !(canImportLegacy?.() && onImportLegacy);
     const query = search.value.trim().toLocaleLowerCase();
-    const results = getChats()
-      .filter(chat => Boolean(chat.archived) === archive && chat.title.toLocaleLowerCase().includes(query))
+    const candidates = getChats().filter(chat => Boolean(chat.archived) === archive);
+    const results = candidates
+      .filter(chat => chat.title.toLocaleLowerCase().includes(query))
       .sort((first, second) => (timestamp(second.updatedAt)?.valueOf() ?? 0) - (timestamp(first.updatedAt)?.valueOf() ?? 0));
+    count.textContent = filterResultText(results.length, candidates.length, 'chat');
+    renderFilterChips(chips, query ? [{label: 'Search · ' + search.value.trim(), remove: clearSearch}] : []);
     const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.chatTitle : '';
     const scroll = list.scrollTop;
     list.replaceChildren(...results.map(chat => {
@@ -216,7 +224,11 @@ export function mountWatsonChatHistory({ getChats, onNew, onOpen, onRename, onAr
       row.append(title, actions);
       return row;
     }));
-    if (!results.length) list.append(make('li', query ? 'No matching chats.' : archive ? 'No archived chats.' : 'No chats in this case yet.', 'watson-chat-history-empty'));
+    if (!results.length) {
+      const empty = make('li', query ? 'No matching chats.' : archive ? 'No archived chats.' : 'No chats in this case yet.', 'watson-chat-history-empty');
+      if (query) empty.append(button('Clear search', clearSearch));
+      list.append(empty);
+    }
     list.scrollTop = scroll;
     if (focusedId) focusRow(focusedId);
   }

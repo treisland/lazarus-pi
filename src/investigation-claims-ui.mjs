@@ -1,4 +1,5 @@
 import {addEvidenceRecord, card} from './core.mjs';
+import {createFilterPopover, filterResultText, renderFilterChips} from './workspace-filters.mjs';
 import {
   claimEvidence, claimFollowUp, claimLinkOrigin, claimStatuses, detachInvestigationEvidence, detachLinkedClaim,
   evidenceRoles, evidenceWeights, excerptKinds, investigationClaim, statementDetails, statementExcerpt,
@@ -28,7 +29,7 @@ function statusChip(status) {
 }
 
 export function mountInvestigationClaims({host, project, mutate, form, run, openSource, openEvidence, openClaim, openRelationship, askWatson}) {
-  let query = '', lastProject = null;
+  let query = '', listStatus = '', lastProject = null;
   let view = 'claims', scope = 'all', statusFilter = '', previousSelection = null;
   const button = (label, action, primary = false) => {
     const node = el('button', label, primary ? 'primary' : 'secondary');
@@ -519,6 +520,7 @@ export function mountInvestigationClaims({host, project, mutate, form, run, open
     if (lastProject !== project().id) {
       lastProject = project().id;
       query = '';
+      listStatus = '';
       view = 'claims';
       scope = 'all';
       statusFilter = '';
@@ -535,10 +537,29 @@ export function mountInvestigationClaims({host, project, mutate, form, run, open
     search.placeholder = 'Search claims';
     search.setAttribute('aria-label', 'Search claims');
     search.value = query;
+    const filterMenu = createFilterPopover('claims-filter-popover', {title: 'Claim filters'});
+    const statusLabel = el('label', 'State'), statusSelect = el('select');
+    statusSelect.append(new Option('Any state',''), ...claimStatuses.map(status=>new Option(labels[status],status)));
+    statusSelect.value = listStatus;
+    statusLabel.append(statusSelect);
+    filterMenu.body.append(statusLabel);
+    const chips = el('div'), count = el('p', '', 'muted');
+    count.setAttribute('aria-live','polite');
+    const clear = () => { query = listStatus = search.value = statusSelect.value = ''; drawRows(); };
+    statusSelect.onchange = () => { listStatus = statusSelect.value; drawRows(); };
     const drawRows = () => {
       rows.replaceChildren();
-      for (const claim of claims().filter(item => hypothesis(item) === (view === 'hypotheses') &&
-        (item.title + ' ' + item.rationale).toLowerCase().includes(query.trim().toLowerCase()))) {
+      const records = claims().filter(item => hypothesis(item) === (view === 'hypotheses'));
+      const matching = records.filter(item => (!listStatus || item.status === listStatus) &&
+        (item.title + ' ' + item.rationale).toLowerCase().includes(query.trim().toLowerCase()));
+      filterMenu.setCount(Number(Boolean(listStatus)));
+      const noun = view === 'hypotheses' ? 'hypothesis' : 'claim';
+      count.textContent = filterResultText(matching.length, records.length, noun);
+      renderFilterChips(chips, [
+        query.trim() && {label: 'Search · ' + query.trim(), remove: () => { query = search.value = ''; drawRows(); }},
+        listStatus && {label: 'State · ' + labels[listStatus], remove: () => { listStatus = statusSelect.value = ''; drawRows(); }},
+      ].filter(Boolean), {clear, focusFallback: search});
+      for (const claim of matching) {
         const pending = hypothesis(claim) ? claim.followUps.filter(item => !item.resolved).length : 0;
         const row = button(claim.title + ' · ' + labels[claim.status] +
           (pending ? ' · ' + pending + ' open follow-up' + (pending === 1 ? '' : 's') : ''), () => openClaim(claim.id));
@@ -546,7 +567,10 @@ export function mountInvestigationClaims({host, project, mutate, form, run, open
         if (claim.id === selectedId) row.setAttribute('aria-current', 'true');
         rows.append(row);
       }
-      if (!rows.childElementCount) rows.append(el('p', query ? 'No matching assertions.' : 'No assertions yet.', 'muted'));
+      if (!matching.length) {
+        rows.append(el('p', query.trim() || listStatus ? 'No matching assertions.' : 'No assertions yet.', 'muted'));
+        if (query.trim() || listStatus) rows.append(button('Clear filters', clear));
+      }
     };
     search.oninput = () => { query = search.value; drawRows(); };
     const detail = el('section', '', 'investigation-stack investigation-claim-detail');
@@ -565,7 +589,9 @@ export function mountInvestigationClaims({host, project, mutate, form, run, open
       const noun = view === 'hypotheses' ? 'hypothesis' : 'claim';
       search.placeholder = 'Search ' + plural;
       search.setAttribute('aria-label', search.placeholder);
-      list.append(button('Add ' + noun, () => editClaim(), true), search, rows);
+      const searchBar=el('div','','investigation-controls');
+      searchBar.append(search,filterMenu.trigger,filterMenu.panel);
+      list.append(button('Add ' + noun, () => editClaim(), true), searchBar, chips, count, rows);
       drawRows();
       if (selected && hypothesis(selected) === (view === 'hypotheses')) renderClaim(selected, detail);
       else detail.append(el('p', 'Select a ' + noun + ' to review its evidence.', 'muted'));

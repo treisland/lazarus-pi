@@ -222,7 +222,9 @@ try {
   assert.equal(await captureJob.getByText('Finished', { exact: true }).isVisible(), true);
   assert.equal(await app.evaluate(() => globalThis.researchWatsonRequests.length), 2);
   await workspace.getByRole('button', { name: 'Review', exact: true }).click();
+  await workspace.locator('.workspace-filter-trigger').click();
   await scope.selectOption(job.id);
+  await page.keyboard.press('Escape');
   const privateRow = workspace.locator('.research-capture-list').getByRole('button', { name: /Permit notice/ });
   await privateRow.click();
   await detail.getByLabel('Captured version').selectOption(earlier.hash);

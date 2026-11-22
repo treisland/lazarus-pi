@@ -1,3 +1,4 @@
+import {createFilterPopover, filterResultText, renderFilterChips} from './workspace-filters.mjs';
 import {compareEvents, day, eventDateText, eventSpan, minute} from './timeline-events.mjs';
 
 const el=(tag,text,cls)=>{
@@ -183,6 +184,7 @@ export function mountTimeline({host,getEvents,getSelected,onSelect,onAdd,onCitat
  function render(key,active){
   visible=active;
   if(!active){stop();return;}
+  const filtersOpen=context===key&&Boolean(host.querySelector('#timeline-filter-popover:popover-open'));
   if(context!==key){context=key;stop(true);scroll={left:0,top:0};query=certainty=from=to=jumpDate='';zoom=1;}
   else if(viewMode===view)scroll={left:chart?.scrollLeft||0,top:host.scrollTop};
   const focused=document.activeElement;
@@ -199,20 +201,38 @@ export function mountTimeline({host,getEvents,getSelected,onSelect,onAdd,onCitat
   const add=button('＋ Add event',onAdd);add.className='primary';add.id='timeline-add-event';actions.append(add);
   host.append(actions);
   const filters=el('div',undefined,'timeline-filters');
-  const field=(id,name,node)=>{const label=el('label',name);node.id=id;label.append(node);filters.append(label);};
+  const filterMenu=createFilterPopover('timeline-filter-popover',{title:'Timeline filters'});
+  filterMenu.trigger.id='timeline-filter-toggle';
+  const field=(id,name,node,target=filters)=>{const label=el('label',name);node.id=id;label.append(node);target.append(label);};
   const search=el('input');search.type='search';search.value=query;search.oninput=()=>{query=search.value;stop(true);render(key,true);};
   field('timeline-search','Search events',search);
-  const select=(id,name,items,current,change)=>{
+  const select=(id,name,items,current,change,target)=>{
    const node=el('select');
    for(const [value,label] of items){const option=el('option',label);option.value=value;node.append(option);}
-   node.value=current;node.onchange=()=>{change(node.value);stop(true);render(key,true);};field(id,name,node);
+   node.value=current;node.onchange=()=>{change(node.value);stop(true);render(key,true);};field(id,name,node,target);
   };
   select('timeline-scope','Scope',[['board','This board'],['project','All boards']],scope,value=>scope=value);
-  select('timeline-certainty','Date certainty',[['','Any certainty'],['exact','Exact'],['approximate','Approximate'],['disputed','Disputed'],['range','Range recorded'],['unknown','Unknown']],certainty,value=>certainty=value);
+  const certaintyOptions=[['','Any certainty'],['exact','Exact'],['approximate','Approximate'],['disputed','Disputed'],['range','Range recorded'],['unknown','Unknown']];
+  select('timeline-certainty','Date certainty',certaintyOptions,certainty,value=>certainty=value,filterMenu.body);
   for(const [id,name,value,change] of [['timeline-from','From',from,v=>from=v],['timeline-to','To',to,v=>to=v]]){
-   const input=el('input');input.type='date';input.value=value;input.onchange=()=>{change(input.value);stop(true);render(key,true);};field(id,name,input);
+   const input=el('input');input.type='date';input.value=value;input.onchange=()=>{change(input.value);stop(true);render(key,true);};field(id,name,input,filterMenu.body);
   }
-  host.append(filters);
+  const updateFilters=()=>{stop(true);render(key,true);};
+  const clearFilters=()=>{query=certainty=from=to='';updateFilters();};
+  const chips=el('div');
+  const activeFilters=[
+   query&&{label:'Search · '+query,remove:()=>{query='';updateFilters();}},
+   certainty&&{label:'Date certainty · '+certaintyOptions.find(([value])=>value===certainty)?.[1],remove:()=>{certainty='';updateFilters();}},
+   from&&{label:'From · '+from,remove:()=>{from='';updateFilters();}},
+   to&&{label:'To · '+to,remove:()=>{to='';updateFilters();}},
+  ].filter(Boolean);
+  filterMenu.setCount([certainty,from,to].filter(Boolean).length);
+  renderFilterChips(chips,activeFilters,{clear:clearFilters});
+  const count=el('p',filterResultText(events.length,getEvents(scope).length,'event'),'muted');
+  count.setAttribute('aria-live','polite');
+  filters.append(filterMenu.trigger,filterMenu.panel);
+  host.append(filters,chips,count);
+  if(filtersOpen)filterMenu.panel.showPopover();
   if(view==='scale'){
    const controls=el('div',undefined,'timeline-scale-controls');
    const date=el('input');date.id='timeline-jump-date';date.type='date';date.value=jumpDate;
@@ -234,7 +254,10 @@ export function mountTimeline({host,getEvents,getSelected,onSelect,onAdd,onCitat
    previous.disabled=next.disabled=playButton.disabled=!playbackEvents().length;
    if(timer&&playButton.disabled)stop();
   }else chronology(events);
-  if(!events.length)host.append(el('p',query||from||to||certainty?'No events match these filters.':'No events yet. Add an event to start the timeline.','muted'));
+  if(!events.length){
+   host.append(el('p',activeFilters.length?'No events match these filters.':'No events yet. Add an event to start the timeline.','muted'));
+   if(activeFilters.length)host.append(button('Clear filters',clearFilters));
+  }
   if(chart)chart.scrollLeft=scroll.left;
   host.scrollTop=scroll.top;
   updateSelection();

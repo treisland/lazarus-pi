@@ -17,6 +17,10 @@ export function mountBoardToolbar(connectionDefaults, onLayout) {
   return {trigger, popup};
  };
  const filterMenu = makePopover('board-filters', 'Filters');
+ filterMenu.trigger.classList.add('workspace-filter-trigger');
+ filterMenu.popup.addEventListener('keydown',event=>{
+  if(['Escape','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Delete'].includes(event.key))event.stopPropagation();
+ });
  const layoutMenu = makePopover('board-layout', 'Layout');
  const layoutChoices = document.createElement('div');
  layoutChoices.className = 'board-layout-choices';
@@ -56,21 +60,25 @@ export function mountBoardToolbar(connectionDefaults, onLayout) {
  const peopleFilters = document.querySelector('#people-filters');
  const search = document.querySelector('.sidebar-search');
  const sidebar = search.parentElement;
- filterMenu.popup.append(search, tags, peopleFilters);
+ filterMenu.popup.append(tags, peopleFilters);
 
  function update(onBoard, count, layout) {
   document.body.classList.toggle('canvas-first', onBoard);
   for (const trigger of [toolbarAdd, connectionDefaults, filterMenu.trigger, layoutMenu.trigger]) trigger.hidden = !onBoard;
   filterMenu.trigger.textContent = count ? 'Filters (' + count + ')' : 'Filters';
+  filterMenu.trigger.classList.toggle('has-active-filters', Boolean(count));
+  const searchField=search.querySelector('input');
+  searchField.placeholder=onBoard?'Search this board…':'Search evidence…';
+  searchField.setAttribute('aria-label',onBoard?'Search this board':'Search evidence');
   for (const [mode, button] of options) button.setAttribute('aria-pressed', String(mode === layout));
   if (onBoard) {
-   if (search.parentElement !== filterMenu.popup) filterMenu.popup.prepend(search);
+   if (!tags.contains(search)) (tags.querySelector('.board-evidence-filter-search')||tags).append(search);
    if (tags.parentElement !== filterMenu.popup) filterMenu.popup.insertBefore(tags, peopleFilters);
   } else {
    filterMenu.popup.hidePopover();
    layoutMenu.popup.hidePopover();
    if (search.parentElement !== sidebar) sidebar.querySelector('#add-evidence').before(search);
-   if (tags.parentElement === filterMenu.popup) document.querySelector('.board-heading').after(tags);
+
   }
  }
 

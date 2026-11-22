@@ -195,3 +195,8 @@ body.dark #cards-layer .event-card-details :is(.event-date-chip, .event-card-cit
 #cards-layer .evidence-card[data-neutral-treatment=dark] .event-card-details :is(.event-date-chip, .event-card-citation):hover {
   background: #354a40;
 }
+
+.evidence-filter-summary { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:8px; }
+.evidence-filter-summary .workspace-filter-results { margin:0; }
+.evidence-controls input.evidence-search { flex:1 1 160px; min-width:110px; }
+#evidence-filters-panel .tag-filters { padding:0; border:0; }

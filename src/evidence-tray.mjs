@@ -1,3 +1,5 @@
+import {createFilterPopover, filterResultText, renderFilterChips} from './workspace-filters.mjs';
+
 export const evidenceDragType = 'application/x-true-holmes-evidence';
 
 export function mountEvidenceTray({board, viewport, getContext, preview, place, show, chooseBoard}) {
@@ -25,6 +27,17 @@ export function mountEvidenceTray({board, viewport, getContext, preview, place, 
  const search=tray.querySelector('input[type=search]'), layout=tray.querySelector('[data-tray-layout]'),size=tray.querySelector('[data-tray-size]');
  const [type,tag]=tray.querySelectorAll('.tray-controls > select');
  const absent=tray.querySelector('input[type=checkbox]'), items=tray.querySelector('.tray-items');
+ const filters=tray.querySelector('.tray-controls');
+ const menu=createFilterPopover('tray-filter-popover',{title:'Evidence tray filters'});
+ for(const select of [type,tag]){
+  const label=document.createElement('label');label.textContent=select.getAttribute('aria-label');label.append(select);menu.body.append(label);
+ }
+ menu.body.append(absent.closest('label'));
+ filters.append(menu.trigger,menu.panel);
+ const chips=document.createElement('div'),count=document.createElement('small');
+ count.setAttribute('aria-live','polite');
+ filters.after(chips,count);
+ const clearFilters=()=>{search.value=type.value=tag.value='';absent.checked=false;render();};
  function preference(control,key,fallback){
   control.value=localStorage.getItem(key)||fallback;
   if(!control.value)control.value=fallback;
@@ -59,7 +72,7 @@ export function mountEvidenceTray({board, viewport, getContext, preview, place, 
   tray.hidden=!open||!available;
   toggle.setAttribute('aria-expanded',String(!tray.hidden));
   toggle.title=tray.hidden?'Show Evidence tray':'Hide Evidence tray';
-  if(tray.hidden){observer?.disconnect();return;}
+  if(tray.hidden){observer?.disconnect();if(menu.panel.matches(':popover-open'))menu.panel.hidePopover();return;}
   const focus=document.activeElement?.dataset.trayFocus;
   const scroll=items.scrollLeft, top=items.scrollTop;
   const records=project.evidence.filter(record=>!record.attributes?.archived);
@@ -78,6 +91,15 @@ export function mountEvidenceTray({board, viewport, getContext, preview, place, 
   const matching=records.filter(record=>(!type.value||type.value===record.type)&&(!tag.value||record.tagIds?.includes(tag.value))&&
    (!absent.checked||!placements.has(record.id))&&(!needle||[record.title,record.text,sources.get(record.sourceId)?.title,
     ...(record.tagIds||[]).map(id=>names.get(id))].join(' ').toLowerCase().includes(needle)));
+  menu.setCount([type.value,tag.value,absent.checked].filter(Boolean).length);
+  const active=[
+   needle&&{label:'Search · '+search.value.trim(),remove:()=>{search.value='';render();}},
+   type.value&&{label:'Type · '+type.selectedOptions[0].textContent,remove:()=>{type.value='';render();}},
+   tag.value&&{label:'Tag · '+tag.selectedOptions[0].textContent,remove:()=>{tag.value='';render();}},
+   absent.checked&&{label:'Not on this board',remove:()=>{absent.checked=false;render();}},
+  ].filter(Boolean);
+  renderFilterChips(chips,active,{clear:clearFilters});
+  count.textContent=filterResultText(matching.length,records.length);
   const matchingIds=new Set(matching.map(record=>record.id));
   for(const id of chosen)if(!matchingIds.has(id))chosen.delete(id);
   observer?.disconnect();
@@ -124,7 +146,10 @@ export function mountEvidenceTray({board, viewport, getContext, preview, place, 
    };
    tile.ondragend=clearDrag;
   }
-  if(!matching.length)items.textContent='No evidence matches these filters.';
+  if(!matching.length){
+   items.textContent=active.length?'No evidence matches these filters.':'No evidence available.';
+   if(active.length)items.append(button('Clear filters',clearFilters));
+  }
   items.scrollLeft=scroll;items.scrollTop=top;
   if(focus)[...items.querySelectorAll('[data-tray-focus]')].find(element=>element.dataset.trayFocus===focus)?.focus({preventScroll:true});
   updateBatch();
@@ -134,6 +159,7 @@ export function mountEvidenceTray({board, viewport, getContext, preview, place, 
  tray.addEventListener('keydown',event=>{
   if(event.key!=='Escape')return;
   event.preventDefault();event.stopPropagation();
+  if(menu.panel.matches(':popover-open')){menu.panel.hidePopover();menu.trigger.focus();return;}
   const menu=event.target.closest('details[open]');
   if(menu){menu.open=false;menu.querySelector('summary').focus();}
   else collapse.click();

@@ -1,3 +1,4 @@
+import {createFilterPopover, filterResultText, renderFilterChips} from './workspace-filters.mjs';
 import {evidenceCategories,categoryFor} from './evidence-organization.mjs';
 import {icon} from './icons.mjs';
 import {connectionClaimIds} from './relationship-claims.mjs';
@@ -9,11 +10,14 @@ import {assignTags,createTag,tagKey} from './tags.mjs';
 import {isEntity,entityCategory,newClaim,addClaim,updateClaim,placeClaim,promoteConnector,claimNeighborhood,reportingLevels} from './relationship-claims.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const reviewStates=['Unreviewed','Reported','Documented','Interpretation','Open question'];
-export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,showEvidenceOnBoard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,openBulkClaim,assignCategory,manageCategories,addToWatson}){
+export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,showEvidenceOnBoard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,filterControls,getFilterEntries,clearFilters,getEvidenceTotal,openBulkClaim,assignCategory,manageCategories,addToWatson}){
  let archiveFilter='active',lastFocus='',center='',mode='direct',depth=1,relationshipQuery='',certainty='';
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=e=>{e.stopPropagation();Promise.resolve().then(fn).catch(e=>toast(e.message,true));};return b;};
  const entities=()=>getProject().evidence.filter(isEntity),name=id=>getProject().evidence.find(e=>e.id===id)?.title||'Unknown record';
  let categoryFilter='',layout='list',quick='all',sort='project',evidenceProject,lastRecord='',lastVisible=[],outsideIndex=-1,previewObserver;
+ const evidenceFilter=createFilterPopover('evidence-filters-panel',{title:'Evidence filters'});
+ evidenceFilter.trigger.id='evidence-filters';
+ evidenceFilter.trigger.dataset.evidenceFocus='filters';
  const checked=new Set();
  function syncEvidenceProject(projectId){
   if(evidenceProject===projectId)return;
@@ -36,6 +40,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   const focused=document.activeElement?.closest('[data-evidence-focus]');
   const focusKey=host.contains(focused)?focused.dataset.evidenceFocus:'';
   const searchRange=focusKey==='search'?[focused.selectionStart,focused.selectionEnd,focused.selectionDirection]:null;
+  const filtersWereOpen=evidenceFilter.panel.matches(':popover-open');
   const keyed=(node,key)=>{node.dataset.evidenceFocus=key;return node;};
   const contradicted=new Set((p.relationshipClaims||[]).flatMap(claim=>claim.contradictingEvidenceIds));
   const views=[
@@ -48,8 +53,8 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   for(const record of rows)if(!unique.has(record.evidenceId))unique.set(record.evidenceId,record);
   const scoped=[...unique.values()].filter(record=>archiveFilter==='all'||!!record.attributes?.archived===(archiveFilter==='archived'));
   if(categoryFilter&&categoryFilter!=='uncategorized'&&!evidenceCategories(p).some(item=>item.id===categoryFilter))categoryFilter='';
-  const visible=scoped.filter(views.find(([key])=>key===quick)[2]).filter(record=>
-   !categoryFilter||(record.attributes?.categoryId||'uncategorized')===categoryFilter);
+  const categoryRows=scoped.filter(record=>!categoryFilter||(record.attributes?.categoryId||'uncategorized')===categoryFilter);
+  const visible=categoryRows.filter(views.find(([key])=>key===quick)[2]);
   if(sort==='title')visible.sort((a,b)=>a.title.localeCompare(b.title));
   if(sort==='status')visible.sort((a,b)=>a.status.localeCompare(b.status)||a.title.localeCompare(b.title));
   const visibleIds=new Set(visible.map(record=>record.evidenceId));
@@ -66,7 +71,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
 
   const actions=el('div',undefined,'evidence-workspace-tools');
   const heading=el('div',undefined,'workspace-actions');
-  heading.append(el('span',visible.length+(visible.length===1?' record':' records'),'evidence-result-count'),button('＋ Add evidence',createRecord));
+  heading.append(button('＋ Add evidence',createRecord));
   const manage=el('details',undefined,'evidence-manage');
   const manageItem=(label,action)=>button(label,()=>{manage.open=false;return action();});
   manage.append(el('summary','Manage evidence'),manageItem('Review unused evidence…',reviewUnused),manageItem('Clean up copied media…',reviewMedia));
@@ -95,12 +100,30 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   const rebuild=()=>evidence(host,rows,reveal);
   const archive=options('Evidence archive filter',[['active','Active evidence'],['archived','Archived evidence'],['all','All evidence']],archiveFilter,value=>{archiveFilter=value;rebuild();});
   archive.id='evidence-archive-filter';
-  filters.append(query,
-   keyed(options('Evidence scope',[['project','Entire project'],['board','Current board']],getScope(),setScope),'scope'),
-   keyed(archive,'archive'),
-   keyed(options('Evidence category',[['','All categories'],['uncategorized','Uncategorized'],
-    ...evidenceCategories(p).map(item=>[item.id,item.title])],categoryFilter,value=>{categoryFilter=value;rebuild();}),'category'),
-   keyed(button('Manage categories…',manageCategories),'manage-categories'),
+  const categories=evidenceCategories(p);
+  const category=options('Evidence category',[['','All categories'],['uncategorized','Uncategorized'],
+   ...categories.map(item=>[item.id,item.title])],categoryFilter,value=>{categoryFilter=value;rebuild();});
+  const localFields=el('div',undefined,'tag-filter-fields');
+  localFields.dataset.evidenceLocalFilters='';
+  const labelled=(label,control)=>{const field=el('label',label);field.append(control);return field;};
+  localFields.append(labelled('Category',keyed(category,'category')),labelled('Archive',keyed(archive,'archive')),
+   keyed(button('Manage categories…',manageCategories),'manage-categories'));
+  filterControls.querySelector('[data-evidence-local-filters]')?.remove();
+  filterControls.querySelector('[data-filter-tags]').before(localFields);
+  evidenceFilter.body.append(filterControls);
+  const chips=getFilterEntries();
+  if(categoryFilter)chips.push({label:'Category · '+(categories.find(item=>item.id===categoryFilter)?.title||'Uncategorized'),
+   remove:()=>{categoryFilter='';rebuild();}});
+  if(archiveFilter!=='active')chips.push({label:'Archive · '+archive.selectedOptions[0].textContent,
+   remove:()=>{archiveFilter='active';rebuild();}});
+  const reset=()=>{
+   categoryFilter='';archiveFilter='active';quick='all';
+   clearFilters();
+   evidenceFilter.trigger.focus({preventScroll:true});
+  };
+  evidenceFilter.setCount(chips.length);
+  filters.append(query,keyed(options('Evidence scope',[['project','Entire case'],['board','Current board']],getScope(),setScope),'scope'),
+   evidenceFilter.trigger,evidenceFilter.panel,
    keyed(options('Sort evidence',[['project','Project order'],['title','Title A–Z'],['status','Status']],sort,value=>{sort=value;rebuild();}),'sort')
   );
   for(const value of ['list','grid']){
@@ -109,10 +132,17 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   }
   const presets=el('div',undefined,'evidence-controls');
   for(const [key,label,match] of views){
-   const toggle=keyed(button(label+' ('+scoped.filter(match).length+')',()=>{quick=key;rebuild();}),'quick-'+key);
+   const toggle=keyed(button(label+' ('+categoryRows.filter(match).length+')',()=>{quick=key;rebuild();}),'quick-'+key);
    toggle.setAttribute('aria-pressed',String(quick===key));presets.append(toggle);
   }
-  actions.append(heading,filters,presets);
+  const resultSummary=el('div',undefined,'evidence-filter-summary');
+  const chipRow=el('div');
+  renderFilterChips(chipRow,chips,{clear:reset});
+  for(const chip of chipRow.querySelectorAll('[data-filter-chip]'))keyed(chip,'filter-chip-'+chip.dataset.filterChip);
+  const resultCount=el('span',filterResultText(visible.length,getEvidenceTotal(archiveFilter)),'workspace-filter-results evidence-result-count');
+  resultCount.setAttribute('aria-live','polite');
+  resultSummary.append(chipRow,resultCount);
+  actions.append(heading,filters,presets,resultSummary);
   if(outsideFilters){
    const notice=el('p','Opened from Watson. This record is outside the current Evidence filters.','evidence-controls');
    notice.setAttribute('role','status');
@@ -229,9 +259,15 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   }
   host.replaceChildren(actions);
   if(displayed.length)host.append(table);
-  else host.append(el('p','No records match these filters.','muted'));
+  else {
+   const empty=el('div',undefined,'workspace-filter-empty');
+   empty.append(el('p','No records match these filters.','muted'));
+   if(chips.length||quick!=='all')empty.append(button('Clear filters',reset));
+   host.append(empty);
+  }
+  if(filtersWereOpen&&!evidenceFilter.panel.matches(':popover-open'))evidenceFilter.panel.showPopover();
   if(focusKey){
-   const replacement=host.querySelector('[data-evidence-focus="'+CSS.escape(focusKey)+'"]');
+   const replacement=host.querySelector('[data-evidence-focus="'+CSS.escape(focusKey)+'"]')||host.querySelector('.workspace-filter-chip, #evidence-filters');
    replacement?.focus({preventScroll:true});
    if(searchRange&&replacement)replacement.setSelectionRange(...searchRange);
   }
@@ -424,12 +460,77 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
    }
    relationshipsHost.append(group);
  }
- const toolbar=el('div',undefined,'workspace-actions'),chooser=field(toolbar,'Central entity','centralEntity',center,{choices:es.map(e=>[e.id,e.title])});chooser.onchange=()=>{center=chooser.value;renderRelationships();};const search=field(toolbar,'Search relationships','claimSearch',relationshipQuery);search.type='search';search.oninput=()=>{relationshipQuery=search.value;renderGroups();};const certaintySelect=field(toolbar,'Certainty','claimCertaintyFilter',certainty,{choices:[['','All certainty states'],...['confirmed','unverified','disputed'].map(v=>[v,v])]});certaintySelect.onchange=()=>{certainty=certaintySelect.value;renderGroups();};const portrait=el('span');thumbnail?.(portrait,es.find(e=>e.id===center));if(portrait.classList.contains('entity-image-preview'))toolbar.prepend(portrait);relationshipsHost.append(toolbar);const tabs=el('div',undefined,'workspace-tabs');for(const [key,title]of [['direct','Direct connections'],['network','Network'],['hierarchy','Reporting hierarchy']]){const b=button(title,()=>{mode=key;renderRelationships();});b.setAttribute('aria-pressed',String(mode===key));tabs.append(b);}relationshipsHost.append(tabs);const groups=el('div');relationshipsHost.append(groups);
- function filtered(){return (p.relationshipClaims||[]).filter(c=>(!certainty||c.certainty===certainty)&&(!relationshipQuery||(name(c.fromEvidenceId)+' '+name(c.toEvidenceId)+' '+c.type+' '+c.periodLabel).toLowerCase().includes(relationshipQuery.toLowerCase())));}
+ const toolbar=el('div',undefined,'workspace-actions');
+ const chooser=field(toolbar,'Central entity','centralEntity',center,{choices:es.map(e=>[e.id,e.title])});
+ chooser.onchange=()=>{center=chooser.value;renderRelationships();};
+ const search=field(toolbar,'Search relationships','claimSearch',relationshipQuery);
+ search.type='search';
+ search.oninput=()=>{relationshipQuery=search.value;renderGroups();};
+ const menu=createFilterPopover('relationship-filter-popover',{title:'Relationship filters'});
+ const states=[['confirmed','Confirmed'],['unverified','Unverified'],['disputed','Disputed']];
+ const certaintySelect=field(menu.body,'Certainty','claimCertaintyFilter',certainty,{choices:[['','All certainty states'],...states]});
+ certaintySelect.onchange=()=>{certainty=certaintySelect.value;renderGroups();};
+ toolbar.append(menu.trigger,menu.panel);
+ const portrait=el('span');thumbnail?.(portrait,es.find(e=>e.id===center));
+ if(portrait.classList.contains('entity-image-preview'))toolbar.prepend(portrait);
+ const chips=el('div'),count=el('p','','muted');
+ count.setAttribute('aria-live','polite');
+ const clear=()=>{certainty=certaintySelect.value=relationshipQuery=search.value='';renderGroups();};
+ relationshipsHost.append(toolbar,chips,count);
+ const tabs=el('div',undefined,'workspace-tabs');
+ for(const [key,title]of [['direct','Direct connections'],['network','Network'],['hierarchy','Reporting hierarchy']]){
+  const b=button(title,()=>{mode=key;renderRelationships();});
+  b.setAttribute('aria-pressed',String(mode===key));tabs.append(b);
+ }
+ const groups=el('div');
+ relationshipsHost.append(tabs,groups);
+ const filtered=records=>{
+  const needle=relationshipQuery.trim().toLowerCase();
+  return records.filter(c=>(!certainty||c.certainty===certainty)&&
+   (!needle||[name(c.fromEvidenceId),name(c.toEvidenceId),c.type,c.periodLabel].join(' ').toLowerCase().includes(needle)));
+ };
  function claimRow(c){const b=button(name(c.fromEvidenceId)+' '+c.type+(c.directed?' → ':' — ')+name(c.toEvidenceId),()=>openClaim(c.id));const photos=el('span',undefined,'claim-entity-photos');for(const id of [c.fromEvidenceId,c.toEvidenceId]){const image=el('span');thumbnail?.(image,p.evidence.find(e=>e.id===id));if(image.classList.contains('entity-image-preview'))photos.append(image);}if(photos.childNodes.length)b.prepend(photos);b.className='claim-row';b.dataset.claim=c.id;b.setAttribute('aria-pressed',String(getSelection().ids.includes(c.id)));b.append(el('small',c.certainty+(c.periodLabel?' · '+c.periodLabel:'')+(c.periodStart?' · '+c.periodStart+(c.periodEnd?'–'+c.periodEnd:''):'')));return b;}
- function renderGroups(){groups.replaceChildren();const claims=filtered();if(mode==='direct'){for(const [kind,title]of [['person','People'],['organization','Organizations'],['location','Places']]){groups.append(el('h3',title));const rows=claims.filter(c=>(c.fromEvidenceId===center||c.toEvidenceId===center)&&entityCategory(p.evidence.find(e=>e.id===(c.fromEvidenceId===center?c.toEvidenceId:c.fromEvidenceId)))===kind);if(!rows.length)groups.append(el('p','No direct claims.','muted'));for(const c of rows)groups.append(claimRow(c));}}
- else if(mode==='network'){const n=field(groups,'Degrees of separation','networkDepth',depth,{choices:[1,2,3].map(v=>[String(v),String(v)])});n.onchange=()=>{depth=Number(n.value);renderGroups();};const graph=claimNeighborhood(p,center,depth);groups.append(el('p',graph.entities.length+' entities · '+graph.claims.length+' claims within '+depth+' degree(s).'));groups.append(network(graph.entities,graph.claims.filter(c=>claims.includes(c))));for(const c of graph.claims.filter(c=>claims.includes(c)))groups.append(claimRow(c));}
- else{const graph=reportingLevels(p);groups.append(el('p','Explicit directed “Reports to” claims only. '+graph.cycles.size+' entities in reporting cycles. Disputed claims remain visible.'));for(const level of [...new Set(graph.levels.values())].sort((a,b)=>a-b)){groups.append(el('h3','Level '+level));for(const e of es.filter(e=>graph.levels.get(e.id)===level))groups.append(el('p',e.title+(graph.cycles.has(e.id)?' · Cycle: review required':'')));}for(const c of graph.links.filter(c=>claims.includes(c)))groups.append(claimRow(c));}}
+ function renderGroups(){
+  groups.replaceChildren();
+  const graph=mode==='network'?claimNeighborhood(p,center,depth):mode==='hierarchy'?reportingLevels(p):null;
+  const candidates=mode==='network'?graph.claims:mode==='hierarchy'?graph.links:
+   (p.relationshipClaims||[]).filter(c=>c.fromEvidenceId===center||c.toEvidenceId===center);
+  const claims=filtered(candidates);
+  const active=[
+   relationshipQuery.trim()&&{label:'Search · '+relationshipQuery.trim(),remove:()=>{relationshipQuery=search.value='';renderGroups();}},
+   certainty&&{label:'Certainty · '+states.find(([value])=>value===certainty)?.[1],remove:()=>{certainty=certaintySelect.value='';renderGroups();}},
+  ].filter(Boolean);
+  menu.setCount(Number(Boolean(certainty)));
+  renderFilterChips(chips,active,{clear});
+  count.textContent=filterResultText(claims.length,candidates.length,'relationship');
+  if(!claims.length&&active.length)groups.append(el('p','No relationships match these filters.','muted'),button('Clear filters',clear));
+  if(mode==='direct'){
+   for(const [kind,title]of [['person','People'],['organization','Organizations'],['location','Places']]){
+    groups.append(el('h3',title));
+    const rows=claims.filter(c=>entityCategory(p.evidence.find(e=>e.id===(c.fromEvidenceId===center?c.toEvidenceId:c.fromEvidenceId)))===kind);
+    if(!rows.length)groups.append(el('p','No direct claims.','muted'));
+    for(const c of rows)groups.append(claimRow(c));
+   }
+  }else if(mode==='network'){
+   const levels=field(groups,'Degrees of separation','networkDepth',depth,{choices:[1,2,3].map(v=>[String(v),String(v)])});
+   levels.onchange=()=>{depth=Number(levels.value);renderGroups();};
+   const visibleIds=new Set([center,...claims.flatMap(c=>[c.fromEvidenceId,c.toEvidenceId])]);
+   const nodes=graph.entities.filter(entity=>visibleIds.has(entity.id));
+   groups.append(el('p',nodes.length+' entities within '+depth+' degree(s).'));
+   groups.append(network(nodes,claims));
+   for(const c of claims)groups.append(claimRow(c));
+  }else{
+   groups.append(el('p','Explicit directed “Reports to” claims only. '+graph.cycles.size+' entities in reporting cycles.'));
+   const visibleIds=new Set(claims.flatMap(c=>[c.fromEvidenceId,c.toEvidenceId]));
+   for(const level of [...new Set(graph.levels.values())].sort((a,b)=>a-b)){
+    const rows=es.filter(e=>graph.levels.get(e.id)===level&&(!active.length||visibleIds.has(e.id)));
+    if(!rows.length)continue;
+    groups.append(el('h3','Level '+level));
+    for(const e of rows)groups.append(el('p',e.title+(graph.cycles.has(e.id)?' · Cycle: review required':'')));
+   }
+   for(const c of claims)groups.append(claimRow(c));
+  }
+ }
  renderGroups();const legacy=el('details',undefined,'legacy-connectors');legacy.append(el('summary','Freeform board connectors — edit or promote'));for(const c of p.connections.filter(c=>c.boardId===getBoard()&&!c.claimId&&!c.branchClaims)){const row=el('div');const b=button((p.evidence.find(e=>e.id===p.cards.find(x=>x.id===c.from)?.evidenceId)?.title||'Free endpoint')+' · '+(c.label||'Unlabeled connection'),()=>select(c.id,'connection'));b.dataset.inspectConnection=c.id;row.append(b);if(!isBranched(c)&&p.cards.some(x=>x.id===c.from)&&p.cards.some(x=>x.id===c.to))row.append(button('Promote to shared claim',()=>promote(c.id)));legacy.append(row);}relationshipsHost.append(legacy);
  }
  async function promote(id){promoteConnector(structuredClone(getProject()),id);let claim;mutate(()=>claim=promoteConnector(getProject(),id));center=claim.fromEvidenceId;openClaim(claim.id);}

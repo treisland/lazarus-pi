@@ -1,5 +1,6 @@
 import {initializeTags,createTag,editTag,assignTags,assignSourceTags,mergeTags,deleteTag,tagUsage,evidenceTags,matchesTags,tagKey,
  createCardTag,assignCardTags,cardTags,editCardTag,mergeCardTags,deleteCardTag,cardTagUsage} from './tags.mjs';
+import {filterResultText,renderFilterChips} from './workspace-filters.mjs';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const chip=(t,local=false)=>'<span title="'+esc((local?'Card-only tag: ':'')+t.name)+'" class="tag-chip'+(local?' tag-chip-local':'')+'" style="--tag-color:'+t.color+'">'+esc(t.name)+(t.archived?' · archived':'')+'</span>';
 function chipGroup(tags,local=false){
@@ -9,15 +10,15 @@ function chipGroup(tags,local=false){
 }
 export function tagChips(p,e){return chipGroup(evidenceTags(p,e))+chipGroup(cardTags(p,e),true);}
 export function createTagUI({getProject,getEvidenceIds,getSourceIds=()=>[],getCardId=()=>null,getBoardId=()=>null,mutate,refresh,goEvidence,goSource,goCard,toast,
- renderRecordFilters,clearRecordFilters,hasActiveRecordFilters=()=>false}){
+ renderRecordFilters,clearRecordFilters,getBoardEntries=()=>[],getSearch=()=>'',clearSearch,clearBoardFilters}){
  const dialog=document.createElement('dialog');dialog.id='tag-manager';dialog.className='tag-dialog';dialog.setAttribute('aria-labelledby','tag-manager-title');document.body.append(dialog);
  const clearFilters=()=>({include:[],exclude:[],cardInclude:[],cardExclude:[],match:'any',untagged:false,type:'',status:'',privacy:'',dateFrom:'',dateTo:''});
- const filter={...clearFilters(),scope:'board'};let query='',sort='name',kind='all',editing=null,managerScope='case';
+ const filter={...clearFilters(),scope:'board'};let query='',sort='name',kind='all',editing=null,managerScope='case',tagSearch='',tagMode='include';
  const boardTagIds=p=>new Set(p.cards.filter(card=>card.boardId===getBoardId()).flatMap(card=>card.cardTagIds||[]));
  let projectId=null;
  const get=()=>{
   const p=initializeTags(getProject());
-  if(projectId!==p.id){projectId=p.id;Object.assign(filter,clearFilters(),{scope:'board'});editing=null;query='';managerScope='case';}
+  if(projectId!==p.id){projectId=p.id;Object.assign(filter,clearFilters(),{scope:'board'});editing=null;query='';managerScope='case';tagSearch='';tagMode='include';}
   const ids=new Set(p.tags.map(t=>t.id));
   filter.include=filter.include.filter(id=>ids.has(id));filter.exclude=filter.exclude.filter(id=>ids.has(id));
   if(filter.cardInclude.length||filter.cardExclude.length){
@@ -150,7 +151,12 @@ export function createTagUI({getProject,getEvidenceIds,getSourceIds=()=>[],getCa
  if(b.dataset.tagEvidence){dialog.close();goEvidence(b.dataset.tagEvidence);}
  if(b.dataset.tagSourceLink){dialog.close();goSource?.(b.dataset.tagSourceLink);}
  if(b.dataset.tagCard){dialog.close();goCard?.(b.dataset.tagCard);}
- if(b.matches('[data-tags-clear]')){Object.assign(filter,clearFilters());clearRecordFilters?.();refresh();}
+ if(b.matches('[data-tags-clear],[data-clear-board-filters]'))resetAndRefresh(true);
+ if(b.dataset.filterTagMode&&b.dataset.filterTagMode!==tagMode){
+  tagMode=b.dataset.filterTagMode;
+  refresh();
+  document.querySelector('[data-filter-tag-mode="'+tagMode+'"]')?.focus();
+ }
  });
  document.addEventListener('keydown',e=>{
   if(!e.target.matches('[data-tag-entry],[data-card-tag-entry]'))return;
@@ -170,50 +176,125 @@ export function createTagUI({getProject,getEvidenceIds,getSourceIds=()=>[],getCa
  },true);
  dialog.addEventListener('input',e=>{if(e.target.matches('[data-tag-query]')){query=e.target.value;renderManager();const input=dialog.querySelector('[data-tag-query]');input.focus();input.setSelectionRange(query.length,query.length);}});
  dialog.addEventListener('change',e=>{if(e.target.matches('[data-tag-sort]'))sort=e.target.value;else if(e.target.matches('[data-tag-kind]'))kind=e.target.value;else return;renderManager();});
- document.addEventListener('change',e=>{
-  if(!e.target.dataset.tagFilter)return;
-  const key=e.target.dataset.tagFilter;
-  filter[key]=e.target.multiple?[...e.target.selectedOptions].map(option=>option.value):
-   e.target.type==='checkbox'?e.target.checked:e.target.value;
+ function reset({board=false}={}){
+  Object.assign(filter,clearFilters());
+  tagSearch='';tagMode='include';
+  clearRecordFilters?.();
+  clearSearch?.();
+  if(board)clearBoardFilters?.();
+ }
+ function resetAndRefresh(board){
+  reset({board});
   refresh();
-  document.querySelector('[data-tag-filter="'+CSS.escape(key)+'"]')?.focus();
+  document.querySelector(board?'#board-filters':'#evidence-filters')?.focus({preventScroll:true});
+ }
+ function updateTagResults(node){
+  const query=tagSearch.trim().toLowerCase();
+  const tags=[...node.querySelectorAll('[data-filter-tag-name]')];
+  for(const tag of tags)tag.hidden=!tag.dataset.filterTagName.toLowerCase().includes(query);
+  const empty=node.querySelector('[data-filter-tag-empty]');
+  if(empty)empty.hidden=tags.some(tag=>!tag.hidden);
+ }
+ document.addEventListener('input',event=>{
+  if(!event.target.matches('[data-filter-tag-search]')||event.isComposing)return;
+  tagSearch=event.target.value;
+  updateTagResults(event.target.closest('#tag-filters'));
  });
- function filters(cards,visible,{placementScope=false}={}){
+ document.addEventListener('change',event=>{
+  const control=event.target;
+  const key=control.dataset.tagFilter;
+  if(!key)return;
+  const tagId=control.dataset.filterTagId;
+  if(tagId)filter[key]=control.checked?[...new Set([...filter[key],tagId])]:filter[key].filter(id=>id!==tagId);
+  else filter[key]=control.type==='checkbox'?control.checked:control.value;
+  refresh();
+  const focus=tagId?'[data-filter-tag-id="'+CSS.escape(tagId)+'"]':'[data-tag-filter="'+CSS.escape(key)+'"]';
+  document.querySelector(focus)?.focus({preventScroll:true});
+ });
+ function entries({placementScope=false}={}){
+  const p=get();
+  const values=[];
+  const add=(label,clear)=>values.push({label,remove:()=>{clear();refresh();}});
+  if(getSearch())add('Search · '+getSearch(),()=>clearSearch?.());
+  for(const [field,label] of [['type','Type'],['status','State'],['privacy','Visibility'],['dateFrom','From'],['dateTo','To'],['reviewStatus','Review']]){
+   if(filter[field])add(label+' · '+displayValue(filter[field]),()=>filter[field]='');
+  }
+  if(filter.optionId){
+   const field=p.recordFields?.find(item=>item.id===filter.fieldId);
+   const option=field?.options.find(item=>item.id===filter.optionId);
+   if(option)add(field.name+' · '+option.name,()=>{filter.fieldId='';filter.optionId='';});
+  }
+  if(filter.untagged)add('No case tags',()=>filter.untagged=false);
+  const groups=[['include','Include','Case',p.tags],['exclude','Exclude','Case',p.tags]];
+  if(placementScope)groups.push(['cardInclude','Include','Card',p.cardTags||[]],['cardExclude','Exclude','Card',p.cardTags||[]]);
+  for(const [key,action,scope,tags] of groups)for(const tag of tags){
+   if(filter[key].includes(tag.id))add(action+' '+scope.toLowerCase()+' tag · '+tag.name,()=>filter[key]=filter[key].filter(id=>id!==tag.id));
+  }
+  if(placementScope)values.push(...getBoardEntries().map(entry=>({label:entry.label,remove:()=>{entry.remove();refresh();}})));
+  return values;
+ }
+ function displayValue(value){
+  return typeof value==='string'&&value?value[0].toUpperCase()+value.slice(1):'';
+ }
+ function filters(cards,visible,{placementScope=false,total=cards.length}={}){
   const p=get(),node=document.querySelector('#tag-filters');
   node.classList.toggle('hidden',!visible);
   if(!visible)return;
+  const searchField=placementScope?document.querySelector('.sidebar-search'):null;
+  const searchFocused=searchField?.contains(document.activeElement);
+  const searchInput=searchField?.querySelector('input');
+  const searchRange=searchFocused?[searchInput.selectionStart,searchInput.selectionEnd,searchInput.selectionDirection]:null;
+  const moreOpen=node.querySelector('[data-filter-more]')?.open;
+  const tagsOpen=node.querySelector('[data-filter-tags]')?.open;
+  const tagScroll=node.querySelector('.tag-picker-results')?.scrollTop;
+  const activeChip=node.contains(document.activeElement)&&document.activeElement.closest('.workspace-filter-chip');
   const localIds=placementScope?boardTagIds(p):new Set();
-  const locals=(p.cardTags||[]).filter(tag=>localIds.has(tag.id));
-  const tagLists=[['include','Include case tags',p.tags],['exclude','Exclude case tags',p.tags]];
-  if(locals.length)tagLists.push(['cardInclude','Include card-only tags',locals],['cardExclude','Exclude card-only tags',locals]);
-  const active=tagLists.some(([key])=>filter[key].length)||filter.untagged||filter.type||filter.status||filter.privacy||
-   filter.dateFrom||filter.dateTo||hasActiveRecordFilters();
-  const tagFields=tagLists.map(([key,title,tags])=>'<label>'+title+'<select multiple size="3" data-tag-filter="'+key+'">'+tags.map(tag=>
-   '<option value="'+tag.id+'" '+(filter[key].includes(tag.id)?'selected':'')+'>'+esc(tag.name)+(tag.archived?' (archived)':'')+'</option>'
-  ).join('')+'</select></label>').join('');
-  const tagSummary=tagLists.flatMap(([key,title,tags])=>tags.filter(tag=>filter[key].includes(tag.id)).map(tag=>
-   '<span class="tag-filter-chip">'+title+': '+chip(tag,key.startsWith('card'))+'</span>')).join('');
-  const scopeField=placementScope?'':'<label>Scope<select data-tag-filter="scope"><option value="board" '+(filter.scope==='board'?'selected':'')+
-   '>Current board</option><option value="project" '+(filter.scope==='project'?'selected':'')+'>Project (evidence list)</option></select></label>';
-  node.innerHTML='<details '+(active?'open':'')+'><summary>'+(placementScope?'Board filters':'Evidence filters')+' · '+cards.length+' results · '+
-   (!placementScope&&filter.scope==='project'?'project evidence':'current board')+'</summary><div class="tag-filter-fields">'+tagFields+
-   '<label>Match<select data-tag-filter="match"><option value="any" '+(filter.match==='any'?'selected':'')+
-   '>Any included tag</option><option value="all" '+(filter.match==='all'?'selected':'')+'>All included tags</option></select></label>'+
-   scopeField+
-   [['type','Type',['note','person','event','quote','source','question','image','audio']],['status','State',['Unreviewed','Reported','Documented','Interpretation','Open question']],['privacy','Visibility',['public','private']]]
-    .map(([key,title,values])=>'<label>'+title+'<select data-tag-filter="'+key+'"><option value="">All</option>'+values.map(v=>
-     '<option value="'+v+'" '+(filter[key]===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>').join('')+
-   '<label>Date from<input type="date" data-tag-filter="dateFrom" value="'+filter.dateFrom+'"></label>'+
-   '<label>Date to<input type="date" data-tag-filter="dateTo" value="'+filter.dateTo+'"></label>'+
+  const tags=[...p.tags.map(tag=>({tag,scope:'Case',key:tagMode})),
+   ...(p.cardTags||[]).filter(tag=>localIds.has(tag.id)).map(tag=>({tag,scope:'Card',key:tagMode==='include'?'cardInclude':'cardExclude'}))]
+    .sort((a,b)=>a.tag.name.localeCompare(b.tag.name));
+  const select=(key,title,values)=>'<label>'+title+'<select data-tag-filter="'+key+'"><option value="">All</option>'+values.map(value=>
+   '<option value="'+value+'" '+(filter[key]===value?'selected':'')+'>'+displayValue(value)+'</option>').join('')+'</select></label>';
+  const types=['note','person','event','quote','source','question','image','audio','statement'];
+  const states=['Unreviewed','Reported','Documented','Interpretation','Open question'];
+  const advanced=filter.privacy||filter.dateFrom||filter.dateTo||filter.untagged||filter.reviewStatus||filter.fieldId;
+  const tagCount=filter.include.length+filter.exclude.length+(placementScope?filter.cardInclude.length+filter.cardExclude.length:0);
+  node.innerHTML=(placementScope?'<div class="workspace-filter-heading"><strong>Board filters</strong><button type="button" class="workspace-filter-clear" data-tags-clear>Clear all</button></div>'+
+   '<p class="workspace-filter-results" aria-live="polite">'+filterResultText(cards.length,total,'card')+'</p>':'')+
+   '<div class="board-evidence-filter-search"></div><div class="tag-active"></div>'+
+   '<div class="tag-filter-fields">'+select('type','Type',types)+select('status','State',states)+'</div>'+
+   '<details data-filter-tags '+(tagsOpen?'open':'')+'><summary>Tags'+(tagCount?' ('+tagCount+')':'')+'</summary>'+
+   '<div class="tag-picker-controls" role="group" aria-label="Tag filter action">'+['include','exclude'].map(mode=>
+    '<button type="button" data-filter-tag-mode="'+mode+'" aria-pressed="'+(tagMode===mode)+'">'+displayValue(mode)+'</button>').join('')+'</div>'+
+   '<input type="search" aria-label="Find a tag" data-filter-tag-search value="'+esc(tagSearch)+'" placeholder="Find a tag…">'+
+   '<div class="tag-picker-results">'+tags.map(({tag,scope,key})=>'<label data-filter-tag-name="'+esc(tag.name+' '+scope)+'">'+
+    '<input type="checkbox" data-tag-filter="'+key+'" data-filter-tag-id="'+esc(tag.id)+'" '+(filter[key].includes(tag.id)?'checked':'')+'>'+
+    '<span>'+esc(tag.name)+(tag.archived?' · Archived':'')+'</span><small>'+scope+'</small></label>').join('')+
+   '<p class="muted" data-filter-tag-empty hidden>No matching tags.</p></div>'+
+   (filter.include.length>1||placementScope&&filter.cardInclude.length>1?'<label>Match within each tag group<select data-tag-filter="match"><option value="any" '+(filter.match==='any'?'selected':'')+'>Any included tag</option><option value="all" '+(filter.match==='all'?'selected':'')+'>All included tags</option></select></label>':'')+
+   '</details><details data-filter-more '+(moreOpen||advanced?'open':'')+'><summary>More filters</summary><div class="tag-filter-fields">'+
+   select('privacy','Visibility',['public','private'])+
+   '<label>Date from<input type="date" data-tag-filter="dateFrom" value="'+esc(filter.dateFrom)+'"></label>'+
+   '<label>Date to<input type="date" data-tag-filter="dateTo" value="'+esc(filter.dateTo)+'"></label>'+
    '<label><input type="checkbox" data-tag-filter="untagged" '+(filter.untagged?'checked':'')+'> No case tags</label>'+
-   '<button data-tags-clear>Clear all</button></div><div class="tag-active">'+tagSummary+(filter.untagged?'No case tags':'')+'</div></details>';
+   '</div></details>';
+  if(placementScope){
+   if(searchField)node.querySelector('.board-evidence-filter-search').append(searchField);
+   if(searchRange){searchInput.focus({preventScroll:true});searchInput.setSelectionRange(...searchRange);}
+   renderFilterChips(node.querySelector('.tag-active'),entries({placementScope:true}));
+   if(activeChip){
+    const chips=[...node.querySelectorAll('.workspace-filter-chip')];
+    (chips.find(chip=>chip.textContent===activeChip.textContent)||chips[0]||node.querySelector('[data-tags-clear]'))?.focus({preventScroll:true});
+   }
+  }
   const additional=renderRecordFilters?.();
-  if(additional)node.querySelector('[data-tags-clear]').before(additional);
+  if(additional)node.querySelector('[data-filter-more]').append(additional);
+  updateTagResults(node);
+  if(tagScroll&&tagsOpen)node.querySelector('.tag-picker-results').scrollTop=tagScroll;
  }
  function match(record,{placementScope=false}={}){
   if(!matchesTags(record,filter))return false;
   if(!placementScope)return true;
   return matchesTags({tagIds:record.cardTagIds},{include:filter.cardInclude,exclude:filter.cardExclude,match:filter.match});
  }
- return {inspector,sourceInspector,filters,filter,sync:get,match,render:renderManager};
+ return {inspector,sourceInspector,filters,filter,entries,reset,sync:get,match,render:renderManager};
 }

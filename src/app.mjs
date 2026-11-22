@@ -147,8 +147,11 @@ const tagUI=createTagUI({getProject:()=>project,getEvidenceIds:()=>selectedKind=
  getSourceIds:()=>selectedKind==='source'?selection:[],getCardId:()=>selectedKind==='card'&&selection.length===1?selection[0]:null,
  getBoardId:()=>activeBoardId,renderRecordFilters:()=>classificationFilters('evidence'),
  clearRecordFilters:()=>Object.assign(tagUI.filter,classificationDefaults()),
- hasActiveRecordFilters:()=>Boolean(tagUI.filter.reviewStatus||tagUI.filter.fieldId),
- mutate,refresh:renderAll,goEvidence:id=>run(()=>navigateEvidence(id)),
+ getSearch:()=>$('#search').value.trim(),clearSearch:()=>{search='';$('#search').value='';},
+ getBoardEntries:()=>peopleUI.active()?[['kind','Entity'],['certainty','Relationship']].flatMap(([key,label])=>
+  peopleUI.filter[key]?[{label:label+' · '+peopleUI.filter[key],remove:()=>peopleUI.filter[key]=''}]:[]):[],
+ clearBoardFilters:()=>{peopleUI.filter.kind='';peopleUI.filter.certainty='';peopleUI.render(true);},
+ mutate,refresh:applyWorkspaceSearch,goEvidence:id=>run(()=>navigateEvidence(id)),
  goCard:id=>jumpCard(id),goSource:id=>run(()=>preview(id)),toast});
 Object.assign(tagUI.filter,classificationDefaults());
 function syncClassificationFilter(filter){
@@ -159,7 +162,7 @@ function syncClassificationFilter(filter){
 function classificationFilters(kind){
  const filter=kind==='source'?sourceClassifications:tagUI.filter;
  syncClassificationFilter(filter);
- return recordFields.renderFilters(kind,filter,patch=>{Object.assign(filter,patch);renderAll();});
+ return recordFields.renderFilters(kind,filter,patch=>{Object.assign(filter,patch);if(kind==='source')renderAll();else applyWorkspaceSearch();});
 }
 const peopleUI=mountPeopleUI({host:$('#people-controls'),filtersHost:$('#people-filters'),getProject:()=>project,getBoard:()=>activeBoardId,refresh:()=>renderAll(),onToggle:()=>mutate(()=>{const b=project.boards.find(b=>b.id===activeBoardId);if(b.kind==='people'){if(b.peopleLayouts?.mode==='hierarchy')switchPeopleLayout(project,b.id,'freeform');b.kind='evidence';}else b.kind='people';}),onLayout:(layout,recalculate)=>{let result;mutate(()=>result=switchPeopleLayout(project,activeBoardId,layout,{recalculate}));fitBoard();toast((layout==='hierarchy'?'Hierarchy arranged. ':'Freeform arrangement restored. ')+result.cycles+' cycle groups retained; '+result.multipleParents+' entities with multiple parents.');},onAddEntity:kind=>run(()=>addEntity(kind))});
 let reduced=localStorage.getItem('th-motion')==='reduced'||localStorage.getItem('th-motion')!=='full'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -757,13 +760,20 @@ function selectAllBoardCards(){
  renderAll();
 }
 
+function boardFilterTotal(){
+ return evidenceRows(project,activeBoardId,'board').filter(card=>!card.attributes?.archived&&!project.sections.some(section=>section.id===card.sectionId&&section.collapsed)).length;
+}
+function renderBoardEvidenceFilters(){
+ const onBoard=mode==='research'&&panel==='board';
+ const onEvidence=mode==='research'&&panel==='list'&&(!personEvidence.focused()||draftEvidenceLocation?.evidenceId===selection[0]);
+ const evidencePopover=$('#evidence-filters-panel:popover-open');
+ if(!onEvidence&&evidencePopover)evidencePopover.hidePopover();
+ tagUI.filters(onBoard?visibleBoardCards():[],onBoard||onEvidence,{placementScope:onBoard,total:onBoard?boardFilterTotal():0});
+}
 function updateBoardToolbar(){
- const filter=tagUI.filter;
- const count=filter.include.length+filter.exclude.length+(filter.cardInclude?.length||0)+(filter.cardExclude?.length||0)+
-  [search,filter.untagged,filter.type,filter.status,filter.privacy,filter.dateFrom,filter.dateTo,filter.reviewStatus,filter.optionId,
-   ...(peopleUI.active()?[peopleUI.filter.kind,peopleUI.filter.certainty]:[])].filter(Boolean).length;
+ const onBoard=mode==='research'&&panel==='board';
  const board=project.boards.find(board=>board.id===activeBoardId);
- boardToolbar.update(mode==='research'&&panel==='board',count,board?.arrangement?.mode||'freeform');
+ boardToolbar.update(onBoard,onBoard?tagUI.entries({placementScope:true}).length:0,board?.arrangement?.mode||'freeform');
 }
 function arrangeBoard(layout, root=safeSelectedCardId()){
  const board=project.boards.find(board=>board.id===activeBoardId);
@@ -780,7 +790,7 @@ function renderAll(){clearConnectedFit();boardInspection?.close();boardMotion?.c
  document.body.classList.toggle('evidence-workspace-open',mode==='research'&&panel==='list'&&!personEvidence.focused());
  workspaceLayout?.update();
  if(mode!=='research'||panel!=='board')pauseBoardYouTube();
- const focusedEntity=panel==='list'?personEvidence.focused():null;initializeTags(project);peopleUI.render(mode==='research'&&panel==='board');tagUI.filters(filteredCards(),mode==='research'&&['board','list'].includes(panel)&&!focusedEntity,{placementScope:panel==='board'});tagUI.render();
+ initializeTags(project);peopleUI.render(mode==='research'&&panel==='board');renderBoardEvidenceFilters();tagUI.render();
  updateBoardToolbar();
  $('#project-title').textContent=project.title;$('#source-count').textContent=project.sources.filter(s=>!s.privateNoteId).length;updateSave();$('#undo').disabled=!history.past.length;$('#redo').disabled=!history.future.length;
  $('#research-nav').classList.toggle('hidden',mode==='story');$('#story-nav').classList.toggle('hidden',mode!=='story');$$('[data-mode]').forEach(b=>{const active=b.dataset.mode===mode;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});$('#present').classList.toggle('primary',mode==='story');
@@ -797,6 +807,7 @@ function renderAll(){clearConnectedFit();boardInspection?.close();boardMotion?.c
  const names={'watson-drafts':['Watson Drafts',''],claims:['Claims','Review assertions, citations and open questions.'],relationships:['Relationships','Manage shared claims, competing accounts and their evidence.'],research:['Research alerts','Review changes from board-linked watches.'],'research-hub':['Research',''],preview:['Inspect the source.','Read in context, then return to the evidence.'],timeline:['Timeline',''],board:[project.boards.find(board=>board.id===activeBoardId)?.title||'Evidence board',''],sources:['Sources','Keep original sources and precise citations together.'],notebook:['Notebook','Private observations, research questions, and next steps.'],list:['Evidence','A searchable, keyboard-accessible view of your investigation.']};
  $('#breadcrumb').textContent=mode==='story'?'STORY / CHAPTERS':'RESEARCH / '+panel.toUpperCase();
  $('#panel-title').textContent=mode==='story'?'Frame the story.':names[panel][0];$('#panel-subtitle').textContent=mode==='story'?'Guide your audience through the evidence, one view at a time.':names[panel][1];
+ const focusedEntity=panel==='list'?personEvidence.focused():null;
  if(mode==='research'&&focusedEntity){$('#breadcrumb').textContent='RESEARCH / EVIDENCE / '+focusedEntity.title.toUpperCase();$('#panel-title').textContent='Associated evidence';$('#panel-subtitle').textContent='Explicitly linked to '+focusedEntity.title+' · include relationship evidence when needed.';}
  for(const key of ['board','sources','notebook','list','timeline','preview','story','research','research-hub','relationships','claims','watson-drafts'])$('#'+key+'-panel').classList.toggle('hidden',mode==='story'?key!=='story':key!==panel);
  document.body.classList.toggle('watson-drafts-open',!deskOpen&&mode==='research'&&panel==='watson-drafts');
@@ -1193,6 +1204,7 @@ function renderBoard(){
  for(const connection of project.connections.filter(c=>c.boardId===activeBoardId))for(const end of ['from','to'])if(!isBranched(connection)&&connection[end+'Detail']){const item=resolvedCard(project,connection[end]),node=layer.querySelector('[data-card="'+connection[end]+'"]');if(!item||!node)continue;const point=endpointPosition(project,connection,end,renderGeometry),pin=document.createElement('button');pin.className='image-detail-pin';pin.type='button';pin.dataset.endpoint=end;pin.dataset.endpointConnection=connection.id;pin.setAttribute('aria-label','Move image detail pin for '+connection.label);pin.style.cssText='left:'+(point.x-item.x)+'px;top:'+(point.y-item.y)+'px;background:'+connection.color;node.append(pin);}
 
  $('#empty-state').classList.toggle('hidden',project.cards.some(c=>c.boardId===activeBoardId));
+ $('#board-filter-empty').hidden=cards.length>0||boardFilterTotal()===0||tagUI.entries({placementScope:true}).length===0;
  const hiddenPoints=new Set(project.sections.filter(s=>s.collapsed&&s.boardId===activeBoardId).flatMap(s=>sectionJunctions(project,s.id).map(j=>j.id)));
  const routingContext=createRoutingContext(appearanceProject,activeBoardId,renderGeometry);
  const boardOptimization=connectionOptimizePreview?.boardId===activeBoardId?connectionOptimizePreview:project.boards.find(board=>board.id===activeBoardId)?.connectionOptimization;
@@ -1702,7 +1714,7 @@ function renderList(){
  if(researchWorkspaces){
   const reveal=mode==='research'&&panel==='list'&&selectedKind==='evidence'&&draftEvidenceLocation?.caseId===project.id&&draftEvidenceLocation.evidenceId===selection[0]
    ?evidenceRows(project,activeBoardId,'project').find(record=>record.evidenceId===selection[0]):null;
-  if(mode==='research'&&panel==='list'&&(reveal||!personEvidence.render($('#list-panel'),()=>search))){
+  if(mode==='research'&&panel==='list'&&(reveal||!personEvidence.render($('#list-panel'),()=>search,()=>{search=$('#search').value='';}))){
    researchWorkspaces.evidence($('#list-panel'),filteredCards(),reveal);
    personEvidence.chooser($('#list-panel'));
    const add=document.createElement('button');add.type='button';add.textContent='Add witness statement';
@@ -2831,10 +2843,8 @@ $('#presenter-image-approval input').onchange=event=>{
 $('#board-select').onchange=e=>switchBoard(e.target.value);
 const workspaceSearch=$('#search');
 function applyWorkspaceSearch(){
- const focusedEntity=panel==='list'?personEvidence.focused():null;
  search=workspaceSearch.value.trim().toLowerCase();
- updateBoardToolbar();renderBoard();renderSources();renderList();
- tagUI.filters(filteredCards(),mode==='research'&&['board','list'].includes(panel)&&!focusedEntity,{placementScope:panel==='board'});
+ renderBoardEvidenceFilters();updateBoardToolbar();renderBoard();renderSources();renderList();
 }
 workspaceSearch.oninput=event=>{if(!event.isComposing)applyWorkspaceSearch();};
 workspaceSearch.onkeydown=event=>{
@@ -3083,7 +3093,7 @@ $('#viewport').addEventListener('wheel',event=>{
 },{passive:false});
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&connectionOptimizePreview){e.preventDefault();closeOptimizer();return;}
- if(e.key==='Escape'&&document.querySelector('.board-tool-popover:popover-open,#bulk-selection-menu:popover-open'))return;
+ if(e.key==='Escape'&&document.querySelector('.board-tool-popover:popover-open,.workspace-filter-popover:popover-open,#bulk-selection-menu:popover-open'))return;
  if(document.querySelector('.project-files-dialog[open],#workspace-appearance-dialog[open],#connection-defaults-dialog[open],.association-dialog[open],.application-dialog[open],.watson-extraction-dialog[open],.record-fields-dialog[open],[data-gumshoe-settings][open]')&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();return;}
  if(e.key==='Escape'&&drag){e.preventDefault();cancelGesture();return;}
  if(e.target.closest('#media-viewer,.card-media,.board-media-attachment'))return;
@@ -3288,6 +3298,7 @@ function saveSourceCapture(run, pages){
  mutate(()=>{project=next;});
 }
 const sourceLibrary=mountSourceLibrary({onAddToWatson:sourceIds=>addWatsonContext({sourceIds}),onAsk:source=>gumshoe.askContext({sourceIds:[source.id]}),saveCapture:saveSourceCapture,host:$('#sources-panel'),getProject:()=>project,getSelected:()=>selectedKind==='source'?selection[0]:null,getGlobalSearch:()=>search,onSelect:id=>select(id,'source'),onPreview:source=>run(()=>preview(source.id,{viewer:!!viewerKind(source)})),onAdd:source=>run(()=>addSourceCard(source.id)),
+ clearSharedFilters:kind=>{search=$('#search').value='';if(kind!=='search')Object.assign(sourceClassifications,classificationDefaults());},
  renderRecordFilters:()=>classificationFilters('source'),matchRecordFields:source=>matchesRecordFields(project,source,'source',sourceClassifications),
  onBatch:files=>run(()=>importSourcesIntoIntake({files})),onReview:source=>mutate(()=>{delete source.needsIntake;source.reviewStatus='reviewed';}),
  onRelink:source=>run(async()=>{await window.desktop.relinkSource(source.id);sourceLibrary.refresh(source.id);assetCache.delete(source.id);renderAll();}),onOpen:source=>run(()=>window.desktop.openSource(source.id)),previews:sourcePreviews,desktop:window.desktop});
@@ -3444,6 +3455,8 @@ researchWorkspaces=mountResearchWorkspaces({
  getProject:()=>project,getBoard:()=>activeBoardId,thumbnail:entityThumbnail,recordPreview:evidencePreview,
  citationLabel:evidenceCitationLabel,openRecordCitation:openEvidenceCitation,
  searchInput:$('#search'),
+ filterControls:$('#tag-filters'),getFilterEntries:()=>tagUI.entries(),clearFilters:()=>{tagUI.reset();applyWorkspaceSearch();},
+ getEvidenceTotal:archive=>new Set(evidenceRows(project,activeBoardId,tagUI.filter.scope).filter(record=>archive==='all'||!!record.attributes?.archived===(archive==='archived')).map(record=>record.evidenceId)).size,
  getScope:()=>tagUI.filter.scope,setScope:scope=>{tagUI.filter.scope=scope;renderAll();},
  getSelection:()=>({kind:selectedKind,ids:selection}),
  select:(id,kind)=>{

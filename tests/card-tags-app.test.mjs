@@ -74,8 +74,9 @@ try {
   };
   const filterPanel = page.locator('#tag-filters');
   const openFilters = async () => {
-    const summary = await boardControl(page, '#tag-filters summary', 'filters');
-    if (await filterPanel.locator('details').getAttribute('open') === null) await summary.click();
+    if (!await page.locator('#board-filters-panel').isVisible()) await page.locator('#board-filters').click();
+    const disclosure=filterPanel.locator('[data-filter-tags]');
+    if (await disclosure.getAttribute('open') === null) await disclosure.locator('summary').click();
   };
 
   await boardCard(first.id).click();
@@ -94,20 +95,27 @@ try {
 
   await openFilters();
   assert.equal(await filterPanel.locator('[data-tag-filter=scope]').count(),0);
-  const caseFilter = filterPanel.locator('[data-tag-filter=include]');
-  const cardFilter = filterPanel.locator('[data-tag-filter=cardInclude]');
-  await caseFilter.selectOption(tag.id);
+  const caseFilter = filterPanel.locator('[data-filter-tag-id="' + tag.id + '"]');
+  const cardFilter = filterPanel.locator('[data-filter-tag-id="' + cardTag.id + '"]');
+  await filterPanel.getByRole('searchbox',{name:'Find a tag'}).fill('no matching tags');
+  await filterPanel.getByText('No matching tags.',{exact:true}).waitFor();
+  await filterPanel.getByRole('searchbox',{name:'Find a tag'}).fill('Witness');
+  const camera=await page.locator('#world').evaluate(world=>world.style.transform);
+  await caseFilter.check();
   assert.equal(await visibleBoard().count(), 2);
-  await cardFilter.selectOption(cardTag.id);
+  await cardFilter.check();
   assert.equal(await visibleBoard().count(), 1);
   await boardCard(first.id).waitFor();
-  await filterPanel.locator('[data-tag-filter=cardExclude]').selectOption(cardTag.id);
+  await filterPanel.getByRole('button',{name:'Exclude',exact:true}).click();
+  await cardFilter.check();
   assert.equal(await visibleBoard().count(), 0);
-  await filterPanel.locator('[data-tag-filter=cardExclude]').selectOption([]);
+  await page.locator('#board-filter-empty').waitFor();
+  await filterPanel.getByRole('button',{name:'Remove filter Exclude card tag · Witness'}).click();
+  assert.equal(await page.locator('#world').evaluate(world=>world.style.transform),camera);
   assert.equal(await visibleBoard().count(), 1);
 
   await page.locator('[data-panel=list]').click();
-  assert.equal(await filterPanel.locator('[data-tag-filter=scope]').inputValue(),'project');
+  assert.equal(await page.getByRole('combobox',{name:'Evidence scope'}).inputValue(),'project');
   assert.equal(await cardFilter.count(), 0);
   await page.locator('#list-panel [data-select-evidence="' + first.evidenceId + '"]').first().click();
   await tagEditor('evidence').getByRole('heading', { name: 'Case tags', exact: true }).waitFor();
@@ -135,10 +143,12 @@ try {
   assert.equal(await tagEditor('card').count(), 0);
   await sourceTile(correspondence.id).getByRole('group', { name: 'Case tags' }).waitFor();
   const sourceTags = page.getByRole('combobox', { name: 'Filter sources by case tag', exact: true });
+  await page.locator('#sources-panel .workspace-filter-trigger').click();
   await sourceTags.selectOption(tag.id);
   assert.equal(await sourceTile(register.id).count(), 0);
   assert.equal(await sourceTile(correspondence.id).count(), 1);
   await sourceTags.selectOption('');
+  await page.keyboard.press('Escape');
   assert.equal(await sourceTile(register.id).count(), 1);
 
   await (await boardControl(page, '[data-tag-manage]', 'navigation')).click();
