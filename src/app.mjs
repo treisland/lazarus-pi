@@ -3154,9 +3154,12 @@ document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();project=e.shiftKey?history.redo(project):history.undo(project);changed();renderAll();refreshAudioHistory();return;}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&selectedKind==='card'){e.preventDefault();mutate(()=>selection=duplicateCards(project,selection));return;}
  if(e.key.toLowerCase()==='c'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&mode==='research'&&panel==='board'&&selectionSidesCount){e.preventDefault();run(()=>openBulkDialog(false));return;}
- const boardKey=mode==='research'&&panel==='board'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.defaultPrevented&&
-  !e.target.closest('button,a,summary,iframe,.card-media,.board-inspection')&&
+ const boardShortcut=mode==='research'&&panel==='board'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.defaultPrevented&&
   !document.querySelector(':popover-open,.board-context-menu,.workspace-command-menu[open]');
+ const boardKey=boardShortcut&&!e.target.closest('button,a,summary,iframe,.card-media,.board-inspection');
+ if(boardShortcut&&!e.shiftKey&&e.key.toLowerCase()==='r'&&(boardKey||e.target.closest('.zoom-controls button'))&&boardNavigation.canReturn()){
+  e.preventDefault();if(!e.repeat)boardNavigation.returnView();return;
+ }
  if(boardKey&&e.key.toLowerCase()==='f'){
   e.preventDefault();if(!e.repeat){if(e.shiftKey)fitBoard();else boardNavigation.fitSelection();}return;
  }
@@ -3830,6 +3833,7 @@ const commandGroups={
   command('Board spacing…',()=>run(changeBoardSpacing),boardRequired),
   command('Fit board',()=>fitBoard(),boardRequired,'Shift+F'),
   command('Fit selection',()=>boardNavigation.fitSelection(),needsCard,'F'),
+  command('Return view',()=>boardNavigation.returnView(),()=>boardRequired()||(boardNavigation.canReturn()?'':'No previous board view to restore.'),'R'),
   command('Preview selected card',()=>boardInspection.open(selection[0],'preview'),needsCard,'P'),
   command('Browse card connections',()=>boardInspection.open(selection[0],'connections'),needsCard),
   command('Fit connected cards',()=>fitConnectedCards(selection[0]),()=>boardRequired()||
@@ -3857,7 +3861,7 @@ const commandGroups={
   command('Feature tour',applicationGuide.showTour),
   command('Use cases',applicationGuide.showUseCases),
   command('Command palette…',()=>workspaceCommands.openPalette(),null,'Ctrl+Shift+P'),
-  command('Keyboard shortcuts',()=>showHelp('Keyboard shortcuts','Ctrl+Shift+P  Command palette\nCtrl+K  Find in investigation\nCtrl+A  Select all visible board cards\nCtrl+S  Save project\nCtrl+Z  Undo\nCtrl+Shift+Z  Redo\nCtrl+Shift+F  Toggle Focus mode\nF  Fit selection\nShift+F  Fit board\nP  Preview focused card')),
+  command('Keyboard shortcuts',()=>showHelp('Keyboard shortcuts','Ctrl+Shift+P  Command palette\nCtrl+K  Find in investigation\nCtrl+A  Select all visible board cards\nCtrl+S  Save project\nCtrl+Z  Undo\nCtrl+Shift+Z  Redo\nCtrl+Shift+F  Toggle Focus mode\nF  Fit selection\nShift+F  Fit board\nR  Return view\nP  Preview focused card')),
   command('About Lazarus PI',()=>showHelp('About Lazarus PI','Visual investigations and storytelling · '+$('.sidebar-footer span:last-child').textContent)),
   command('Open sample investigation',clickCommand('[data-file=sample]')),
   command('Watson guide',applicationGuide.showWatsonGuide)
