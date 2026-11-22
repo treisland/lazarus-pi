@@ -82,10 +82,15 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   query.type='search';query.placeholder='Search evidence…';query.value=searchInput.value;
   query.setAttribute('aria-label','Search evidence records');
   query.className='evidence-search';
-   query.oninput=event=>{
-    if(event.isComposing)return;
+  const applySearch=()=>{
    searchInput.value=query.value;
    searchInput.dispatchEvent(new Event('input'));
+  };
+  query.oninput=event=>{if(!event.isComposing)applySearch();};
+  query.onkeydown=event=>{
+   if(event.key!=='Enter'||event.isComposing)return;
+   event.preventDefault();
+   applySearch();
   };
   const rebuild=()=>evidence(host,rows,reveal);
   const archive=options('Evidence archive filter',[['active','Active evidence'],['archived','Archived evidence'],['all','All evidence']],archiveFilter,value=>{archiveFilter=value;rebuild();});

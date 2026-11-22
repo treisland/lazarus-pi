@@ -79,8 +79,13 @@ try {
   await panel.locator('[name=gumshoe-scope]').selectOption('case');
   await panel.getByText(/[1-9][0-9]* private records excluded/).waitFor();
   await panel.getByRole('button', { name: 'Close context', exact: true }).click();
-  await panel.getByRole('textbox', { name: 'Research question' }).fill('What does the excerpt say?');
-  await panel.locator('[data-gumshoe-mode=chat]').click();
+  const question = panel.getByRole('textbox', { name: 'Research question' });
+  await question.fill('What does the excerpt say?');
+  await question.press('End');
+  await question.press('Enter');
+  assert.equal(await question.inputValue(), 'What does the excerpt say?\n');
+  assert.equal(requests.length, 0);
+  await question.press('Shift+Enter');
   await panel.getByText('Reviewed the selected case context.').waitFor();
   assert.equal(requests.length, 1);
   const sent = JSON.stringify(requests[0].messages);

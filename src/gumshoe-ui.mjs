@@ -1958,6 +1958,15 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   question.addEventListener('input', () => updateContextEstimate());
   find('[name=gumshoe-include-previous]').addEventListener('change', refreshContext);
   form.onsubmit = event => { event.preventDefault(); run(event.submitter?.dataset.gumshoeMode || 'chat'); };
+  const sendChat = find('[data-gumshoe-mode=chat]');
+  sendChat.setAttribute('aria-keyshortcuts', 'Shift+Enter');
+  sendChat.title = 'Ask Watson (Shift+Enter)';
+  question.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || !event.shiftKey || event.isComposing ||
+        event.ctrlKey || event.metaKey || event.altKey || currentTab !== 'chat') return;
+    event.preventDefault();
+    if (!event.repeat && !sendChat.disabled) form.requestSubmit(sendChat);
+  });
   find('[data-find-people]').onclick = () => {
     if (active || linkUI.busy()) return;
     if (currentTab !== 'investigation') {
