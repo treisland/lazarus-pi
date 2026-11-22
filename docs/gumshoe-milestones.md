@@ -83,14 +83,13 @@ The **Context** pill summarizes the attachments and links that will fetch. Open 
 
 ## Generate an evidence board
 
-For a shortcut from **Sources**, select a saved public web link and choose **Research → Generate board**. Watson attaches the link and prepares a board preview. You can also search for **Generate board** in the command palette with **Ctrl+Shift+P**. Choose **Research → Review last Watson run** to return to a draft or claim proposal that still needs review.
+For a shortcut from **Sources**, select a saved public web link and choose **Research → Draft board**. Watson attaches the link and prepares a board preview. You can also search for **Draft board** in the command palette with **Ctrl+Shift+P**. Choose **Research → Review last Watson run** to return to a draft or claim proposal that still needs review.
 
 Open **Investigation** after choosing your evidence or attaching sources. A research question can steer the results.
 
 | Action | What happens |
 | --- | --- |
-| **Generate board** | Previews citation-checked cards and eligible connections. The research question is optional. In **Review results**, choose **Create new board** or **Add to current board**, then apply the selected changes. |
-| **Build investigation draft** | Prepares cards, timeline changes, connections, and an optional Notebook briefing. Review the drafts, select the changes you want, and click **Apply selected changes**. |
+| **Draft** in Investigation, or **Draft board** in the command palette | Prepares a reviewable board from the supplied context. Add an optional brief to guide Watson. In **Review results**, choose a destination and which cards, timeline changes, connections, or Notebook briefing to apply. |
 
 Generated evidence cards start private and generated links start unverified. Open the cited passages when reviewing the result. One **Undo** reverses the applied changes.
 

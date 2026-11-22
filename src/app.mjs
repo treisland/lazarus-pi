@@ -3780,7 +3780,7 @@ const commandGroups={
  Research:[
   command('Ask Watson',()=>gumshoe.openWorkflow('chat'),researchBusy),
   command('Ask Watson about this source',()=>gumshoe.askContext({sourceIds:[selection[0]]}),()=>researchBusy()||(hasSavedWebSource()?'':'Select a saved public web link.')),
-  command('Generate board',()=>gumshoe.openWorkflow('generate'),needsResearchEvidence),
+  command('Draft board',()=>gumshoe.openWorkflow('generate'),needsResearchEvidence),
   command('Review connections',()=>gumshoe.openConnections(true),()=>needsCard()||researchBusy()),
   command('Draft claims',()=>gumshoe.openWorkflow('claims'),researchBusy),
   command('Open Research search',()=>gumshoeJobs.openSection('search')),

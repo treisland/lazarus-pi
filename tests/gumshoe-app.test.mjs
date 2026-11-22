@@ -287,7 +287,7 @@ try {
   const switcher = panel.getByRole('combobox', { name: 'Watson model' });
   assert.deepEqual(await switcher.locator('option').allTextContents(), ['Ollama · gumshoe-test', 'Anthropic · custom-model']);
   await switcher.selectOption('ollama');
-  await panel.getByLabel('Research question').fill('When was the update available?');
+  await panel.locator('[name=gumshoe-question]').fill('When was the update available?');
   await panel.getByText(/Estimated input · ~/).waitFor();
   await panel.getByRole('button', { name: 'Ask Watson' }).click();
   await panel.locator('[data-chat-wait]').waitFor();
@@ -584,7 +584,7 @@ try {
   await setContext(true);
   await panel.locator('[name=gumshoe-scope]').selectOption('selected');
   await setContext(false);
-  await panel.getByLabel('Research question').fill('When was the update available?');
+  await panel.locator('[name=gumshoe-question]').fill('When was the update available?');
   await panel.getByText('Research actions', { exact: true }).click();
   await panel.getByRole('button', { name: 'Start investigation' }).click();
   await panel.getByRole('heading', { name: 'Investigation brief' }).waitFor();
@@ -603,7 +603,9 @@ try {
   await panel.getByRole('button', { name: 'Remove Saved advisory link' }).waitFor();
   await setContext(false);
   await panel.getByRole('tab', {name:'Investigation', exact:true}).click();
-  await panel.getByRole('button', { name: 'Build investigation draft' }).click();
+  assert.equal(await panel.locator('button[type=submit]:visible').count(),1);
+  assert.equal(await panel.getByLabel('What should Watson focus on? (optional)',{exact:true}).evaluate(field=>field.required),false);
+  await panel.getByRole('button', { name: 'Draft', exact: true }).click();
   await expect(panel.locator('.gumshoe-run-status [role=status]')).toHaveText('Draft ready to review', { timeout: 15000 });
   const usage = panel.locator('[data-run-details]');
   await usage.locator(':scope > summary').click();
@@ -620,6 +622,7 @@ try {
   const draftsWorkspace = page.locator('#watson-drafts-panel');
   await expect(draftsWorkspace.getByRole('checkbox', { name: 'Unmatched claim' })).toBeDisabled();
   await draftsWorkspace.getByText('Board preview and options', { exact: true }).click();
+  await draftsWorkspace.getByLabel('Destination').selectOption('current');
   const selectAll = draftsWorkspace.getByRole('checkbox', { name: 'Select all eligible changes' });
   await selectAll.check();
   assert.equal(await draftsWorkspace.getByRole('checkbox', { name: 'Acme update available', exact: true }).isChecked(), true);
@@ -770,12 +773,12 @@ try {
   await page.getByRole('button', { name: 'Saved advisory link', exact: true }).click();
   await page.locator('#sources-panel').getByRole('button', { name: 'Add to Watson context', exact: true }).click();
   await commands.getByText('Research', { exact: true }).click();
-  await commands.getByRole('button', { name: 'Generate board', exact: true }).click();
+  await commands.getByRole('button', { name: 'Draft board', exact: true }).click();
   await setContext(true);
   await panel.getByRole('button', { name: 'Remove Saved advisory link' }).waitFor();
   await setContext(false);
   await panel.getByRole('tab', { name: 'Investigation', exact: true }).click();
-  await expect(panel.locator('.gumshoe-run-status [role=status]')).toContainText('Board preview ready to review');
+  await expect(panel.locator('.gumshoe-run-status [role=status]')).toContainText('Draft ready to review');
   assert.equal(await page.locator('#board-select option').filter({ hasText: 'Watson investigation' }).count(), 0);
   await panel.getByText('Review drafts', { exact: true }).click();
   await panel.getByRole('button', { name: 'Investigation draft', exact: true }).click();

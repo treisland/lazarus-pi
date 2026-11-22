@@ -40,15 +40,12 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   for (const [selector, name] of [
     ['[data-gumshoe-mode=chat]', 'question'],
     ['[data-open-investigation]', 'compass'],
-    ['[data-gumshoe-mode=investigate]', 'documentEdit'],
-    ['[data-gumshoe-mode=auto-board]', 'boardAdd'],
+    ['[data-gumshoe-mode=investigate]', 'boardAdd'],
     ['[data-gumshoe-mode=claims]', 'documentFlag'],
     ['[data-open-claims]', 'documentFlag'],
     ['[data-ready]', 'checklist'],
   ]) labelWithIcon(find(selector), name);
   labelWithIcon(toggle, 'search');
-  panel.querySelector('[data-gumshoe-mode=investigate]').classList.remove('primary');
-  panel.querySelector('[data-gumshoe-mode=auto-board]').classList.add('primary');
   const status = find('.gumshoe-run-status [role=status]');
   const form = find('form');
   const question = find('[name=gumshoe-question]');
@@ -299,9 +296,9 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     find('[data-gumshoe-mode="chat"]').hidden = open || claims;
     find('[data-speak-replies]').hidden = open || claims;
     find('[data-gumshoe-mode="investigate"]').hidden = !open;
-    find('[data-gumshoe-mode="auto-board"]').hidden = !open;
-    question.required = !claims;
-    question.placeholder = claims ? 'Optional question about the evidence' : 'What would you like to find out?';
+    find('[data-question-label]').textContent = open ? 'What should Watson focus on? (optional)' : 'Research question';
+    question.required = !open && !claims;
+    question.placeholder = open ? 'Leave blank to draft a general board' : claims ? 'Optional question about the evidence' : 'What would you like to find out?';
   }
   find('[data-open-investigation]').onclick = () => {
     if (active) return;
@@ -1494,8 +1491,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   async function run(mode, { concise = false } = {}) {
     if (!enabled()) return;
     if (extraction) { error('Wait for the current source extraction to finish.'); return; }
-    const autoBoard = mode === 'auto-board';
-    if (autoBoard) mode = 'investigate';
+    const boardDraft = mode === 'investigate';
     if (active || briefingRequest || linkUI.busy()) return;
     if (mode === 'chat') {
       const chat = currentConversation();
@@ -1503,7 +1499,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       if (chat?.turns.length >= maxWatsonTurns) { error('This chat is full. Start a new chat to keep this transcript.'); return; }
       if (!chat && getChats().length >= maxWatsonChats) { error('This case has reached its Watson chat limit.'); return; }
     }
-    if (!autoBoard && !form.reportValidity()) return;
+    if (!boardDraft && !form.reportValidity()) return;
     if (!provider.value) { error('Save a connection in Watson settings first.'); return; }
     const context = getContext();
     const claim = mode === 'claims' && context.project.investigationClaims?.find(item => item.id === claimTarget.value);
@@ -1516,7 +1512,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     catch (failure) { error(failure.message); return; }
     const signature = contextSignature(selected, urls);
     if (!sources.length && !urls.length) { error(mode === 'claims' ? 'Choose case evidence with readable text or a source link before drafting claims.' : 'Select evidence, paste text, or add a link.'); return; }
-    const brief = question.value.trim() || (mode === 'claims' ? 'What claims or alternative hypotheses does this case evidence support?' : autoBoard
+    const brief = question.value.trim() || (mode === 'claims' ? 'What claims or alternative hypotheses does this case evidence support?' : boardDraft
       ? 'Build a board from this material. Create distinct cited cards for key people, events, evidence, and open questions, then connect the cards where the sources establish a specific relationship.' : '');
     const previous = history.at(-1);
     const includePrevious = mode === 'chat' && Boolean(previous) && (previousContext === signature || find('[name=gumshoe-include-previous]').checked);
@@ -1567,20 +1563,12 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       find('[data-pending]').hidden = true;
       refreshContext();
       const completedContext = { caseId: context.project.id, boardId: context.boardId, mode, claim: claim ? structuredClone(claim) : null };
-      if (autoBoard) {
+      if (draftRun) {
         result = response;
-        resultContext = { ...completedContext, autoBoard: true };
+        resultContext = boardDraft ? { ...completedContext, autoBoard: true } : completedContext;
         draftReady = true;
         lastReviewTab = 'investigation';
-        draftStatus = 'Board preview ready to review';
-        find('[data-ready]').hidden = false;
-        for (const indicator of panel.querySelectorAll('[data-stage]')) indicator.dataset.state = 'done';
-        delete find('[data-progress]').dataset.activeStage;
-        setStatus(draftStatus);
-        if (currentTab === operation.tab) question.value = '';
-        return;
       }
-      if (draftRun) { result = response; resultContext = completedContext; draftReady = true; lastReviewTab = 'investigation'; }
       if (mode === 'claims') {
         claimsResult = { response, context: completedContext };
         lastReviewTab = 'claims';
@@ -1980,7 +1968,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
           if (ids.length) attachEvidence(ids);
         }
       }
-      refreshConnections().then(() => run('auto-board')).catch(failure => error(failure.message));
+      refreshConnections().then(() => run('investigate')).catch(failure => error(failure.message));
     } else if (workflow === 'claims') openClaimsBrief();
     else {
       switchTab('chat');

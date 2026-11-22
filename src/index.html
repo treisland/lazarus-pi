@@ -204,7 +204,7 @@
         <div class="gumshoe-context-picker-footer"><span data-context-picker-status aria-live="polite"></span><button type="button" data-context-picker-apply class="primary" disabled>Add selected</button></div>
       </section>
     </div>
-    <label>Research question <textarea name="gumshoe-question" rows="2" required maxlength="6000" placeholder="Ask Watson…"></textarea></label>
+    <label><span data-question-label>Research question</span> <textarea name="gumshoe-question" rows="2" required maxlength="6000" placeholder="Ask Watson…"></textarea></label>
     <div class="gumshoe-model-switch" data-model-switch><label data-model-switch-label hidden>Model <select name="gumshoe-provider" aria-label="Watson model"></select></label><button type="button" data-connect-model>Connect a model</button><small data-context-destination hidden></small></div>
     <small data-context-estimate></small>
     <p data-continuing hidden>Continuing conversation</p><label data-previous-option hidden><input type="checkbox" name="gumshoe-include-previous"> Include previous exchange with the selected model and context</label>
@@ -213,7 +213,7 @@
       <p>Watson sends reply text to ElevenLabs Cloud to generate audio. Replies can include case details.</p>
       <div class="gumshoe-actions"><button type="button" data-voice-allow>Allow ElevenLabs</button><button type="button" data-voice-dismiss>Cancel</button></div>
     </section>
-    <div class="gumshoe-actions"><button type="submit" data-gumshoe-mode="chat" class="primary">Ask Watson</button><button type="button" role="switch" aria-checked="false" data-speak-replies><span aria-hidden="true"></span>Speak replies</button><details data-workflow-actions><summary>Research actions</summary><div class="gumshoe-actions"><button type="button" data-open-investigation>Start investigation</button><button type="button" data-open-claims>Develop claims</button></div></details><button type="submit" data-gumshoe-mode="claims" class="primary" hidden>Draft claims</button><button type="submit" data-gumshoe-mode="investigate" class="primary" hidden>Build investigation draft</button><button type="submit" data-gumshoe-mode="auto-board" formnovalidate hidden>Generate board</button></div>
+    <div class="gumshoe-actions"><button type="submit" data-gumshoe-mode="chat" class="primary">Ask Watson</button><button type="button" role="switch" aria-checked="false" data-speak-replies><span aria-hidden="true"></span>Speak replies</button><details data-workflow-actions><summary>Research actions</summary><div class="gumshoe-actions"><button type="button" data-open-investigation>Start investigation</button><button type="button" data-open-claims>Develop claims</button></div></details><button type="submit" data-gumshoe-mode="claims" class="primary" hidden>Draft claims</button><button type="submit" data-gumshoe-mode="investigate" class="primary" hidden>Draft</button></div>
   </form>
 </aside>
 

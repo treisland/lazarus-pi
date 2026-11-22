@@ -123,8 +123,8 @@ try {
   await picker.getByRole('button', { name: 'Add selected' }).click();
   const generateDrafts = async () => {
     await panel.getByRole('tab', { name: 'Investigation', exact: true }).click();
-    await panel.getByLabel('Research question', { exact: true }).fill('What does the bulletin establish about the harbor?');
-    await panel.getByRole('button', { name: 'Build investigation draft', exact: true }).click();
+    await panel.getByLabel('What should Watson focus on? (optional)', { exact: true }).fill('What does the bulletin establish about the harbor?');
+    await panel.getByRole('button', { name: 'Draft', exact: true }).click();
     await panel.getByRole('button', { name: 'Review results', exact: true }).click();
   };
   await generateDrafts();
