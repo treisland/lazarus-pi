@@ -35,6 +35,9 @@ const second = reuseEvidence(project, first.evidenceId, secondBoard.id, 200, 150
 const peer = card('note', 440, 100);
 peer.title = 'Other witness';
 const another = addEvidence(project, peer, firstBoard.id);
+const edgeId = crypto.randomUUID();
+project.connections.push({id:edgeId,boardId:firstBoard.id,from:first.id,to:another.id,fromAnchor:'right',toAnchor:'left',
+  label:'Related',color:'#247665',style:'thread',width:3,arrow:true,notes:'',citations:[]});
 const tag = createTag(project, 'Witness');
 assignTags(project, [another.evidenceId], tag.id);
 
@@ -103,8 +106,11 @@ try {
   const camera=await page.locator('#world').evaluate(world=>world.style.transform);
   await caseFilter.check();
   assert.equal(await visibleBoard().count(), 2);
+  const edge = page.locator('#connections-layer [data-connection="' + edgeId + '"]');
+  await edge.waitFor();
   await cardFilter.check();
   assert.equal(await visibleBoard().count(), 1);
+  assert.equal(await edge.count(), 0);
   await boardCard(first.id).waitFor();
   await filterPanel.getByRole('button',{name:'Exclude',exact:true}).click();
   await cardFilter.check();
@@ -128,7 +134,9 @@ try {
   assert.equal(await page.locator('#list-panel').isVisible(),false);
   assert.equal(await page.locator('#board-select').inputValue(),firstBoard.id);
   assert.deepEqual(await visibleBoard().evaluateAll(cards=>cards.map(card=>card.dataset.card)),[first.id]);
-  await filterPanel.locator('[data-tag-filter=type]').selectOption('');
+  assert.equal(await edge.count(), 0);
+  await filterPanel.locator('[data-tags-clear]').click();
+  await edge.waitFor();
   await switchBoard(secondBoard);
   assert.equal(await visibleBoard().count(), 1);
   assert.equal(await boardCard(second.id).getByRole('group', { name: 'Case tags' }).innerText(), 'Witness');

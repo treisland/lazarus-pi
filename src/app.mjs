@@ -1156,7 +1156,10 @@ function renderBoard(){
    node.querySelector('[data-select-section]').setAttribute('aria-pressed',String(selection.includes(node.dataset.section)||!!source||!!target));
    const old=previousSections.get(node.dataset.section);if(old&&!reduced){const width=node.style.width,height=node.style.height;node.style.width=old.width;node.style.height=old.height;requestAnimationFrame(()=>requestAnimationFrame(()=>{node.style.width=width;node.style.height=height;}));}}
  const ranks=new Map(stackedCards(project,activeBoardId).map((c,index)=>[c.id,index+1]));
- const cards=visibleBoardCards().map(visibleGeometry);
+ const matchingCards=filteredCards({scope:'board'});
+ const matchingIds=new Set(matchingCards.map(card=>card.id));
+ const boardCardIds=new Set(project.cards.filter(card=>card.boardId===activeBoardId).map(card=>card.id));
+ const cards=matchingCards.filter(card=>!project.sections.some(section=>section.id===card.sectionId&&section.collapsed)).map(visibleGeometry);
  const sourcesById=new Map(project.sources.map(source=>[source.id,source]));
  const markup=cards.map(c=>{
  const source=sourcesById.get(c.sourceId);
@@ -1216,7 +1219,10 @@ function renderBoard(){
  for(const c of cards.filter(c=>selectedKind==='card'&&selection.includes(c.id)))controls.append(make('rect',{x:c.x-4/viewport.zoom,y:c.y-4/viewport.zoom,width:c.width+8/viewport.zoom,height:c.height+8/viewport.zoom,rx:10,fill:'none',stroke:'var(--accent)','stroke-width':1.5/viewport.zoom,class:'card-selection-outline'}));
  for(const c of cards)for(const side of ['top','right','bottom','left']){const p=anchor(c,side),group=make('g',{'data-board-anchor':side,'data-anchor-card':c.id,class:'board-anchor-group'+(selectedKind==='card'&&selection.includes(c.id)?' selected':'')+(anchorHoverId===c.id?' hovered':''),'aria-hidden':'true'});group.append(make('circle',{cx:p.x,cy:p.y,r:3/viewport.zoom,fill:'var(--accent)',stroke:'var(--panel)','stroke-width':1/viewport.zoom,class:'anchor-dot'}),make('circle',{cx:p.x,cy:p.y,r:10/viewport.zoom,fill:'transparent',class:'board-anchor-hit'}));controls.append(group);}
  for(const c of cards.filter(c=>selectedKind==='card'&&selection.includes(c.id))){const grip=layer.querySelector('[data-resize="'+c.id+'"]'),r=grip?.getBoundingClientRect(),v=$('#viewport').getBoundingClientRect();if(r){const x=(r.x-v.x-renderedCamera.x)/renderedCamera.zoom,y=(r.y-v.y-renderedCamera.y)/renderedCamera.zoom,w=r.width/renderedCamera.zoom,h=r.height/renderedCamera.zoom,g=make('g',{'data-board-resize':c.id,class:'board-resize-overlay','aria-hidden':'true'});g.append(make('rect',{x,y,width:w,height:h,fill:'transparent',stroke:'var(--accent)','stroke-width':1/viewport.zoom,rx:2}),make('path',{d:'M '+(x+w*.35)+' '+(y+h*.8)+' L '+(x+w*.8)+' '+(y+h*.35)+' M '+(x+w*.6)+' '+(y+h*.8)+' L '+(x+w*.8)+' '+(y+h*.6),stroke:'var(--accent)','stroke-width':1.5/viewport.zoom}));controls.append(g);}}
- const visibleEdges=project.connections.filter(c=>c.boardId===activeBoardId&&peopleUI.matchesConnection(effectiveConnection(appearanceProject,c))&&!hiddenPoints.has(c.from)&&!hiddenPoints.has(c.to)).sort((a,b)=>Number(selection.includes(a.id))-Number(selection.includes(b.id)));
+ const visibleEdges=project.connections.filter(c=>c.boardId===activeBoardId&&
+  connectionIds(c).every(id=>!boardCardIds.has(id)||matchingIds.has(id))&&
+  peopleUI.matchesConnection(effectiveConnection(appearanceProject,c))&&!hiddenPoints.has(c.from)&&!hiddenPoints.has(c.to))
+  .sort((a,b)=>Number(selection.includes(a.id))-Number(selection.includes(b.id)));
  const bundled=renderBulkBranches(svg,make,appearanceProject,visibleEdges,cards);
  const focusedConnections=new Set(selection);
  const nearbyCards=new Set(selection);
@@ -1230,7 +1236,6 @@ function renderBoard(){
  const ca=endpointItem(project,c.from)||{title:'Free endpoint'},cb=endpointItem(project,c.to)||{title:'Free endpoint'};if(ca.attributes?.archived||cb.attributes?.archived)continue;if(peopleUI.active()&&((ca.evidenceId&&!peopleUI.matches(ca))||(cb.evidenceId&&!peopleUI.matches(cb))))continue;
  const ids=connectionIds(c), branched=isBranched(c);
  if(branched&&ids.some(id=>{const card=resolvedCard(project,id);return card.attributes?.archived||(peopleUI.active()&&!peopleUI.matches(card));}))continue;
- if(search&&!cards.some(x=>ids.includes(x.id)))continue;
  if(ca.sectionId&&ca.sectionId===cb.sectionId&&project.sections.some(s=>s.id===ca.sectionId&&s.collapsed)&&(!branched||ids.every(id=>resolvedCard(project,id).sectionId===ca.sectionId)))continue;
  const planned=optimized?.[c.id],points=planned?.points;
  const a=points?.[0]||endpointPosition(project,c,'from',renderGeometry),b=points?.at(-1)||endpointPosition(project,c,'to',renderGeometry),branch=branched?branchGeometry(c,(end,id,index)=>!index&&c[end+'Detail']?endpointPosition(project,c,end,renderGeometry):anchor(visibleGeometry(resolvedCard(project,id)),branchAnchor(c,end)),cards.filter(card=>!ids.includes(card.id))):null,
@@ -2555,15 +2560,38 @@ async function deleteSharedClaim(id){
  }else if(!confirm('Delete this shared claim? This can be undone.'))return;
  mutate(()=>{removeClaim(project,id,{keepBoardConnections});selection=[];});
 }
+function deleteSource(id){
+ const source=project.sources.find(item=>item.id===id);
+ if(!source)return;
+ if(source.privateNoteId||project.notes?.some(note=>note.audioSourceIds.includes(id))){
+  toast('This recording belongs to a private note.',true);return;
+ }
+ const referenced=()=>toast('This source is referenced. Remove its links and citations before deleting it.',true);
+ if(investigationUsesSource(project,id)||project.notes?.some(note=>note.links.some(link=>link.sourceId===id))||
+    project.views.some(view=>view.narration?.sourceId===id)){
+  referenced();return;
+ }
+ const removeFrom=target=>{
+  target.sources=target.sources.filter(item=>item.id!==id);
+  if(target.materialProviders)target.materialProviders=target.materialProviders.filter(link=>link.kind!=='source'||link.materialId!==id);
+ };
+ const next=clone(project);
+ removeFrom(next);
+ try{validateProject(next);}catch{referenced();return;}
+ if(!confirm('Delete “'+source.title+'” from this investigation? The original file is kept. This can be undone.'))return;
+ mutate(()=>{
+  removeFrom(project);
+  if(selectedKind==='source')selection=selection.filter(selectedId=>selectedId!==id);
+ });
+}
 async function deleteSelection(){
  const s=selected();if(!s)return;
+ if(selectedKind==='source'){deleteSource(s.id);return;}
  if(selectedKind==='evidence'){confirmDeleteEvidence(s.id);return;}
  if(selectedKind==='claim'){await deleteSharedClaim(s.id);return;}
  if(selectedKind==='connection'){await deleteBoardConnections(selection,{confirmPlain:true});return;}
  const message=selectedKind==='card'?'Remove '+(selection.length>1?selection.length+' selected cards':s.title)+' from this board? This also removes the card from its connections. This can be undone.':selectedKind==='junction'?'Delete '+s.title+'? Attached lines will need reconnection. This can be undone.':'Delete '+(s.title||s.label)+'? This can be undone.';if(!confirm(message))return;
- if(selectedKind==='source'&&project.notes?.some(n=>n.audioSourceIds.includes(s.id))){toast('This recording belongs to a private note.',true);return;}
- if(selectedKind==='source'&&(investigationUsesSource(project,s.id)||(project.bulkRelationshipClaims||[]).some(claim=>claim.sourceId===s.id)||project.evidence.some(c=>c.sourceId===s.id||c.attributes?.portraitSourceId===s.id||c.mediaAttachments?.some(a=>a.sourceId===s.id)||c.citations.some(ci=>ci.sourceId===s.id))||project.connections.some(c=>c.citations.some(ci=>ci.sourceId===s.id))||(project.relationshipClaims||[]).some(c=>c.citations.some(ci=>ci.sourceId===s.id)))){toast('This source is referenced. Remove the evidence links and citations before deleting it.',true);return;}
- mutate(()=>{if(selectedKind==='card')selection.forEach(id=>removeCard(project,id));else if(selectedKind==='junction')removeJunction(project,s.id);else if(selectedKind==='section'){project.cards.forEach(c=>{if(c.sectionId===s.id)c.sectionId=null;});project.sections=project.sections.filter(x=>x.id!==s.id);}else{project.sources=project.sources.filter(x=>x.id!==s.id);if(project.materialProviders)project.materialProviders=project.materialProviders.filter(link=>link.kind!=='source'||link.materialId!==s.id);project.views.forEach(v=>{if(v.narration?.sourceId===s.id)v.narration=null;});}selection=[];});
+ mutate(()=>{if(selectedKind==='card')selection.forEach(id=>removeCard(project,id));else if(selectedKind==='junction')removeJunction(project,s.id);else if(selectedKind==='section'){project.cards.forEach(c=>{if(c.sectionId===s.id)c.sectionId=null;});project.sections=project.sections.filter(x=>x.id!==s.id);}selection=[];});
 }
 function toggleSection(id){const s=project.sections.find(s=>s.id===id);if(s)mutate(()=>s.collapsed=!s.collapsed);}
 $('#inspector').addEventListener('change',e=>{
@@ -3300,7 +3328,7 @@ function saveSourceCapture(run, pages){
 const sourceLibrary=mountSourceLibrary({onAddToWatson:sourceIds=>addWatsonContext({sourceIds}),onAsk:source=>gumshoe.askContext({sourceIds:[source.id]}),saveCapture:saveSourceCapture,host:$('#sources-panel'),getProject:()=>project,getSelected:()=>selectedKind==='source'?selection[0]:null,getGlobalSearch:()=>search,onSelect:id=>select(id,'source'),onPreview:source=>run(()=>preview(source.id,{viewer:!!viewerKind(source)})),onAdd:source=>run(()=>addSourceCard(source.id)),
  clearSharedFilters:kind=>{search=workspaceSearch.value='';if(kind!=='search')Object.assign(sourceClassifications,classificationDefaults());},
  renderRecordFilters:()=>classificationFilters('source'),matchRecordFields:source=>matchesRecordFields(project,source,'source',sourceClassifications),
- onBatch:files=>run(()=>importSourcesIntoIntake({files})),onReview:source=>mutate(()=>{delete source.needsIntake;source.reviewStatus='reviewed';}),
+ onBatch:files=>run(()=>importSourcesIntoIntake({files})),onReview:source=>mutate(()=>{delete source.needsIntake;source.reviewStatus='reviewed';}),onDelete:source=>deleteSource(source.id),
  onRelink:source=>run(async()=>{await window.desktop.relinkSource(source.id);sourceLibrary.refresh(source.id);assetCache.delete(source.id);renderAll();}),onOpen:source=>run(()=>window.desktop.openSource(source.id)),previews:sourcePreviews,desktop:window.desktop});
 async function importSourcesIntoIntake({files,text=[]}){
  if(intakeBusy)return;
