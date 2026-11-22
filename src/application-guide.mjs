@@ -161,10 +161,16 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
   const recipe = element('ol');
   recipe.append(
     element('li', 'On the Harbor investigation board, click “A reported open gate,” then Shift-click “The register says 9:32.” Open Details and choose Ask Watson about 2 cards.'),
-    element('li', 'Check the model and attachments. The selected model receives the included context, including any private material you leave attached.'),
+    element('li', 'Open the Context pill beside the question box to check the attachments and scope. Check the selected model before sending.'),
     element('li', 'Ask “Where do these accounts disagree about the east gate, and what would help resolve the discrepancy?” Open the cited passages and check the answer against the cards.'),
   );
   firstQuestion.append(recipe);
+
+  const context = section('Add and review context', 'Use Add to Watson context from the board, Sources, Evidence, or Notebook. In Chat, use Add to find items in the current case.');
+  context.append(
+    element('p', 'Open the Context pill to remove attachments, check which links will fetch, and choose a scope. Attached only uses the items you add. A wider scope can include other case records while keeping your attachments.'),
+    element('p', 'Wider scopes exclude private material by default. Review any private material you deliberately include, along with the included and omitted counts, before sending.'),
+  );
 
   const conversations = section('Revisit a chat', 'Open the Chat History tab to search the current case’s active or archived chats. Hover over an icon or focus it with the keyboard to see its label. Choose New chat to start a separate conversation.');
   conversations.append(
@@ -190,7 +196,7 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
     element('p', 'In Watson settings, open Soundtrack for the built-in track, a local MP3 up to 25 MB, or silence. Master, Narration, and Music volume apply on this device. Use Music in a briefing to turn the track on.'),
     element('p', 'Use Download to save a separate HTML file. Play the whole briefing with the same voice to enable narration MP3 and WebVTT captions. To include an imported MP3 in the HTML, select Include global soundtrack in HTML and confirm.'),
   );
-  watsonGuide.append(setup, firstQuestion, conversations, briefings, nextSteps);
+  watsonGuide.append(setup, firstQuestion, context, conversations, briefings, nextSteps);
   const showWatsonGuide = () => { if (!watsonGuide.open) watsonGuide.showModal(); };
 
   const useCases = dialog('application-use-cases', 'Use cases');

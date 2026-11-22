@@ -11,7 +11,7 @@ import { renderWatsonDraftReview } from './watson-draft-review-ui.mjs';
 import { createWatsonDraftsPage, createWatsonDraftQueueRow, setDraftQueueFocus } from './watson-drafts-page.mjs';
 import { resolveWatsonDraft, watsonDraftPassages } from './watson-draft-review.mjs';
 import { linkPreviewThumbnail } from './source-previews.mjs';
-import { gumshoeContext, gumshoeRequestLinks, publicLink, savedWebContext } from './gumshoe-context.mjs';
+import { gumshoeRequestLinks, publicLink, savedWebContext, watsonContext, watsonSourceContext } from './gumshoe-context.mjs';
 import { mountResearchProviderSettings } from './research-provider-settings.mjs';
 import { mountWatsonChatHistory } from './watson-chat-history-ui.mjs';
 import { appendWatsonTurn, archiveWatsonChat, createWatsonChat, deleteWatsonChat, maxWatsonChats, maxWatsonTurns, renameWatsonChat, sanitizeWatsonTurns } from './watson-chats.mjs';
@@ -45,8 +45,6 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     ['[data-gumshoe-mode=claims]', 'documentFlag'],
     ['[data-open-claims]', 'documentFlag'],
     ['[data-ready]', 'checklist'],
-    ['[data-saved-gumshoe-sources] > summary', 'linkAdd'],
-    ['[data-attach-saved-source]', 'linkAdd'],
   ]) labelWithIcon(find(selector), name);
   labelWithIcon(toggle, 'search');
   panel.querySelector('[data-gumshoe-mode=investigate]').classList.remove('primary');
@@ -136,7 +134,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   const composers = new Map();
   const workflowUsage = new Map();
   let currentTab, draftStatus = '', draftReady = false;
-  const composerFields = [...form.querySelectorAll('textarea, input')];
+  const composerFields = [...form.querySelectorAll('textarea, input:not([type=search]), [name=gumshoe-scope]')];
   const claimTarget = find('[name=gumshoe-claim-target]');
   function placeWork() {
     const owner = active ? active.tab : currentTab;
@@ -154,7 +152,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     }
   }
   function switchTab(name, focus = false) {
-    if (currentTab !== name) { closeBriefing(); cancelBriefingRequest(); }
+    if (currentTab !== name) { closeBriefing(); cancelBriefingRequest(); closeContextPopovers(); }
     if (hasComposer(currentTab) && currentTab !== name) {
       composers.set(currentTab, { fields: composerFields.map(field => [field.value, field.checked]) });
     }
@@ -169,14 +167,14 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     if (hasComposer(name) && currentTab !== name) {
       const saved = composers.get(name);
       composerFields.forEach((field, index) => {
-        field.value = saved?.fields[index][0] ?? field.defaultValue;
+        field.value = saved?.fields[index][0] ?? field.defaultValue ?? 'selected';
         field.checked = saved?.fields[index][1] ?? field.defaultChecked;
       });
       views.get(name).append(form);
       investigationBrief(name === 'investigation', name === 'claims');
     }
     if (name === 'connections') find('[data-connection-model]').append(modelSwitch);
-    else if (hasComposer(name)) question.closest('label').before(modelSwitch);
+    else if (hasComposer(name)) question.closest('label').after(modelSwitch);
     currentTab = name;
     if (name === 'history') conversationHistory.render(chatId);
     renderConversationTitle();
@@ -190,7 +188,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       if (context.selectedKind === 'connection') return context;
       const scope = find('[name=gumshoe-scope]').value;
       const cards = context.project.cards.filter(card => card.boardId === context.boardId);
-      if (scope !== 'selected') {
+      if (scope === 'board' || scope === 'case' || scope === 'evidence') {
         const records = new Map(context.project.evidence.map(item => [item.id, item]));
         return { ...context, selectedKind: 'card', selection: cards.filter(card => {
         const item = records.get(card.evidenceId);
@@ -214,7 +212,37 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
     switchTab(tabs[next].id.split('-')[1], true);
   };
-  find('[data-edit-evidence]').onclick = () => switchTab('evidence', true);
+  const contextPopover = find('[data-context-popover]');
+  const contextPicker = find('[data-context-picker]');
+  const contextTrigger = find('[data-open-context]');
+  const pickerTrigger = find('[data-open-context-picker]');
+  const pickerSearch = find('[data-context-search]');
+  const pickerKind = find('[data-context-picker-kind]');
+  const pickerSelection = new Map();
+  function closeContextPopovers() {
+    for (const popup of [contextPopover, contextPicker]) {
+      if (popup.matches(':popover-open')) popup.hidePopover();
+    }
+  }
+  for (const [trigger, popup] of [[contextTrigger, contextPopover], [pickerTrigger, contextPicker]]) {
+    popup.addEventListener('beforetoggle', event => {
+      if (event.newState !== 'open') return;
+      refreshContext();
+      if (popup === contextPicker) {
+        pickerKind.value = 'all';
+        renderContextPicker();
+      }
+    });
+    popup.addEventListener('toggle', event => {
+      trigger.setAttribute('aria-expanded', String(event.newState === 'open'));
+      if (event.newState === 'open') {
+        (popup === contextPicker ? pickerSearch : find('[data-close-context]')).focus();
+      } else if (popup === contextPicker) {
+        pickerSelection.clear();
+        pickerSearch.value = '';
+      }
+    });
+  }
   const widen = find('[data-widen]');
   widen.onclick = () => {
     const expanded = panel.classList.toggle('gumshoe-wide');
@@ -290,37 +318,20 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   const evidenceDrag = 'application/x-lazarus-gumshoe-evidence';
   let attachedIds = [], attachedSourceIds = [], droppedUrls = [], unavailableLinks = new Set();
   let contextual = false, contextRecords = [], contextLabels = new Map();
-  const savedSourceSearch = find('[data-saved-source-search]');
-  const savedSourcePicker = find('[data-saved-source-picker]');
-  const attachSavedSource = find('[data-attach-saved-source]');
-  const savedLinks = () => getContext().project.sources.filter(source =>
-    !source.privateNoteId && !source.gumshoeJobPrivate && publicLink(source.url));
-  const attachedLinks = () => savedLinks().filter(source => attachedSourceIds.includes(source.id));
-  function renderSavedSources() {
-    const selected = savedSourcePicker.value;
-    const query = savedSourceSearch.value.trim().toLowerCase();
-    const candidates = savedLinks().filter(source => !attachedSourceIds.includes(source.id) &&
-      [source.title, source.url].some(value => (value || '').toLowerCase().includes(query)));
-    savedSourcePicker.replaceChildren(...candidates.map(source => new Option(source.title || source.url, source.id)));
-    if (candidates.some(source => source.id === selected)) savedSourcePicker.value = selected;
-    if (!candidates.length) savedSourcePicker.add(new Option('No matching saved links', ''));
-    savedSourcePicker.disabled = attachSavedSource.disabled = !candidates.length;
-  }
+  const attachedSources = () => getContext().project.sources.filter(source => attachedSourceIds.includes(source.id) && watsonSourceContext(source));
   function attachSource(id) {
-    const source = savedLinks().find(item => item.id === id);
-    if (!source) { error('Select a saved public web link.'); return false; }
+    const source = getContext().project.sources.find(item => item.id === id);
+    if (!watsonSourceContext(source)) { error('Select an available source.'); return false; }
     const manual = find('[name=gumshoe-urls]').value;
     if (attachedSourceIds.length >= 9 && !attachedSourceIds.includes(id)) { error('Attach up to nine saved sources.'); return false; }
     try {
-      const uncached = [...attachedLinks(), source].filter(item => !savedWebContext(item));
-      gumshoeRequestLinks([...droppedUrls, ...uncached.map(item => item.url), manual].join('\n'), []);
+      const uncached = [...attachedSources(), source].map(item => watsonSourceContext(item)?.url).filter(Boolean);
+      gumshoeRequestLinks([...droppedUrls, ...uncached, manual].join('\n'), []);
     } catch (failure) { error(failure.message); return false; }
     if (!attachedSourceIds.includes(id)) attachedSourceIds.push(id);
     refreshContext();
     return true;
   }
-  savedSourceSearch.oninput = renderSavedSources;
-  attachSavedSource.onclick = () => attachSource(savedSourcePicker.value);
   function attachEvidence(ids) {
     const knownIds = new Set(getContext().project.evidence.map(item => item.id));
     attachedIds = [...new Set([...attachedIds, ...ids.filter(id => knownIds.has(id))])].slice(0, 9);
@@ -328,7 +339,10 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   }
   find('[data-attach-selection]').onclick = () => {
     const { project, selection, selectedKind } = getContext();
-    if (selectedKind === 'source') { attachSource(selection[0]); return; }
+    if (selectedKind === 'source') {
+      for (const id of selection) if (!attachedSourceIds.includes(id)) attachSource(id);
+      return;
+    }
     const ids = selectedKind === 'evidence' ? selection
       : ['card', 'board-items'].includes(selectedKind) ? project.cards.filter(card => selection.includes(card.id)).map(card => card.evidenceId) : [];
     if (!ids.length) { error('Select an evidence card first, or drag one from the Evidence tray.'); return; }
@@ -352,7 +366,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const links = data.getData('text/uri-list').split(/\r?\n/).filter(line => line && !line.startsWith('#')).join('\n');
     const text = data.getData('text/plain').trim();
     const isLink = links || /^https?:\/\/\S+$/i.test(text);
-    if (!isLink && (!text || currentTab !== 'evidence')) return;
+    if (!isLink && (!text || !contextPopover.matches(':popover-open'))) return;
     event.preventDefault();
     event.stopPropagation();
     if (isLink) {
@@ -373,65 +387,126 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   }
   const contextSources = () => {
     const scope = find('[name=gumshoe-scope]').value;
-    const live = getContext();
-    const context = gumshoeContext(contextual ? {...live,selection:[]} : live, scope, attachedIds,
-      { includePrivate: find('[name=gumshoe-private-context]').checked, explicitContext: true, includeLinkedSources: !contextual || scope!=='selected' });
-    context.sources.unshift(...contextRecords);
-    context.privateContext ||= contextRecords.some(record=>record.private);
-    const attached = attachedLinks().map(source => savedWebContext(source)).filter(Boolean);
-    for (const saved of attached) if (!context.sources.some(source => source.projectSourceId === saved.projectSourceId)) context.sources.unshift(saved);
-    const cached = new Set(attachedLinks().filter(source => savedWebContext(source)).map(source => publicLink(source.url)));
-    context.urls = context.urls.filter(url => !cached.has(url));
-    context.privateContext ||= attached.some(source => source.private);
-    return context;
+    const notes = find('[name=gumshoe-notes]').value.trim();
+    return watsonContext(getContext(), scope, {
+      evidenceIds: attachedIds, sourceIds: attachedSourceIds,
+      records: notes ? [...contextRecords, { title: 'Pasted notes', text: notes, private: true }] : contextRecords,
+      includePrivate: find('[name=gumshoe-private-context]').checked,
+      includeLinkedSources: !contextual || scope !== 'selected',
+    });
   };
   const requestLinks = context => gumshoeRequestLinks(
-    [...droppedUrls, ...attachedLinks().filter(source => !savedWebContext(source)).map(source => source.url), find('[name=gumshoe-urls]').value].join('\n'), context.urls);
+    [...droppedUrls, ...attachedSources().map(source => watsonSourceContext(source).url).filter(Boolean), find('[name=gumshoe-urls]').value].join('\n'), context.urls);
+  function sourceDomain(source) {
+    const url = publicLink(source.url);
+    return url ? new URL(url).hostname : source.fileName || '';
+  }
+  function itemTitle(label, meta) {
+    const text = element('span', '', 'gumshoe-context-item-text');
+    const title = element('span', label, 'gumshoe-attachment-title');
+    title.title = label;
+    text.append(title);
+    if (meta) text.append(element('small', meta, 'gumshoe-context-item-meta'));
+    return text;
+  }
   function renderAttachments() {
     const list = find('[data-attachments-list]');
-    const composer = find('[data-composer-attachments]');
+    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.contextRemove : null;
     list.replaceChildren();
-    composer.replaceChildren();
-    composer.hidden = true;
-    const add = (label, remove, detail = '') => {
-      const chip = element('button', label + ' ×', 'gumshoe-attachment');
-      chip.type = 'button';
-      chip.title = label;
-      chip.setAttribute('aria-label', 'Remove ' + label);
-      chip.onclick = () => { remove(); refreshContext(); };
-      list.append(chip);
+    let attachedCount = 0;
+    const add = (id, label, remove, detail = '', meta = '') => {
+      attachedCount++;
       const row = element('div', '', 'gumshoe-attachment-row');
-      const title = element('span', label, 'gumshoe-attachment-title');
-      title.title = label;
       const removeButton = element('button', '×', 'gumshoe-attachment-remove');
       removeButton.type = 'button';
+      removeButton.dataset.contextRemove = id;
       removeButton.title = 'Remove ' + label;
-      removeButton.setAttribute('aria-label',removeButton.title);
-      removeButton.onclick = chip.onclick;
-      row.append(title);
+      removeButton.setAttribute('aria-label', removeButton.title);
+      removeButton.onclick = () => { remove(); refreshContext(); };
+      row.append(itemTitle(label, meta));
       if (detail) {
-        const badge = element('small', detail,'gumshoe-attachment-badge');
+        const badge = element('small', detail, 'gumshoe-attachment-badge');
         badge.title = detail;
         row.append(badge);
       }
       row.append(removeButton);
-      composer.append(row);
-      composer.hidden = false;
+      list.append(row);
     };
     const { project } = getContext();
     for (const id of attachedIds) {
       const record = project.evidence.find(item => item.id === id);
-      if (record) add(contextLabels.get(id) || record.title, () => { attachedIds = attachedIds.filter(item => item !== id); },record.private ? 'Private evidence' : 'Evidence');
+      if (record) add('e:' + id, contextLabels.get(id) || record.title, () => { attachedIds = attachedIds.filter(item => item !== id); }, record.private ? 'Private evidence' : 'Evidence');
     }
-    for (const source of attachedLinks()) {
+    for (const source of attachedSources()) {
       const saved = savedWebContext(source);
-      add(contextLabels.get(source.id) || source.title || source.url, () => { attachedSourceIds = attachedSourceIds.filter(id => id !== source.id); },
-        saved ? 'Saved capture · ' + new Date(saved.capturedAt).toLocaleDateString() + (saved.text.length===10000?' · Up to 10,000 characters':'') : 'Will fetch on send');
+      add('s:' + source.id, contextLabels.get(source.id) || source.title || source.url, () => { attachedSourceIds = attachedSourceIds.filter(id => id !== source.id); },
+        saved ? 'Saved capture' : watsonSourceContext(source).url ? 'Will fetch on send' : 'Metadata only', sourceDomain(source));
     }
-    for (const record of contextRecords) add(record.title, () => { contextRecords=contextRecords.filter(item=>item!==record); },
-      [record.private ? 'Private' : '',record.references].filter(Boolean).join(' · '));
-    for (const url of droppedUrls) add(url, () => { droppedUrls = droppedUrls.filter(item => item !== url); });
+    for (const [index, record] of contextRecords.entries()) add('r:' + (record.draftId || index), record.title, () => {
+      contextRecords = contextRecords.filter(item => item !== record);
+    }, record.private ? 'Private' : '', record.references);
+    for (const url of droppedUrls) add('u:' + url, url, () => { droppedUrls = droppedUrls.filter(item => item !== url); }, 'Will fetch on send');
+    if (!list.childElementCount) list.append(element('p', 'No attached items.', 'gumshoe-context-empty'));
+    if (focused) ([...list.querySelectorAll('button')].find(button => button.dataset.contextRemove === focused)
+      || list.querySelector('button') || find('[data-close-context]')).focus();
+    return attachedCount;
   }
+  function renderContextPicker() {
+    const query = pickerSearch.value.trim().toLocaleLowerCase();
+    const filter = { evidence: 'evidence', sources: 'source', notebook: 'note' }[pickerKind.value];
+    const { project } = getContext();
+    const items = [
+      ...project.evidence.filter(item => !attachedIds.includes(item.id)).map(item => ({
+        id: item.id, title: item.title, kind: 'evidence', meta: item.private ? 'Private evidence' : 'Evidence',
+      })),
+      ...project.sources.filter(item => !attachedSourceIds.includes(item.id) && watsonSourceContext(item)).map(item => ({
+        id: item.id, title: item.title, kind: 'source', meta: sourceDomain(item) || 'Source',
+      })),
+      ...(project.notes || []).filter(item => !item.archived && item.text.trim() && !contextRecords.some(record => record.draftId === item.id)).map(item => ({
+        id: item.id, title: item.title, kind: 'note', meta: 'Private notebook note', text: item.text,
+      })),
+    ].filter(item => (!filter || item.kind === filter) &&
+      [item.title, item.meta].some(value => value?.toLocaleLowerCase().includes(query)));
+    const list = find('[data-context-picker-list]');
+    const status = find('[data-context-picker-status]');
+    const apply = find('[data-context-picker-apply]');
+    const update = () => {
+      const selected = pickerSelection.size;
+      status.textContent = selected ? selected + ' selected' : items.length > 60 ? 'Showing 60 of ' + items.length : items.length + ' results';
+      apply.disabled = !selected;
+    };
+    list.replaceChildren(...items.slice(0, 60).map(item => {
+      const row = element('label', '', 'gumshoe-context-result');
+      const box = element('input');
+      const key = item.kind + ':' + item.id;
+      box.type = 'checkbox';
+      box.checked = pickerSelection.has(key);
+      box.onchange = () => {
+        if (box.checked) pickerSelection.set(key, item);
+        else pickerSelection.delete(key);
+        update();
+      };
+      row.append(box, itemTitle(item.title, item.meta));
+      return row;
+    }));
+    update();
+  }
+  pickerSearch.oninput = renderContextPicker;
+  pickerKind.onchange = renderContextPicker;
+  find('[data-context-picker-apply]').onclick = () => {
+    const choices = [...pickerSelection.values()];
+    const added = addContext({
+      evidenceIds: choices.filter(item => item.kind === 'evidence').map(item => item.id),
+      sourceIds: choices.filter(item => item.kind === 'source').map(item => item.id),
+      records: choices.filter(item => item.kind === 'note').map(item => ({ ...item, private: true, references: 'Notebook' })),
+    });
+    if (!added) {
+      find('[data-context-picker-status]').textContent = 'No items added. Check existing attachments and the per-request limits.';
+      return;
+    }
+    contextPicker.hidePopover();
+    pickerTrigger.focus();
+  };
   function contextSignature(context, urls) {
     const model = connections[provider.value];
     return JSON.stringify([provider.value, model?.model, model?.port, getContext().boardId,
@@ -443,22 +518,27 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     find('[data-gumshoe-mode=chat]').disabled = Boolean(active || currentConversation()?.archived);
     if (currentTab === 'briefings') library.render();
     linkUI.refresh();
-    renderAttachments();
-    renderSavedSources();
+    const attachedCount = renderAttachments();
+    if (contextPicker.matches(':popover-open')) renderContextPicker();
     updateReviewMenu();
     const { project, selection, selectedKind } = getContext();
     const selectedIds = selectedKind === 'evidence' ? selection
       : ['card', 'board-items'].includes(selectedKind) ? project.cards.filter(card => selection.includes(card.id)).map(card => card.evidenceId) : [];
     const attachable = project.evidence.filter(item => selectedIds.includes(item.id) && !attachedIds.includes(item.id));
+    const sourceSelection = selectedKind === 'source' ? project.sources.filter(source =>
+      selection.includes(source.id) && !attachedSourceIds.includes(source.id) && watsonSourceContext(source)) : [];
     const quickAttach = find('[data-quick-attach]');
-    quickAttach.hidden = !attachable.length || attachedIds.length >= 9;
-    quickAttach.textContent = attachable.length === 1 ? 'Attach “' + attachable[0].title + '”' : 'Attach selected cards';
-    const attachedCount = find('[data-attachments-list]').childElementCount;
+    const canQuickAttach = sourceSelection.length ? attachedSourceIds.length < 9 : attachable.length && attachedIds.length < 9;
+    quickAttach.hidden = !canQuickAttach;
+    const selectionLabel = sourceSelection.length ? 'Attach selected sources' : 'Attach selected cards';
+    const selectedItem = sourceSelection.length === 1 ? sourceSelection[0] : attachable.length === 1 ? attachable[0] : null;
+    quickAttach.textContent = selectedItem ? 'Attach “' + selectedItem.title + '”' : selectionLabel;
+    const attachSelection = find('[data-attach-selection]');
+    attachSelection.disabled = !canQuickAttach;
+    attachSelection.textContent = sourceSelection.length ? 'Attach selected sources' : 'Attach selected evidence';
     const hasPasted = Boolean(find('[name=gumshoe-urls]').value.trim() || find('[name=gumshoe-notes]').value.trim());
     const scope = find('[name=gumshoe-scope]').value;
-    const scopeLabel = scope === 'case' ? 'All case evidence' : scope === 'board' ? 'This board'
-      : !attachedIds.length && attachable.length ? 'Board selection in context' : '';
-    find('[data-attachment-summary]').textContent = [attachedCount + ' attached', hasPasted ? 'Pasted context' : '', scopeLabel].filter(Boolean).join(' · ');
+    const scopeLabel = scope === 'selected' ? '' : find('[name=gumshoe-scope]').selectedOptions[0]?.textContent;
     const context = contextSources();
     if (currentTab === 'claims') {
       const current = claimTarget.value;
@@ -472,7 +552,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       ? 'Sent when you ask' : 'Choose a model before sending');
     destination.title = provider.selectedOptions[0]?.textContent || '';
     const { sources } = context;
-    find('[data-context]').textContent = sources.length + ' evidence and source records in context' + (find('[name=gumshoe-scope]').value === 'case' ? ' · Long records may be excerpted.' : '');
+    find('[data-context]').textContent = sources.length + ' readable records selected';
     let links = [], omitted = 0, linkError = '';
     try { ({ urls: links, omitted } = requestLinks(context)); }
     catch (failure) { linkError = failure.message; }
@@ -481,6 +561,9 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     find('[data-evidence-health]').textContent = linkError || (
       sources.length + ' readable records · ' + links.length + ' URLs to fetch'
       + (savedCount ? ' · ' + savedCount + ' saved captures' : '')
+      + (context.omittedRecords ? ' · ' + context.omittedRecords + ' records omitted for this request' : '')
+      + (context.excludedPrivate ? ' · ' + context.excludedPrivate + ' private records excluded' : '')
+      + (context.excerptedRecords ? ' · ' + context.excerptedRecords + ' records excerpted' : '')
       + (omitted ? ' · ' + omitted + ' URLs exceed the per-run limit' : '')
       + (failed.length ? ' · Unavailable in last run: ' + failed.join(', ') : '')
     );
@@ -493,6 +576,13 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const continuing = Boolean(history.length && previousContext === signature);
     find('[data-continuing]').hidden = !continuing;
     find('[data-previous-option]').hidden = !history.length || continuing;
+    const previousPrivate = currentTab === 'chat' && history.length &&
+      (continuing || find('[name=gumshoe-include-previous]').checked) && history.at(-1).result.privateContext !== false;
+    const scopeExcluded = context.omittedRecords + omitted;
+    find('[data-attachment-summary]').textContent = [scopeLabel, attachedCount + ' attached',
+      links.length ? links.length + ' to fetch' : '', hasPasted ? 'Pasted context' : '',
+      context.privateContext || previousPrivate ? 'Private material included' : '',
+      scopeExcluded ? scopeExcluded + ' omitted' : ''].filter(Boolean).join(' · ');
     updateContextEstimate(context, links);
     const option = provider.selectedOptions[0];
     const capture = usesFirecrawl() ? 'Firecrawl Cloud receives the listed URLs.' : 'Links are fetched directly.';
@@ -1322,10 +1412,9 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     if (context) estimateContext = { context, urls };
     else if (estimateContext) ({ context, urls } = estimateContext);
     else return;
-    const notes = find('[name=gumshoe-notes]').value.trim();
     const previous = history.at(-1);
     const includePrior = currentTab === 'chat' && previous && (previousContext === visibleContext || find('[name=gumshoe-include-previous]').checked);
-    const payload = JSON.stringify(context.sources).length + notes.length + question.value.length
+    const payload = JSON.stringify(context.sources).length + question.value.length
       + (includePrior ? previous.question.length + previous.result.summary.length : 0);
     const approximate = Math.ceil(payload / 4).toLocaleString();
     find('[data-context-estimate]').textContent = 'Estimated input · ~' + approximate + ' tokens' + (urls.length ? ' plus fetched pages' : '') + ' and workflow instructions';
@@ -1419,14 +1508,13 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const context = getContext();
     const claim = mode === 'claims' && context.project.investigationClaims?.find(item => item.id === claimTarget.value);
     const selected = contextSources();
+    closeContextPopovers();
     const { sources } = selected;
-    const text = find('[name=gumshoe-notes]').value.trim();
-
+    const pastedNotes = find('[name=gumshoe-notes]').value.trim();
     let urls;
     try { ({ urls } = requestLinks(selected)); }
     catch (failure) { error(failure.message); return; }
     const signature = contextSignature(selected, urls);
-    if (text) sources.push({ title: 'Pasted notes', text, private: true });
     if (!sources.length && !urls.length) { error(mode === 'claims' ? 'Choose case evidence with readable text or a source link before drafting claims.' : 'Select evidence, paste text, or add a link.'); return; }
     const brief = question.value.trim() || (mode === 'claims' ? 'What claims or alternative hypotheses does this case evidence support?' : autoBoard
       ? 'Build a board from this material. Create distinct cited cards for key people, events, evidence, and open questions, then connect the cards where the sources establish a specific relationship.' : '');
@@ -1515,7 +1603,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
           goal: brief, provider: response.provider,
           resources: [...urls.map(value => ({ kind: 'url', title: new URL(value).hostname, value, capture: firecrawl ? 'firecrawl' : 'direct' })),
             ...sources.filter(item => item.evidenceId).map(item => ({ kind: 'evidence', title: item.title, value: item.evidenceId })),
-            ...(text ? [{ kind: 'text', title: 'Pasted notes', value: text }] : [])],
+            ...(pastedNotes ? [{ kind: 'text', title: 'Pasted notes', value: pastedNotes }] : [])],
         });
         ready.after(save);
       }
@@ -1728,8 +1816,6 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     contextual = false;
     contextRecords = [];
     contextLabels.clear();
-    savedSourceSearch.value = '';
-    find('[data-saved-gumshoe-sources]').open = false;
     droppedUrls = [];
     unavailableLinks.clear();
     switchTab('chat');
@@ -1749,6 +1835,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     refreshContext();
   }
   function hidePanel() {
+    closeContextPopovers();
     soundtrack.stopPreview();
     cancelBriefingRequest();
     closeBriefing();
@@ -1766,7 +1853,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     if (currentTab === 'chat') question.focus(); else find('[role=tab][aria-selected=true]').focus();
   };
   question.addEventListener('input', () => updateContextEstimate());
-  find('[name=gumshoe-include-previous]').addEventListener('change', () => updateContextEstimate());
+  find('[name=gumshoe-include-previous]').addEventListener('change', refreshContext);
   form.onsubmit = event => { event.preventDefault(); run(event.submitter?.dataset.gumshoeMode || 'chat'); };
   find('[data-find-people]').onclick = () => {
     if (active || linkUI.busy()) return;
@@ -1838,6 +1925,15 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   };
   panel.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || settingsDialog.open) return;
+    const popup = contextPicker.matches(':popover-open') ? contextPicker
+      : contextPopover.matches(':popover-open') ? contextPopover : null;
+    if (popup) {
+      event.preventDefault();
+      event.stopPropagation();
+      popup.hidePopover();
+      (popup === contextPicker ? pickerTrigger : contextTrigger).focus();
+      return;
+    }
     if (active || linkUI.busy()) cancelCurrentRun();
     else { hidePanel(); toggle.focus(); }
     event.stopPropagation();
@@ -1867,12 +1963,23 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       }
       return;
     }
-    const { selectedKind, selection } = getContext();
-    if (selectedKind === 'source' && savedLinks().some(source => source.id === selection[0])) {
-      if (!attachSource(selection[0])) return;
-    }
     if (workflow === 'generate') {
       switchTab('investigation');
+      const draft = contextSources();
+      let hasContext;
+      try { hasContext = draft.sources.length || requestLinks(draft).urls.length; }
+      catch (failure) { error(failure.message); return; }
+      if (!hasContext) {
+        const { project, selection, selectedKind } = getContext();
+        if (selectedKind === 'source') {
+          for (const id of selection) if (!attachSource(id)) return;
+        } else {
+          const ids = selectedKind === 'evidence' ? selection
+            : ['card', 'board-items'].includes(selectedKind)
+              ? project.cards.filter(card => selection.includes(card.id)).map(card => card.evidenceId) : [];
+          if (ids.length) attachEvidence(ids);
+        }
+      }
       refreshConnections().then(() => run('auto-board')).catch(failure => error(failure.message));
     } else if (workflow === 'claims') openClaimsBrief();
     else {
@@ -1880,6 +1987,31 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       refreshContext();
       question.focus();
     }
+  }
+  function addContext({ evidenceIds = [], sourceIds = [], records = [], labels = [] } = {}) {
+    if (!enabled() || active || linkUI.busy()) return 0;
+    const origin = document.activeElement;
+    if (panel.hidden) toggle.click();
+    leaveArchivedConversation();
+    if (currentTab !== 'chat' && !hasComposer(currentTab)) switchTab('chat');
+    const before = attachedIds.length + attachedSourceIds.length + contextRecords.length;
+    for (const [id, label] of labels) contextLabels.set(id, label);
+    if (evidenceIds.length) attachEvidence(evidenceIds);
+    for (const id of new Set(sourceIds)) if (!attachedSourceIds.includes(id)) attachSource(id);
+    for (const { id, sourceId, title, text, private: isPrivate, references, capturedAt, captureVersion } of records) {
+      if (!text?.trim() || contextRecords.length >= 9 || (id && contextRecords.some(record => record.draftId === id))) continue;
+      const source = sourceId && getContext().project.sources.find(item => item.id === sourceId);
+      contextRecords.push({
+        draftId: id, title: (title || 'Attached context').slice(0, 200), text: text.slice(0, 10000),
+        private: Boolean(isPrivate || source?.privateNoteId || source?.gumshoeJobPrivate), capturedAt,
+        ...(source ? { projectSourceId: source.id } : {}),
+        ...(/^[a-f0-9]{64}$/.test(captureVersion || '') ? { version: captureVersion } : {}),
+        references: [references, text.length > 10000 ? 'First 10,000 characters' : ''].filter(Boolean).join(' · ').slice(0, 600),
+      });
+    }
+    refreshContext();
+    if (origin?.isConnected && !panel.contains(origin)) origin.focus({ preventScroll: true });
+    return attachedIds.length + attachedSourceIds.length + contextRecords.length - before;
   }
   function askContext({evidenceIds=[],sourceIds=[],records=[],labels=[]}) {
     if (!enabled() || active || linkUI.busy()) return false;
@@ -1889,10 +2021,16 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     contextual=true;
     contextLabels=new Map(labels);
     attachedIds=[...new Set(evidenceIds)].slice(0,9);
-    const available=savedLinks();
-    const requested=[...new Set(sourceIds)].map(id=>available.find(source=>source.id===id)).filter(Boolean);
-    let urls=0;
-    attachedSourceIds=requested.filter(source=>savedWebContext(source)||++urls<=5).slice(0,9).map(source=>source.id);
+    const available = new Map(getContext().project.sources.map(source => [source.id, source]));
+    const urls = new Set();
+    attachedSourceIds = [...new Set(sourceIds)].filter(id => {
+      const context = watsonSourceContext(available.get(id));
+      if (!context) return false;
+      if (!context.url || urls.has(context.url)) return true;
+      if (urls.size >= 5) return false;
+      urls.add(context.url);
+      return true;
+    }).slice(0, 9);
     contextRecords=records.map(({title,text,private:isPrivate,references,capturedAt})=>({
       title:title.slice(0,200),text:text.slice(0,10000),private:isPrivate,capturedAt,
       references:[references,text.length>10000?'First 10,000 characters':''].filter(Boolean).join(' · ').slice(0,600)
@@ -1976,7 +2114,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       if (trigger?.isConnected && panel.contains(trigger)) trigger.focus();
     };
   }
-  return { reset, close, refreshContext, openConnections, openWorkflow, askContext, askCapture, openSettings, openResearchSettings, enabled, setEnabled, suspendForResearch,
+  return { reset, close, refreshContext, openConnections, openWorkflow, addContext, askContext, askCapture, openSettings, openResearchSettings, enabled, setEnabled, suspendForResearch,
     listExtractionModels, extractSource, cancelSourceExtraction,
     hasReview: () => Boolean(draftReady && result || pendingClaimReview()), busy: () => Boolean(active || extraction || briefingRequest),
     hasEvidence: () => {

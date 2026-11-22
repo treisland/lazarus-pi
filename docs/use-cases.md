@@ -26,7 +26,7 @@ To organize the case during review, tag an evidence record across its boards, ta
 
 1. Open **Settings** from Case Desk or **Case → Settings…** from the editor. Turn on **Enable Watson AI**, then open **Watson configuration… → Connections**.
 2. Choose **Ollama**, **OpenAI**, or **Anthropic**. For Ollama, set the local port, refresh installed models, and choose a model. For a cloud provider, enter the provider key and choose a model or supply its ID. Select **Save connection**, then **Test connection**.
-3. Use **Ask Watson** from an evidence card, card selection, or saved web source. Review the destination model and remove any attachments you do not want to include before you send.
+3. Use **Add to Watson context** from the board, Sources, Evidence, or Notebook. In Watson Chat, open **Context** to review attachments, links to fetch, and scope. Check the destination model before sending.
 4. Follow citations in the answer. When Watson proposes changes, open **Review drafts** and choose which cards, connections, or claims to apply.
 
 Use **Research provider settings…** in **Settings** for Firecrawl and Brave Search. In Watson settings, **Voice** configures optional ElevenLabs playback, and **Personality** and **Appearance** change how Watson replies. When you use a cloud model, the selected provider receives the context shown in the request. [Watson guide](gumshoe-milestones.md)

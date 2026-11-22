@@ -11,7 +11,7 @@ Watson is the research assistant in Lazarus PI. Ask it to compare evidence, surf
 ## Try one question in the Harbor Archive
 
 1. Open **Explore sample case** from Case Desk. On the **Harbor investigation** board, click **A reported open gate**, then Shift-click **The register says 9:32**. Open **Details** and choose **Ask Watson about 2 cards**.
-2. Check the selected model and the attachment list. The model receives the included context. Remove any material you want to keep out of the request.
+2. Open the **Context** pill beside the question box. Check the attachments and the selected model. Remove any material you want to keep out of the request.
 3. Ask *Where do these accounts disagree about the east gate, and what would help resolve the discrepancy?*
 4. Check the answer against both cards and follow their citations to the original passages. The register records a 9:32 PM closure. The witness recalls the gate still open around 9:45 PM. Keep the discrepancy open until you have evidence that resolves it.
 
@@ -66,13 +66,13 @@ Narration downloads support up to 32 slides and 10 minutes of audio. If the narr
 
 Permission stays on this device across cases and restarts. Use **Revoke ElevenLabs permission** in Voice settings to withdraw it. Turning **Speak replies** off stops playback and cancels pending generation. A generated clip offers **Save audio to Notebook** and **Export MP3**.
 
-## Use saved sources
+## Add and review context
 
-1. Open **Watson → Evidence → Saved sources**.
-2. Search by title or URL, choose a link under **Saved web links**, and click **Add source**. It appears under **Attached sources**, where you can also remove it from the run.
-3. Start the workflow you want. Watson fetches up to five distinct public URLs in a run.
+Select the records you want on the board or in **Sources**, **Evidence**, or **Notebook**, then choose **Add to Watson context**. This adds them to the current question draft. You can also use **Add** in Watson to search for items while staying in Chat.
 
-You can also select a web link in **Sources** or select a card on the board, then click **Attach selected evidence** in Watson. Use the Evidence tab to review the selected scope, attached sources, and what the configured provider receives.
+The **Context** pill summarizes the attachments and links that will fetch. Open it to review or remove items and change the scope. Source titles and domains help distinguish links with similar names. Watson uses saved captures where available and fetches up to five distinct public URLs when you send. A local source added from the list contributes its title and available metadata. Add a passage from its preview when you want Watson to read specific text.
+
+**Attached only** limits the case context to the items you add. **This board**, **Sources**, **Evidence**, **Notebook**, and **Entire case** let Watson draw on more of the investigation. Your attachments stay included when you change scope. Check the included and omitted counts before sending a broad request. Wider scopes exclude private material by default. Check the Context pill and the model selector before sending any private material you deliberately include.
 
 ## Extract cited evidence from a source
 

@@ -97,7 +97,7 @@ try {
   await page.locator('[data-panel=research-hub]').click();
   const workspace = page.locator('#gumshoe-jobs');
   const panel = page.locator('#gumshoe-panel');
-  const attached = panel.locator('[data-composer-attachments]');
+  const attached = panel.locator('[data-attachments-list]');
   await workspace.getByRole('checkbox', { name: 'Select Council notice for review', exact: true }).check();
   await workspace.getByRole('checkbox', { name: 'Select Analyze council notice for review', exact: true }).check();
   await workspace.getByRole('button', { name: 'Review 2 selected jobs', exact: true }).click();
@@ -125,15 +125,18 @@ try {
   await workspace.getByText('More actions', { exact: true }).click();
   assert.equal(await workspace.getByRole('button', { name: 'Create evidence card', exact: true }).count(), 0);
   await workspace.getByRole('button', { name: 'Ask Watson', exact: true }).click();
+  await panel.locator('[data-open-context]').click();
   await attached.getByText('Permit notice', { exact: true }).waitFor();
   assert.match(await attached.innerText(), /2025-11-22.*other-job-capture-hash/);
   await panel.getByRole('button', { name: 'Close Watson' }).click();
   await otherVersions.selectOption(articleVersion);
   await workspace.getByText('More actions', { exact: true }).click();
   await workspace.getByRole('button', { name: 'Ask Watson', exact: true }).click();
+  await panel.locator('[data-open-context]').click();
   await attached.getByText('Permit notice', { exact: true }).waitFor();
   assert.match(await attached.innerText(), /2025-11-24.*bbbbbb/);
   assert.equal(await app.evaluate(() => globalThis.researchWatsonRequests.length), 0);
+  await panel.locator('[data-close-context]').click();
   await panel.getByLabel('Research question').fill('What does the full article say?');
   await panel.getByRole('button', { name: 'Ask Watson', exact: true }).click();
   await panel.getByText(/Test fixture intercepted/).waitFor();
@@ -177,9 +180,13 @@ try {
   await workspace.getByText('More actions', { exact: true }).click();
   await workspace.getByRole('button', { name: 'Ask Watson', exact: true }).click();
 
+  await panel.locator('[data-open-context]').click();
   await attached.getByText('Permit notice', { exact: true }).waitFor();
-  assert.match(await attached.innerText(), /Private.*2025-11-20.*earlier-capture-hash/);
+  const attachedPrivateCapture = await attached.innerText();
+  assert.match(attachedPrivateCapture, /2025-11-20.*earlier-capture-hash/);
+  assert.match(attachedPrivateCapture, /Private/);
   assert.equal(await app.evaluate(() => globalThis.researchWatsonRequests.length), 1);
+  await panel.locator('[data-close-context]').click();
   await panel.getByLabel('Research question').fill('What did this version say?');
   await panel.getByRole('button', { name: 'Ask Watson', exact: true }).click();
   await panel.getByText(/Test fixture intercepted/).waitFor();

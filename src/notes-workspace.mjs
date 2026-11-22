@@ -1,6 +1,6 @@
 import {ensureNotes,createNote,updateNote,relatedNotes,noteTimestamp} from './notes-model.mjs';
 const el=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
-export function mountNoteWorkspace({panel,textarea,getProject,getBoard,saveStatus,mutate,desktop,onContext,onRecord,onDelete,onAssociate,onExcerpt,onRender,onAsk}){
+export function mountNoteWorkspace({panel,textarea,getProject,getBoard,saveStatus,mutate,desktop,onContext,onRecord,onDelete,onAssociate,onExcerpt,onRender,onAsk,onAddToWatson}){
  let draft=null,activeId=null,query='',archived=false,docked=false,origin=null,clipKey='',clipsGeneration=0;
  const editor=el('div',undefined,'note-editor'),head=el('div',undefined,'note-editor-heading'),title=el('input');title.id='note-title';title.maxLength=200;title.setAttribute('aria-label','Note title');const pin=el('button','Pin'),archive=el('button','Archive'),context=el('div',undefined,'note-context'),clips=el('div',undefined,'note-clips'),record=el('button','● Record voice note');record.id='record-note';head.append(title,pin,archive);for(const node of [...panel.children])editor.append(node);const board=el('select'),destination=el('label','Board','note-destination');
  board.setAttribute('aria-label','Board');
@@ -103,9 +103,18 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,saveStatu
  askNote.onclick=()=>onAsk(current(),current().text,false);
  askSelection.onclick=()=>onAsk(current(),textarea.value.slice(textarea.selectionStart,textarea.selectionEnd),true);
  excerpt.after(askNote,askSelection);
+ const attach=el('button','Add note to Watson context');
+ attach.type='button';attach.dataset.watsonAction='';
+ attach.onmousedown=event=>{if(!textarea.hidden&&textarea.selectionStart!==textarea.selectionEnd)event.preventDefault();};
+ attach.onclick=()=>{
+  const note=current(),selectedText=textarea.hidden?'':textarea.value.slice(textarea.selectionStart,textarea.selectionEnd);
+  onAddToWatson?.(note,selectedText||note.text,selectedText?{start:textarea.selectionStart,end:textarea.selectionEnd}:null);
+ };
+ if(onAddToWatson)askSelection.after(attach);
  function updateExcerpt(){
   excerpt.hidden=!!draft||textarea.hidden||(docked&&textarea.selectionStart===textarea.selectionEnd);
   askSelection.hidden=textarea.hidden||textarea.selectionStart===textarea.selectionEnd;
+  attach.textContent=askSelection.hidden?'Add note to Watson context':'Add selection to Watson context';
  }
  const modes=editor.querySelector('.notebook-modes');
  modes.addEventListener('click',updateExcerpt);

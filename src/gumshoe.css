@@ -70,7 +70,6 @@
 #gumshoe-panel form label { margin: 0; }
 #gumshoe-panel form [data-context] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
 #gumshoe-panel .gumshoe-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-#gumshoe-panel [data-attachments][open] { max-height: 130px; overflow: auto; }
 
 .gumshoe-wait { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; color: var(--accent); }
 .gumshoe-wait i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: gumshoe-breathe 1.2s ease-in-out infinite; }
@@ -80,11 +79,7 @@
 #gumshoe-panel .gumshoe-agent-text, #gumshoe-panel [data-stream-answer] {
   color: var(--gumshoe-response-color, var(--accent));
 }
-#gumshoe-panel [data-source-drop] { border: 1px dashed var(--border); border-radius: 6px; padding: 6px; }
-#gumshoe-panel [data-source-drop] small { display: block; margin-block: 4px; }
-#gumshoe-panel [data-attachments-list] { display: flex; flex-wrap: wrap; gap: 4px; }
-#gumshoe-panel .gumshoe-attachment { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 8px; }
-#gumshoe-panel .gumshoe-tabs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; border-bottom: 1px solid var(--border); padding-bottom: 5px; }
+#gumshoe-panel .gumshoe-tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; border-bottom: 1px solid var(--border); padding-bottom: 5px; }
 #gumshoe-panel .gumshoe-tabs [aria-selected=true] { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
 #gumshoe-panel .gumshoe-tabs button {
   position: relative;
@@ -118,8 +113,14 @@
 .gumshoe-tabs button:is(:hover, :focus-visible) .gumshoe-tab-tooltip { display: block; }
 #gumshoe-panel .gumshoe-view-title { font-size: 1em; overflow-wrap: anywhere; }
 #gumshoe-panel { container-type: inline-size; }
+@container (min-width: 340px) {
+  #gumshoe-panel .gumshoe-tabs { grid-template-columns: max-content max-content repeat(4, minmax(0, 1fr)); }
+  #gumshoe-panel .gumshoe-tabs button:is(#gumshoe-chat-tab, #gumshoe-history-tab) { padding-inline: 9px; }
+  .gumshoe-tabs button:is(#gumshoe-chat-tab, #gumshoe-history-tab) .gumshoe-tab-label { display: inline; }
+  .gumshoe-tabs button:is(#gumshoe-chat-tab, #gumshoe-history-tab) .gumshoe-tab-tooltip { display: none; }
+}
 @container (min-width: 700px) {
-  #gumshoe-panel .gumshoe-tabs { grid-template-columns: repeat(7, minmax(0, auto)); }
+  #gumshoe-panel .gumshoe-tabs { grid-template-columns: repeat(6, minmax(0, auto)); }
   .gumshoe-tab-label { display: inline; }
   .gumshoe-tabs button:is(:hover, :focus-visible) .gumshoe-tab-tooltip { display: none; }
 }
@@ -206,36 +207,82 @@
 #gumshoe-panel [data-run-details] { border-block-start:1px solid var(--border); margin-block:8px; padding-block:4px; }
 #gumshoe-panel .gumshoe-usage-row { margin-block:5px; padding-inline-start:9px; border-inline-start:2px solid var(--border); }
 #gumshoe-panel [data-context-estimate] { color:var(--muted); }
-#gumshoe-panel [data-saved-gumshoe-sources] { margin-block: 6px; }
-#gumshoe-panel [data-saved-gumshoe-sources] summary { cursor: pointer; font-weight: 600; }
-#gumshoe-panel [data-saved-gumshoe-sources] label { display: grid; gap: 4px; margin-block: 6px; }
 
 #gumshoe-panel.gumshoe-wide { width: min(780px, calc(100vw - 32px)); }
-.gumshoe-evidence-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.gumshoe-evidence-bar > span { color: var(--muted); }
+.gumshoe-evidence-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; anchor-name: --watson-context-bar; }
+.gumshoe-evidence-bar > button { min-height: 32px; padding: 5px 9px; }
 .gumshoe-evidence-bar [data-quick-attach] { max-width: 100%; overflow-wrap: anywhere; }
+#gumshoe-panel [data-open-context] {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  border-color: var(--accent); border-radius: 15px; color: var(--accent); background: var(--accent-soft);
+  text-align: start;
+}
+#gumshoe-panel [data-open-context] [data-attachment-summary] { min-width: 0; overflow-wrap: anywhere; }
+#gumshoe-panel [data-attachment-summary]:not(:empty)::before { content: '· '; }
+.gumshoe-context-chevron { font-size: 1.15em; line-height: 1; }
+#gumshoe-panel [data-open-context][aria-expanded=true] .gumshoe-context-chevron { rotate: 180deg; }
+#gumshoe-panel .gumshoe-context-popover {
+  position: fixed; position-anchor: --watson-context-bar; position-area: top span-all; inset: auto;
+  justify-self: anchor-center; align-self: end;
+  margin: 0 0 7px; width: anchor-size(width); max-block-size: min(calc(100% - 12px), 55dvh, 27rem); overflow: hidden;
+  border: 1px solid var(--border); border-radius: 10px; padding: 0;
+  background: var(--surface); color: var(--text); font: inherit; box-shadow: var(--shadow);
+}
+#gumshoe-panel .gumshoe-context-popover:popover-open { display: flex; flex-direction: column; }
+.gumshoe-context-heading, .gumshoe-context-picker-footer {
+  display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 11px;
+}
+.gumshoe-context-heading { border-block-end: 1px solid var(--border); }
+.gumshoe-context-heading h3 { font-size: 1rem; }
+.gumshoe-context-heading > button { padding: 2px 8px; font-size: 1.1rem; }
+.gumshoe-context-body, .gumshoe-context-results { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 9px 11px; }
+.gumshoe-context-body { display: grid; gap: 9px; }
+.gumshoe-context-body h4 { margin: 0 0 6px; }
+.gumshoe-context-body section + section, .gumshoe-context-body details { border-block-start: 1px solid var(--border); padding-block-start: 8px; }
+#gumshoe-panel [data-attachments-list] { display: grid; gap: 4px; max-block-size: 148px; overflow-y: auto; overscroll-behavior: contain; padding-inline-end: 2px; }
+#gumshoe-panel [data-source-drop] > button { margin-block-start: 6px; padding: 5px 8px; }
+#gumshoe-panel [data-attach-selection]:disabled { display: none; }
+#gumshoe-panel [data-attachments] label + label { margin-block-start: 6px; }
+#gumshoe-panel .gumshoe-context-scope > label { display: flex; gap: 5px; align-items: center; }
+#gumshoe-panel .gumshoe-context-scope > label + label { margin-block-start: 5px; }
+#gumshoe-panel .gumshoe-context-scope select { flex: 1; padding-block: 5px; }
+#gumshoe-panel .gumshoe-context-popover [data-context] { white-space: normal; }
+#gumshoe-panel .gumshoe-context-popover p:empty { display: none; }
+#gumshoe-panel .gumshoe-context-popover [data-evidence-disclosure] { color: var(--muted); font-size: .85em; }
+.gumshoe-context-search { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 6px; padding: 9px 11px 0; }
+.gumshoe-context-search select { width: auto; max-width: 13ch; }
+.gumshoe-context-search > label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gumshoe-context-picker-footer { border-block-start: 1px solid var(--border); }
+.gumshoe-context-picker-footer > span { color: var(--muted); font-size: .85em; }
+#gumshoe-panel .gumshoe-context-result { display: flex; align-items: center; gap: 7px; padding: 6px; border-radius: 5px; }
+.gumshoe-context-result:hover, .gumshoe-context-result:has(:checked) { background: var(--accent-soft); }
+.gumshoe-context-result input[type=checkbox] { flex: none; }
 #gumshoe-panel #gumshoe-chat-view form { background: var(--surface); }
 #gumshoe-panel #gumshoe-chat-view .gumshoe-model-switch { font-size: .85em; }
 #gumshoe-panel #gumshoe-chat-view .gumshoe-model-switch select { max-width: min(100%, 26ch); }
 #gumshoe-panel [data-workflow-actions] .gumshoe-actions { justify-content: flex-start; }
 #gumshoe-panel [data-review-menu] { position: relative; }
 .gumshoe-review-menu { position: absolute; z-index: 1; inset-inline-start: 0; display: grid; width: max-content; gap: 4px; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
-#gumshoe-panel:has([data-composer-attachments]:not([hidden])) { z-index:81; }
-[data-composer-attachments] { display:flex; flex-wrap:wrap; gap:4px; flex-basis:100%; }
 [data-context-destination] { flex-basis:100%; color:var(--muted); }
 
 /* Keep the transcript and composer inside the panel at narrow widths. */
-#gumshoe-panel #gumshoe-chat-view form { grid-template-columns:minmax(0,1fr); overflow-x:hidden; }
+#gumshoe-panel #gumshoe-chat-view form { grid-template-columns:minmax(0,1fr); max-height:70%; overflow-x:hidden; }
 #gumshoe-panel #gumshoe-chat-view form > * { min-width:0; }
+@container (max-width: 420px) {
+  #gumshoe-panel #gumshoe-chat-view form { gap: 6px; }
+  #gumshoe-panel #gumshoe-chat-view [name=gumshoe-question] { min-height: 56px; padding-block: 7px; }
+  #gumshoe-panel #gumshoe-chat-view form > .gumshoe-actions button { padding: 5px 8px; }
+}
 #gumshoe-panel :is(.gumshoe-agent-text,[data-stream-answer]) { color:var(--gumshoe-response-color,var(--text)); }
 #gumshoe-panel .gumshoe-citation > summary { color:var(--accent); overflow-wrap:anywhere; }
 .gumshoe-answer-footer, #gumshoe-panel .gumshoe-followups { display:flex; flex-wrap:wrap; justify-content:flex-start; gap:6px; }
 .gumshoe-answer-footer { border-block-start:1px solid var(--border); margin-top:8px; padding-top:6px; }
 #gumshoe-panel :is(.gumshoe-followups,.gumshoe-answer-footer) button { max-width:100%; overflow-wrap:anywhere; padding:5px 9px; }
 #gumshoe-panel .gumshoe-voice-actions p:empty { margin:0; }
-#gumshoe-panel [data-composer-attachments] { display:grid; flex-basis:100%; grid-template-columns:minmax(0,1fr); min-width:0; }
 .gumshoe-attachment-row { display:flex; align-items:center; gap:6px; min-width:0; border:1px solid var(--border); border-radius:6px; padding:4px 5px 4px 8px; }
-.gumshoe-attachment-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gumshoe-context-item-text, .gumshoe-attachment-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gumshoe-context-item-text > span { display:block; overflow:hidden; text-overflow:ellipsis; }
+.gumshoe-context-item-meta { color:var(--muted); font-size:.85em; }
 .gumshoe-attachment-badge { flex:0 0 auto; max-width:42%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); padding:2px 5px; background:var(--panel); border-radius:4px; }
 #gumshoe-panel .gumshoe-attachment-remove { flex:none; padding:3px 7px; }
 #gumshoe-panel [data-model-switch-label] { display:flex; align-items:center; gap:6px; min-width:0; }

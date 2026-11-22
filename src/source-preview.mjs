@@ -34,6 +34,15 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
   if(options.onTakeNote)button('Take note',()=>{const player=body.querySelector('audio,video');options.onTakeNote({sourceId:source.id,...(source.kind==='document'?{page:currentPage}:{}),...(player&&Number.isFinite(player.currentTime)?{start:player.currentTime}:initialRange?{start:initialRange.start,end:initialRange.end}:{})});});
   const selectedText=()=>{const selection=window.getSelection();return selection&&body.contains(selection.anchorNode)&&body.contains(selection.focusNode)?selection.toString().trim():'';};
   const excerpt=(action=onExcerpt)=>{if(disposed)return;const text=selectedText();if(!text){status.textContent='Select a passage in this preview first.';return;}if(text.length>20000){status.textContent='Select an excerpt under 20,000 characters.';return;}return action({text,sourceId:source.id,locator:body.querySelector('canvas')?'Page '+currentPage:'Selected passage',...(body.querySelector('canvas')?{page:currentPage}:{})});};
+  if(options.onAddToWatson){
+    const attach=button('Add to Watson context',()=>{
+      if(!selectedText())return options.onAddToWatson();
+      return excerpt(passage=>options.onAddToWatson({...extractionSnapshot,...passage,
+        locator:passage.page?passage.locator:extractionSnapshot?.locator||passage.locator}));
+    });
+    attach.dataset.watsonAction='';
+    attach.onmousedown=event=>{if(selectedText())event.preventDefault();};
+  }
   if(options.onCreateStatement&&['document','reference','url'].includes(source.kind)){
     const capture=button('Create statement from selection',()=>excerpt(options.onCreateStatement));
     capture.onmousedown=event=>{if(selectedText())event.preventDefault();};
@@ -85,7 +94,7 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
       const image=element('img');image.src=data;image.alt=source.title;body.append(image);
       button('Create image evidence',()=>onExcerpt({sourceId:source.id,type:'image',text:source.description||'',locator:'Full image'}));
     }else if(source.kind==='audio'){
-      cleanup=await mountAudioResearch({body,controls,status,source,desktop,onExcerpt,initialRange,signal,onCreateStatement:options.onCreateStatement,onUpdate:options.onAudioUpdate,onExtract:options.onExtract});
+      cleanup=await mountAudioResearch({body,controls,status,source,desktop,onExcerpt,initialRange,signal,onCreateStatement:options.onCreateStatement,onAddToWatson:options.onAddToWatson,onUpdate:options.onAudioUpdate,onExtract:options.onExtract});
     }else if(source.kind==='document'&&(source.asset||source.linked)){
       const data=await desktop.readDocument(source.id);if(disposed)return cleanup;
       if(data.format==='text'){

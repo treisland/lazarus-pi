@@ -116,10 +116,11 @@ try {
   await openCase(firstPath, project.title);
   await page.locator('#gumshoe-toggle').click();
   const panel = page.locator('#gumshoe-panel');
-  await panel.getByRole('tab', { name: 'Evidence', exact: true }).click();
-  await panel.getByText('Saved sources', { exact: true }).click();
-  await panel.getByLabel('Saved web links').selectOption(sourceRecord.id);
-  await panel.getByRole('button', { name: 'Add source', exact: true }).click();
+  await panel.locator('[data-open-context-picker]').click();
+  const picker = panel.locator('[data-context-picker]');
+  await picker.getByRole('searchbox', { name: 'Search the case' }).fill(sourceRecord.title);
+  await picker.getByRole('checkbox', { name: new RegExp(sourceRecord.title) }).check();
+  await picker.getByRole('button', { name: 'Add selected' }).click();
   const generateDrafts = async () => {
     await panel.getByRole('tab', { name: 'Investigation', exact: true }).click();
     await panel.getByLabel('Research question', { exact: true }).fill('What does the bulletin establish about the harbor?');

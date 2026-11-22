@@ -84,9 +84,12 @@ async function openWatson() {
 }
 
 async function ask(question, answer, notes = currentNotes) {
-  await panel.getByRole('tab', { name: 'Evidence', exact: true }).click();
-  await panel.getByLabel('Pasted notes').fill(notes);
   await panel.getByRole('tab', { name: 'Chat', exact: true }).click();
+  await panel.locator('[data-open-context]').click();
+  const paste = panel.locator('[data-attachments]');
+  if (await paste.getAttribute('open') === null) await paste.locator('summary').click();
+  await panel.getByLabel('Pasted notes').fill(notes);
+  await panel.getByRole('button', { name: 'Close context', exact: true }).click();
   await panel.getByLabel('Research question').fill(question);
   await panel.getByRole('button', { name: 'Ask Watson', exact: true }).click();
   await panel.locator('[data-conversation]').getByText(answer, { exact: true }).waitFor();
@@ -123,7 +126,7 @@ try {
   await chatTab.focus();
   await chatTab.press('ArrowRight');
   assert.equal(await historyTab.getAttribute('aria-selected'), 'true');
-  assert.equal(await historyTab.locator('.gumshoe-tab-tooltip').isVisible(), true);
+  assert(await historyTab.locator('.gumshoe-tab-label').isVisible() || await historyTab.locator('.gumshoe-tab-tooltip').isVisible());
   assert.equal(await draftQuestion.isVisible(), false);
   await historyTab.press('ArrowLeft');
   assert.equal(await draftQuestion.inputValue(), 'Unsent question');

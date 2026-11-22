@@ -28,3 +28,28 @@
 .source-fetch-progress { display:inline-flex; align-items:center; gap:8px; font-size:12px; }
 .source-fetch-progress[hidden] { display:none; }
 .source-capture-status time { color:var(--muted); font-size:11px; }
+.source-library .source-tile .source-context-check{position:absolute;inset:8px auto auto 8px;z-index:1;margin:0}.source-library .source-tile:has(.source-context-check:checked){border-color:var(--accent)}
+
+/* Keep the library and its selection controls beside Watson's floating dock. */
+body:has(#sources-panel:not(.hidden):not([hidden])):has(#gumshoe-panel:not([hidden])) {
+  --watson-source-dock-width: min(510px, 48vw);
+}
+body:has(#sources-panel:not(.hidden):not([hidden])):has(#gumshoe-panel.gumshoe-wide:not([hidden])) {
+  --watson-source-dock-width: min(780px, 56vw);
+}
+body:has(#sources-panel:not(.hidden):not([hidden])) #gumshoe-panel:not([hidden]) {
+  width: var(--watson-source-dock-width);
+}
+body:has(#gumshoe-panel:not([hidden])) #sources-panel.source-library {
+  max-inline-size: calc(100vw - var(--watson-source-dock-width, 0px) - var(--navigation-effective, 0px) - 28px);
+  padding-inline: 12px;
+  container: watson-sources / inline-size;
+}
+@container watson-sources (max-width: 440px) {
+  .source-library-toolbar, .source-library-controls { flex-wrap: wrap; }
+  .source-library-controls input { flex-basis: 100%; }
+  .source-library-controls select { flex: 1; min-width: 100px; }
+  .source-library .source-list-view .source-thumbnail { width: 64px; height: 60px; }
+  .source-list-view .source-tile-body { display: block; }
+  .source-list-view .source-tile-meta { margin-block: 5px; }
+}

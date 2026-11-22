@@ -9,7 +9,7 @@ import {assignTags,createTag,tagKey} from './tags.mjs';
 import {isEntity,entityCategory,newClaim,addClaim,updateClaim,placeClaim,promoteConnector,claimNeighborhood,reportingLevels} from './relationship-claims.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const reviewStates=['Unreviewed','Reported','Documented','Interpretation','Open question'];
-export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,openBulkClaim,assignCategory,manageCategories}){
+export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,openBulkClaim,assignCategory,manageCategories,addToWatson}){
  let archiveFilter='active',lastFocus='',center='',mode='direct',depth=1,relationshipQuery='',certainty='';
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=e=>{e.stopPropagation();Promise.resolve().then(fn).catch(e=>toast(e.message,true));};return b;};
  const entities=()=>getProject().evidence.filter(isEntity),name=id=>getProject().evidence.find(e=>e.id===id)?.title||'Unknown record';
@@ -69,6 +69,12 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   const manageItem=(label,action)=>button(label,()=>{manage.open=false;return action();});
   manage.append(el('summary','Manage evidence'),manageItem('Review unused evidence…',reviewUnused),manageItem('Clean up copied media…',reviewMedia));
   heading.append(manage);
+  const selectedForContext=checked.size?[...checked]:visibleIds.has(recordId)?[recordId]:[];
+  if(addToWatson&&selectedForContext.length){
+   const attach=keyed(button('Add to Watson context',()=>addToWatson(selectedForContext)),'watson-context');
+   attach.dataset.watsonAction='';
+   heading.append(attach);
+  }
   const filters=el('div',undefined,'evidence-controls');
   const query=keyed(el('input'),'search');
   query.type='search';query.placeholder='Search evidence…';query.value=searchInput.value;

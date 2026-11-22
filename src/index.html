@@ -133,7 +133,6 @@
   <div role="tablist" aria-label="Watson views" class="gumshoe-tabs">
     <button type="button" role="tab" id="gumshoe-chat-tab" aria-controls="gumshoe-chat-view" aria-selected="true">Chat</button>
     <button type="button" role="tab" id="gumshoe-history-tab" aria-controls="gumshoe-history-view" aria-selected="false" tabindex="-1">Chat History</button>
-    <button type="button" role="tab" id="gumshoe-evidence-tab" aria-controls="gumshoe-evidence-view" aria-selected="false" tabindex="-1">Evidence</button>
     <button type="button" role="tab" id="gumshoe-investigation-tab" aria-controls="gumshoe-investigation-view" aria-selected="false" tabindex="-1">Investigation</button>
     <button type="button" role="tab" id="gumshoe-connections-tab" aria-controls="gumshoe-connections-view" aria-selected="false" tabindex="-1">Connections</button>
     <button type="button" role="tab" id="gumshoe-claims-tab" aria-controls="gumshoe-claims-view" aria-selected="false" tabindex="-1">Claims</button>
@@ -141,17 +140,6 @@
   </div>
   <section id="gumshoe-history-view" role="tabpanel" aria-labelledby="gumshoe-history-tab" hidden></section>
   <section id="gumshoe-briefings-view" role="tabpanel" aria-labelledby="gumshoe-briefings-tab" hidden></section>
-  <section id="gumshoe-evidence-view" role="tabpanel" aria-labelledby="gumshoe-evidence-tab" hidden>
-      <label>Context <select name="gumshoe-scope"><option value="selected">Attached evidence (or board selection)</option><option value="board">This board</option><option value="case">All case evidence</option></select></label>
-      <label><input type="checkbox" name="gumshoe-private-context"> Include private evidence in wider scopes</label>
-    <p data-context></p><h3>Add evidence</h3><div data-source-drop><button type="button" data-attach-selection>Attach selected evidence</button><details data-saved-gumshoe-sources><summary>Saved sources</summary><label>Find saved sources <input type="search" data-saved-source-search></label><label>Saved web links <select data-saved-source-picker></select></label><button type="button" data-attach-saved-source>Add source</button></details><small>Drop links or drag cards from the Evidence tray here.</small><div data-attachments-list aria-label="Attached sources"></div></div>
-    <div data-attachments>
-      <label>Paste public URLs <textarea name="gumshoe-urls" rows="2" maxlength="15000" placeholder="One link per line"></textarea></label>
-      <label>Pasted notes <textarea name="gumshoe-notes" rows="3" maxlength="10000"></textarea></label>
-      <div class="gumshoe-model-switch"><label>Link capture <select data-link-capture><option value="direct">Direct download</option></select></label><button type="button" data-connect-research>Set up research providers</button></div>
-    </div>
-    <p data-evidence-disclosure></p><p data-evidence-health role="status"></p>
-  </section>
   <section id="gumshoe-investigation-view" role="tabpanel" aria-labelledby="gumshoe-investigation-tab" hidden></section>
   <section id="gumshoe-connections-view" role="tabpanel" aria-labelledby="gumshoe-connections-tab" hidden>
     <div class="gumshoe-draft"><small>Selection</small><h3 data-connection-card>Select evidence</h3></div>
@@ -181,9 +169,43 @@
     <div data-investigation-brief hidden><h3>Investigation brief</h3></div>
     <div data-claims-brief hidden><label>Claim to review <select name="gumshoe-claim-target"><option value="">Draft new claims</option></select></label></div>
     <details data-composer-examples><summary>Examples</summary><div class="gumshoe-actions"><span class="gumshoe-actions" data-quick-prompts><button type="button" data-preset="Summarize source">Summarize source</button><button type="button" data-preset="Compare sources">Compare sources</button><button type="button" data-preset="Draft timeline">Draft timeline</button></span><button type="button" data-find-people>Find people in evidence</button></div></details>
+    <div class="gumshoe-evidence-bar">
+      <button type="button" data-open-context-picker popovertarget="gumshoe-context-picker" aria-controls="gumshoe-context-picker" aria-haspopup="dialog" aria-expanded="false">＋ Add</button>
+      <button type="button" data-open-context data-edit-evidence popovertarget="gumshoe-context-popover" aria-controls="gumshoe-context-popover" aria-haspopup="dialog" aria-expanded="false"><span>Context</span><span data-attachment-summary aria-live="polite"></span><span class="gumshoe-context-chevron" aria-hidden="true">⌄</span></button>
+      <button type="button" data-quick-attach hidden></button>
+      <section id="gumshoe-context-popover" class="gumshoe-context-popover" data-context-popover popover="auto" role="dialog" aria-labelledby="gumshoe-context-title">
+        <div class="gumshoe-context-heading"><h3 id="gumshoe-context-title">Context</h3><button type="button" data-close-context popovertarget="gumshoe-context-popover" popovertargetaction="hide" aria-label="Close context">×</button></div>
+        <div class="gumshoe-context-body">
+          <section data-source-drop aria-labelledby="gumshoe-attached-title">
+            <h4 id="gumshoe-attached-title">Attached items</h4>
+            <div data-attachments-list aria-label="Attached items"></div>
+            <button type="button" data-attach-selection>Attach selected evidence</button>
+          </section>
+          <section class="gumshoe-context-scope">
+            <label>Scope <select name="gumshoe-scope"><option value="selected">Attached only</option><option value="board">This board</option><option value="sources">Sources</option><option value="evidence">Evidence</option><option value="notebook">Notebook</option><option value="case">Entire case</option></select></label>
+            <label><input type="checkbox" name="gumshoe-private-context"> Include private material in wider scopes</label>
+            <p data-context hidden></p><p data-evidence-health role="status"></p><p data-evidence-disclosure></p>
+          </section>
+          <details data-attachments>
+            <summary>Paste links or notes</summary>
+            <label>Paste public URLs <textarea name="gumshoe-urls" rows="2" maxlength="15000" placeholder="One link per line"></textarea></label>
+            <label>Pasted notes <textarea name="gumshoe-notes" rows="3" maxlength="10000"></textarea></label>
+            <div class="gumshoe-model-switch"><label>Link capture <select data-link-capture><option value="direct">Direct download</option></select></label><button type="button" data-connect-research>Set up research providers</button></div>
+          </details>
+        </div>
+      </section>
+      <section id="gumshoe-context-picker" class="gumshoe-context-popover" data-context-picker popover="auto" role="dialog" aria-labelledby="gumshoe-context-picker-title">
+        <div class="gumshoe-context-heading"><h3 id="gumshoe-context-picker-title">Add to Watson context</h3><button type="button" popovertarget="gumshoe-context-picker" popovertargetaction="hide" aria-label="Close context picker">×</button></div>
+        <div class="gumshoe-context-search">
+          <label class="visually-hidden" for="gumshoe-context-search">Search the case</label><input id="gumshoe-context-search" type="search" data-context-search placeholder="Search the case">
+          <select data-context-picker-kind aria-label="Filter by record type"><option value="all">All types</option><option value="evidence">Evidence</option><option value="sources">Sources</option><option value="notebook">Notebook</option></select>
+        </div>
+        <div class="gumshoe-context-results" data-context-picker-list aria-label="Matching items"></div>
+        <div class="gumshoe-context-picker-footer"><span data-context-picker-status aria-live="polite"></span><button type="button" data-context-picker-apply class="primary" disabled>Add selected</button></div>
+      </section>
+    </div>
+    <label>Research question <textarea name="gumshoe-question" rows="2" required maxlength="6000" placeholder="Ask Watson…"></textarea></label>
     <div class="gumshoe-model-switch" data-model-switch><label data-model-switch-label hidden>Model <select name="gumshoe-provider" aria-label="Watson model"></select></label><button type="button" data-connect-model>Connect a model</button><small data-context-destination hidden></small></div>
-    <div class="gumshoe-evidence-bar"><span data-attachment-summary></span><div data-composer-attachments aria-label="Chat attachments" hidden></div><button type="button" data-edit-evidence>Add evidence</button><button type="button" data-quick-attach hidden></button></div>
-    <label>Research question <textarea name="gumshoe-question" rows="2" required maxlength="6000" placeholder="What would you like to find out?"></textarea></label>
     <small data-context-estimate></small>
     <p data-continuing hidden>Continuing conversation</p><label data-previous-option hidden><input type="checkbox" name="gumshoe-include-previous"> Include previous exchange with the selected model and context</label>
 

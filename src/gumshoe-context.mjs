@@ -20,7 +20,7 @@ export function savedWebContext(source, isPrivate = false) {
     private:Boolean(isPrivate || source.gumshoeJobPrivate || source.privateNoteId)};
 }
 
-export function gumshoeContext({ project, boardId, selection, selectedKind }, scope, attachedIds = [], { includePrivate = false, explicitContext = false, includeLinkedSources = true } = {}) {
+export function gumshoeContext({ project, boardId, selection, selectedKind }, scope, attachedIds = [], { includePrivate = false, explicitContext = false, includeLinkedSources = true, protectRestricted = false, deferLimit = false } = {}) {
   const placements = project.cards.filter(card => card.boardId === boardId);
   const evidenceIds = scope === 'case' ? [...project.evidence].reverse().map(item => item.id)
     : scope === 'board' ? [...placements].reverse().map(item => item.evidenceId)
@@ -36,7 +36,8 @@ export function gumshoeContext({ project, boardId, selection, selectedKind }, sc
     .filter(item => item && (selected || explicitlyAttached.has(item.id) || includePrivate || !item.private));
   const sources = [], primary = [], attachments = [];
   const recordLimit = explicitContext && scope === 'case' ? Math.max(9, items.length + 9) : 9;
-  const textLimit = Math.min(10000, Math.max(64, Math.floor(160000 / Math.max(1, items.length))));
+  const sizedItems = deferLimit ? Math.min(items.length, 50) : items.length;
+  const textLimit = Math.min(10000, Math.max(64, Math.floor(160000 / Math.max(1, sizedItems))));
   const urls = new Set();
   const snapshots = new Set();
   for (const item of items) {
@@ -51,7 +52,7 @@ export function gumshoeContext({ project, boardId, selection, selectedKind }, sc
     for (const { sourceId: id, locator } of includeLinkedSources ? [{ sourceId: item.sourceId }, ...item.citations] : []) {
       const source = linked.get(id);
       const privateSource = Boolean(source?.privateNoteId || source?.gumshoeJobPrivate);
-      if (!source || (!selected && !explicitlyAttached.has(item.id) && !includePrivate && privateSource)) continue;
+      if (!source || (privateSource && (protectRestricted || (!selected && !explicitlyAttached.has(item.id) && !includePrivate)))) continue;
       if (source.gumshoeVersion && !snapshots.has(source.id)) {
         const text = savedJobCaptureText(source);
         const capturedAt = source.gumshoeCaptureAt || /^Captured ([^\n]+)\n\n/.exec(source.description || '')?.[1];
@@ -75,10 +76,12 @@ export function gumshoeContext({ project, boardId, selection, selectedKind }, sc
     if (named) {
       const details = [...new Set(references)].filter(Boolean).join('\n');
       primary.push({ title: item.title, text: (text || (item.type === 'event' ? 'Case timeline record: ' : 'Board evidence: ') + item.title).slice(0, textLimit), evidenceId: item.id,
+        ...(deferLimit && text?.length > textLimit ? { excerpted: true } : {}),
         eventDate: item.type === 'event' ? item.attributes?.dateStart || '' : undefined, private: item.private, references: details.slice(0, 600) });
       if (explicitlyAttached.has(item.id)) attachments.push([item.id, item.title, text, details, item.attributes?.gumshoeContextUpdatedAt]);
     } else if (explicitContext && (text || item.type === 'event')) {
       sources.push({ title: item.title, text: (text || ('Case timeline record: ' + item.title)).slice(0, 10000),
+        ...(deferLimit && text?.length > 10000 ? { excerpted: true } : {}),
         evidenceId: item.id, private: item.private, eventDate: item.type === 'event' ? item.attributes?.dateStart || '' : undefined });
     }
     sources.push(...saved.reverse());
@@ -92,8 +95,78 @@ export function gumshoeContext({ project, boardId, selection, selectedKind }, sc
 
     }
   }
-  const included = [...primary, ...sources].slice(0, recordLimit);
+  const candidates = [...primary, ...sources];
+  const included = deferLimit ? candidates : candidates.slice(0, recordLimit);
   return { sources: included, urls: [...urls], privateContext: items.some(item => item.private) || included.some(source => source.private), ...(explicitContext ? { attachments } : {}) };
+}
+
+export function watsonSourceContext(source) {
+  if (!source || source.privateNoteId || source.gumshoeJobPrivate) return null;
+  const capture = savedWebContext(source);
+  if (capture) return { record: capture };
+  const url = publicLink(source.url);
+  if (url && source.kind === 'url') return { url };
+  const description = source.description?.trim();
+  const title = (source.title || source.fileName || 'Untitled source').slice(0, 200);
+  return { record: {
+    title, projectSourceId: source.id,
+    text: (description || [title, source.fileName, source.author, source.date].filter(Boolean).join(' · ')).slice(0, 10000),
+    references: 'Source metadata only',
+  } };
+}
+
+export function watsonContext(live, scope, { evidenceIds = [], sourceIds = [], records = [], includePrivate = false, includeLinkedSources = true } = {}) {
+  const { project, boardId } = live;
+  const evidenceScope = ['case', 'evidence'].includes(scope) ? 'case' : scope === 'board' ? 'board' : 'selected';
+  const boardIds = new Set(project.cards.filter(card => card.boardId === boardId).map(card => card.evidenceId));
+  const evidenceInScope = item => evidenceScope === 'case' || (evidenceScope === 'board' && boardIds.has(item.id));
+  const attachedEvidence = new Set(evidenceIds);
+  const evidenceContext = gumshoeContext({ ...live, selection: [] }, evidenceScope, evidenceIds,
+    { includePrivate, explicitContext: true, includeLinkedSources, protectRestricted: true, deferLimit: true });
+  const urls = new Set();
+  const attached = [], wider = [];
+  let excludedPrivate = includePrivate ? 0 : project.evidence.filter(item =>
+    item.private && evidenceInScope(item) && !attachedEvidence.has(item.id)).length;
+  const explicitSources = new Set(sourceIds);
+  const sourceContextIds = new Set();
+  for (const source of project.sources) {
+    const explicit = explicitSources.has(source.id);
+    if (!explicit && !['sources', 'case'].includes(scope)) continue;
+    const context = watsonSourceContext(source);
+    if (!context) { excludedPrivate++; continue; }
+    if (context.url) urls.add(context.url);
+    if (context.record) {
+      sourceContextIds.add(source.id);
+      (explicit ? attached : wider).push(context.record);
+    }
+  }
+  const explicitNotes = new Set(records.map(record => record.draftId).filter(Boolean));
+  if (['notebook', 'case'].includes(scope)) {
+    for (const note of project.notes || []) {
+      if (note.archived || !note.text.trim() || explicitNotes.has(note.id)) continue;
+      if (!includePrivate) { excludedPrivate++; continue; }
+      wider.push({ title: note.title.slice(0, 200), text: note.text, private: true, references: 'Notebook' });
+    }
+  }
+  const evidenceSources = evidenceContext.sources.filter(source => !sourceContextIds.has(source.projectSourceId));
+  const explicit = evidenceSources.filter(source => attachedEvidence.has(source.evidenceId));
+  const candidates = [...records, ...attached, ...explicit, ...evidenceSources.filter(source => !attachedEvidence.has(source.evidenceId)), ...wider];
+  const sources = [];
+  let remaining = 160000, excerptedRecords = 0;
+  for (const { draftId, excerpted, ...source } of candidates) {
+    if (sources.length >= 50 || remaining <= 0) break;
+    const text = source.text.slice(0, Math.min(10000, remaining));
+    if (excerpted || text.length < source.text.length) excerptedRecords++;
+    sources.push({ ...source, text });
+    remaining -= text.length;
+  }
+  const cachedUrls = new Set(project.sources.filter(source => sourceContextIds.has(source.id) && savedWebContext(source)).map(source => publicLink(source.url)));
+  for (const url of evidenceContext.urls) if (!cachedUrls.has(url)) urls.add(url);
+  return {
+    sources, urls: [...urls], attachments: evidenceContext.attachments,
+    privateContext: sources.some(source => source.private), omittedRecords: candidates.length - sources.length,
+    excludedPrivate, excerptedRecords,
+  };
 }
 
 export function gumshoeRequestLinks(manual, contextUrls) {
