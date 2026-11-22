@@ -11,6 +11,8 @@ function chipGroup(tags,local=false){
 export function tagChips(p,e){return chipGroup(evidenceTags(p,e))+chipGroup(cardTags(p,e),true);}
 export function createTagUI({getProject,getEvidenceIds,getSourceIds=()=>[],getCardId=()=>null,getBoardId=()=>null,mutate,refresh,goEvidence,goSource,goCard,toast,
  renderRecordFilters,clearRecordFilters,getBoardEntries=()=>[],getSearch=()=>'',clearSearch,clearBoardFilters}){
+ const filterControls=document.querySelector('#tag-filters');
+ const boardSearch=document.querySelector('.sidebar-search');
  const dialog=document.createElement('dialog');dialog.id='tag-manager';dialog.className='tag-dialog';dialog.setAttribute('aria-labelledby','tag-manager-title');document.body.append(dialog);
  const clearFilters=()=>({include:[],exclude:[],cardInclude:[],cardExclude:[],match:'any',untagged:false,type:'',status:'',privacy:'',dateFrom:'',dateTo:''});
  const filter={...clearFilters(),scope:'board'};let query='',sort='name',kind='all',editing=null,managerScope='case',tagSearch='',tagMode='include';
@@ -237,10 +239,10 @@ export function createTagUI({getProject,getEvidenceIds,getSourceIds=()=>[],getCa
   return typeof value==='string'&&value?value[0].toUpperCase()+value.slice(1):'';
  }
  function filters(cards,visible,{placementScope=false,total=cards.length}={}){
-  const p=get(),node=document.querySelector('#tag-filters');
+  const p=get(),node=filterControls;
   node.classList.toggle('hidden',!visible);
   if(!visible)return;
-  const searchField=placementScope?document.querySelector('.sidebar-search'):null;
+  const searchField=placementScope?boardSearch:null;
   const searchFocused=searchField?.contains(document.activeElement);
   const searchInput=searchField?.querySelector('input');
   const searchRange=searchFocused?[searchInput.selectionStart,searchInput.selectionEnd,searchInput.selectionDirection]:null;
