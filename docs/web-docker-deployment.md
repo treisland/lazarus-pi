@@ -16,6 +16,31 @@ Open [the local editor](http://127.0.0.1:4173/) from Windows when testing with U
 
 ## Enable provider connections
 
+### Worked example with OpenAI, Brave, and Firecrawl on WSL2
+
+In the folder that contains `compose.yaml`, create a plain-text file named `.env` with these two lines. If you already have a `.env` file, add or update the lines there. You can also set the same variables in your shell before running Docker Compose.
+
+```dotenv
+PARITY_WEB_ENABLED=1
+PARITY_WEB_ORIGIN=http://127.0.0.1:4173
+```
+
+From that folder, run:
+
+```sh
+docker compose up -d --build --wait
+```
+
+Open [the local editor](http://127.0.0.1:4173/) in your browser and configure your providers. Access tokens are optional for this same-machine setup.
+
+1. In **Case → Settings → Watson configuration**, choose **OpenAI**, enter your OpenAI API key, and choose a model available to your account. Select **Save connection**, then **Test connection**.
+2. In **Case → Settings → Research provider settings**, choose **Brave**, enter your Brave API key, and select **Save key** and **Test connection**. Repeat with **Firecrawl** and its own API key.
+3. Open a sample case. In **Research → Search**, run a Brave search with **Past 24 hours**, then a Firecrawl search with **Past hour**. Open Watson and ask a question to check that the selected OpenAI model responds.
+
+For a public deployment, add `PARITY_WEB_WATSON_ACCESS_TOKEN` and `PARITY_WEB_RESEARCH_ACCESS_TOKEN` to the `.env` file or your environment. Use two distinct random values and keep any `.env` file containing secrets out of Git. Users enter those access tokens under **Case → Settings → Browser service access**. Each user enters their own provider API keys in the provider settings above. After changing the environment settings, rerun the same Compose command to apply them.
+
+### Runtime settings
+
 Set the exact origin that users will open. For the local preview it is `http://127.0.0.1:4173`. For a hosted deployment it is the public HTTPS origin without a trailing slash. Provide secrets as environment variables or through a private, untracked Compose `--env-file`. The build does not consume these settings.
 
 | Runtime setting | Purpose |
