@@ -88,12 +88,15 @@ export async function readWebBundle(file) {
     assetsByPath.set(key, asset);
     assets.push(asset);
   }
+  const referenced = new Set();
   for (const source of project.sources) {
     if (!source.asset) continue;
     const asset = assetsByPath.get(assetKey(source.asset));
     if (!asset) throw Error('Project bundle is missing an asset.');
     source.asset = asset.path;
+    referenced.add(asset);
   }
+  checkBundleCapacity(project, [...referenced]);
   return {project, assets};
 }
 
