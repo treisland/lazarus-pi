@@ -40,11 +40,9 @@ function externalButton(source, youtube, startTime) {
 }
 
 export function attachmentMarkup(card) {
- if (!card.mediaAttachments?.length) return '';
- const slots = card.mediaAttachments.map(attachment =>
-  '<div class="board-media-attachment" data-media-attachment="' + attachment.id + '"></div>'
- ).join('');
- return '<div class="board-attachment-list">' + slots + '</div>';
+ const attachment = card.mediaAttachments?.at(-1);
+ if (!attachment) return '';
+ return '<div class="board-attachment-list"><div class="board-media-attachment" data-media-attachment="' + attachment.id + '"></div></div>';
 }
 
 export function mountCardAttachments(layer, cards, cache, sources) {

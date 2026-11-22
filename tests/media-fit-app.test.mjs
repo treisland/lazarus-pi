@@ -6,7 +6,9 @@ const p=blankProject('Media fit testing'),board=p.boards[0].id,other={id:crypto.
 const note=card('note',600,680);note.title='Note with a photo';note.text='An attachment can frame the exhibit independently on each board.';note.width=390;note.height=360;
 const notePlacement=addEvidence(p,note,board),otherNote=reuseEvidence(p,notePlacement.evidenceId,other.id);
 const attachedImage=setCardAttachment(p,notePlacement.evidenceId,{sourceId:imageSource.id});
-const attachedVideo=setCardAttachment(p,notePlacement.evidenceId,{sourceId:videoSource.id,startTime:2});
+const videoNote=card('note',1060,680);videoNote.title='Note with a video';videoNote.height=360;
+const videoNotePlacement=addEvidence(p,videoNote,board);
+const attachedVideo=setCardAttachment(p,videoNotePlacement.evidenceId,{sourceId:videoSource.id,startTime:2});
 await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(p));
 const env={...process.env,TH_TEST_DIR:dir,TH_TEST_USERDATA:path.join(root,'profile')};delete env.ELECTRON_RUN_AS_NODE;const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||require('electron'),args:process.env.TH_PACKAGED_EXE?[]:['.'],env,cwd:process.cwd()}),page=await app.firstWindow(),errors=[];page.on('pageerror',e=>errors.push(e.message));const node=id=>page.locator('[data-card="'+id+'"]'),fit=()=>page.getByLabel('Media fit',{exact:true}),save=async()=>{await page.evaluate(()=>window.flushProject());return JSON.parse(await fs.readFile(path.join(dir,'project.json'),'utf8'));};
 page.setDefaultTimeout(8000);await page.route('https://www.youtube-nocookie.com/**',r=>r.fulfill({contentType:'text/html',body:'<html><body>Embed fixture</body></html>'}));await page.route('https://i.ytimg.com/**',r=>r.abort());
@@ -39,8 +41,10 @@ try{
  saved=await save();
  assert.deepEqual(saved.cards.find(c=>c.id===notePlacement.id).attachmentMediaFit[attachedImage.id],{mode:'actual',x:.75,y:.5});
  assert.equal(saved.cards.find(c=>c.id===otherNote.id).attachmentMediaFit,undefined);
+ await node(videoNotePlacement.id).locator('h3').click();
+ await attachmentAppearance();
  const localVideoFit=page.getByLabel('Attachment media fit · Video',{exact:true});
- const localAttachment=node(notePlacement.id).locator('[data-media-attachment="'+attachedVideo.id+'"] video');
+ const localAttachment=node(videoNotePlacement.id).locator('[data-media-attachment="'+attachedVideo.id+'"] video');
  await localVideoFit.selectOption('fill');
  assert.equal(await localAttachment.evaluate(media=>getComputedStyle(media).objectFit),'cover');
  await localAttachment.evaluate(async media=>{await media.play();media.pause();});

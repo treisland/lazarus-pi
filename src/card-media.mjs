@@ -4,8 +4,9 @@ import {youtubeId} from './media-viewer.mjs';
 import {attachmentMarkup,mountCardAttachments} from './card-attachment-media.mjs';
 export function mediaMarkup(card,sources=[]){
  const attachments=attachmentMarkup(card);
- if(!photoEntity(card)&&!['image','audio'].includes(card.type)&&card.attributes?.mediaKind!=='video'&&sources.find(s=>s.id===card.sourceId)?.kind!=='document'&&!youtubeId(sources.find(s=>s.id===card.sourceId)?.url))return attachments;
- return '<div class="card-media" data-media-slot="'+card.id+'"></div>'+attachments;
+ if(attachments)return attachments;
+ if(!photoEntity(card)&&!['image','audio'].includes(card.type)&&card.attributes?.mediaKind!=='video'&&sources.find(s=>s.id===card.sourceId)?.kind!=='document'&&!youtubeId(sources.find(s=>s.id===card.sourceId)?.url))return '';
+ return '<div class="card-media" data-media-slot="'+card.id+'"></div>';
 }
 
 // Media elements stay mounted through selection, movement, resize and other card updates.

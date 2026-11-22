@@ -2257,6 +2257,7 @@ async function chooseCardAttachment(evidenceId,replaceId){
 async function saveCardAttachment(evidenceId,source,{startTime,replaceId}={}){
  const candidate=clone(project);
  if(!candidate.sources.some(item=>item.id===source.id))candidate.sources.push(source);
+ replaceId??=candidate.evidence.find(item=>item.id===evidenceId)?.mediaAttachments?.at(-1)?.id;
  setCardAttachment(candidate,evidenceId,{sourceId:source.id,startTime,replaceId});
  validateProject(candidate);
  mutate(()=>{project=candidate;},{render:false});

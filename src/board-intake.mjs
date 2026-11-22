@@ -110,7 +110,7 @@ export function mountBoardIntake({host,enabled,onReceive,onError,onAttachment}){
  function showTarget(card,media){
   if(activeTarget!==media){activeTarget?.classList.remove('attachment-drop-target');media?.classList.add('attachment-drop-target');activeTarget=media;}
   hint.classList.toggle('attachment-drop-hint',!!card);
-  hint.textContent=card?(media!==card?'Drop to replace media':'Drop an image or video to attach it'):defaultHint;
+  hint.textContent=card?((media!==card||card.querySelector('[data-media-attachment]'))?'Drop to replace media':'Drop an image or video to attach it'):defaultHint;
  }
  host.addEventListener('dragover',e=>{
   if(!enabled()||!supported(e.dataTransfer))return;

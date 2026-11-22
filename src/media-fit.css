@@ -2,10 +2,9 @@
 .evidence-card:has(>.board-attachment-list){display:flex;flex-direction:column;padding-bottom:42px}
 .evidence-card:has(>.board-attachment-list)>.card-meta,.evidence-card:has(>.board-attachment-list)>h3{flex:none}
 .board-attachment-list{display:flex;flex-direction:column;flex:1 1 84px;min-height:0;overflow:auto;overscroll-behavior:contain}
-.board-attachment-list:has(>.board-media-attachment>.attachment-caption:only-child):not(:has(>.board-media-attachment:nth-child(2))){flex:0 0 auto}
-.board-attachment-list:has(>.board-media-attachment:nth-child(2))>.board-media-attachment:not(:has(>.attachment-caption:only-child)){min-height:var(--attachment-min-height,74px)}
+.board-attachment-list:has(>.board-media-attachment>.attachment-caption:only-child){flex:0 0 auto}
 .board-media-attachment{position:relative;display:flex;flex:1 1 84px;flex-direction:column;min-height:32px;min-width:0;margin:4px 0;overflow:hidden;border-radius:5px}
-.board-media-attachment:has(>.attachment-video-preview){--attachment-min-height:144px;min-height:var(--attachment-min-height)}
+.board-media-attachment:has(>.attachment-video-preview){min-height:144px}
 .board-media-attachment:has(>.attachment-caption:only-child){flex:0 0 auto}
 .attachment-video-preview{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;background:#15201f;container-type:size}
 .board-media-attachment>.attachment-image-preview,.attachment-video-preview>.attachment-poster{position:relative;display:block;flex:1;min-height:0;width:100%;padding:0;overflow:hidden;background:#15201f;border:0;border-radius:5px}
@@ -25,3 +24,4 @@
 .media-fit-controls{border-bottom:1px solid var(--border);padding-bottom:16px;margin-bottom:16px}.media-fit-controls h3{font-size:13px}.media-fit-controls label{display:block;font-size:11px}.media-fit-controls select{margin:7px 0 10px}.media-fit-controls button{font-size:11px;margin:4px 5px 4px 0}
 .media-crop-overlay{position:absolute;inset:0;z-index:4;cursor:grab;touch-action:none;border:2px dashed #8dd5bb;background:#102b1422;color:white;text-shadow:0 1px 3px #000;font-size:11px;padding:8px}.media-crop-overlay:active{cursor:grabbing}
 .fitted-media .youtube-card-poster img{object-fit:var(--media-object-fit,contain);object-position:var(--media-position,50% 50%)}
+.evidence-card:has(>.board-attachment-list) .entity-profile :is(.entity-portrait,.entity-avatar){display:none}
