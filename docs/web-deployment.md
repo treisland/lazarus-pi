@@ -27,6 +27,8 @@ Cases are stored under the browser profile and site origin. A different hostname
 
 ## Bundle limits
 
+Watson uses an optional service at the same origin as the editor. [Deploy browser Watson](web-watson-deployment.md)
+
 The companion reads and writes Lazarus PI version 1 research bundles. Each bundle can contain up to 150 MiB, including 20 MiB of project data in the desktop save format, 100 MiB of decoded assets, and 5,000 asset entries. Files added directly in the browser can be up to 50 MiB each. Browser storage availability depends on the browser and device.
 
 Run `npm run test:web` for the served browser workflow and storage tests. Run `npm run package` followed by `npm run test:web-transfer` to verify bidirectional transfer with the packaged desktop app. Set `LAZARUS_WEB_TEST_URL` to the hosted URL to run the browser journey against that deployment.

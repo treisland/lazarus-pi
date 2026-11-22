@@ -4,6 +4,7 @@ import {createServer} from 'node:http';
 import path from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {fileURLToPath} from 'node:url';
+import {createWebWatsonHandler} from './web-watson-server.mjs';
 
 const port = Number(process.argv[2] ?? 4173);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Use a port between 1 and 65535.');
@@ -12,6 +13,7 @@ const destination = fileURLToPath(new URL('../release/web', import.meta.url));
 const root = await realpath(destination).catch(() => {
   throw Error('Build the web app first with npm run build:web.');
 });
+const watson = createWebWatsonHandler();
 const types = new Map([
   ['.html', 'text/html; charset=utf-8'],
   ['.mjs', 'text/javascript; charset=utf-8'],
@@ -26,6 +28,7 @@ createServer(async (request, response) => {
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
   response.setHeader('Cache-Control', 'no-store');
+  if (await watson(request, response)) return;
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     response.writeHead(405, {Allow: 'GET, HEAD'}).end();
     return;

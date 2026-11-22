@@ -12,6 +12,7 @@
     "serve:web": "node scripts/serve-web.mjs",
     "test:web": "npm run build:web && node --test tests/web-bundle.test.mjs tests/web-case-store.test.mjs tests/web-app.test.mjs",
     "test:web-transfer": "node --test tests/web-desktop-transfer.test.mjs",
+    "test:web-watson": "npm run build:web && node --test tests/web-watson-server.test.mjs tests/web-watson-app.test.mjs",
     "demo": "node scripts/create-demo.mjs",
     "test:demo": "node --test tests/demo.test.mjs && node tests/demo-app.test.mjs",
     "test": "node --test tests/core.test.mjs tests/storage.test.cjs tests/notebook.test.mjs tests/bookmarks.test.mjs tests/folders.test.mjs tests/source-links.test.mjs tests/schema3.test.mjs tests/story-layout.test.mjs",

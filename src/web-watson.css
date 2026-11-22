@@ -1,0 +1,37 @@
+#web-watson {
+  width: min(680px, calc(100vw - 32px));
+  max-width: 100%;
+  max-height: min(90dvh, 860px);
+  padding: 20px;
+  overflow: auto;
+  background: var(--surface, #fff);
+  color: var(--text, #182521);
+  border: 1px solid var(--border, #a9b3ae);
+  border-radius: 12px;
+  box-sizing: border-box;
+}
+
+#web-watson::backdrop { background: rgb(20 30 27 / 55%); }
+#web-watson h2, #web-watson h3, #web-watson h4, #web-watson p { margin: 0; }
+#web-watson > p { margin-block: 8px 14px; }
+#web-watson form, #web-watson section { display: grid; gap: 10px; }
+#web-watson form > label { display: grid; gap: 4px; }
+#web-watson textarea { resize: vertical; min-height: 70px; }
+#web-watson .web-watson-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+#web-watson .web-watson-context, #web-watson .web-watson-citations { margin: 0; padding: 0; list-style: none; }
+#web-watson .web-watson-context { display: grid; gap: 8px; }
+#web-watson .web-watson-context li, #web-watson .web-watson-citations li {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border, #a9b3ae);
+  border-radius: 6px;
+}
+#web-watson .web-watson-citations li + li { margin-top: 6px; }
+#web-watson details p { margin-block: 6px; }
+#web-watson summary { cursor: pointer; overflow-wrap: anywhere; }
+#web-watson .web-watson-context button, #web-watson .web-watson-citations button { justify-self: start; }
+#web-watson .web-watson-approval { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#web-watson .web-watson-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+#web-watson [data-web-watson-answer] { margin-top: 16px; }
+#web-watson [hidden] { display: none; }

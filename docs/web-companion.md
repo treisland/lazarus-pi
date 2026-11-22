@@ -27,4 +27,4 @@ Both agents approved the scope on November 22, 2026. The architecture review app
 
 Independent architecture and product/QA reviewers approved source candidate `67b01532e5426588b7dbfb95a126f3a47aaafcb3` for maintainer testing. Architecture verified transactional saves, stale-write handling, bundle integrity and limits, and audio preview fallback. Product/QA verified the served Chromium workflow, import dialog focus and cancellation, and backup restore. [Deployment and verification](web-deployment.md)
 
-Maintainer acceptance of a hosted HTTPS instance is pending.
+The maintainer confirmed the hosted editor, bundle import, and overlapping card pin rendering on November 22, 2026. Milestone 57 closed. [Browser Watson continues in milestone 58](web-watson.md).
