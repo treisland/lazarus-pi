@@ -7,6 +7,7 @@ function profile() {
   return {
     getItem(key) { return records.get(key) ?? null; },
     setItem(key, value) { records.set(key, value); },
+    removeItem(key) { records.delete(key); },
   };
 }
 
@@ -70,14 +71,14 @@ test('service discovery handles a static origin and denied credentials point to 
   await assert.rejects(client.request('test', {provider: 'openai'}), /Browser service access/);
 });
 
-test('operator credentials are isolated by request lane and stay out of browser storage', async () => {
+test('operator credentials survive reload in one tab and remain isolated by request lane', async () => {
   const watson = 'watson-test-token-only-000000000001', research = 'research-test-token-only-000000000002';
-  const calls = [], storage = profile();
+  const calls = [], storage = profile(), session = profile();
   const fetcher = async (url, request) => {
     calls.push([url, request.headers.Authorization, request.headers['X-Lazarus-Watson-Token']]);
     return Response.json({result: true});
   };
-  const client = createBrowserProviderClient({storage, fetcher});
+  const client = createBrowserProviderClient({storage, session, fetcher});
   client.setAccessToken('watson', watson);
   assert.throws(() => client.setAccessToken('research', watson), /different access tokens/);
   client.setAccessToken('research', research);
@@ -87,7 +88,12 @@ test('operator credentials are isolated by request lane and stay out of browser 
   await client.request('jobs', {task: 'capture', output: ['capture']});
   await client.request('jobs', {task: 'capture', output: ['capture'], discovery: {backend: 'model'}});
   await client.request('jobs', {task: 'review', output: ['capture', 'claim']});
-  await createBrowserProviderClient({storage, fetcher}).request('search', {});
+  const refreshed = createBrowserProviderClient({storage, session, fetcher});
+  await refreshed.request('search', {});
+  await refreshed.gumshoeModels();
+  refreshed.setAccessToken('research', '');
+  await createBrowserProviderClient({storage, session, fetcher}).request('search', {});
+  await createBrowserProviderClient({storage, session: profile(), fetcher}).gumshoeModels();
   assert.deepEqual(calls, [
     ['/api/parity/models', 'Bearer ' + watson, undefined],
     ['/api/parity/test', 'Bearer ' + research, undefined],
@@ -95,7 +101,10 @@ test('operator credentials are isolated by request lane and stay out of browser 
     ['/api/parity/jobs', 'Bearer ' + research, undefined],
     ['/api/parity/jobs', 'Bearer ' + research, watson],
     ['/api/parity/jobs', 'Bearer ' + research, watson],
+    ['/api/parity/search', 'Bearer ' + research, undefined],
+    ['/api/parity/models', 'Bearer ' + watson, undefined],
     ['/api/parity/search', undefined, undefined],
+    ['/api/parity/models', undefined, undefined],
   ]);
 });
 

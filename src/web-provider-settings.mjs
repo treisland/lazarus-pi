@@ -70,8 +70,16 @@ async function readReply(response, onProgress, limit = requestLimit) {
   }
 }
 
-export function createBrowserProviderClient({storage = globalThis.localStorage, fetcher = globalThis.fetch} = {}) {
+export function createBrowserProviderClient({storage = globalThis.localStorage, session, fetcher = globalThis.fetch} = {}) {
   const accessTokens = {watson: '', research: ''};
+  const tokenKey = lane => 'lazarus-pi:browser-access-v1:' + lane;
+  try {
+    session ??= globalThis.sessionStorage;
+    for (const lane of Object.keys(accessTokens)) {
+      const token = session?.getItem(tokenKey(lane));
+      if (token && tokenPattern.test(token) && !Object.values(accessTokens).includes(token)) accessTokens[lane] = token;
+    }
+  } catch { /* Keep service access usable when browser storage is disabled. */ }
   let discovery, accessDialog;
   let jobStamp = 0, previousJobConfiguration;
 
@@ -94,6 +102,10 @@ export function createBrowserProviderClient({storage = globalThis.localStorage, 
       throw Error('Use different access tokens for Watson and Research.');
     }
     accessTokens[lane] = token;
+    try {
+      if (token) session?.setItem(tokenKey(lane), token);
+      else session?.removeItem(tokenKey(lane));
+    } catch { /* Retain the token in memory if browser storage is unavailable. */ }
   }
 
   function readConnections() {
@@ -217,7 +229,7 @@ export function createBrowserProviderClient({storage = globalThis.localStorage, 
       close.onclick = () => dialog.close();
       header.append(title, close);
       const content = create('section');
-      const description = create('p', 'Get separate Watson and Research access tokens from the site operator when required. This tab holds the tokens until you clear or reload it.');
+      const description = create('p', 'Get separate Watson and Research access tokens from the site operator. Tokens survive a refresh in this tab. Use Clear token to remove access.');
       const health = create('p');
       health.setAttribute('role', 'status');
       content.append(description, health);

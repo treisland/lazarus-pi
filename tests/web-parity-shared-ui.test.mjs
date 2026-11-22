@@ -18,6 +18,8 @@ test('served browser uses desktop provider settings, Watson Chat, Research Searc
   const answer = 'The fixture model answered from the selected board.';
   const passage = 'Maya Chen checked the east gate at 21:32.';
   const proposalTitle = 'East gate check';
+  const watsonToken = 'fixture-watson-access-token-00001';
+  const researchToken = 'fixture-research-access-token-0002';
   const modelServer = await listen(t, async (request, response) => {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
@@ -48,7 +50,7 @@ test('served browser uses desktop provider settings, Watson Chat, Research Searc
     windowsHide: true,
     env: {...process.env, LAZARUS_WEB_BIND: '127.0.0.1', WATSON_WEB_ENABLED: '', RESEARCH_WEB_ENABLED: '',
       PARITY_WEB_ENABLED: '1', PARITY_WEB_ORIGIN: origin, PARITY_WEB_OLLAMA_URL: 'http://127.0.0.1:' + modelServer.address().port,
-      PARITY_WEB_WATSON_ACCESS_TOKEN: '', PARITY_WEB_RESEARCH_ACCESS_TOKEN: ''},
+      PARITY_WEB_WATSON_ACCESS_TOKEN: watsonToken, PARITY_WEB_RESEARCH_ACCESS_TOKEN: researchToken},
   });
   const exited = once(child, 'exit');
   t.after(async () => { if (child.exitCode === null) child.kill(); await exited; });
@@ -71,6 +73,7 @@ test('served browser uses desktop provider settings, Watson Chat, Research Searc
   });
   await page.route('**/api/parity/youtube-title', route => route.fulfill({json: {result: 'Harbor interview video'}}));
   await page.route('**/api/parity/search', async route => {
+    assert.equal(await route.request().headerValue('authorization'), 'Bearer ' + researchToken);
     researchRequests.push(route.request().postDataJSON());
     await route.fulfill({json: {result: {
       results: [{title: 'Harbor announcement', url: 'https://example.org/harbor', description: 'Fixture research result.'},
@@ -82,6 +85,13 @@ test('served browser uses desktop provider settings, Watson Chat, Research Searc
   await page.goto(origin);
   await page.locator('html[data-startup-state=ready][data-web-providers=enabled]').waitFor();
   await page.locator('#case-desk').getByRole('button', {name: 'Settings', exact: true}).click();
+  await page.getByRole('button', {name: 'Browser service access…', exact: true}).click();
+  const access = page.getByRole('dialog', {name: 'Browser service access'});
+  await access.getByLabel('Watson access token').fill(watsonToken);
+  await access.getByRole('button', {name: 'Use Watson token'}).click();
+  await access.getByLabel('Research access token').fill(researchToken);
+  await access.getByRole('button', {name: 'Use Research token'}).click();
+  await access.getByRole('button', {name: 'Done', exact: true}).click();
   await page.getByRole('button', {name: 'Watson configuration…'}).click();
   const watsonSettings = page.getByRole('dialog', {name: 'Watson settings'});
   await watsonSettings.locator('[name=gumshoe-settings-provider]').selectOption('ollama');

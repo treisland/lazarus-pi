@@ -54,6 +54,8 @@ Set the exact origin that users will open. For the local preview it is `http://1
 
 Browser Settings are where users configure their individual providers. The relay uses the credential supplied for each operation. For a deployment using operator-managed defaults, the Compose file also forwards the environment variables listed in the [Watson guide](web-watson-deployment.md) and [Research guide](web-research-deployment.md). If both operator-managed services are enabled, use a distinct access token for each one.
 
+Access tokens entered in **Settings → Browser service access** survive a refresh in the same tab. Use the clear buttons there to remove them. Provider settings are saved separately in the browser profile.
+
 To run the optional Ollama service and pull a model:
 
 ```sh
