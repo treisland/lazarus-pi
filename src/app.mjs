@@ -94,6 +94,7 @@ import {mountSourcePreview} from './source-preview.mjs';
 import {icon,CARD_GROUPS} from './icons.mjs';
 import {setupCardMenu} from './card-menu.mjs';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const workspaceSearch=$('#search');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>crypto.randomUUID();
 const filesUI=projectFilesUI(window.desktop);
@@ -147,7 +148,7 @@ const tagUI=createTagUI({getProject:()=>project,getEvidenceIds:()=>selectedKind=
  getSourceIds:()=>selectedKind==='source'?selection:[],getCardId:()=>selectedKind==='card'&&selection.length===1?selection[0]:null,
  getBoardId:()=>activeBoardId,renderRecordFilters:()=>classificationFilters('evidence'),
  clearRecordFilters:()=>Object.assign(tagUI.filter,classificationDefaults()),
- getSearch:()=>$('#search').value.trim(),clearSearch:()=>{search='';$('#search').value='';},
+ getSearch:()=>workspaceSearch.value.trim(),clearSearch:()=>{search='';workspaceSearch.value='';},
  getBoardEntries:()=>peopleUI.active()?[['kind','Entity'],['certainty','Relationship']].flatMap(([key,label])=>
   peopleUI.filter[key]?[{label:label+' · '+peopleUI.filter[key],remove:()=>peopleUI.filter[key]=''}]:[]):[],
  clearBoardFilters:()=>{peopleUI.filter.kind='';peopleUI.filter.certainty='';peopleUI.render(true);},
@@ -432,7 +433,7 @@ async function rememberCaseDesk(){
  catch(e){if(!deskOpen)toast('Case Desk history could not be updated. '+e.message,true);}
 }
 function restoreDeskWorkspace(saved){bulkClaimId='';bulkBranchIds=[];const boardValid=project.boards.some(b=>b.id===saved?.boardId);activeBoardId=boardValid?saved.boardId:project.boards[0].id;panel=['board','sources','notebook','list','timeline','preview','research','research-hub','relationships','claims'].includes(saved?.panel)?saved.panel:'board';mode=saved?.mode==='story'&&project.views.some(v=>v.id===saved.viewId)?'story':'research';selectedKind=['card','connection','section','source','junction','evidence','claim','investigation-claim','board-items'].includes(saved?.selectedKind)?saved.selectedKind:'card';const registry=selectedKind==='board-items'?[...project.cards,...project.sections]:selectedKind==='evidence'?project.evidence:selectedKind==='claim'?(project.relationshipClaims||[]):selectedKind==='investigation-claim'?(project.investigationClaims||[]):selectedKind==='card'?project.cards:selectedKind==='connection'?project.connections:selectedKind==='section'?project.sections:selectedKind==='junction'?project.junctions:project.sources;selection=(saved?.selection||[]).filter(id=>registry.some(item=>item.id===id&&(!item.boardId||item.boardId===activeBoardId)));if(panel==='preview'&&(selectedKind!=='source'||!selection[0]))panel='board';viewIndex=Math.max(0,project.views.findIndex(v=>v.id===saved?.viewId));step=Number.isInteger(saved?.step)?Math.max(1,Math.min(5000,saved.step)):1;const v=saved?.viewport;if(boardValid&&v&&Number.isFinite(v.x)&&Number.isFinite(v.y)&&Number.isFinite(v.zoom)&&Math.abs(v.x)<=1000000&&Math.abs(v.y)<=1000000&&v.zoom>=.000001&&v.zoom<=10)viewport={x:v.x,y:v.y,zoom:v.zoom};if(!boardValid){viewport={x:20,y:10,zoom:.85};panel='board';mode='research';selection=[];selectedKind='card';}return boardValid&&!!v;}
-function load(result){if(!result)return;watsonExtraction.close();timelineUI.reset();workspaceLayout?.exit({restoreFocus:false});boardActions?.close();boardNavigation?.reset();mediaFitUI.stop();voiceNotes.close();personEvidence.reset();notesWorkspace.reset();sourceLibrary.reset();sourcePreviews.reset();pauseBoardYouTube();document.querySelectorAll('#cards-layer audio,#cards-layer video').forEach(media=>{media.pause();media.removeAttribute('src');media.load();});disposeMediaFits($('#cards-layer'));$('#cards-layer').replaceChildren();mediaViewer.hide();run(()=>window.desktop.setCaseDeskMode(false));const generation=++loadGeneration;run(()=>window.desktop.cancelViewPreparation());if(presenting){presenting=false;run(()=>window.desktop.stopPresentation());}narrationUI.stop();sourceAbort?.abort();sourceCleanup?.();sourceCleanup=null;sourceAbort=null;search='';$('#search').value='';recordFields.close();personStatements.close();project=initializeRecordFields(initializeTags(validateProject(result.project)));Object.assign(sourceClassifications,classificationDefaults());Object.assign(tagUI.filter,classificationDefaults());ensureNotes(project);initializeConnectionSettings(project);projectPath=result.path;isDraftProject=!!result.isDraft;dirty=false;history=new History();navigation=[];navigationIndex=-1;connectFrom=null;assetCache.clear();hasWorkspace=true;deskOpen=false;caseDeskUI?.hide();const restored=restoreDeskWorkspace(result.workspace);gumshoeJobs.reset();gumshoe.reset();renderAll();if(restored)transformWorld();else setTimeout(()=>{if(loadGeneration===generation&&!deskOpen)fitBoard({animate:false});},30);if(panel==='preview')run(()=>preview(selection[0],{remember:false}));lastDeskWorkspace=deskWorkspace();setTimeout(()=>{if(loadGeneration===generation)run(rememberCaseDesk);},70);}
+function load(result){if(!result)return;watsonExtraction.close();timelineUI.reset();workspaceLayout?.exit({restoreFocus:false});boardActions?.close();boardNavigation?.reset();mediaFitUI.stop();voiceNotes.close();personEvidence.reset();notesWorkspace.reset();sourceLibrary.reset();sourcePreviews.reset();pauseBoardYouTube();document.querySelectorAll('#cards-layer audio,#cards-layer video').forEach(media=>{media.pause();media.removeAttribute('src');media.load();});disposeMediaFits($('#cards-layer'));$('#cards-layer').replaceChildren();mediaViewer.hide();run(()=>window.desktop.setCaseDeskMode(false));const generation=++loadGeneration;run(()=>window.desktop.cancelViewPreparation());if(presenting){presenting=false;run(()=>window.desktop.stopPresentation());}narrationUI.stop();sourceAbort?.abort();sourceCleanup?.();sourceCleanup=null;sourceAbort=null;search='';workspaceSearch.value='';recordFields.close();personStatements.close();project=initializeRecordFields(initializeTags(validateProject(result.project)));Object.assign(sourceClassifications,classificationDefaults());Object.assign(tagUI.filter,classificationDefaults());ensureNotes(project);initializeConnectionSettings(project);projectPath=result.path;isDraftProject=!!result.isDraft;dirty=false;history=new History();navigation=[];navigationIndex=-1;connectFrom=null;assetCache.clear();hasWorkspace=true;deskOpen=false;caseDeskUI?.hide();const restored=restoreDeskWorkspace(result.workspace);gumshoeJobs.reset();gumshoe.reset();renderAll();if(restored)transformWorld();else setTimeout(()=>{if(loadGeneration===generation&&!deskOpen)fitBoard({animate:false});},30);if(panel==='preview')run(()=>preview(selection[0],{remember:false}));lastDeskWorkspace=deskWorkspace();setTimeout(()=>{if(loadGeneration===generation)run(rememberCaseDesk);},70);}
 async function showCaseDesk(){recordFields.close();personStatements.close();personEvidence.reset();voiceNotes.close();mediaFitUI.stop();pauseBoardYouTube();mediaViewer.hide();if(deskOpen){await caseDeskUI.refresh();return true;}if(!await maySwitch())return false;watsonExtraction.close();gumshoe.close();timelineUI.stop(true);workspaceLayout?.exit({restoreFocus:false});lastDeskWorkspace=deskWorkspace();document.querySelectorAll('audio,video').forEach(media=>media.pause());narrationUI.stop();stageResize=buildStage($('#story-stage'),null);sourceAbort?.abort();sourceCleanup?.();sourceCleanup=null;sourceAbort=null;await window.desktop.cancelViewPreparation();if(presenting){presenting=false;await window.desktop.stopPresentation();}await window.desktop.setCaseDeskMode(true);deskOpen=true;gumshoeJobs.reset();$('#file-menu').classList.add('hidden');await caseDeskUI.show(await window.desktop.caseDeskState());return true;}
 async function caseDeskAction(action,payload={}){if(caseActionBusy)return false;caseActionBusy=true;try{if(!await maySwitch())return false;if(action==='current'&&hasWorkspace){await window.desktop.setCaseDeskMode(false);deskOpen=false;caseDeskUI.hide();restoreDeskWorkspace(lastDeskWorkspace);renderAll();transformWorld();if(panel==='preview')run(()=>preview(selection[0],{remember:false}));return true;}let result;if(action==='new'){const name=await form('New investigation',[{name:'title',label:'Investigation name',placeholder:'Untitled investigation',required:true}],'Create investigation');if(!name)return false;result=await window.desktop.createCase('new',name.title);}if(action==='sample')result=await window.desktop.createCase('sample');if(action==='open')result=await filesUI.open();if(action==='import')result=await window.desktop.importProject();if(action==='resume')result=await window.desktop.openRecent(payload.id,{automatic:payload.automatic===true});if(action==='locate')result=await window.desktop.locateRecent(payload.id);if(action==='recover-draft'||action==='save-draft')result=await window.desktop.recoverCaseDraft(payload.id);if(action==='drop')result=await window.desktop.openDroppedProject(payload.file);if(result){if(action==='new')investigationStarter.enableFor(result.project.id);if(action==='new'||action==='sample')for(const board of result.project.boards)board.connectionDefaults??=newBoardConnectionDefaults();await window.desktop.setCaseDeskMode(false);load(result);if(action==='save-draft')await saveProject();return true;}return false;}catch(e){await caseDeskUI.refresh();caseDeskUI.setMessage(e.message,true);return false;}finally{caseActionBusy=false;}}
 
@@ -462,7 +463,7 @@ function form(title,fields,submit='Continue',validate){
 }
 
 let sourceCleanup=null,sourceAbort=null,sourceLocation=null;
-function context(){return {boardId:activeBoardId,panel,mode,selection:[...selection],selectedKind,viewport:{...viewport},viewIndex,step,sourceLocation:panel==='preview'?sourceLocation:null,draftEvidenceLocation:panel==='list'?draftEvidenceLocation:null,search,searchValue:$('#search').value,filters:clone(tagUI.filter),evidenceScroll:panel==='list'?$('#list-panel').scrollTop:0};}
+function context(){return {boardId:activeBoardId,panel,mode,selection:[...selection],selectedKind,viewport:{...viewport},viewIndex,step,sourceLocation:panel==='preview'?sourceLocation:null,draftEvidenceLocation:panel==='list'?draftEvidenceLocation:null,search,searchValue:workspaceSearch.value,filters:clone(tagUI.filter),evidenceScroll:panel==='list'?$('#list-panel').scrollTop:0};}
 function rememberLocation(){
  const c={...context(),bookmarkId:navigation[navigationIndex]?.bookmarkId};if(navigationIndex<0){navigation=[c];navigationIndex=0;}else navigation[navigationIndex]=c;
  navigation=navigation.slice(0,navigationIndex+1);navigation.push(null);navigationIndex++;
@@ -503,7 +504,7 @@ function restoreLocation(delta){
  navigation[navigationIndex]={...context(),bookmarkId:navigation[navigationIndex]?.bookmarkId};navigationIndex=next;const state=navigation[next];if(!state)return;
  activeBoardId=state.boardId;panel=state.panel;mode=state.mode;selection=[...state.selection];selectedKind=state.selectedKind;viewport={...state.viewport};
  draftEvidenceLocation=state.draftEvidenceLocation||null;
- viewIndex=state.viewIndex;step=state.step;search=state.search;$('#search').value=state.searchValue;
+ viewIndex=state.viewIndex;step=state.step;search=state.search;workspaceSearch.value=state.searchValue;
  Object.assign(tagUI.filter,state.filters);
  renderAll();transformWorld();if(panel==='list')$('#list-panel').scrollTop=state.evidenceScroll||0;if(panel==='preview'&&selection[0])run(()=>preview(selection[0],{...state.sourceLocation,remember:false}));
 }
@@ -1714,7 +1715,7 @@ function renderList(){
  if(researchWorkspaces){
   const reveal=mode==='research'&&panel==='list'&&selectedKind==='evidence'&&draftEvidenceLocation?.caseId===project.id&&draftEvidenceLocation.evidenceId===selection[0]
    ?evidenceRows(project,activeBoardId,'project').find(record=>record.evidenceId===selection[0]):null;
-  if(mode==='research'&&panel==='list'&&(reveal||!personEvidence.render($('#list-panel'),()=>search,()=>{search=$('#search').value='';}))){
+  if(mode==='research'&&panel==='list'&&(reveal||!personEvidence.render($('#list-panel'),()=>search,()=>{search=workspaceSearch.value='';}))){
    researchWorkspaces.evidence($('#list-panel'),filteredCards(),reveal);
    personEvidence.chooser($('#list-panel'));
    const add=document.createElement('button');add.type='button';add.textContent='Add witness statement';
@@ -2047,7 +2048,7 @@ function zoom(factor,point,{animate=false}={}){
 }
 async function navigateEvidence(evidenceId,{preferredBoardId=activeBoardId,forcePlace=false,focusBoardCard=false}={}){
  const original=project,evidence=original.evidence.find(e=>e.id===evidenceId);if(!evidence){toast('This evidence is no longer available.',true);return;}
- const reveal=placement=>{rememberLocation();search='';$('#search').value='';Object.assign(tagUI.filter,{include:[],exclude:[],cardInclude:[],cardExclude:[],match:'any',scope:'board',untagged:false,type:'',status:'',privacy:'',dateFrom:'',dateTo:'',...classificationDefaults()});peopleUI.filter.kind='';peopleUI.filter.certainty='';jumpCard(placement.id,{remember:false});if(focusBoardCard)boardCardNode(placement.id)?.focus({preventScroll:true});};
+ const reveal=placement=>{rememberLocation();search='';workspaceSearch.value='';Object.assign(tagUI.filter,{include:[],exclude:[],cardInclude:[],cardExclude:[],match:'any',scope:'board',untagged:false,type:'',status:'',privacy:'',dateFrom:'',dateTo:'',...classificationDefaults()});peopleUI.filter.kind='';peopleUI.filter.certainty='';jumpCard(placement.id,{remember:false});if(focusBoardCard)boardCardNode(placement.id)?.focus({preventScroll:true});};
  const existing=original.cards.find(c=>c.evidenceId===evidenceId&&c.boardId===preferredBoardId)||original.cards.find(c=>c.evidenceId===evidenceId);if(existing&&!forcePlace){reveal(existing);return;}
  const r=await form('Place existing evidence on a board',[{name:'boardId',label:'Choose a board. Existing content, tags and sources are preserved.',type:'select',value:original.boards.some(b=>b.id===preferredBoardId)?preferredBoardId:activeBoardId,options:original.boards.map(b=>({value:b.id,label:b.title}))}],'Place evidence');if(!r||project!==original||!project.evidence.some(e=>e.id===evidenceId)||!project.boards.some(b=>b.id===r.boardId))return;
  let placement=project.cards.find(c=>c.evidenceId===evidenceId&&c.boardId===r.boardId);if(!placement){const owner=project,size=await imagePlacementSize(project.evidence.find(item=>item.id===evidenceId));
@@ -2434,7 +2435,7 @@ async function preview(id,{remember=true,page=1,range=null,viewer=false,locator=
     caseId:project.id,generation:loadGeneration,boardId:activeBoardId,sourceState:JSON.stringify(source),publicationDate:source.date});
  },onShowInSources:()=>{
    if(!current())return;
-   rememberLocation();panel='sources';search=$('#search').value='';Object.assign(sourceClassifications,classificationDefaults());renderAll();finishLocation();sourceLibrary.showSelected();
+   rememberLocation();panel='sources';search=workspaceSearch.value='';Object.assign(sourceClassifications,classificationDefaults());renderAll();finishLocation();sourceLibrary.showSelected();
  },onMediaViewer:viewerKind(source)?()=>preview(source.id,{viewer:true}):null,onAudioUpdate:value=>{if(project.id!==identity||project.sources.find(s=>s.id===id)!==source)return;const target=source;if(target)mutate(()=>target.audioResearch=value,{render:false});}});
  if(current()){sourceCleanup=cleanup;mountSourceBacklinks(target,project,id,{onClaim:id=>researchWorkspaces.openClaim(id),onBulkClaim:openBulkClaimOnBoard,onCanonicalEvidence:id=>{panel='list';tagUI.filter.scope='project';select(id,'evidence');renderAll();},onEvidence:id=>{if(current())jumpCard(id);},onConnection:id=>{if(current())jumpConnection(id);}});}else cleanup();
 }
@@ -2841,7 +2842,6 @@ $('#presenter-image-approval input').onchange=event=>{
  if(view?.presenter?.format==='image'&&view.cardIds[0])run(()=>updateAudienceImage(view.cardIds[0],event.target.checked,event.target));
 };
 $('#board-select').onchange=e=>switchBoard(e.target.value);
-const workspaceSearch=$('#search');
 function applyWorkspaceSearch(){
  search=workspaceSearch.value.trim().toLowerCase();
  renderBoardEvidenceFilters();updateBoardToolbar();renderBoard();renderSources();renderList();
@@ -3298,7 +3298,7 @@ function saveSourceCapture(run, pages){
  mutate(()=>{project=next;});
 }
 const sourceLibrary=mountSourceLibrary({onAddToWatson:sourceIds=>addWatsonContext({sourceIds}),onAsk:source=>gumshoe.askContext({sourceIds:[source.id]}),saveCapture:saveSourceCapture,host:$('#sources-panel'),getProject:()=>project,getSelected:()=>selectedKind==='source'?selection[0]:null,getGlobalSearch:()=>search,onSelect:id=>select(id,'source'),onPreview:source=>run(()=>preview(source.id,{viewer:!!viewerKind(source)})),onAdd:source=>run(()=>addSourceCard(source.id)),
- clearSharedFilters:kind=>{search=$('#search').value='';if(kind!=='search')Object.assign(sourceClassifications,classificationDefaults());},
+ clearSharedFilters:kind=>{search=workspaceSearch.value='';if(kind!=='search')Object.assign(sourceClassifications,classificationDefaults());},
  renderRecordFilters:()=>classificationFilters('source'),matchRecordFields:source=>matchesRecordFields(project,source,'source',sourceClassifications),
  onBatch:files=>run(()=>importSourcesIntoIntake({files})),onReview:source=>mutate(()=>{delete source.needsIntake;source.reviewStatus='reviewed';}),
  onRelink:source=>run(async()=>{await window.desktop.relinkSource(source.id);sourceLibrary.refresh(source.id);assetCache.delete(source.id);renderAll();}),onOpen:source=>run(()=>window.desktop.openSource(source.id)),previews:sourcePreviews,desktop:window.desktop});
@@ -3454,7 +3454,7 @@ researchWorkspaces=mountResearchWorkspaces({
  addToWatson:evidenceIds=>addWatsonContext({evidenceIds}),
  getProject:()=>project,getBoard:()=>activeBoardId,thumbnail:entityThumbnail,recordPreview:evidencePreview,
  citationLabel:evidenceCitationLabel,openRecordCitation:openEvidenceCitation,
- searchInput:$('#search'),
+ searchInput:workspaceSearch,
  filterControls:$('#tag-filters'),getFilterEntries:()=>tagUI.entries(),clearFilters:()=>{tagUI.reset();applyWorkspaceSearch();},
  getEvidenceTotal:archive=>new Set(evidenceRows(project,activeBoardId,tagUI.filter.scope).filter(record=>archive==='all'||!!record.attributes?.archived===(archive==='archived')).map(record=>record.evidenceId)).size,
  getScope:()=>tagUI.filter.scope,setScope:scope=>{tagUI.filter.scope=scope;renderAll();},

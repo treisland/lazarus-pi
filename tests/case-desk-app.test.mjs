@@ -120,7 +120,7 @@ try{
  await page.keyboard.press('Control+k');
  await page.getByLabel('Search investigation',{exact:true}).fill('Viewport anchor');
  await page.getByRole('dialog',{name:'Find in investigation'}).getByRole('button',{name:/Viewport anchor/}).click();
- await page.locator('#list-panel:not(.hidden)').waitFor();
+ await page.locator('#list-panel:not(.hidden)').waitFor({timeout:15000});
  await page.keyboard.press('Alt+ArrowLeft');
  assert.equal(await page.locator('#world').evaluate(el=>el.style.transform),camera);
  assert.equal(await page.locator('.evidence-card.selected').getAttribute('data-card'),selected);
