@@ -93,6 +93,7 @@ try {
   assert.equal(initial.cards.find(item => item.id === second.id).cardTagIds?.length || 0, 0);
 
   await openFilters();
+  assert.equal(await filterPanel.locator('[data-tag-filter=scope]').count(),0);
   const caseFilter = filterPanel.locator('[data-tag-filter=include]');
   const cardFilter = filterPanel.locator('[data-tag-filter=cardInclude]');
   await caseFilter.selectOption(tag.id);
@@ -106,12 +107,20 @@ try {
   assert.equal(await visibleBoard().count(), 1);
 
   await page.locator('[data-panel=list]').click();
+  assert.equal(await filterPanel.locator('[data-tag-filter=scope]').inputValue(),'project');
   assert.equal(await cardFilter.count(), 0);
   await page.locator('#list-panel [data-select-evidence="' + first.evidenceId + '"]').first().click();
   await tagEditor('evidence').getByRole('heading', { name: 'Case tags', exact: true }).waitFor();
   assert.equal(await tagEditor('card').count(), 0);
 
   await page.locator('[data-panel=board]').click();
+  await openFilters();
+  await filterPanel.locator('[data-tag-filter=type]').selectOption('person');
+  assert.equal(await page.locator('#board-panel').isVisible(),true);
+  assert.equal(await page.locator('#list-panel').isVisible(),false);
+  assert.equal(await page.locator('#board-select').inputValue(),firstBoard.id);
+  assert.deepEqual(await visibleBoard().evaluateAll(cards=>cards.map(card=>card.dataset.card)),[first.id]);
+  await filterPanel.locator('[data-tag-filter=type]').selectOption('');
   await switchBoard(secondBoard);
   assert.equal(await visibleBoard().count(), 1);
   assert.equal(await boardCard(second.id).getByRole('group', { name: 'Case tags' }).innerText(), 'Witness');

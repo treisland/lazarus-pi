@@ -148,7 +148,7 @@ const tagUI=createTagUI({getProject:()=>project,getEvidenceIds:()=>selectedKind=
  getBoardId:()=>activeBoardId,renderRecordFilters:()=>classificationFilters('evidence'),
  clearRecordFilters:()=>Object.assign(tagUI.filter,classificationDefaults()),
  hasActiveRecordFilters:()=>Boolean(tagUI.filter.reviewStatus||tagUI.filter.fieldId),
- mutate,refresh:()=>{if(tagUI.filter.scope==='project'&&panel==='board')panel='list';renderAll();},goEvidence:id=>run(()=>navigateEvidence(id)),
+ mutate,refresh:renderAll,goEvidence:id=>run(()=>navigateEvidence(id)),
  goCard:id=>jumpCard(id),goSource:id=>run(()=>preview(id)),toast});
 Object.assign(tagUI.filter,classificationDefaults());
 function syncClassificationFilter(filter){

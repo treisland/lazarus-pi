@@ -193,12 +193,13 @@ export function createTagUI({getProject,getEvidenceIds,getSourceIds=()=>[],getCa
   ).join('')+'</select></label>').join('');
   const tagSummary=tagLists.flatMap(([key,title,tags])=>tags.filter(tag=>filter[key].includes(tag.id)).map(tag=>
    '<span class="tag-filter-chip">'+title+': '+chip(tag,key.startsWith('card'))+'</span>')).join('');
-  node.innerHTML='<details '+(active?'open':'')+'><summary>Evidence filters · '+cards.length+' results · '+
-   (filter.scope==='project'?'project evidence':'current board')+'</summary><div class="tag-filter-fields">'+tagFields+
+  const scopeField=placementScope?'':'<label>Scope<select data-tag-filter="scope"><option value="board" '+(filter.scope==='board'?'selected':'')+
+   '>Current board</option><option value="project" '+(filter.scope==='project'?'selected':'')+'>Project (evidence list)</option></select></label>';
+  node.innerHTML='<details '+(active?'open':'')+'><summary>'+(placementScope?'Board filters':'Evidence filters')+' · '+cards.length+' results · '+
+   (!placementScope&&filter.scope==='project'?'project evidence':'current board')+'</summary><div class="tag-filter-fields">'+tagFields+
    '<label>Match<select data-tag-filter="match"><option value="any" '+(filter.match==='any'?'selected':'')+
    '>Any included tag</option><option value="all" '+(filter.match==='all'?'selected':'')+'>All included tags</option></select></label>'+
-   '<label>Scope<select data-tag-filter="scope"><option value="board" '+(filter.scope==='board'?'selected':'')+
-   '>Current board</option><option value="project" '+(filter.scope==='project'?'selected':'')+'>Project (evidence list)</option></select></label>'+
+   scopeField+
    [['type','Type',['note','person','event','quote','source','question','image','audio']],['status','State',['Unreviewed','Reported','Documented','Interpretation','Open question']],['privacy','Visibility',['public','private']]]
     .map(([key,title,values])=>'<label>'+title+'<select data-tag-filter="'+key+'"><option value="">All</option>'+values.map(v=>
      '<option value="'+v+'" '+(filter[key]===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>').join('')+
