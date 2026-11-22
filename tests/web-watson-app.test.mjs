@@ -49,6 +49,9 @@ test('browser Watson sends reviewed material only, renders citations, and leaves
   await staticPage.waitForFunction(() => document.documentElement.dataset.startupState === 'ready');
   assert.deepEqual(await (await staticPage.request.get(url + 'api/watson/status')).json(), {available: false});
   assert.equal(await staticPage.locator('#web-watson-toggle').count(), 0);
+  const setup = await staticPage.request.get(url + 'web-service-setup.html');
+  assert.equal(setup.status(), 200);
+  assert.match(await setup.text(), /WATSON_WEB_ORIGIN/);
   await staticPage.close();
   const context = await browser.newContext({viewport: {width: 1440, height: 900}});
   const page = await context.newPage();
@@ -174,7 +177,9 @@ test('browser Watson sends reviewed material only, renders citations, and leaves
   const editor = page.locator('#notebook');
   await editor.focus();
   await editor.evaluate((input, end) => input.setSelectionRange(0, end), notePassage.length);
-  await page.keyboard.press('Control+Shift+w');
+  const watsonButton = page.getByRole('button', {name: 'Watson', exact: true});
+  assert.equal(await watsonButton.getAttribute('aria-keyshortcuts'), null);
+  await watsonButton.click();
   await dialog.getByText(notePassage, {exact: true}).waitFor();
   assert.equal(await dialog.getByText(/UNSELECTED_NOTE_TAIL/).count(), 0);
   assert.equal(await dialog.getByRole('checkbox', {name: 'Send private material from QA Notebook'}).isChecked(), false);

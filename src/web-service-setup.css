@@ -1,0 +1,5 @@
+body { font: 1rem/1.55 system-ui, sans-serif; margin: 0; }
+main { max-width: 46rem; padding: 2rem 1.25rem; margin: auto; }
+h2 { margin-top: 2rem; }
+pre { padding: 1rem; overflow: auto; background: color-mix(in srgb, CanvasText 8%, Canvas); border-radius: .4rem; }
+li + li { margin-top: .5rem; }

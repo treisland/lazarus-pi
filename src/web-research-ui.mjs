@@ -208,6 +208,9 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
     notice.textContent = capabilities.available
       ? 'Search and review stay with this investigation. Scheduled checks run in a visible tab with this case open and scheduling enabled.'
       : 'Research search is unavailable on this host. Saved searches, monitors, and findings remain available.';
+    if (!capabilities.available) notice.append(' ', el('a', 'Set up Watson and Research', {
+      href: './web-service-setup.html', target: '_blank', rel: 'noopener',
+    }));
     syncOptions();
     updateSchedule();
     refresh();

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Set up Watson and Research · Lazarus PI</title>
+  <link rel="stylesheet" href="web-service-setup.css">
+</head>
+<body>
+<main>
+  <h1>Set up Watson and Research</h1>
+  <p>Both features need a Node.js service on the same site as the editor. A static deployment of <code>release/web</code> runs the editor and saves cases locally. It cannot answer the Watson or Research API requests by itself.</p>
+  <p>If someone else runs the site, ask them to enable the services and give you their access tokens. Enter only the access tokens in the browser. Keep provider API keys in the server environment.</p>
+  <h2>Try the services locally</h2>
+  <p>From the repository root, use Node.js 22.13 or newer. Run these commands in PowerShell 7. The example uses OpenAI and Brave Search. Enter the model ID your provider account supports.</p>
+<pre><code>npm ci
+npm run build:web
+$siteOrigin = 'http://127.0.0.1:4173'
+$env:WATSON_WEB_ENABLED = '1'
+$env:WATSON_WEB_ORIGIN = $siteOrigin
+$env:WATSON_WEB_ACCESS_TOKEN = node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+$env:WATSON_WEB_PROVIDER = 'openai'
+$env:WATSON_WEB_MODEL = Read-Host 'Watson model ID'
+$env:WATSON_WEB_PROVIDER_KEY = Read-Host 'OpenAI API key' -MaskInput
+$env:RESEARCH_WEB_ENABLED = '1'
+$env:RESEARCH_WEB_ORIGIN = $siteOrigin
+$env:RESEARCH_WEB_ACCESS_TOKEN = node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+$env:RESEARCH_WEB_BRAVE_KEY = Read-Host 'Brave Search API key' -MaskInput
+npm run serve:web</code></pre>
+  <p>Before starting the server, copy each access token from its environment variable into your password manager. Open <a href="http://127.0.0.1:4173/">the local editor</a> and enter the matching token in each feature.</p>
+  <p>Watson also supports <code>anthropic</code> and <code>ollama</code>. For Ollama, run the model on the server machine and omit the provider API key. Use <code>RESEARCH_WEB_FIRECRAWL_KEY</code> for Firecrawl search and article capture.</p>
+  <h2>Enable the features on an existing site</h2>
+  <ol>
+    <li>Set both origin variables to the exact public HTTPS origin, with no trailing slash. Configure provider keys and distinct, randomly generated access tokens on the server.</li>
+    <li>Run <code>npm run serve:web</code> behind the HTTPS reverse proxy. Keep the editor at its current origin to preserve access to browser-local cases. Route <code>/api/watson/</code> and <code>/api/research/</code> from that origin to the Node service. Preserve the <code>Origin</code> and <code>Authorization</code> headers and omit credentials and request bodies from proxy logs.</li>
+    <li>Open <code>/api/watson/status</code> and <code>/api/research/status</code> on the hosted site. Both should return JSON with <code>"available": true</code>. An HTML page or a 404 means the API route is missing. <code>"available": false</code> means that service is disabled.</li>
+  </ol>
+  <h2>Use the features</h2>
+  <p><strong>Watson.</strong> Select case material and click <strong>Watson</strong> or choose <strong>Research → Ask Watson</strong>. Review the destination and material before sending.</p>
+  <p><strong>Research.</strong> Choose <strong>Research → Open Research</strong>. Enter your Research token, select a provider, and run a search. Save results to Sources or save the query as a monitor.</p>
+</main>
+</body>
+</html>

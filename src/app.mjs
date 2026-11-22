@@ -3874,7 +3874,7 @@ document.addEventListener('keydown',event=>{
   event.target.matches('#viewport,#cards-layer [data-card]')&&!document.querySelector(':popover-open,.board-context-menu');
  if(modifier&&key==='n'){
   event.preventDefault();event.stopImmediatePropagation();takeWorkspaceNote();
- }else if(((modifier&&key==='w')||canvasQuestion)&&!watsonRequired()){
+ }else if(((!webCompanion&&modifier&&key==='w')||canvasQuestion)&&!watsonRequired()){
   event.preventDefault();event.stopImmediatePropagation();focusWatson();
  }
 },true);
@@ -3997,7 +3997,7 @@ const commandGroups={
   command('Feature tour',applicationGuide.showTour),
   command('Use cases',applicationGuide.showUseCases),
   command('Command palette…',()=>workspaceCommands.openPalette(),null,'Ctrl+Shift+P'),
-  command('Keyboard shortcuts',()=>showHelp('Keyboard shortcuts','Ctrl+Shift+P  Command palette\nCtrl+K  Find in investigation\nCtrl+Shift+N  Take note\nCtrl+Shift+W  Ask Watson\n?  Ask Watson from the board canvas\nCtrl+A  Select all visible board cards\nCtrl+S  Save project\nCtrl+Z  Undo\nCtrl+Shift+Z  Redo\nCtrl+Shift+F  Toggle Focus mode\nF  Fit selection\nShift+F  Fit board\nR  Return view\nP  Preview focused card')),
+  command('Keyboard shortcuts',()=>showHelp('Keyboard shortcuts','Ctrl+Shift+P  Command palette\nCtrl+K  Find in investigation\nCtrl+Shift+N  Take note\n'+(webCompanion?'':'Ctrl+Shift+W  Ask Watson\n')+'?  Ask Watson from the board canvas\nCtrl+A  Select all visible board cards\nCtrl+S  Save project\nCtrl+Z  Undo\nCtrl+Shift+Z  Redo\nCtrl+Shift+F  Toggle Focus mode\nF  Fit selection\nShift+F  Fit board\nR  Return view\nP  Preview focused card')),
   command('About Lazarus PI',()=>showHelp('About Lazarus PI','Visual investigations and storytelling · '+$('.sidebar-footer span:last-child').textContent)),
   command('Open sample investigation',clickCommand('[data-file=sample]')),
   command('Watson guide',applicationGuide.showWatsonGuide)
@@ -4006,7 +4006,8 @@ const commandGroups={
 if(webCompanion){
  commandGroups.Research=[
   command('Open Research',()=>openWorkspacePanel('research-hub'),investigationRequired),
-  command('Ask Watson',focusWatson,watsonRequired,'Ctrl+Shift+W'),
+  command('Ask Watson',focusWatson,watsonRequired),
+  command('Set up Watson and Research…',()=>window.open('./web-service-setup.html','_blank','noopener')),
  ];
  commandGroups.Story=commandGroups.Story.slice(0,2);
  commandGroups.Help=commandGroups.Help.filter(item=>item.name!=='Watson guide');
@@ -4094,7 +4095,6 @@ if(webCompanion){
    window.addEventListener('pagehide',()=>webWatson.reset());
    const button=document.createElement('button');
    button.type='button';button.id='web-watson-toggle';button.textContent='Watson';
-   button.setAttribute('aria-keyshortcuts','Control+Shift+W');
    button.onpointerdown=event=>event.preventDefault();
    button.onclick=focusWatson;
    $('#gumshoe-toggle').after(button);
