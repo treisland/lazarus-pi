@@ -11,3 +11,5 @@ Let users ask Watson about material they choose in a browser investigation. The 
 ## Acceptance and sign-off
 
 Verify the static companion, explicit context review, authenticated requests, failure and cancellation behavior, citation integrity, and preservation of case data. Verify the operator can configure the service without placing provider credentials in the web build. Architecture and product/QA reviewers record independent verdicts against the candidate commit before it is pushed for maintainer review.
+
+Architecture and product/QA independently approved source candidate `8a23673241cfb57a9621ea8ad425a8c28dd6b1f6` for maintainer review on November 22, 2026. The six automated Watson tests passed, including the served Chromium workflow and the model adapter against a loopback Ollama fixture. The hosted service still needs verification with the maintainer's configured provider. [Deployment and acceptance checklist](web-watson-deployment.md)
