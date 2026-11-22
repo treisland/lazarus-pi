@@ -34,7 +34,7 @@ const presets = {
 export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, openEvidence, openProjectSource, saveNote, saveVoiceAudio, acceptClaim, openClaim, openJobs, applyConnections, previewConnections, updateBriefings, updateChats, draftsHost, openDrafts, closeDrafts, isDraftsOpen, viewDraftEvidence }) {
   const panel = document.querySelector('#gumshoe-panel');
   const toggle = document.querySelector('#gumshoe-toggle');
-  const enabled = () => localStorage.getItem(enabledKey) !== 'off';
+  const enabled = () => !desktop.web && localStorage.getItem(enabledKey) !== 'off';
   document.body.toggleAttribute('data-watson-disabled', !enabled());
   toggle.hidden = !enabled();
   const find = selector => panel.querySelector(selector);

@@ -94,6 +94,13 @@ import {allCards,resolvedCard,evidenceFor,addEvidence,reuseEvidence,deleteEviden
 import {mountSourcePreview,sourcePreviewNoteContext} from './source-preview.mjs';
 import {icon,CARD_GROUPS} from './icons.mjs';
 import {setupCardMenu} from './card-menu.mjs';
+const webCompanion=!window.desktop;
+if(webCompanion){
+ const {createWebDesktop}=await import('./web-desktop.mjs');
+ window.desktop=createWebDesktop();
+ document.documentElement.dataset.platform='web';
+ window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
+}
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const workspaceSearch=$('#search');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -108,7 +115,7 @@ let workspaceLayout=null,boardActions=null,boardNavigation=null,researchWorkspac
 let project=sampleProject(),history=new History(),selection=[],selectedKind='card',panel='board',mode='research',projectPath=null,dirty=false,revision=0,saveTimer,pending=Promise.resolve(),viewIndex=0,step=1,presenting=false,connectFrom=null,search='',viewport={x:20,y:10,zoom:.85},drag=null,stageResize,assetCache=new Map();
 const icons=Object.fromEntries(CARD_GROUPS.flatMap(group=>group.items.map(item=>[item.type,icon(item.type)])));
 const cardIcon=type=>type==='statement'?icon('source'):icons[type];
-const researchUI=setupResearchUI({getProject:()=>project,getBoard:()=>activeBoardId,mutate,form,toast,jumpCard,navigateEvidence,onBoard:switchBoard,showPanel:()=>{panel='research';mode='research';selection=[];renderAll();}});
+const researchUI=webCompanion?{render(){}}:setupResearchUI({getProject:()=>project,getBoard:()=>activeBoardId,mutate,form,toast,jumpCard,navigateEvidence,onBoard:switchBoard,showPanel:()=>{panel='research';mode='research';selection=[];renderAll();}});
 let isDraftProject=false,exportingAudience=false;
 let activeBoardId=project.boards[0].id,storyToken=0,navigation=[],navigationIndex=-1;
 let draftEvidenceLocation=null;
@@ -168,7 +175,7 @@ function classificationFilters(kind){
 }
 const peopleUI=mountPeopleUI({host:$('#people-controls'),filtersHost:$('#people-filters'),getProject:()=>project,getBoard:()=>activeBoardId,refresh:()=>renderAll(),onToggle:()=>mutate(()=>{const b=project.boards.find(b=>b.id===activeBoardId);if(b.kind==='people'){if(b.peopleLayouts?.mode==='hierarchy')switchPeopleLayout(project,b.id,'freeform');b.kind='evidence';}else b.kind='people';}),onLayout:(layout,recalculate)=>{let result;mutate(()=>result=switchPeopleLayout(project,activeBoardId,layout,{recalculate}));fitBoard();toast((layout==='hierarchy'?'Hierarchy arranged. ':'Freeform arrangement restored. ')+result.cycles+' cycle groups retained; '+result.multipleParents+' entities with multiple parents.');},onAddEntity:kind=>run(()=>addEntity(kind))});
 let reduced=localStorage.getItem('th-motion')==='reduced'||localStorage.getItem('th-motion')!=='full'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
-let autoLinkPreviews=localStorage.getItem('th-auto-link-previews')!=='off';
+let autoLinkPreviews=!webCompanion&&localStorage.getItem('th-auto-link-previews')!=='off';
 let droppedLinkQueue=Promise.resolve();
 const pendingLinkPreviews=new WeakMap();
 const autoLinkPreviewToggle=document.createElement('button');
@@ -210,7 +217,7 @@ document.body.classList.toggle('reduced',reduced);
 document.querySelector('#motion').setAttribute('aria-pressed',String(reduced));
 function toast(message,error=false){$('#toast').removeAttribute('data-finding-id');$('#toast').setAttribute('role','status');$('#toast').removeAttribute('tabindex');$('#toast').textContent=message;$('#toast').classList.remove('hidden');$('#toast').classList.toggle('error',error);clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.add('hidden'),error?8000:3500);}
 function run(fn){return Promise.resolve().then(fn).catch(e=>toast(e.message,true));}
-function updateSave(){const e=$('#save-status');e.textContent=dirty?(projectPath?'Unsaved changes':'Not saved to a folder'):projectPath?(isDraftProject?'Saved draft locally':'Saved locally'):'Unsaved sample';e.classList.toggle('unsaved',dirty||!projectPath);e.title=(isDraftProject?'Saved inside Lazarus PI. Choose a permanent location when ready.':projectPath)||'Choose a permanent location when ready.';const location=$('#save-location');location.hidden=!hasWorkspace;location.textContent=isDraftProject||!projectPath?'Choose permanent location':'Show folder';location.title=projectPath||'Create an investigation folder';}
+function updateSave(){const e=$('#save-status');e.textContent=dirty?(projectPath?'Unsaved changes':'Not saved to a folder'):projectPath?(isDraftProject?'Saved draft locally':'Saved locally'):'Unsaved sample';e.classList.toggle('unsaved',dirty||!projectPath);e.title=webCompanion?'Stored in this browser profile. Download a backup from the Case menu.':(isDraftProject?'Saved inside Lazarus PI. Choose a permanent location when ready.':projectPath)||'Choose a permanent location when ready.';const location=$('#save-location');location.hidden=webCompanion||!hasWorkspace;location.textContent=isDraftProject||!projectPath?'Choose permanent location':'Show folder';location.title=projectPath||'Create an investigation folder';}
 function changed({reviewViews=true}={}){$('#undo').disabled=!history.past.length;$('#redo').disabled=!history.future.length;project.updatedAt=new Date().toISOString();revision++;dirty=true;for(const v of project.views)if(reviewViews&&mode==='research')v.needsReview=true;updateSave();clearTimeout(saveTimer);if(projectPath)saveTimer=setTimeout(()=>run(()=>persist()),650);}
 let resumeWatsonAfterJob=null;
 function editJobProject(change){
@@ -411,11 +418,12 @@ function mutate(fn,{render=true}={}){history.record(project);fn();changed();if(r
 async function persist(){
  clearTimeout(saveTimer);const snapshot=clone(project),rev=revision;
  const job=async()=>{
+ if(webCompanion&&!dirty)return true;
  validateProject(snapshot);$('#save-status').textContent='Saving…';
  const r=projectPath?await window.desktop.save(snapshot):await window.desktop.newProject(snapshot);
  if(!r){updateSave();return false;}projectPath=r.path;isDraftProject=!!r.isDraft;if(revision===rev)dirty=false;updateSave();await rememberCaseDesk();return true;
  };
- const promise=pending.then(job);pending=promise.catch(()=>{});return promise;
+ const promise=pending.then(job).catch(error=>{updateSave();throw error;});pending=promise.catch(()=>{});return promise;
 }
 window.flushProject=async()=>{try{document.activeElement?.blur();await pending;if(!hasWorkspace)return true;let ok=true;if(dirty){if(projectPath)ok=await persist();else if(confirm('Save this investigation before closing?'))ok=await persist();else ok=confirm('Close and discard unsaved changes?');}if(ok)await rememberCaseDesk();return ok;}catch(e){toast(e.message,true);return false;}};
 
@@ -425,7 +433,7 @@ async function saveProject(){if(intakeBusy){toast('Wait for the evidence import 
  projectPath=r.path;isDraftProject=false;if(revision===rev)dirty=false;updateSave();await rememberCaseDesk();toast('Saved to '+r.path);return true;
 }
 async function exportAudienceStory(){if(!project.views.length){mode='story';renderAll();toast('Save your board as a story view, then export an audience story.');return;}exportingAudience=true;updatePresenterControls();renderInspector();toast('Preparing approved audience media…');try{const result=await window.desktop.exportAudience(clone(project));toast(result?'Exported '+result.views+' audience-only views. Open the HTML file in your browser.':'Audience export cancelled.');}finally{exportingAudience=false;updatePresenterControls();renderInspector();}return;}
-async function maySwitch(){if(intakeBusy){toast('Wait for the evidence import to finish.',true);return false;}if(!hasWorkspace)return true;document.activeElement?.blur();clearTimeout(saveTimer);await pending;let ok=true;if(dirty){if(projectPath){try{ok=await persist();}catch(e){updateSave();ok=confirm(e.message+' Reopen from disk and discard unsaved changes?');}}else ok=confirm('Discard unsaved changes and switch projects?');}if(ok)await rememberCaseDesk();return ok;}
+async function maySwitch(){if(intakeBusy||(webCompanion&&importing)){toast('Wait for the evidence import to finish.',true);return false;}if(!hasWorkspace)return true;document.activeElement?.blur();clearTimeout(saveTimer);await pending;let ok=true;if(dirty){if(projectPath){try{ok=await persist();}catch(e){updateSave();ok=confirm(e.message+(webCompanion?' Leave this investigation and discard unsaved changes?':' Reopen from disk and discard unsaved changes?'));}}else ok=confirm('Discard unsaved changes and switch projects?');}if(ok)await rememberCaseDesk();return ok;}
 function deskWorkspace(){return {...context(),viewId:project.views[viewIndex]?.id||null,step};}
 async function rememberCaseDesk(){
  if(!hasWorkspace||!projectPath)return;
@@ -1739,7 +1747,7 @@ function renderStory({syncEditor=true}={}){
  updatePresenterControls();
  if(!v){$('#story-stage').innerHTML='<div class="stage-empty"><h2>Your research has a story.</h2><p>Add a presenter step or save a board view.</p></div>';$('#presenter-notes').value='';$('#view-strip').innerHTML='';return;}
  const data=audienceProjection(project,v.id);
- if(mode!=='story'||data.presenter&&!data.cards[0]?.imageApproved)stageResize=buildStage($('#story-stage'),data,step);$('#view-position').textContent='View '+(viewIndex+1)+' of '+project.views.length+' · '+v.title;
+ if(webCompanion||mode!=='story'||data.presenter&&!data.cards[0]?.imageApproved)stageResize=buildStage($('#story-stage'),data,step);$('#view-position').textContent='View '+(viewIndex+1)+' of '+project.views.length+' · '+v.title;
  if(document.activeElement!==$('#presenter-notes'))$('#presenter-notes').value=v.notes;
  $('#view-strip').innerHTML=project.views.map((v,i)=>{
   const layout=v.presenter&&presenterLayouts.find(layout=>layout.value===v.presenter.layout).label;
@@ -1747,7 +1755,7 @@ function renderStory({syncEditor=true}={}){
   return '<button class="view-thumb '+(i===viewIndex?'active':'')+'" data-view="'+i+'" '+(i===viewIndex?'aria-current="step"':'')+'><span class="thumb-art">'+(layout?esc(layout)+'<small>'+esc(timing)+'</small>':'<i></i><i></i><i></i>')+'</span><strong>'+(i+1)+'. '+esc(v.title)+'</strong></button>';
  }).join('');
  $('#reveal-next').textContent=hasImageDetailCue(data)&&step===1?'Show image detail →':v.reveal&&step<revealGroups(data).length?'Reveal next →':'Next view →';
- const preview=mode==='story'&&(!data.presenter||data.cards[0]?.imageApproved)
+ const preview=!webCompanion&&mode==='story'&&(!data.presenter||data.cards[0]?.imageApproved)
   ?window.desktop.prepareView({project:clone(project),viewId:v.id}).then(prepared=>{
    if(token===storyToken&&prepared)stageResize=buildStage($('#story-stage'),prepared,step);
    return !!prepared;
@@ -2366,7 +2374,7 @@ async function pickSource({linked=false,kind,forReplacement=false}={}){
 async function importSource(linked=false){
  const source=await pickSource({linked});if(!source)return;
  mutate(()=>project.sources.push(source));await persist();select(source.id,'source');await preview(source.id);
- toast(linked?'Source linked. The original file stays in its current location.':isDraftProject?'Source imported into a local draft. Save project to choose a folder.':'Source copied into the project.');
+ toast(webCompanion?'Source saved in this browser.':linked?'Source linked. The original file stays in its current location.':isDraftProject?'Source imported into a local draft. Save project to choose a folder.':'Source copied into the project.');
 }
 async function attachMedia(placementId){
  const existing=resolvedCard(project,placementId);if(!existing||!['image','audio'].includes(existing.type)&&existing.attributes?.mediaKind!=='video')return;
@@ -2744,7 +2752,7 @@ document.addEventListener('click',e=>run(async()=>{
  if(action==='find'){findInvestigation();return;}
  if(action==='cover'){await openCoverEditor();return;}
  if(action==='save'){await saveProject();return;}
- if(action==='export'){const type=(await filesUI.options()).legacyAutomation?'research':await filesUI.share(project);if(!type)return;if(type==='audience'){await exportAudienceStory();return;}if(!await persist())return;const r=await window.desktop.exportProject(clone(project));if(r)toast('Research bundle exported, including private research and original sources.');return;}
+ if(action==='export'){const type=(await filesUI.options()).legacyAutomation?'research':await filesUI.share(project);if(!type)return;if(type==='audience'){await exportAudienceStory();return;}if(webCompanion){document.activeElement?.blur();await pending;}else if(!await persist())return;const r=await window.desktop.exportProject(clone(project));if(r)toast('Research bundle exported, including private research and original sources.');return;}
  if(!await maySwitch())return;
  if(action==='open')load(await filesUI.open());
  if(action==='recover')load(await window.desktop.recover());
@@ -3878,6 +3886,7 @@ async function visitTourWorkspace(destination){
  return true;
 }
 const applicationGuide=mountApplicationGuide({
+ web: webCompanion,
  needsSample:()=>deskOpen&&!hasWorkspace,
  visit:visitTourWorkspace,
  openAppearance:()=>workspaceAppearance.show(),
@@ -3901,7 +3910,7 @@ const commandGroups={
   command('Open investigation…',clickCommand('[data-file=open]')),
   command('Recent investigations',clickCommand('[data-file=case-desk]')),
   command('Save project',clickCommand('[data-file=save]'),null,'Ctrl+S'),
-  command('Backup & share…',clickCommand('[data-file=export]')),
+ command(webCompanion?'Download a backup…':'Backup & share…',clickCommand('[data-file=export]')),
   command('Import research bundle…',clickCommand('[data-file=import]')),
   command('Settings…',applicationGuide.showSettings)
  ],
@@ -3967,6 +3976,12 @@ const commandGroups={
   command('Watson guide',applicationGuide.showWatsonGuide)
  ]
 };
+if(webCompanion){
+ delete commandGroups.Research;
+ commandGroups.Story=commandGroups.Story.slice(0,2);
+ commandGroups.Help=commandGroups.Help.filter(item=>item.name!=='Watson guide');
+ $('[data-file=export]').textContent='Download a backup…';
+}
 workspaceCommands=mountWorkspaceCommands({groups:commandGroups,paletteItems:()=>{
  const boards=new Map(project.boards.map(board=>[board.id,board.title]));
  return [

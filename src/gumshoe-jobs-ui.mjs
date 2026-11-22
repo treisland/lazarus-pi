@@ -1925,10 +1925,10 @@ export function mountGumshoeJobs({ desktop, getProject, getBoard, isAvailable, c
     reviewCombined = false;
     reviewSelection = reviewVersion = reviewFindingId = null;
     body.replaceChildren();
-    if (getProject().gumshoeJobs?.jobs.some(job => job.startedAt)) change(project => recoverJobs(project));
+    if (!desktop.web && getProject().gumshoeJobs?.jobs.some(job => job.startedAt)) change(project => recoverJobs(project));
   }
   const clock = setInterval(() => {
-    if (!active && isAvailable()) {
+    if (!desktop.web && !active && isAvailable()) {
       const next = dueJobs(getProject()).find(canRun);
       if (next) void run(next);
     }

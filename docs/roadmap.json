@@ -285,5 +285,12 @@
     "url": "https://github.com/treisland/lazarus-pi/milestone/50",
     "issue": null,
     "issueUrl": null
+  },
+  {
+    "number": 57,
+    "title": "No-install web companion",
+    "url": "https://github.com/treisland/lazarus-pi/milestone/57",
+    "issue": null,
+    "issueUrl": null
   }
 ]

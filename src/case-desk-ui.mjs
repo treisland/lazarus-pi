@@ -68,9 +68,9 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
   document.body.append(dialog);dialog.showModal();input.select();
  }
  const recentGrid=node('div',undefined,'case-desk-recent-grid');recentSection.append(recentHeading,recentFilterSummary,recentGrid);
- const dropzone=node('section',undefined,'case-desk-dropzone');dropzone.setAttribute('aria-label','Open a dropped project or research bundle');const dropCopy=node('div');dropCopy.append(node('strong','Bring your research to the desk'),node('p','Drop a project folder, project.json file or .lpbundle research bundle here, or choose a file.'));
- const fileInput=node('input');fileInput.type='file';fileInput.accept='.json,.lpbundle';fileInput.hidden=true;fileInput.setAttribute('aria-label','Choose a Lazarus PI project file or bundle');dropzone.append(glyph('folder'),dropCopy);
- const footer=node('footer',undefined,'case-desk-footer'),privacy=node('span',undefined,'case-desk-privacy');privacy.append(glyph('shield'),node('span','Local files. Your research stays with you.'));
+ const dropzone=node('section',undefined,'case-desk-dropzone');dropzone.setAttribute('aria-label','Open a dropped project or research bundle');const dropCopy=node('div');dropCopy.append(node('strong','Bring your research to the desk'),node('p',desktop.web?'Drop a .lpbundle research bundle here, or choose a file.':'Drop a project folder, project.json file or .lpbundle research bundle here, or choose a file.'));
+ const fileInput=node('input');fileInput.type='file';fileInput.accept=desktop.web?'.lpbundle':'.json,.lpbundle';fileInput.hidden=true;fileInput.setAttribute('aria-label','Choose a Lazarus PI project file or bundle');dropzone.append(glyph('folder'),dropCopy);
+ const footer=node('footer',undefined,'case-desk-footer'),privacy=node('span',undefined,'case-desk-privacy');privacy.append(glyph('shield'),node('span',desktop.web?'Cases are saved in this browser profile. Download a backup before clearing site data or changing browsers.':'Local files. Your research stays with you.'));
  const preference=node('label',undefined,'case-desk-preference'),checkbox=node('input');checkbox.type='checkbox';checkbox.dataset.casePreference='reopen-last';preference.append(checkbox,node('span','Reopen last investigation on launch'));footer.append(privacy,preference);
  const coverPreference=node('label',undefined,'case-desk-preference'), hideCovers=node('input');
  hideCovers.type='checkbox';hideCovers.checked=localStorage.getItem('th-case-cover-images')==='off';
@@ -133,7 +133,7 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
    move.type='button';move.disabled=busy;
    move.setAttribute('aria-label','Move '+(entry.title||'investigation')+' to collection');
    move.onclick=()=>changeCollection(entry);
-   tools.append(pin,move,remove);card.append(open,location,meta,tools);
+   tools.append(pin,move);if(!desktop.web)tools.append(remove);card.append(open,location,meta,tools);
    if(entry.available===false)card.append(button('Locate folder…','locate',{id:entry.id},'case-desk-locate','folder'));recentGrid.append(card);
   }
   if(!recents.length&&entries.length){

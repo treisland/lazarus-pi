@@ -19,6 +19,7 @@ async function decodeThumbnail(fallback) {
 }
 
 export function mountSourceCapture({host, getProject, desktop, save, onChange}) {
+  const canCapture = !desktop.web;
   const runs = new Map(), mounted = new Map();
   let pending = Promise.resolve(), lastRequest = 0, opened, batch = [];
   const dialog = document.createElement('dialog');
@@ -44,7 +45,7 @@ export function mountSourceCapture({host, getProject, desktop, save, onChange}) 
     if (count('fetching') || count('extracting')) counts.push('1 active');
     return counts.join(' · ');
   }
-  desktop.onSourceCaptureProgress(({token}) => {
+  if (canCapture) desktop.onSourceCaptureProgress(({token}) => {
     for (const run of runs.values()) if (!run.stopped && run.token === token) {
       const page = run.pages.find(item => item.state === 'fetching');
       if (page) page.state = 'extracting';
@@ -64,11 +65,11 @@ export function mountSourceCapture({host, getProject, desktop, save, onChange}) 
     update(run.id);
   }
   function canFetch(source) {
-    return source.kind === 'url' && !source.privateNoteId && Boolean(publicLink(source.url))
+    return canCapture && source.kind === 'url' && !source.privateNoteId && Boolean(publicLink(source.url))
       && !runs.get(source.id)?.busy;
   }
   function start(source, crawl, retry) {
-    if (runs.get(source.id)?.busy) return;
+    if (!canCapture || runs.get(source.id)?.busy) return;
     const url = publicLink(source.url);
     if (!url) return;
     const run = retry || {id:source.id, caseId:getProject().id, url, crawl, pages:[{url, state:'queued', root:true}]};
@@ -214,8 +215,10 @@ export function mountSourceCapture({host, getProject, desktop, save, onChange}) 
     canFetch,
     actions(source) {
       if (source.kind !== 'url' || !publicLink(source.url)) return [];
-      return [[source.webCaptures?.length ? 'Refresh capture' : 'Fetch page', () => start(source,false)],
-        ...(source.webCaptures?.length || runs.has(source.id) ? [['View capture', () => show(source.id)]] : [])];
+      const actions = [];
+      if (canCapture) actions.push([source.webCaptures?.length ? 'Refresh capture' : 'Fetch page', () => start(source,false)]);
+      if (source.webCaptures?.length || runs.has(source.id)) actions.push(['View capture', () => show(source.id)]);
+      return actions;
     },
     mount(source, body) {
       if (source.kind !== 'url' || !publicLink(source.url)) return;

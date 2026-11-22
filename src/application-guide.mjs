@@ -1,4 +1,4 @@
-const workflows = [
+const desktopWorkflows = [
   {
     id: 'sources', title: 'Collect sources', destination: 'Sources',
     summary: 'Keep the original material within reach as you turn it into evidence.',
@@ -98,7 +98,8 @@ function checkbox(label, onChange) {
   return { field, control };
 }
 
-export function mountApplicationGuide({ needsSample, visit, openAppearance, openWatsonSettings, openResearchSettings, getWatsonEnabled, setWatsonEnabled, getPreferences, setReopenLast, setHideCovers, setReduced, resetLayout, hasWorkspace }) {
+export function mountApplicationGuide({ needsSample, visit, openAppearance, openWatsonSettings, openResearchSettings, getWatsonEnabled, setWatsonEnabled, getPreferences, setReopenLast, setHideCovers, setReduced, resetLayout, hasWorkspace, web = false }) {
+  const workflows = web ? desktopWorkflows.filter(workflow => ['sources', 'board', 'notebook'].includes(workflow.id)) : desktopWorkflows;
   const tour = dialog('application-tour', 'Lazarus PI feature tour');
   const steps = element('nav');
   steps.setAttribute('aria-label', 'Tour steps');
@@ -255,7 +256,8 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
   const assistant = section('Watson', 'Manage model connections, personality, voice, and response color.');
   const watsonEnabled = checkbox('Enable Watson AI', control => setWatsonEnabled(control.checked));
   assistant.append(watsonEnabled.field, button('Watson configuration…', openWatsonSettings));
-  settings.append(startup, display, research, assistant);
+  settings.append(startup, display);
+  if (!web) settings.append(research, assistant);
 
   return {
     showTour: () => { if (!visiting) showTour(); },

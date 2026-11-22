@@ -44,6 +44,7 @@ GitHub tracking issues are linked where available. No dates or public release ar
 | [Research workspace and review queue · GitHub milestone #46](https://github.com/treisland/lazarus-pi/milestone/46) | [Scope and workflow](research-workspace.md) | Complete. User accepted the Research workspace and follow-up changes. |
 | [Watson briefing presentation, soundtrack, and downloads · GitHub milestone #49](https://github.com/treisland/lazarus-pi/milestone/49) | [Watson guide](gumshoe-milestones.md) | Presentation layout, global soundtrack, and briefing downloads. |
 | [Source assessments and Research job filters · GitHub milestone #50](https://github.com/treisland/lazarus-pi/milestone/50) | [Source assessment](source-library.md#assess-a-source-or-statement) · [Job source rules](gumshoe-jobs.md#limit-which-sources-a-job-can-use) | Case-scoped assessment, person-provided material, and source qualification for jobs. |
+| [No-install web companion · GitHub milestone #57](https://github.com/treisland/lazarus-pi/milestone/57) | [Scope and sign-off](web-companion.md) · [Deployment](web-deployment.md) | Browser candidate available from source. Hosted maintainer acceptance pending. |
 
 ## 18. Drag-and-drop and paste evidence
 

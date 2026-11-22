@@ -80,6 +80,12 @@ function mountPreview(slot, source, data, youtube, startTime) {
   return;
  }
  if (youtube) {
+  const metadata = element('div', 'attachment-caption');
+  metadata.append(element('span', '', startLabel(startTime)), externalButton(source, youtube, startTime));
+  if (window.desktop.web) {
+   slot.append(metadata);
+   return;
+  }
   const poster = button('attachment-poster');
   poster.setAttribute('aria-label', 'Play ' + source.title + ' · ' + startLabel(startTime));
   const image = element('img');
@@ -106,8 +112,6 @@ function mountPreview(slot, source, data, youtube, startTime) {
   };
   const preview = element('div', 'attachment-video-preview');
   preview.append(poster);
-  const metadata = element('div', 'attachment-caption');
-  metadata.append(element('span', '', startLabel(startTime)), externalButton(source, youtube, startTime));
   slot.append(preview, metadata);
   return;
  }

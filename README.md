@@ -62,6 +62,8 @@ Launch `release/Lazarus PI-win32-x64/Lazarus PI.exe` with the entire folder inta
 
 ## Project files and alpha scope
 
+The no-install web companion can be built and previewed from source. It stores cases in the browser and imports and downloads portable research bundles. [Web deployment and testing](docs/web-deployment.md)
+
 Projects and recovery copies live locally. New and sample investigations start as recoverable drafts. **Save** lets you choose a permanent project folder. When upgrading schema 1 or 2 projects, keep a separate backup and open the copy in this build. [Schema and migration policy](docs/schema-policy.md)
 
 This alpha targets Windows x64. Signed installers, automatic updates, CI and release automation, other operating systems, and hosted sync or collaboration remain future work. Public-source watches need a network connection and run only while the investigation is open. [Roadmap](docs/roadmap.md) · [Architecture](docs/architecture.md) · [Manual verification](docs/manual-test-roadmap.md)

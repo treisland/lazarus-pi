@@ -18,10 +18,13 @@ export function mountCardMedia(layer,cards,cache,sources,previews=null){
   if(reference?.kind==='document'&&previews){const key='document:'+reference.id+':'+reference.asset+':'+previews.revision(reference.id);if(slot.mediaKey!==key){slot.mediaKey=key;previews.mount(slot,reference);}continue;}
   if(youtube){
    const key='youtube:'+youtube;if(slot.mediaKey===key)continue;slot.mediaKey=key;slot.replaceChildren();slot.classList.add('youtube-card-media');applyMediaFit(slot,card);
+   const actions=document.createElement('div');actions.className='youtube-card-actions';
+   const external=document.createElement('button');external.type='button';external.textContent='Open on YouTube';external.onclick=()=>window.desktop.openResearchURL('https://www.youtube.com/watch?v='+youtube).catch(()=>{external.textContent='Could not open. Try again';});
+   if(window.desktop.web){actions.append(external);slot.append(actions);continue;}
    const poster=document.createElement('button');poster.type='button';poster.className='youtube-card-poster';poster.setAttribute('aria-label','Play '+card.title+' on board');
    const image=document.createElement('img');image.src='https://i.ytimg.com/vi/'+youtube+'/hqdefault.jpg';image.alt='';image.referrerPolicy='no-referrer';image.loading='lazy';image.onerror=()=>image.remove();
    const play=document.createElement('span');play.textContent='▶ Play YouTube video';poster.append(image,play);
-   const actions=document.createElement('div');actions.className='youtube-card-actions';const larger=document.createElement('button');larger.type='button';larger.dataset.viewMedia=reference.id;larger.textContent='Open viewer';const external=document.createElement('button');external.type='button';external.textContent='Open on YouTube';external.onclick=()=>window.desktop.openResearchURL('https://www.youtube.com/watch?v='+youtube).catch(()=>{external.textContent='Could not open. Try again';});actions.append(larger,external);const screen=document.createElement('div');screen.className='youtube-card-screen';screen.append(poster);slot.append(screen,actions);
+   const larger=document.createElement('button');larger.type='button';larger.dataset.viewMedia=reference.id;larger.textContent='Open viewer';actions.append(larger,external);const screen=document.createElement('div');screen.className='youtube-card-screen';screen.append(poster);slot.append(screen,actions);
    poster.onclick=()=>{const frame=document.createElement('iframe');frame.title=card.title;frame.dataset.boardYoutube='';frame.allow='autoplay; encrypted-media; picture-in-picture';frame.referrerPolicy='strict-origin-when-cross-origin';frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');frame.src='https://www.youtube-nocookie.com/embed/'+youtube+'?autoplay=1&enablejsapi=1&origin=https%3A%2F%2Ftrue-holmes.local';poster.replaceWith(frame);};
    continue;
   }
