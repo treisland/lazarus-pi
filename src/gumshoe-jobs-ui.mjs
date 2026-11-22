@@ -872,10 +872,13 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
     };
     const filters = make('div');
     filters.className = 'watson-search-filter-bar';
-    searchFilters.body.append(label('Time window', freshness),
-      label('Approved domain (optional)', domain), label('Maximum results', limit),
+    const timeWindow = label('Time window', freshness);
+    if (!searchFirst) searchFilters.body.append(timeWindow);
+    searchFilters.body.append(label('Approved domain (optional)', domain), label('Maximum results', limit),
       make('small', 'Changes apply on the next search.'));
-    filters.append(label('Search provider', backend), label('Search type', mode), searchFilters.trigger, searchFilters.panel);
+    filters.append(label('Search provider', backend), label('Search type', mode));
+    if (searchFirst) filters.append(timeWindow);
+    filters.append(searchFilters.trigger, searchFilters.panel);
     freshness.onchange = limit.onchange = syncSearchFilters;
     domain.oninput = syncSearchFilters;
     if (!searchFirst) discovery.append(make('summary', 'Web search'));

@@ -145,6 +145,7 @@ test('served browser uses desktop provider settings, Watson Chat, Research Searc
   const research = page.locator('#gumshoe-jobs');
   await research.getByRole('button', {name: 'Search', exact: true}).click();
   await research.getByLabel(/Search query/).fill('Harbor timeline');
+  await research.getByLabel('Time window').selectOption('day');
   await research.getByRole('button', {name: 'Search now'}).click();
   await research.getByText('Harbor announcement', {exact: true}).waitFor();
   assert.equal(thumbnailRequests, 0);
@@ -153,6 +154,7 @@ test('served browser uses desktop provider settings, Watson Chat, Research Searc
   assert.equal(thumbnailRequests, 1);
   assert.equal(researchRequests.length, 1);
   assert.equal(researchRequests[0].input.query, 'Harbor timeline');
+  assert.equal(researchRequests[0].input.freshness, 'day');
   assert.deepEqual(researchRequests[0].connections, {brave: {key: 'browser-qa-fixture-key'}});
   assert(providerCalls.some(call => call.route === '/api/tags'));
   assert(providerCalls.some(call => call.input?.messages.some(message =>
