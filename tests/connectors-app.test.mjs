@@ -278,6 +278,7 @@ try{
  const initial=await route(automatic.id).getAttribute('d'),fixedRoute=await route(fixed.id).getAttribute('d');
  const preview=page.locator('#connection-optimizer-preview');
  const runOptimization=async()=>{
+  await page.locator('#board-options summary').click();
   await page.locator('#optimize-connections').click();
   await submit();
   await preview.waitFor();

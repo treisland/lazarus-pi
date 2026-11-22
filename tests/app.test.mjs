@@ -32,10 +32,12 @@ try{
   await page.keyboard.press('Control+a');
   assert.equal(await selected.count(),5);
   await page.keyboard.press('Escape');
+  await page.locator('#board-options summary').click();
   await page.locator('#select-all-board').click();
   assert.equal(await selected.count(),5);
   await page.keyboard.press('Escape');
   await page.locator('[data-toggle-section]').first().click();
+  await page.locator('#board-options summary').click();
   await page.locator('#select-all-board').click();
   assert.equal(await selected.count(),await page.locator('#cards-layer .evidence-card').count());
   await page.keyboard.press('Escape');

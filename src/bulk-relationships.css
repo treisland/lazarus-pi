@@ -1,26 +1,3 @@
-#bulk-selection-tools {
-  position: absolute;
-  z-index: 12;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: max-content;
-  max-width: calc(100% - 24px);
-  padding: 6px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  box-shadow: var(--shadow);
-}
-#bulk-selection-tools span { padding-inline: 7px; }
-#viewport:has(#board-breadcrumb:not([hidden])) #bulk-selection-tools { top: 52px; }
-#bulk-selection-tools span:empty { display: none; }
-#bulk-selection-tools[hidden], #bulk-selection-tools [hidden],
 .bulk-relationship-dialog [hidden] { display: none; }
 #bulk-selection-menu {
   position: fixed;

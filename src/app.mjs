@@ -193,7 +193,7 @@ document.addEventListener('toggle',event=>{
 },true);
 document.addEventListener('click',event=>{
  const target=event.target;
- if(!target.closest(contextDisclosures+',#file-menu,#file-menu-button,#board-context-menu,[data-card-menu],#board-selection-actions,#help-menu,#help-menu-button'))closeContextMenus();
+ if(!target.closest(contextDisclosures+',#file-menu,#file-menu-button,#board-context-menu,[data-card-menu],[data-selection-menu],#help-menu,#help-menu-button'))closeContextMenus();
 },true);
 document.addEventListener('keydown',event=>{
  if(event.key!=='Escape')return;
@@ -838,20 +838,15 @@ function visibleGeometry(c){
  return position?{...c,...position}:c;
 }
 let bulkSources=new Set(),bulkTargets=new Set(),bulkBranchIds=[],bulkClaimId='',selectionSidesCount=0;
-const bulkTools=document.createElement('div');
-bulkTools.id='bulk-selection-tools';
-bulkTools.innerHTML='<span aria-live="polite"></span><button type="button" data-bulk-action="connect">Connect to…</button><button type="button" data-bulk-action="claim">Create claim…</button><button type="button" data-bulk-action="claims">Bulk claims</button>';
-$('#viewport').append(bulkTools);
 const bulkMenu=document.createElement('div');
 bulkMenu.id='bulk-selection-menu';
 bulkMenu.setAttribute('popover','auto');
 bulkMenu.innerHTML='<button type="button" data-bulk-action="connect">Connect… <kbd>C</kbd></button><button type="button" data-bulk-action="claim">Create claim…</button>';
 document.body.append(bulkMenu);
-for(const host of [bulkTools,bulkMenu])host.addEventListener('click',event=>{
+bulkMenu.addEventListener('click',event=>{
  const action=event.target.closest('[data-bulk-action]')?.dataset.bulkAction;
  if(!action)return;
  if(bulkMenu.matches(':popover-open'))bulkMenu.hidePopover();
- if(action==='claims'){showBulkClaims('*');return;}
  run(()=>openBulkDialog(action==='claim'));
 });
 function openBulkMenu(x,y){
@@ -860,19 +855,11 @@ function openBulkMenu(x,y){
  bulkMenu.style.top=Math.max(0,Math.min(y,innerHeight-bulkMenu.offsetHeight))+'px';
  bulkMenu.querySelector('button').focus();
 }
-function renderBulkToolbar(){
+function updateBulkSelection(){
  const active=mode==='research'&&panel==='board';
- const count=active&&['card','section','board-items'].includes(selectedKind)?selection.length:0;
- const sides=count?selectionSides(project,activeBoardId,selectedKind,selection):[];
- selectionSidesCount=sides.length;
+ selectionSidesCount=active?selectionSides(project,activeBoardId,selectedKind,selection).length:0;
  const hasClaims=active&&(project.bulkRelationshipClaims||[]).some(claim=>claim.boardId===activeBoardId);
- bulkTools.hidden=!selectionSidesCount&&!hasClaims;
- const sectionCount=count&&selectedKind!=='card'?project.sections.filter(section=>selection.includes(section.id)).length:0;
- bulkTools.querySelector('span').textContent=count?count+' '+(selectedKind==='card'?'card':sectionCount===count?'section':'board item')+(count===1?' selected':'s selected'):'';
- bulkTools.querySelector('[data-bulk-action=connect]').hidden=!selectionSidesCount;
- bulkTools.querySelector('[data-bulk-action=connect]').textContent=selectionSidesCount===2?'Connect selected…':'Connect to…';
- bulkTools.querySelector('[data-bulk-action=claim]').hidden=!selectionSidesCount;
- bulkTools.querySelector('[data-bulk-action=claims]').hidden=!hasClaims;
+ $('#board-bulk-claims').hidden=focusBulkClaims.hidden=!hasClaims;
 }
 function toggleBulkItem(item){
  const id=item.dataset.card||item.dataset.selectSection||item.dataset.jump;
@@ -1136,7 +1123,7 @@ function renderBoard(){
  renderGumshoePreview();
  if(zoomControlsFrame){cancelAnimationFrame(zoomControlsFrame);zoomControlsFrame=0;}controlZoom=viewport.zoom;
  const appearanceProject=connectionPreview||project;
- renderBulkToolbar();
+ updateBulkSelection();
  renderConnectionLegend(appearanceProject);
  const previousCardIds=new Set([...document.querySelectorAll('[data-card]')].map(n=>n.dataset.card));
  const previousSections=new Map([...document.querySelectorAll('#sections-layer > [data-section]')].map(n=>[n.dataset.section,{width:n.style.width,height:n.style.height}]));
@@ -2961,7 +2948,7 @@ $('#viewport').addEventListener('dblclick',event=>{
 });
 $('#viewport').addEventListener('pointerdown',e=>{
  if(e.button===1&&isCanvasContent(e.target)){e.preventDefault();return;}
- if(e.button!==0||e.target.closest('.zoom-controls,#bulk-selection-tools,.board-inspection,#board-breadcrumb'))return;
+ if(e.button!==0||e.target.closest('.zoom-controls,.board-inspection,#board-breadcrumb'))return;
  const bulkTrunk=e.target.closest('[data-bulk-trunk]');
  if(bulkTrunk){openBulkBranch(bulkTrunk.dataset.bulkTrunk);return;}
  const multiItem=e.target.closest('[data-select-section],[data-card]');
@@ -3216,7 +3203,13 @@ const timelineUI=mountTimeline({host:$('#timeline-panel'),getEvents:timelineEntr
 const boardToolbar=mountBoardToolbar(connectionDefaultsButton,layout=>run(()=>arrangeBoard(layout)));
 const boardOptions=document.createElement('details');
 boardOptions.id='board-options';
-boardOptions.innerHTML='<summary>Board options</summary><div><button id="board-take-note" type="button">Take note</button><button id="board-settings" type="button">Board settings</button><button id="duplicate-board" type="button">Duplicate board…</button></div>';
+boardOptions.innerHTML='<summary aria-label="Board options" title="Board options"><span>Board options</span><span aria-hidden="true">⋯</span></summary><div><button id="board-take-note" type="button">Take note</button><button id="board-settings" type="button">Board settings</button><button id="duplicate-board" type="button">Duplicate board…</button><button id="board-bulk-claims" type="button" hidden>Bulk claims</button></div>';
+boardOptions.querySelector('#board-bulk-claims').onclick=()=>showBulkClaims('*');
+const focusBulkClaims=boardOptions.querySelector('#board-bulk-claims').cloneNode(true);
+focusBulkClaims.id='focus-bulk-claims';
+focusBulkClaims.onclick=()=>showBulkClaims('*');
+$('.focus-save-status').before(focusBulkClaims);
+boardOptions.lastElementChild.append($('#select-all-board'),$('#board-spacing'),$('#optimize-connections'));
 boardOptions.lastElementChild.append(connectionDefaultsButton);
 const coverButton=document.createElement('button');
 coverButton.id='board-cover';
@@ -3233,7 +3226,7 @@ boardOptions.addEventListener('keydown',event=>{
   event.preventDefault();event.stopPropagation();boardOptions.open=false;boardOptions.firstElementChild.focus();
  }
 });
-$('#board-tools').append(boardOptions);
+$('#board-tools').append($('.focus-entry'),boardOptions);
 const addMenuReuse=document.createElement('button');
 addMenuReuse.id='reuse-evidence';
 addMenuReuse.type='button';

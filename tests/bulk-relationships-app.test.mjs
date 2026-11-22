@@ -67,7 +67,13 @@ try {
   await heading(crew.id).click({modifiers:['Control']});
   await heading(supervisors.id).focus();
   await page.keyboard.press('Space');
-  assert.match(await page.locator('#bulk-selection-tools').innerText(), /2 sections selected/);
+  const selectionMenu=page.locator('#board-selection-actions');
+  assert.equal(await selectionMenu.textContent(),'Selection (2)');
+  await selectionMenu.press('Enter');
+  await page.locator('#board-context-menu').getByText('2 sections selected',{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  assert(await selectionMenu.evaluate(button=>document.activeElement===button));
+  await heading(supervisors.id).focus();
   await page.keyboard.press('Shift+F10');
   await page.locator('#bulk-selection-menu [data-bulk-action=connect]').click();
   await dialog.waitFor();
@@ -117,7 +123,8 @@ try {
 
   await heading(crew.id).focus();
   await page.keyboard.press('Space');
-  await page.locator('#bulk-selection-tools [data-bulk-action=claim]').click();
+  await selectionMenu.click();
+  await page.getByRole('menuitem',{name:'Create claim…',exact:true}).click();
   await choose('statement').fill('The crew stayed at the same property.');
   await dialog.getByRole('button', {name:'Save',exact:true}).click();
   await page.getByText('The crew stayed at the same property.', {exact:true}).waitFor();
@@ -129,7 +136,8 @@ try {
   await page.reload();
   await enterInvestigation(page);
   await page.waitForFunction(() => document.querySelector('#project-title').textContent === 'Bulk connection test');
-  await page.locator('#bulk-selection-tools [data-bulk-action=claims]').click();
+  await page.locator('#board-options summary').click();
+  await page.locator('#board-bulk-claims').click();
   await page.getByRole('button', {name:'The crew stayed at the same property.'}).click();
   await page.getByRole('button', {name:'Edit claim…'}).click();
   await page.locator('#input-dialog [name=certainty]').selectOption('confirmed');
