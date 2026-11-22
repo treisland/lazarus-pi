@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.18 — 2026-11-22
+
+- Use filters fitted to each workspace, with removable filter chips and result counts. Filter the Evidence list or Notebook library while keeping the selected record or open note available.
+- Hide connections when board filters hide their attached cards. Clearing the filters restores the connections.
+- Use the aligned Sources filter menu and delete unused sources from the source menu. Deletion keeps the original file and supports Undo.
+
 ## 1.0.0-alpha.17 — 2026-11-22
 
 - Use the Watson Context pill to attach material from Boards, Sources, Evidence, and Notebook. Review scope, private material, and links that will fetch before sending. Press **Shift+Enter** to send a chat message.
