@@ -32,12 +32,14 @@ export function mountBoardActions({host,previewCard,browseConnections,fitConnect
   function placeSubmenu(d){if(!d.open||!d.isConnected)return;const panel=d.querySelector('.board-submenu'),row=d.querySelector('summary').getBoundingClientRect(),root=menu.getBoundingClientRect(),bounds=panel.getBoundingClientRect(),right=root.right-1,left=root.left-bounds.width+1,opensLeft=right+bounds.width>innerWidth-8&&left>=8;panel.dataset.side=opensLeft?'left':'right';d.querySelector('summary').dataset.side=panel.dataset.side;panel.style.left=Math.max(8,Math.min(opensLeft?left:right,innerWidth-bounds.width-8))+'px';panel.style.top=Math.max(8,Math.min(row.top-5,innerHeight-bounds.height-8))+'px';}
   function openSubmenu(d,focus=false){clearTimeout(submenuHoverTimer);closeSubmenus(d);d.open=true;d.querySelector('summary').setAttribute('aria-expanded','true');placeSubmenu(d);if(focus)d.querySelector('.board-submenu button')?.focus();}
   const sub=label=>{const d=el('details'),s=el('summary',label),panel=el('div',undefined,'board-submenu');s.setAttribute('role','menuitem');s.setAttribute('aria-label',label);s.setAttribute('aria-haspopup','menu');s.setAttribute('aria-expanded','false');panel.setAttribute('role','menu');panel.setAttribute('aria-label',label+' options');d.append(s,panel);menu.append(d);s.onclick=e=>{e.preventDefault();openSubmenu(d);};s.onpointerenter=()=>{clearTimeout(submenuHoverTimer);if(menu.querySelector(':scope > details[open]')&&!d.open)submenuHoverTimer=setTimeout(()=>{if(d.isConnected)openSubmenu(d);},180);else openSubmenu(d);};return d;};
-  if(kind!=='connection'&&bulkAction){
+  function addRelationshipActions(){
+   if(!bulkAction)return;
    const disabled=sectionSelection&&!selectionSides(p,getBoard(),kind,ids).length;
    const availability={disabled,hint:'Select a card or a section containing cards.'};
    add(menu,single?'Connect to…':'Connect selected…',()=>bulkAction(false),availability);
    add(menu,'Create claim…',()=>bulkAction(true),availability);
   }
+  if(sectionSelection||(trigger&&kind==='card'))addRelationshipActions();
   if(kind==='card'){
    const overlap=stackedCards(p,getBoard()).filter(c=>point.x!==undefined&&(()=>{const n=host.querySelector('[data-card="'+c.id+'"]'),r=n?.getBoundingClientRect();return r&&point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom;})()).reverse();if(overlap.length>1){const choices=sub('Select overlapping card');for(const c of overlap)add(choices,resolve(c.id).title||'Untitled card',()=>{select(c.id,'card');origin={kind:'card',id:c.id};focusOrigin();});}
    const separator=()=>{const line=el('hr');line.setAttribute('role','separator');menu.append(line);};
@@ -70,6 +72,7 @@ export function mountBoardActions({host,previewCard,browseConnections,fitConnect
     add(menu,'Connect evidence with Watson',()=>connectWithGumshoe(id));
    }
    if(current?.type==='person')add(menu,'View associated evidence',()=>focusEntity(current.evidenceId));
+   if(!trigger&&cards.length)addRelationshipActions();
    if(single){
     const mediaActions=sub('Source & media');
     add(mediaActions,'Attach image or video…',()=>attachCardMedia(current.evidenceId));
