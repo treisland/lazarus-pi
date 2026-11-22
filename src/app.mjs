@@ -468,7 +468,9 @@ function form(title,fields,submit='Continue',validate){
  const check=event=>{if(!validate||event.submitter?.value!=='ok')return;try{validate(Object.fromEntries(new FormData(formNode)));error.hidden=true;}catch(cause){event.preventDefault();error.textContent=cause.message;error.hidden=false;}};
  formNode.addEventListener('submit',check);
  d.returnValue='';d.showModal();
- const done=()=>{d.removeEventListener('close',done);formNode.removeEventListener('submit',check);resolve(d.returnValue==='ok'?Object.fromEntries(new FormData(d.querySelector('form'))):null);};d.addEventListener('close',done);setTimeout(()=>d.querySelector('input,select,textarea')?.focus(),20);
+ const done=()=>{d.removeEventListener('close',done);formNode.removeEventListener('submit',check);resolve(d.returnValue==='ok'?Object.fromEntries(new FormData(d.querySelector('form'))):null);};d.addEventListener('close',done);
+ const focusFirstField=()=>d.querySelector('input,select,textarea')?.focus();
+ if(webCompanion)focusFirstField();else setTimeout(focusFirstField,20);
  });
 }
 

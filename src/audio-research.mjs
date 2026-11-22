@@ -36,11 +36,17 @@ export async function mountAudioResearch({body,controls,status,source,desktop,on
  canvas.onclick=e=>{if(!Number.isFinite(audio.duration))return;const r=canvas.getBoundingClientRect();audio.currentTime=Math.max(0,Math.min(audio.duration,(e.clientX-r.left)/r.width*audio.duration));draw();};
  audio.ontimeupdate=()=>{seek.value=audio.currentTime;position.textContent=timestamp(audio.currentTime)+' / '+timestamp(audio.duration);if(playEnd!==null&&audio.currentTime>=playEnd){audio.pause();playEnd=null;}draw();};
  const cleanup=()=>{if(disposed)return;saveText();disposed=true;clearTimeout(transcriptTimer);audio.pause();audio.removeAttribute('src');audio.load();context?.close().catch(()=>{});};signal?.addEventListener('abort',cleanup,{once:true});
- try{const data=await desktop.readAsset(source.id);if(disposed)return cleanup;if(!data)throw Error('Recording unavailable.');audio.src=data;
+ try{const data=await desktop.readAsset(source.id);if(disposed)return cleanup;if(!data)throw Error('Recording unavailable.');
+ if(desktop.web){
+  if(typeof AudioContext==='undefined')status.textContent='Waveform decoding is unavailable in this browser. You can download the original from Sources.';
+  audio.onerror=()=>{if(!disposed)position.textContent='Playback unavailable. Download the original from Sources.';};
+ }
  audio.onloadedmetadata=async()=>{if(disposed)return;start.value=initialRange?.start??0;end.value=initialRange?.end??Math.min(10,audio.duration);start.max=end.max=seek.max=audio.duration;if(initialRange?.start!==undefined)audio.currentTime=Math.max(0,Math.min(initialRange.start,audio.duration));position.textContent=timestamp(audio.currentTime)+' / '+timestamp(audio.duration);
+ if(desktop.web&&typeof AudioContext==='undefined')return;
  if(!Number.isFinite(audio.duration)||audio.duration>MAX_WAVEFORM_SECONDS){status.textContent='Waveform decoding supports recordings up to ten minutes; playback and transcripts remain available.';return;}
  try{context=new AudioContext();const bytes=Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0));const decoded=await context.decodeAudioData(bytes.buffer);if(disposed)return;peaks=waveformPeaks(Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i)));canvas.dataset.waveformDecoded='true';canvas.dataset.waveformPeak=String(Math.max(...peaks));state.duration=decoded.duration;draw();await context.close();context=null;}catch(e){if(!disposed)status.textContent='Waveform unavailable: '+e.message;}
  };
+ audio.src=data;
  }catch(e){if(!disposed)status.textContent='Source unavailable. '+e.message;}
  return cleanup;
 }

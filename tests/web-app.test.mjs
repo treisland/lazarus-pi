@@ -85,7 +85,17 @@ async function projectAction(page, action) {
 
 async function submit(page) {
   await page.locator('#dialog-submit').click();
-  await page.locator('#input-dialog').waitFor({state: 'hidden'});
+  const dialog = page.locator('#input-dialog');
+  try {
+    await dialog.waitFor({state: 'hidden'});
+  } catch (error) {
+    const detail = await dialog.evaluate(node => ({
+      title: node.getAttribute('open') !== null ? node.querySelector('h2')?.textContent : '',
+      invalid: [...node.querySelectorAll('input:invalid,select:invalid,textarea:invalid')].map(field => field.name),
+      error: node.querySelector('[role=alert]:not([hidden])')?.textContent,
+    }));
+    throw new Error('Dialog stayed open: ' + JSON.stringify(detail), {cause: error});
+  }
 }
 
 async function newCase(page) {
@@ -158,7 +168,11 @@ for (const name of selected) {
       assert(await page.locator('.evidence-card').count() >= 5);
       await (await boardControl(page, '[data-panel=sources]', 'navigation')).click();
       await page.getByRole('button', {name: 'Synthetic calibration tone · not testimony', exact: true}).dblclick();
-      await page.locator('.audio-waveform[data-waveform-decoded=true]').waitFor();
+      if (await page.evaluate(() => typeof AudioContext !== 'undefined')) {
+        await page.locator('.audio-waveform[data-waveform-decoded=true]').waitFor();
+      } else {
+        await page.getByText(/Waveform decoding is unavailable in this browser/).waitFor();
+      }
       await rename(page, 'My Harbor sample');
       await waitForSave(page);
       await projectAction(page, 'case-desk');
@@ -181,6 +195,7 @@ for (const name of selected) {
       await page.locator('#input-dialog [name=label]').fill('Interviewed');
       await page.locator('#dialog-submit').click();
       await page.locator('#input-dialog [name=scope]').waitFor();
+      await page.locator('#input-dialog [name=type]').fill('Interviewed');
       await page.locator('#input-dialog [name=scope]').selectOption('claim');
       await page.locator('#input-dialog [name=certainty]').selectOption('confirmed');
       await submit(page);

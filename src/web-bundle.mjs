@@ -28,6 +28,13 @@ export function checkProjectSize(project) {
   }
 }
 
+export function checkBundleCapacity(project, assets) {
+  const entries = assets.map(({path}) => ({path, hash: '0'.repeat(64), data: ''}));
+  const overhead = new Blob([JSON.stringify({format: FORMAT, version: VERSION, project, assets: entries})]).size;
+  const encoded = assets.reduce((sum, {bytes}) => sum + 4 * Math.ceil(bytes.length / 3), 0);
+  if (overhead + encoded > MAX_BUNDLE_BYTES) throw Error('The investigation would exceed the 150 MiB portable bundle limit.');
+}
+
 async function assetHash(bytes) {
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');

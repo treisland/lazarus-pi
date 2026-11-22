@@ -6,12 +6,20 @@ import path from 'node:path';
 import test from 'node:test';
 import storage from '../electron/storage.cjs';
 import {sampleProject} from '../src/core.mjs';
-import {readWebBundle, writeWebBundle} from '../src/web-bundle.mjs';
+import {checkBundleCapacity, readWebBundle, writeWebBundle} from '../src/web-bundle.mjs';
 
 const {Store} = storage;
 const assetPath = 'assets/source.txt';
 const contents = Uint8Array.from({length: 50003}, (_, index) => index % 256);
 const hash = createHash('sha256').update(contents).digest('hex');
+
+test('combined project and base64 assets must fit the portable envelope', () => {
+  const MiB = 1024 * 1024;
+  const project = {text: 'x'.repeat(18 * MiB)};
+  const asset = length => ({path: assetPath, bytes: {length}});
+  assert.doesNotThrow(() => checkBundleCapacity(project, [asset(98 * MiB)]));
+  assert.throws(() => checkBundleCapacity(project, [asset(100 * MiB)]), /150 MiB portable bundle limit/);
+});
 
 function fixture() {
   const project = sampleProject();

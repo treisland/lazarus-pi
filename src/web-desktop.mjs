@@ -1,6 +1,6 @@
 import {blankProject, validateProject} from './core.mjs';
 import {openWebCaseStore} from './web-case-store.mjs';
-import {MAX_ASSET_BYTES, MAX_ASSETS, readWebBundle, writeWebBundle} from './web-bundle.mjs';
+import {MAX_ASSET_BYTES, MAX_ASSETS, checkBundleCapacity, readWebBundle, writeWebBundle} from './web-bundle.mjs';
 
 const types = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
@@ -72,6 +72,7 @@ export function createWebDesktop() {
     if (!active || active.project.id !== project.id) throw Error('The active investigation has changed.');
     const record = active;
     const assets = referencedAssets(project);
+    checkBundleCapacity(project, assets);
     const previousPaths = new Set(record.assets.map(asset => asset.path));
     const assetsChanged = assets.length !== previousPaths.size || assets.some(asset => !previousPaths.has(asset.path));
     const next = await (await store()).save(record.id, record.revision, {
