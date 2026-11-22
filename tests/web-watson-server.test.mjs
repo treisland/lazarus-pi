@@ -45,6 +45,34 @@ function ask(url, body = question, headers = {}, options = {}) {
   });
 }
 
+test('the real model adapter sends approved context to loopback Ollama and reads its reply', async t => {
+  let forwarded;
+  const provider = createServer(async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    forwarded = {url: request.url, authorization: request.headers.authorization, body: JSON.parse(Buffer.concat(chunks))};
+    response.setHeader('Content-Type', 'application/json');
+    response.end(JSON.stringify({
+      done_reason: 'stop',
+      message: {content: JSON.stringify({answer: 'The register gives 06:30.', citations: [{sourceId: 'register-1'}]})},
+    }));
+  }).listen(0, '127.0.0.1');
+  await once(provider, 'listening');
+  t.after(() => {
+    provider.close();
+    provider.closeAllConnections();
+  });
+  const url = await host(t, {env: {...configured, WATSON_WEB_PROVIDER: 'ollama', WATSON_WEB_OLLAMA_PORT: String(provider.address().port)}});
+  const response = await ask(url, {...question, destination: {provider: 'ollama', model: 'test-model'}});
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    answer: 'The register gives 06:30.', citations: [{sourceId: 'register-1'}], model: 'test-model',
+  });
+  assert.equal(forwarded.url, '/api/chat');
+  assert.equal(forwarded.authorization, undefined);
+  assert.deepEqual(JSON.parse(forwarded.body.messages.find(message => message.role === 'user').content), question);
+});
+
 test('browser Watson is off by default and configuration errors do not disclose secrets', async t => {
   const url = await host(t, {env: {}, runModel: () => assert.fail('Disabled Watson invoked a model')});
   const status = await fetch(url + '/api/watson/status');

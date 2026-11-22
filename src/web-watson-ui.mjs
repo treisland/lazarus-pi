@@ -43,12 +43,12 @@ export function mountWebWatson({getContext, onOpenSource, endpoint = '/api/watso
   const dialog = node('dialog', undefined, {id: 'web-watson', 'aria-labelledby': 'web-watson-title'});
   const title = node('h2', 'Watson', {id: 'web-watson-title'});
   const destination = node('p', '', {role: 'status', 'data-web-watson-destination': ''});
-  const form = node('form', undefined, {method: 'dialog'});
+  const form = node('form', undefined, {method: 'dialog', autocomplete: 'off'});
   const labelQuestion = node('label', 'Question');
   const question = node('textarea', undefined, {name: 'question', rows: '3', maxlength: String(questionLimit), required: '', autofocus: ''});
   labelQuestion.append(question);
   const labelToken = node('label', 'Watson access token');
-  const token = node('input', undefined, {name: 'accessToken', type: 'password', autocomplete: 'new-password', maxlength: '512', required: ''});
+  const token = node('input', undefined, {name: 'accessToken', type: 'password', autocomplete: 'off', maxlength: '256', required: ''});
   labelToken.append(token);
   const context = node('section', undefined, {'aria-labelledby': 'web-watson-context-title'});
   const contextTitle = node('h3', 'Material to send', {id: 'web-watson-context-title'});
@@ -138,7 +138,7 @@ export function mountWebWatson({getContext, onOpenSource, endpoint = '/api/watso
     destination.textContent = 'Checking Watson availability…';
     refreshSend();
     try {
-      const response = await fetch(statusURL, {signal: pending.signal, cache: 'no-store', redirect: 'error'});
+      const response = await fetch(statusURL, {signal: AbortSignal.any([pending.signal, AbortSignal.timeout(5000)]), cache: 'no-store', redirect: 'error'});
       const settings = response.ok ? await response.json() : null;
       if (pending.signal.aborted) return;
       if (settings?.available === true && typeof settings.provider === 'string' && typeof settings.model === 'string') {
@@ -171,14 +171,17 @@ export function mountWebWatson({getContext, onOpenSource, endpoint = '/api/watso
     status.textContent = 'Waiting for Watson…';
     refreshSend();
     try {
+      const deadline = AbortSignal.timeout(55000);
       const response = await fetch(askURL, {
         method: 'POST', headers: {'Content-Type': 'application/json', Authorization: authorization},
-        body, signal: pending.signal, cache: 'no-store', redirect: 'error',
+        body, signal: AbortSignal.any([pending.signal, deadline]), cache: 'no-store', redirect: 'error',
       });
       const result = await response.json();
       if (pending.signal.aborted) return;
       if (response.status === 409) {
         configuration = null;
+        for (const source of sources) source.approved = false;
+        renderContext();
         status.textContent = 'The Watson destination changed. Review the current destination before sending again.';
         await discover();
         return;
@@ -188,7 +191,7 @@ export function mountWebWatson({getContext, onOpenSource, endpoint = '/api/watso
       renderAnswer(result, sentSources);
       status.textContent = 'Watson answered.';
     } catch (error) {
-      if (!pending.signal.aborted) status.textContent = error instanceof SyntaxError ? 'Watson is unavailable on this deployment.' : error.message;
+      if (!pending.signal.aborted) status.textContent = error.name === 'TimeoutError' ? 'Watson timed out. Try again.' : error instanceof SyntaxError ? 'Watson is unavailable on this deployment.' : error.message;
     } finally {
       if (controller === pending) { controller = null; refreshSend(); }
     }

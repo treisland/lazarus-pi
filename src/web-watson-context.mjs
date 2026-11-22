@@ -16,7 +16,7 @@ export function webWatsonContext(project, selection, {sourcePassage = '', passag
     if (!source) continue;
     const capture = savedWebContext(source);
     const passage = passageSourceId === id && sourcePassage.trim();
-    const transcript = source.audioResearch?.transcript?.text || source.youtubeTranscript?.text;
+    const transcript = source.audioResearch?.transcript?.text || source.youtubeTranscript;
     records.push({id: 'source:' + id, title: source.title,
       text: passage || capture?.text || transcript || source.description,
       private: Boolean(source.privateNoteId || source.gumshoeJobPrivate || transcript && !capture)});

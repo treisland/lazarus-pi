@@ -97,6 +97,9 @@ test('browser Watson sends reviewed material only, renders citations, and leaves
   fixture.sources.push({
     id: 'test-source', title: 'Saved local description', kind: 'url',
     url: 'https://private.invalid/source', description: 'LOCALLY_SAVED_SOURCE_07',
+  }, {
+    id: 'test-transcript', title: 'Saved transcript', kind: 'url',
+    url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', youtubeTranscript: 'LOCALLY_SAVED_TRANSCRIPT_26',
   });
   const bytes = Buffer.from(await (await writeWebBundle(fixture, [])).arrayBuffer());
   const chooser = page.waitForEvent('filechooser');
@@ -127,11 +130,14 @@ test('browser Watson sends reviewed material only, renders citations, and leaves
   assert.equal(await send.isEnabled(), true);
   await privateApproval.uncheck();
   assert.equal(await send.isDisabled(), true);
-  await dialog.getByRole('button', {name: 'Remove ' + privateCard.title, exact: true}).click();
+  await privateApproval.check();
   assert.equal(sent.length, 0);
   await send.click();
   await dialog.getByText(/Destination: anthropic · Updated test model/).waitFor();
   assert.equal(sent.length, 1, 'A destination change requires a second explicit submission.');
+  assert.equal(await privateApproval.isChecked(), false);
+  assert.equal(await send.isDisabled(), true);
+  await dialog.getByRole('button', {name: 'Remove ' + privateCard.title, exact: true}).click();
   await send.click();
   await dialog.getByText(/The selected log recorded an arrival/).waitFor();
   await dialog.getByRole('heading', {name: 'Cited case material', exact: true}).waitFor();
@@ -155,6 +161,12 @@ test('browser Watson sends reviewed material only, renders citations, and leaves
   await dialog.getByText('LOCALLY_SAVED_SOURCE_07', {exact: true}).waitFor();
   assert.equal(await dialog.getByText('https://private.invalid/source', {exact: true}).count(), 0);
   assert.equal(await dialog.getByLabel('Watson access token').inputValue(), '');
+  await dialog.getByRole('button', {name: 'Close Watson', exact: true}).click();
+
+  await page.getByRole('button', {name: 'Saved transcript', exact: true}).press('Enter');
+  await page.getByRole('button', {name: 'Watson', exact: true}).click();
+  await dialog.getByText('LOCALLY_SAVED_TRANSCRIPT_26', {exact: true}).waitFor();
+  assert.equal(await dialog.getByRole('checkbox', {name: 'Send private material from Saved transcript'}).isChecked(), false);
   await dialog.getByRole('button', {name: 'Close Watson', exact: true}).click();
 
   await (await boardControl(page, '[data-panel=notebook]', 'navigation')).click();
