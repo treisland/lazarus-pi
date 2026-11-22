@@ -1159,6 +1159,10 @@ function renderBoard(){
  const matchingIds=new Set(matchingCards.map(card=>card.id));
  const boardCardIds=new Set(project.cards.filter(card=>card.boardId===activeBoardId).map(card=>card.id));
  const cards=matchingCards.filter(card=>!project.sections.some(section=>section.id===card.sectionId&&section.collapsed)).map(visibleGeometry);
+ const pointCovered=(point,owner)=>{
+  const ownerRank=ranks.get(owner)||0;
+  return cards.some(other=>ranks.get(other.id)>ownerRank&&point.x>=other.x&&point.x<=other.x+other.width&&point.y>=other.y&&point.y<=other.y+other.height);
+ };
  const sourcesById=new Map(project.sources.map(source=>[source.id,source]));
  const markup=cards.map(c=>{
  const source=sourcesById.get(c.sourceId);
@@ -1216,7 +1220,7 @@ function renderBoard(){
  const svg=$('#connections-layer'),controls=$('#connection-controls-layer');svg.replaceChildren();controls.replaceChildren();$('#viewport').dataset.pinStyle=boardConnectionDefaults(appearanceProject,activeBoardId).pinStyle;$('#viewport').dataset.pinVisibility=boardConnectionDefaults(appearanceProject,activeBoardId).pinVisibility;for(const pin of document.querySelectorAll('.pin.connected-anchor'))pin.classList.remove('connected-anchor');
  const ns='http://www.w3.org/2000/svg';const make=(tag,attrs)=>{const e=document.createElementNS(ns,tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);return e;};
  for(const c of cards.filter(c=>selectedKind==='card'&&selection.includes(c.id)))controls.append(make('rect',{x:c.x-4/viewport.zoom,y:c.y-4/viewport.zoom,width:c.width+8/viewport.zoom,height:c.height+8/viewport.zoom,rx:10,fill:'none',stroke:'var(--accent)','stroke-width':1.5/viewport.zoom,class:'card-selection-outline'}));
- for(const c of cards)for(const side of ['top','right','bottom','left']){const p=anchor(c,side),group=make('g',{'data-board-anchor':side,'data-anchor-card':c.id,class:'board-anchor-group'+(selectedKind==='card'&&selection.includes(c.id)?' selected':'')+(anchorHoverId===c.id?' hovered':''),'aria-hidden':'true'});group.append(make('circle',{cx:p.x,cy:p.y,r:3/viewport.zoom,fill:'var(--accent)',stroke:'var(--panel)','stroke-width':1/viewport.zoom,class:'anchor-dot'}),make('circle',{cx:p.x,cy:p.y,r:10/viewport.zoom,fill:'transparent',class:'board-anchor-hit'}));controls.append(group);}
+ for(const c of cards)for(const side of ['top','right','bottom','left']){const p=anchor(c,side);if(pointCovered(p,c.id))continue;const group=make('g',{'data-board-anchor':side,'data-anchor-card':c.id,class:'board-anchor-group'+(selectedKind==='card'&&selection.includes(c.id)?' selected':'')+(anchorHoverId===c.id?' hovered':''),'aria-hidden':'true'});group.append(make('circle',{cx:p.x,cy:p.y,r:3/viewport.zoom,fill:'var(--accent)',stroke:'var(--panel)','stroke-width':1/viewport.zoom,class:'anchor-dot'}),make('circle',{cx:p.x,cy:p.y,r:10/viewport.zoom,fill:'transparent',class:'board-anchor-hit'}));controls.append(group);}
  for(const c of cards.filter(c=>selectedKind==='card'&&selection.includes(c.id))){const grip=layer.querySelector('[data-resize="'+c.id+'"]'),r=grip?.getBoundingClientRect(),v=$('#viewport').getBoundingClientRect();if(r){const x=(r.x-v.x-renderedCamera.x)/renderedCamera.zoom,y=(r.y-v.y-renderedCamera.y)/renderedCamera.zoom,w=r.width/renderedCamera.zoom,h=r.height/renderedCamera.zoom,g=make('g',{'data-board-resize':c.id,class:'board-resize-overlay','aria-hidden':'true'});g.append(make('rect',{x,y,width:w,height:h,fill:'transparent',stroke:'var(--accent)','stroke-width':1/viewport.zoom,rx:2}),make('path',{d:'M '+(x+w*.35)+' '+(y+h*.8)+' L '+(x+w*.8)+' '+(y+h*.35)+' M '+(x+w*.6)+' '+(y+h*.8)+' L '+(x+w*.8)+' '+(y+h*.6),stroke:'var(--accent)','stroke-width':1.5/viewport.zoom}));controls.append(g);}}
  const visibleEdges=project.connections.filter(c=>c.boardId===activeBoardId&&
   connectionIds(c).every(id=>!boardCardIds.has(id)||matchingIds.has(id))&&
@@ -1275,7 +1279,7 @@ function renderBoard(){
      const name=endpointItem(project,point.id).title;
      const hit=make('path',{d:point.path,stroke:'transparent','stroke-width':16/viewport.zoom,fill:'none',class:'connection-hit','data-branch-card':point.id,'data-branch-path':point.pathFromSplit,role:'button',tabindex:selected?0:-1,'aria-label':'Edit '+name+' branch'});
      g.append(hit);
-     renderConnectionPin(controls,c,point,{scale:1/viewport.zoom});
+     if(!pointCovered(point,point.id))renderConnectionPin(controls,c,point,{scale:1/viewport.zoom});
      document.querySelector('[data-card="'+point.id+'"] .pin[data-pin="'+branchAnchor(c,end)+'"]')?.classList.add('connected-anchor');
    }
    const dot=make('circle',{cx:x,cy:y,r:(selected?7:5)/viewport.zoom,fill:c.color,stroke:'var(--panel)','stroke-width':2/viewport.zoom});
@@ -1295,8 +1299,9 @@ function renderBoard(){
    continue;
  }
  for(const [end,p]of [['from',a],['to',b]]){
- const r=connectionPinRadius(c)/viewport.zoom;renderConnectionPin(controls,c,p,{scale:1/viewport.zoom});
  const anchorNode=document.querySelector('[data-card="'+c[end]+'"] .pin[data-pin="'+c[end+'Anchor']+'"]');anchorNode?.classList.add('connected-anchor');
+ if(pointCovered(p,c[end]))continue;
+ const r=connectionPinRadius(c)/viewport.zoom;renderConnectionPin(controls,c,p,{scale:1/viewport.zoom});
  if(selection.includes(c.id))controls.append(make('circle',{cx:p.x,cy:p.y,r:r+5/viewport.zoom,fill:'none',stroke:'var(--accent)','stroke-width':2/viewport.zoom,class:'endpoint-selection-ring'}));
  const hit=make('circle',{cx:p.x,cy:p.y,r:Math.max(12/viewport.zoom,r+3/viewport.zoom),fill:'transparent',stroke:'none','data-endpoint':end,'data-endpoint-connection':c.id,class:'endpoint-handle',role:'button',tabindex:selection.includes(c.id)?0:-1,'aria-label':'Move '+end+' endpoint'});const title=make('title',{});title.textContent=c.claimId?'Drag to move this claim’s pin on the board':'Drag to reconnect';hit.append(title);if(selection.includes(c.id))controls.append(hit);
  }
@@ -3042,7 +3047,7 @@ $('#viewport').addEventListener('pointermove',e=>{
  renderBoard();
 });
 function boardPoint(e){const r=$('#viewport').getBoundingClientRect();return {x:(e.clientX-r.left-viewport.x)/viewport.zoom,y:(e.clientY-r.top-viewport.y)/viewport.zoom};}
-function connectionCandidates(event,excluded=[]){const candidates=[];for(const node of $('#cards-layer').children){const id=node.dataset.card;if(excluded.includes(id))continue;const r=node.getBoundingClientRect();for(const side of ['top','right','bottom','left']){const p=side==='top'?{x:r.x+r.width/2,y:r.y}:side==='right'?{x:r.right,y:r.y+r.height/2}:side==='bottom'?{x:r.x+r.width/2,y:r.bottom}:{x:r.x,y:r.y+r.height/2};const hits=document.elementsFromPoint(p.x,p.y),covering=hits.map(n=>n.closest?.('[data-card]')).find(Boolean),topAnchor=hits.some(n=>{const a=n.closest?.('[data-board-anchor]');return a?.dataset.anchorCard===id&&a?.dataset.boardAnchor===side;});if(topAnchor||!covering||covering.dataset.card===id)candidates.push({id,side,...p});}}for(const node of document.querySelectorAll('[data-junction]')){const item=project.junctions.find(j=>j.id===node.dataset.junction);if(!item||item.boardId!==activeBoardId)continue;const r=node.getBoundingClientRect();candidates.push({id:item.id,side:'left',x:r.x+r.width/2,y:r.y+r.height/2});}return candidates;}
+function connectionCandidates(event,excluded=[]){const candidates=[];for(const node of $('#cards-layer').children){const id=node.dataset.card;if(excluded.includes(id))continue;const r=node.getBoundingClientRect();for(const side of ['top','right','bottom','left']){const p=side==='top'?{x:r.x+r.width/2,y:r.y}:side==='right'?{x:r.right,y:r.y+r.height/2}:side==='bottom'?{x:r.x+r.width/2,y:r.bottom}:{x:r.x,y:r.y+r.height/2};const hits=document.elementsFromPoint(p.x,p.y),covering=hits.map(n=>n.closest?.('[data-card]')).find(card=>card&&!excluded.includes(card.dataset.card)),topAnchor=hits.some(n=>{const a=n.closest?.('[data-board-anchor]');return a?.dataset.anchorCard===id&&a?.dataset.boardAnchor===side;});if(topAnchor||!covering||covering.dataset.card===id)candidates.push({id,side,...p});}}for(const node of document.querySelectorAll('[data-junction]')){const item=project.junctions.find(j=>j.id===node.dataset.junction);if(!item||item.boardId!==activeBoardId)continue;const r=node.getBoundingClientRect();candidates.push({id:item.id,side:'left',x:r.x+r.width/2,y:r.y+r.height/2});}return candidates;}
 function branchDropTarget(event){
  const edge=project.connections.find(c=>c.id===drag.id);
  if(!edge)return null;
