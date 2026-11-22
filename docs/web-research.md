@@ -1,0 +1,11 @@
+# Research for the browser companion
+
+Add the Search, Jobs and Review workflow to browser investigations, independently of Watson.
+
+- Search public sources through a configured Brave Search or Firecrawl service. Review the provider, query and filters before searching. Reopen recent results and save selected sources. When Firecrawl capture is configured, request article text for a result and review it before saving.
+- Save searches as monitors, run them manually or opt into checks while the case is open, and pause or resume scheduled checks. Review new and changed results in a case-local queue. Dismiss reviewed findings or save them to Sources for use as evidence.
+- Preserve browser Research history and desktop research records in project bundles. Keep provider credentials on the same-origin service and require a separate access token for Research. Keep Research usable for local review when the service is unavailable.
+
+## Acceptance and sign-off
+
+Verify search, capture preview and save, manual and scheduled monitor behavior, changed-result review, browser recovery and bundle transfer. Verify that credentials and unrelated case data stay out of browser requests, and that Watson remains independent. Architecture and product/QA reviewers record independent verdicts before the branch is pushed for maintainer review.

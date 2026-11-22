@@ -1,6 +1,6 @@
 html[data-platform="web"] :is(
   #gumshoe-toggle, #gumshoe-jobs-toggle, #watson-guide-button, #present,
-  [data-panel="research"], [data-panel="research-hub"], [data-panel="watson-drafts"],
+  [data-panel="research"], #gumshoe-jobs, [data-panel="watson-drafts"],
   [data-file="auto-link-previews"], [data-action="export-audience"], [data-action="inline-export-audience"],
   [data-relink], [data-source-relink], [data-watch-action], [data-field="audienceMedia"],
   [data-field="audienceImage"], [data-action="approve-image"], [data-action="approve-media"],

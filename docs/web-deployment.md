@@ -27,6 +27,8 @@ Cases are stored under the browser profile and site origin. A different hostname
 
 Watson uses an optional service at the same origin as the editor. [Deploy browser Watson](web-watson-deployment.md)
 
+Research uses a separately configured service on that origin. [Deploy browser Research](web-research-deployment.md)
+
 ## Bundle limits
 
 The companion reads and writes Lazarus PI version 1 research bundles. Each bundle can contain up to 150 MiB, including 20 MiB of project data in the desktop save format, 100 MiB of decoded assets, and 5,000 asset entries. Files added directly in the browser can be up to 50 MiB each. Browser storage availability depends on the browser and device.

@@ -30,6 +30,7 @@ import {validateRecordFields} from './record-fields.mjs';
 import {validateSourceAssessments} from './source-assessment.mjs';
 import {duplicateConnectorNetwork,projectConnections} from './connectors.mjs';
 import {validateResearch,researchState} from './research-watches.mjs';
+import {validateWebResearch} from './web-research-model.mjs';
 export const VERSION = 3;
 export const COLORS = ['#247665','#b65343','#5966b6','#a77825','#737d88'];
 const id = () => globalThis.crypto.randomUUID();
@@ -124,6 +125,7 @@ export function validateProject(p,{legacy=false}={}) {
  if(p?.cover!==undefined)assert(validCover(p.cover),'Invalid investigation cover.');
  if(Array.isArray(p?.sources))assert(p.sources.every(source=>source?.needsIntake===undefined||typeof source.needsIntake==='boolean'),'Invalid intake status.');
  validateResearch(p);
+ if(p)validateWebResearch(p);
  validateJobs(p);
  assert(p&&typeof p==='object'&&p.schemaVersion===VERSION,'Unsupported project format.');
  assert(str(p.id,160)&&/^[a-zA-Z0-9_-]+$/.test(p.id)&&str(p.title,200)&&str(p.notebook,500000),'Invalid project details.');
