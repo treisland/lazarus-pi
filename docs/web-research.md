@@ -11,3 +11,5 @@ Add the Search, Jobs and Review workflow to browser investigations, independentl
 Verify search, capture preview and save, manual and scheduled monitor behavior, changed-result review, browser recovery and bundle transfer. Verify that credentials and unrelated case data stay out of browser requests, and that Watson remains independent. Architecture and product/QA reviewers record independent verdicts before the branch is pushed for maintainer review.
 
 Architecture and product/QA independently approved source candidate `dab9d79e935bc53b538d0af149a599d5814931cd` on November 22, 2026. All ten Research tests passed, including the served Chromium workflow and desktop bundle-reader compatibility. The hosted service still needs verification with the maintainer's configured provider. [Deployment and acceptance checklist](web-research-deployment.md)
+
+Both reviewers approved combined Watson and Research candidate `69ba78b432b704541c64fd1845f76144e4c16182`. All 17 combined tests passed. The server rejects duplicate access tokens when both services are enabled. Marking a finding reviewed moves it out of Pending and retains it in Reviewed history.
