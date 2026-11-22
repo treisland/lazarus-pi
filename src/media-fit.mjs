@@ -37,7 +37,54 @@ export function createMediaFitUI({getProject,mutate,renderBoard,toast}){
  }
  function decorate(host,card){if(editing&&editing!==card?.id)stop();if(!card||card.type==='person'&&!photoEntity(card))return;const source=getProject().sources.find(s=>s.id===(photoEntity(card)?entityImageSourceId(card):card.sourceId));if(!['image','video','document'].includes(source?.kind)&&!youtubeId(source?.url))return;if(source?.kind==='document'&&!slot(card.id)?.querySelector('img')&&!/\.pdf$/i.test(source.asset||source.fileName||source.title))return;const panel=host.querySelector('#dossier-panel-appearance');if(!panel)return;const section=el('section');section.className='media-fit-controls';section.append(el('h3','Media fit'));const label=el('label','Sizing'),select=el('select');select.setAttribute('aria-label','Media fit');for(const [value,name]of [['fit','Fit — show all'],['fill','Fill — crop to frame'],['actual','Actual size']]){const option=el('option',name);option.value=value;select.append(option);}select.value=mediaSettings(card).mode;select.onchange=()=>{stop();commit(card.id,{...mediaSettings(placement(card.id)),mode:select.value});renderControls();};label.append(select);section.append(label);const positions=[];for(const [axis,name]of [['x','Horizontal crop position'],['y','Vertical crop position']]){const positionLabel=el('label',name),input=el('input');input.type='range';input.min='0';input.max='100';input.step='1';input.dataset.mediaPosition=axis;input.setAttribute('aria-label',name);input.value=mediaSettings(card)[axis]*100;input.onchange=()=>commit(card.id,{...mediaSettings(placement(card.id)),[axis]:Number(input.value)/100});positionLabel.append(input);section.append(positionLabel);positions.push(input);}
  const crop=el('button','Adjust crop on board'),reset=el('button','Reset position'),resize=el('button','Fit card to media'),help=el('p','Saved for this board placement. Originals stay unchanged.');crop.type=reset.type=resize.type='button';help.className='inspector-help';crop.onclick=()=>adjust(card.id);reset.onclick=()=>{stop();commit(card.id,{...mediaSettings(placement(card.id)),x:.5,y:.5});};resize.onclick=()=>{stop();const c=placement(card.id),{host:mediaSlot,width,height}=dimensions(card.id);if(!width||!height||!mediaSlot){toast('Wait for the local image or video preview to load.',true);return;}const outer=mediaSlot.closest('[data-card]'),zoom=outer.getBoundingClientRect().width/c.width,box=mediaSlot.getBoundingClientRect(),chrome=Math.max(0,c.height-box.height/zoom),horizontal=Math.max(0,c.width-box.width/zoom);let w=c.width,h=(w-horizontal)*height/width+chrome;if(h>1200){h=1200;w=(h-chrome)*width/height+horizontal;}w=Math.max(160,Math.min(1200,w));h=Math.max(120,Math.min(1200,(w-horizontal)*height/width+chrome));mutate(()=>{c.width=Math.round(w);c.height=Math.round(h);c.mediaFit={mode:'fit',x:.5,y:.5};});};section.append(crop,reset,resize,help);panel.prepend(section);function renderControls(){for(const input of positions)input.disabled=mediaSettings(placement(card.id)).mode!=='fill';crop.disabled=mediaSettings(placement(card.id)).mode!=='fill'||!!youtubeId(source?.url);}renderControls();}
- return {decorate,stop};
+ function decorateAttachments(host,card){
+  const panel=host.querySelector('#dossier-panel-appearance');
+  if(!panel||!placement(card?.id))return;
+  for(const attachment of card.mediaAttachments||[]){
+   const source=getProject().sources.find(item=>item.id===attachment.sourceId);
+   const youtube=!!youtubeId(source?.url);
+   if(!youtube&&!['image','video'].includes(source?.kind))continue;
+   const read=()=>mediaSettings({mediaFit:placement(card.id)?.attachmentMediaFit?.[attachment.id]});
+   const section=el('section');section.className='media-fit-controls';
+   section.append(el('h3','Media fit · '+source.title));
+   const label=el('label','Sizing'),select=el('select');
+   select.setAttribute('aria-label','Attachment media fit · '+source.title);
+   const choices=[['fit','Fit — show all'],['fill','Fill — crop to frame']];
+   if(!youtube)choices.push(['actual','Actual size']);
+   for(const [value,name] of choices){
+    const option=el('option',name);option.value=value;select.append(option);
+   }
+   select.value=read().mode;
+   label.append(select);section.append(label);
+   const positions=[];
+   const commit=value=>{
+    const cardPlacement=placement(card.id);
+    if(!cardPlacement)return;
+    mutate(()=>{
+     cardPlacement.attachmentMediaFit??={};
+     cardPlacement.attachmentMediaFit[attachment.id]=value;
+    },{render:false});
+    renderBoard();
+    for(const [axis,input] of positions){
+     input.value=value[axis]*100;
+     input.disabled=value.mode==='fit';
+    }
+   };
+   for(const [axis,text] of [['x','Horizontal crop position'],['y','Vertical crop position']]){
+    const positionLabel=el('label',text),input=el('input');
+    input.type='range';input.min='0';input.max='100';input.step='1';
+    input.setAttribute('aria-label',text+' · '+source.title);
+    input.value=read()[axis]*100;input.disabled=read().mode==='fit';
+    input.onchange=()=>commit({...read(),[axis]:Number(input.value)/100});
+    positionLabel.append(input);section.append(positionLabel);positions.push([axis,input]);
+   }
+   select.onchange=()=>commit({...read(),mode:select.value});
+   const reset=el('button','Reset position');reset.type='button';
+   reset.onclick=()=>commit({...read(),x:.5,y:.5});section.append(reset);
+   panel.prepend(section);
+  }
+ }
+ return {decorate(host,card){decorate(host,card);decorateAttachments(host,card);},stop};
 }
 
 export function disposeMediaFits(node){for(const slot of node.querySelectorAll('[data-media-slot]')){slot.fitObserver?.disconnect();slot.fitMutation?.disconnect();}}

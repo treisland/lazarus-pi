@@ -13,6 +13,7 @@ const {runWatch}=require('./research-fetch.cjs');
 const {youtubeTitles}=require('./youtube-titles.cjs');
 handle('source:youtube-title',youtubeTitles());
 const {importEvidenceFiles}=require('./evidence-import.cjs');
+const {prepareAttachmentImage}=require('./attachment-image.cjs');
 async function imageSize(file){
  try{
   if((await fs.stat(file)).size>50*1024*1024)return null;
@@ -24,16 +25,22 @@ async function imageSize(file){
 }
 
 let evidenceImportBusy=false;
-handle('evidence:import',async({project,items})=>{
+async function handleEvidenceImport(project,prepare){
  if(evidenceImportBusy)throw Error('An evidence import is already running.');evidenceImportBusy=true;
- try{(await core()).validateProject(project);await drafts.ensure(project);current=project;const results=await importEvidenceFiles(store,project,items);const measured=new Map();
+ try{(await core()).validateProject(project);const {items,imageOrigin}=await prepare();await drafts.ensure(project);current=project;const results=await importEvidenceFiles(store,project,items,{imageOrigin});const measured=new Map();
  for(const result of results)if(result.source?.kind==='image'){
   const id=result.source.id;
   if(!measured.has(id))measured.set(id,await store.assetPath(result.source).then(imageSize).catch(()=>null));
   result.imageSize=measured.get(id);
  }
  return {results,projectPath:store.dir,isDraft:drafts.isManaged()};}finally{evidenceImportBusy=false;}
-});
+}
+handle('evidence:import',({project,items})=>handleEvidenceImport(project,()=>({items})));
+handle('evidence:import-attachment-image',({project,...image})=>caseOperation(()=>handleEvidenceImport(project,async()=>{
+ if(current?.id&&current.id!==project.id)throw Error('The investigation changed before the image import.');
+ const {item,imageOrigin}=await prepareAttachmentImage(image);
+ return {items:[item],imageOrigin};
+})));
 const {linkPreview}=require('./link-preview.cjs');
 handle('evidence:link-preview',url=>linkPreview(url));
 const {captureSourcePage}=require('./source-capture.cjs');

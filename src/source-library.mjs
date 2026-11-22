@@ -7,9 +7,9 @@ import {sourceAssessmentSummary} from './source-assessment-ui.mjs';
 
 const el=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
 export function sourceCategory(s){return ['image','video','audio'].includes(s.kind)?s.kind:s.kind==='document'?'document':'link';}
-export function sourceUse(project,id){return project.evidence.filter(e=>e.sourceId===id||e.attributes?.portraitSourceId===id||e.citations.some(c=>c.sourceId===id));}
+export function sourceUse(project,id){return project.evidence.filter(e=>e.sourceId===id||e.attributes?.portraitSourceId===id||e.mediaAttachments?.some(attachment=>attachment.sourceId===id)||e.citations.some(c=>c.sourceId===id));}
 export function sourceTitle(source){if(!/^https?:\/\//i.test(source.title))return source.title;try{const u=new URL(source.url||source.title);return /(^|\.)youtu(?:be\.com|\.be)$/.test(u.hostname)?'YouTube video':decodeURIComponent(u.pathname.split('/').filter(Boolean).at(-1)||u.hostname).replace(/[-_]/g,' ');}catch{return source.title;}}
-export function sourceMetadata(source){if(source.url){try{return new URL(source.url).hostname;}catch{return source.url;}}return source.fileName||source.author||source.title;}
+export function sourceMetadata(source){if(source.kind==='image'&&source.fileName)return source.fileName;if(source.url){try{return new URL(source.url).hostname;}catch{return source.url;}}return source.fileName||source.author||source.title;}
 export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,onSelect,onPreview,onAdd,onAsk,onRelink,onOpen,onBatch,onReview,saveCapture,previews,desktop,
  renderRecordFilters,matchRecordFields=()=>true}){
  let query='',tab='sources',type='all',missing=false,unused=false,caseTag='',sort='newest',view=localStorage.getItem('th-source-view')||'grid',epoch=0,frame=null,observer=null,scan=false;const info=new Map(),versions=new Map();

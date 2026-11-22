@@ -8,7 +8,7 @@ import {youtubeId} from './media-viewer.mjs';
 import {safeLink} from './board-intake.mjs';
 import {CONNECTION_FIELDS,overrideConnection,resetConnectionProperty} from './connection-settings.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-export function mountBoardActions({host,previewCard,browseConnections,fitConnected,canFitConnected,getProject,getBoard,getSelection,select,mutate,openMedia,replaceMedia,attachMedia,locateOriginal,inspect,duplicate,remove,fitSelection,fitCardTitle,focusSelection,addBendHere,toast,openSharedClaim,convertImage,usePortrait,focusEntity,attachAudio,branchActions,editBranchLabel,centerRadial,showInTimeline,fetchYouTubeTitle,fetchLinkPreview,openOriginalLink,bulkAction,useForCover,connectWithGumshoe,watchYouTube,askWatson,onOpenMenu}){
+export function mountBoardActions({host,previewCard,browseConnections,fitConnected,canFitConnected,getProject,getBoard,getSelection,select,mutate,openMedia,replaceMedia,attachMedia,locateOriginal,inspect,duplicate,remove,fitSelection,fitCardTitle,focusSelection,addBendHere,toast,openSharedClaim,convertImage,usePortrait,focusEntity,attachAudio,attachCardMedia,branchActions,editBranchLabel,centerRadial,showInTimeline,fetchYouTubeTitle,fetchLinkPreview,openOriginalLink,bulkAction,useForCover,connectWithGumshoe,watchYouTube,askWatson,onOpenMenu}){
  let menu=null,editor=null,origin=null,lastLinkPointer=null,lastCardPointer=null,submenuHoverTimer=null;
  const resolve=id=>{const p=getProject(),c=p.cards.find(c=>c.id===id);return c?{...p.evidence.find(e=>e.id===c.evidenceId),...c}:null;};
  function focusOrigin(){const n=origin?.kind==='card'?host.querySelector('[data-card="'+origin.id+'"]'):host.querySelector('[data-connection="'+origin?.id+'"]');n?.focus({preventScroll:true});}
@@ -65,6 +65,7 @@ export function mountBoardActions({host,previewCard,browseConnections,fitConnect
    }
    if(single){
     const mediaActions=sub('Source & media');
+    add(mediaActions,'Attach image or video…',()=>attachCardMedia(current.evidenceId));
     add(mediaActions,'Attach audio…',()=>attachAudio(current.evidenceId));
     if(media){
      if(webLink)add(mediaActions,'Open media / source',()=>openMedia(id));

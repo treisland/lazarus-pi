@@ -17,14 +17,14 @@ export function mediaReplacementImpact(project,placementId){
  const placement=project.cards.find(c=>c.id===placementId),evidence=project.evidence.find(e=>e.id===placement?.evidenceId);if(!evidence)return null;
  const placements=project.cards.filter(c=>c.evidenceId===evidence.id),ids=new Set(placements.map(c=>c.id));return {evidence,placements,boards:new Set(placements.map(c=>c.boardId)).size,detailPins:project.connections.flatMap(c=>['from','to'].filter(end=>ids.has(c[end])&&c[end+'Detail']).map(end=>({connectionId:c.id,end,point:{...c[end+'Detail']}}))),savedDetailPins:project.views.flatMap(view=>(view.connectionLayout||[]).flatMap(c=>['from','to'].filter(end=>ids.has(c[end])&&c[end+'Detail']).map(end=>({viewId:view.id,connectionId:c.id,end,point:{...c[end+'Detail']}})))),ranges:evidence.attributes?.audioStart!==undefined,crops:placements.filter(c=>c.mediaFit?.mode==='fill'||c.mediaFit?.mode==='actual').length,approved:!!(evidence.audienceImage||evidence.audienceMedia)};
 }
-export function replaceEvidenceMedia(project,placementId,source){
+export function replaceEvidenceMedia(project,placementId,source,{reuseSource=false}={}){
  const impact=mediaReplacementImpact(project,placementId);if(!impact)throw Error('Evidence no longer exists.');const e=impact.evidence,previous=e.sourceId;
  if(e.type==='statement')throw Error('Use Edit statement to change the original source.');
  if(['image','audio'].includes(source.kind)&&e.type==='person'&&project.evidence.some(record=>record.attributes.statement?.personId===e.id))throw Error('This person is linked to a witness statement.');
- // A replacement gets its own source; references to the original remain intact.
- if(project.sources.some(s=>s.id===source.id))throw Error('Replacement needs a new source identity.');
+ const existing=project.sources.some(s=>s.id===source.id);
+ if(existing&&!reuseSource)throw Error('Replacement needs a new source identity.');
  const review={previousSourceId:previous,newSourceId:source.id,detailPins:impact.detailPins,savedDetailPins:impact.savedDetailPins,ranges:impact.ranges?{start:e.attributes.audioStart,end:e.attributes.audioEnd}:null,crops:impact.placements.filter(c=>c.mediaFit).map(c=>({placementId:c.id,settings:structuredClone(c.mediaFit)})),approved:impact.approved};
- project.sources.push(source);e.sourceId=source.id;e.audienceImage=false;e.audienceMedia=false;delete e.audienceImageHash;delete e.audienceMediaHash;delete e.attributes.audioStart;delete e.attributes.audioEnd;
+ if(!existing)project.sources.push(source);e.sourceId=source.id;e.audienceImage=false;e.audienceMedia=false;delete e.audienceImageHash;delete e.audienceMediaHash;delete e.attributes.audioStart;delete e.attributes.audioEnd;
  e.attributes.mediaKind=source.kind==='video'?'video':'';if(source.kind==='image')e.type='image';else if(source.kind==='audio')e.type='audio';else if(['image','audio'].includes(e.type))e.type='source';
  e.attributes.mediaReplacementReview=review;if(source.kind!=='audio')for(const target of project.evidence)for(const key of ['attachedAudioEvidenceIds','pinnedAudioEvidenceIds'])if(target.attributes[key])target.attributes[key]=target.attributes[key].filter(id=>id!==e.id);
  for(const {connectionId,end}of impact.detailPins)delete project.connections.find(c=>c.id===connectionId)[end+'Detail'];

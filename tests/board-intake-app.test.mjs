@@ -162,4 +162,52 @@ try{
  assert.equal(await page.locator('[data-link-thumbnail]').count(),2);
  assert.deepEqual(errors,[]);
  console.log('PASS drop previews fetch title and image, reuse a saved source, respect the preference and reload offline');
+ await app.evaluate(()=>{
+  const https=process.getBuiltinModule('node:https'),{PassThrough}=process.getBuiltinModule('node:stream'),
+   {EventEmitter}=process.getBuiltinModule('node:events');
+  const original=https.get;
+  globalThis.attachmentImageRequests=[];
+  https.get=(url,options,callback)=>{
+   if(url.hostname!=='attachment-image.example')return original(url,options,callback);
+   globalThis.attachmentImageRequests.push(url.href);
+   const request=new EventEmitter();
+   request.setTimeout=()=>request;
+   request.destroy=error=>{if(error)request.emit('error',error);};
+   setImmediate(()=>{
+    const response=new PassThrough();
+    response.statusCode=200;response.headers={'content-type':'image/png'};
+    callback(response);
+    response.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGMQSdmCFTEMLQkAJntLAZDpB+cAAAAASUVORK5CYII=','base64'));
+   });
+   return request;
+  };
+ });
+ const browserImage='https://attachment-image.example/media/file.png';
+ const referringPage='https://attachment-image.example/article';
+ const beforeImage=await save();
+ const quote=beforeImage.evidence.find(evidence=>evidence.type==='quote');
+ const target=beforeImage.cards.find(card=>card.evidenceId===quote?.id);
+ assert(target);
+ await page.evaluate(({id,browserImage,referringPage})=>{
+  const dt=new DataTransfer();
+  dt.setData('text/uri-list',browserImage);
+  dt.setData('text/html','<!--SourceURL: '+referringPage+' --><img src="'+browserImage+'" alt="Photo of the archive">');
+  const heading=document.querySelector('[data-card="'+id+'"] h3');
+  heading.dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt}));
+ },{id:target.id,browserImage,referringPage});
+ await page.waitForFunction(id=>document.querySelector('[data-card="'+id+'"] [data-media-attachment] img')?.naturalWidth>0,target.id);
+ const afterImage=await save();
+ const attachedRecord=afterImage.evidence.find(evidence=>evidence.id===target.evidenceId);
+ const attachedSource=afterImage.sources.find(source=>source.id===attachedRecord.mediaAttachments[0].sourceId);
+ assert.equal(attachedSource.title,'Photo of the archive');
+ assert.equal(attachedSource.url,browserImage);
+ assert.equal(attachedSource.imagePageURL,referringPage);
+ assert.equal(attachedSource.fileName,'file.png');
+ assert.equal(afterImage.cards.length,17);
+ assert.equal(attachedRecord.type,'quote');
+ assert.match(attachedSource.asset,/^assets\/[\w-]+\.png$/);
+ assert.deepEqual(await app.evaluate(()=>globalThis.attachmentImageRequests),[browserImage]);
+ assert(!requests.includes(browserImage),'the renderer must load the saved asset rather than refetch the image');
+ assert.deepEqual(errors,[]);
+ console.log('PASS browser image HTML drop saves a local attachment and preserves the direct image, referring page, and filename');
 }finally{await app.close();}

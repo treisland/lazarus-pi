@@ -1,13 +1,16 @@
 import {photoEntity,entityImageSourceId} from './entity-images.mjs';
 import {applyMediaFit} from './media-fit.mjs';
 import {youtubeId} from './media-viewer.mjs';
+import {attachmentMarkup,mountCardAttachments} from './card-attachment-media.mjs';
 export function mediaMarkup(card,sources=[]){
- if(!photoEntity(card)&&!['image','audio'].includes(card.type)&&card.attributes?.mediaKind!=='video'&&sources.find(s=>s.id===card.sourceId)?.kind!=='document'&&!youtubeId(sources.find(s=>s.id===card.sourceId)?.url))return '';
- return '<div class="card-media" data-media-slot="'+card.id+'"></div>';
+ const attachments=attachmentMarkup(card);
+ if(!photoEntity(card)&&!['image','audio'].includes(card.type)&&card.attributes?.mediaKind!=='video'&&sources.find(s=>s.id===card.sourceId)?.kind!=='document'&&!youtubeId(sources.find(s=>s.id===card.sourceId)?.url))return attachments;
+ return '<div class="card-media" data-media-slot="'+card.id+'"></div>'+attachments;
 }
 
 // Media elements stay mounted through selection, movement, resize and other card updates.
 export function mountCardMedia(layer,cards,cache,sources,previews=null){
+ mountCardAttachments(layer,cards,cache,sources);
  for(const original of cards){const card=photoEntity(original)?{...original,type:'image',sourceId:entityImageSourceId(original)}:original;
   const slot=layer.querySelector('[data-media-slot="'+card.id+'"]');if(!slot)continue;
   const reference=sources.find(s=>s.id===card.sourceId),youtube=youtubeId(reference?.url);if(reference?.kind!=='audio')applyMediaFit(slot,card);
@@ -52,4 +55,9 @@ export function mountCardMedia(layer,cards,cache,sources,previews=null){
   }
  }
 }
-export function pauseBoardYouTube(){for(const frame of document.querySelectorAll('[data-board-youtube]'))frame.contentWindow?.postMessage(JSON.stringify({event:'command',func:'pauseVideo',args:[]}),'https://www.youtube-nocookie.com');}
+export function pauseBoardYouTube(){
+ for(const frame of document.querySelectorAll('[data-board-youtube]')){
+  if(frame.resetBoardAttachment)frame.resetBoardAttachment();
+  else frame.contentWindow?.postMessage(JSON.stringify({event:'command',func:'pauseVideo',args:[]}),'https://www.youtube-nocookie.com');
+ }
+}

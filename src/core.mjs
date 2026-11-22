@@ -16,6 +16,7 @@ import {detachInvestigationEvidence,statementSourceIds,validateInvestigativeReco
 import {stackedCards} from './board-actions-model.mjs';
 import {validateCardAppearances,effectiveCardAppearance} from './card-appearance.mjs';
 import {validateMediaFit} from './media-fit.mjs';
+import {validAttachmentURL,validateCardAttachments} from './card-attachments.mjs';
 import {validateConnectionSettings} from './connection-settings.mjs';
 import {validateNotes} from './notes-model.mjs';
 import {captureConnections,compositionConnections,validateConnectionLayout} from './story-layout.mjs';
@@ -43,10 +44,24 @@ export function card(type='note',x=100,y=100) {
 export function allCards(p){const index=new Map(p.evidence.map(e=>[e.id,e]));return p.cards.map(c=>({...index.get(c.evidenceId),...c}));}
 export function resolvedCard(p,placementId){const c=p.cards.find(c=>c.id===placementId);return c?{...p.evidence.find(e=>e.id===c.evidenceId),...c}:null;}
 export function evidenceFor(p,placementId){return p.evidence.find(e=>e.id===p.cards.find(c=>c.id===placementId)?.evidenceId);}
-export function addEvidenceRecord(p,c){const evidence={id:id()};for(const key of CONTENT_FIELDS)evidence[key]=clone(c[key]??(key==='attributes'?{}:key==='tagIds'?[]:null));for(const key of ['fieldValues','reviewStatus','assessment'])if(c[key]!==undefined)evidence[key]=clone(c[key]);p.evidence.push(evidence);return evidence;}
+export function addEvidenceRecord(p,c){
+ const evidence={id:id()};
+ for(const key of CONTENT_FIELDS)evidence[key]=clone(c[key]??(key==='attributes'?{}:key==='tagIds'?[]:null));
+ for(const key of ['fieldValues','reviewStatus','assessment'])if(c[key]!==undefined)evidence[key]=clone(c[key]);
+ if(c.mediaAttachments?.length)evidence.mediaAttachments=c.mediaAttachments.map(attachment=>({...attachment,id:id()}));
+ p.evidence.push(evidence);
+ return evidence;
+}
 export function addEvidence(p,c,boardId=p.boards[0].id){
  const evidence=addEvidenceRecord(p,c);
  const placement={id:c.id,evidenceId:evidence.id,boardId,x:c.x,y:c.y,width:c.width,height:c.height,sectionId:c.sectionId||null,...(c.mediaFit?{mediaFit:clone(c.mediaFit)}:{}),...(c.cardAppearance?{cardAppearance:clone(c.cardAppearance)}:{}),...(c.cardTagIds?{cardTagIds:[...c.cardTagIds]}:{})};
+ if(c.attachmentMediaFit&&evidence.mediaAttachments){
+  const fits=evidence.mediaAttachments.flatMap((attachment,index)=>{
+   const previousId=c.mediaAttachments[index].id;
+   return Object.hasOwn(c.attachmentMediaFit,previousId)?[[attachment.id,clone(c.attachmentMediaFit[previousId])]]:[];
+  });
+  if(fits.length)placement.attachmentMediaFit=Object.fromEntries(fits);
+ }
  p.cards.push(placement);return placement;
 }
 export function reuseEvidence(p,evidenceId,boardId,x=100,y=100){
@@ -145,7 +160,7 @@ export function validateProject(p,{legacy=false}={}) {
  for(const c of p.cards){
  validateMediaFit(c.mediaFit);
  if(c.stackOrder!==undefined)assert(Number.isInteger(c.stackOrder)&&number(c.stackOrder,0,5000),'Invalid card stacking order.');
- assert(Object.keys(c).every(k=>['id','evidenceId','boardId','x','y','width','height','sectionId','mediaFit','cardAppearance','stackOrder','cardTagIds'].includes(k)),'Placement contains evidence content.');
+ assert(Object.keys(c).every(k=>['id','evidenceId','boardId','x','y','width','height','sectionId','mediaFit','attachmentMediaFit','cardAppearance','stackOrder','cardTagIds'].includes(k)),'Placement contains evidence content.');
  assert(evs.has(c.evidenceId)&&boards.has(c.boardId),'Missing evidence or board.');
  assert(number(c.x,-100000,100000)&&number(c.y,-100000,100000)&&number(c.width,160,1200)&&number(c.height,120,1200),'Invalid card geometry.');
  assert(!c.sectionId||(sections.has(c.sectionId)&&sections.get(c.sectionId).boardId===c.boardId),'Missing section.');
@@ -153,6 +168,7 @@ export function validateProject(p,{legacy=false}={}) {
  for(const s of p.sources){
   if(s.webCaptures!==undefined)assert(s.kind==='url'&&Array.isArray(s.webCaptures)&&s.webCaptures.length<=8&&s.webCaptures.every(c=>c&&str(c.url,3000)&&/^https?:\/\//i.test(c.url)&&(c.requestedUrl===undefined||str(c.requestedUrl,3000)&&/^https?:\/\//i.test(c.requestedUrl))&&str(c.title,200)&&str(c.text,10000)&&c.text.trim()&&str(c.capturedAt,40)&&Number.isFinite(Date.parse(c.capturedAt))&&/^[a-f0-9]{64}$/.test(c.version)&&(c.thumbnail===undefined||str(c.thumbnail,43000)&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(c.thumbnail))),'Invalid source capture.');
   assert(str(s.title,200)&&['reference','url','image','audio','video','document'].includes(s.kind)&&(!s.asset||/^assets\/[a-zA-Z0-9_.-]+$/.test(s.asset))&&(!s.url||str(s.url,4000))&&(!s.description||str(s.description)),'Invalid source.');
+  if(s.imagePageURL!==undefined)assert(s.kind==='image'&&validAttachmentURL(s.imagePageURL),'Invalid image referring page.');
   assert(s.gumshoeCaptureKind===undefined||['article','excerpt','headline'].includes(s.gumshoeCaptureKind),'Invalid research capture kind.');
   assert(s.gumshoeCaptureText===undefined||str(s.gumshoeCaptureText,10000),'Invalid research capture text.');
   if(s.youtubeTranscript!==undefined)assert(s.kind==='url'&&youtubeWatchURL(s.url)&&str(s.youtubeTranscript,transcriptLimit),'Invalid YouTube transcript.');
@@ -160,6 +176,7 @@ export function validateProject(p,{legacy=false}={}) {
    (preview.thumbnail===undefined||str(preview.thumbnail,131072)&&/^[A-Za-z0-9+/]+={0,2}$/.test(preview.thumbnail)),'Invalid link preview.');}
  if(s.asset)assert(/\.(png|jpe?g|webp|gif|mp3|wav|ogg|m4a|mp4|webm|mov|pdf|txt)$/i.test(s.asset),'Unsupported asset file type.');
  }
+ validateCardAttachments(p,all);
  const anchors=['top','right','bottom','left'];
  for(const c of p.connections){
  if(c.labelMode!==undefined)assert(['center','ends','both'].includes(c.labelMode),'Invalid connection label placement.');

@@ -19,6 +19,7 @@ export function unusedEvidence(p){return p.evidence.map(e=>({id:e.id,title:e.tit
 export function sourceUsage(p,id){
  const reasons=[];const add=(condition,label)=>{if(condition)reasons.push(label);};
  add(p.evidence.some(e=>e.sourceId===id||e.attributes?.portraitSourceId===id||e.citations.some(c=>c.sourceId===id)||[e.attributes?.mediaReplacementReview?.previousSourceId,e.attributes?.mediaReplacementReview?.newSourceId].includes(id)),'Evidence, portrait or citation');
+ add(p.evidence.some(e=>e.mediaAttachments?.some(attachment=>attachment.sourceId===id)),'Card attachment');
  add(p.connections.some(c=>c.citations?.some(ci=>ci.sourceId===id))||(p.relationshipClaims||[]).some(c=>c.citations.some(ci=>ci.sourceId===id)),'Connection or claim citation');
  add((p.notes||[]).some(n=>n.audioSourceIds.includes(id)||n.links.some(l=>l.sourceId===id)),'Notebook recording or context');
  add((p.bulkRelationshipClaims||[]).some(claim=>claim.sourceId===id),'Bulk relationship claim citation');
