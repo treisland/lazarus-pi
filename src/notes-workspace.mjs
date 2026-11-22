@@ -1,8 +1,9 @@
 import {createFilterPopover,filterResultText,renderFilterChips} from './workspace-filters.mjs';
 import {ensureNotes,createNote,updateNote,relatedNotes,noteTimestamp} from './notes-model.mjs';
 const el=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
-export function mountNoteWorkspace({panel,textarea,getProject,getBoard,saveStatus,mutate,desktop,onContext,onRecord,onDelete,onAssociate,onExcerpt,onRender,onAsk,onAddToWatson}){
+export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftCaseKey=()=>getProject().id,saveStatus,mutate,desktop,onContext,onRecord,onDelete,onAssociate,onExcerpt,onRender,onAsk,onAddToWatson,onContextSelectionChange}){
  let draft=null,activeId=null,query='',kind='all',docked=false,origin=null,clipKey='',clipsGeneration=0;
+ const parkedDrafts=new Map();
  const editor=el('div',undefined,'note-editor'),head=el('div',undefined,'note-editor-heading'),title=el('input');title.id='note-title';title.maxLength=200;title.setAttribute('aria-label','Note title');const pin=el('button','Pin'),archive=el('button','Archive'),context=el('div',undefined,'note-context'),clips=el('div',undefined,'note-clips'),record=el('button','● Record voice note');record.id='record-note';head.append(title,pin,archive);for(const node of [...panel.children])editor.append(node);const board=el('select'),destination=el('label','Board','note-destination');
  board.setAttribute('aria-label','Board');
  destination.append(board);
@@ -107,30 +108,89 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,saveStatu
    list.append(empty);
   }
  }
- function render(){const p=getProject(),n=current();syncSave();metadata.replaceChildren(el('span','Created '+noteTimestamp(n.createdAt)),el('span','Last edited '+noteTimestamp(n.updatedAt)));if(document.activeElement!==title)title.value=n.title;if(document.activeElement!==textarea)textarea.value=n.text;pin.textContent=n.pinned?'Unpin':'Pin';pin.setAttribute('aria-pressed',String(n.pinned));archive.textContent=n.archived?'Restore note':'Archive';board.replaceChildren(new Option('Investigation-wide',''),...p.boards.map(item=>new Option(item.title,item.id)));board.value=n.boardId||'';context.replaceChildren();for(const link of n.links){const source=p.sources.find(s=>s.id===link.sourceId),evidence=p.evidence.find(e=>e.id===link.evidenceId),b=el('button','↗ '+(evidence?.title||source?.title||'Original context unavailable')+(link.page?' · Page '+link.page:link.start!==undefined?' · '+link.start.toFixed(1)+'s':''));b.disabled=!source&&!evidence;b.onclick=()=>onContext(link);context.append(b);}const key=n.id+'|'+n.audioSourceIds.join('|');if(key!==clipKey){stopClips();clipKey=key;const generation=clipsGeneration;for(const id of n.audioSourceIds){const source=p.sources.find(s=>s.id===id),row=el('div'),audio=el('audio');audio.controls=true;audio.preload='metadata';audio.setAttribute('aria-label',source?.title||'Voice note');row.append(el('span',source?.title||'Unavailable recording'),el('small',(source?.recordedAt?'Recorded ':source?.importedAt?'Imported ':'Recorded ')+noteTimestamp(source?.recordedAt||source?.importedAt||source?.date)),audio);clips.append(row);desktop.readAsset(id).then(data=>{if(generation!==clipsGeneration)return;if(typeof data!=='string')throw Error('Recording unavailable.');audio.src=data;}).catch(()=>{if(generation===clipsGeneration)row.append(el('p','Voice recording unavailable.'));});}}renderList();}
- function setDock(value){docked=value;if(value){dock.append(editor);dock.hidden=false;}else{panel.append(editor);dock.hidden=true;}render();onRender?.(value);updateExcerpt();}
+ function render(){const p=getProject(),n=current();syncSave();metadata.replaceChildren(el('span','Created '+noteTimestamp(n.createdAt)),el('span','Last edited '+noteTimestamp(n.updatedAt)));if(document.activeElement!==title)title.value=n.title;if(document.activeElement!==textarea)textarea.value=n.text;pin.textContent=n.pinned?'Unpin':'Pin';pin.setAttribute('aria-pressed',String(n.pinned));archive.textContent=n.archived?'Restore note':'Archive';board.replaceChildren(new Option('Investigation-wide',''),...p.boards.map(item=>new Option(item.title,item.id)));board.value=n.boardId||'';renderContext(p,n);const key=n.id+'|'+n.audioSourceIds.join('|');if(key!==clipKey){stopClips();clipKey=key;const generation=clipsGeneration;for(const id of n.audioSourceIds){const source=p.sources.find(s=>s.id===id),row=el('div'),audio=el('audio');audio.controls=true;audio.preload='metadata';audio.setAttribute('aria-label',source?.title||'Voice note');row.append(el('span',source?.title||'Unavailable recording'),el('small',(source?.recordedAt?'Recorded ':source?.importedAt?'Imported ':'Recorded ')+noteTimestamp(source?.recordedAt||source?.importedAt||source?.date)),audio);clips.append(row);desktop.readAsset(id).then(data=>{if(generation!==clipsGeneration)return;if(typeof data!=='string')throw Error('Recording unavailable.');audio.src=data;}).catch(()=>{if(generation===clipsGeneration)row.append(el('p','Voice recording unavailable.'));});}}renderList();}
+ function renderContext(project,note){
+  context.replaceChildren();
+  for(const link of note.links){
+   const source=project.sources.find(s=>s.id===link.sourceId),evidence=project.evidence.find(e=>e.id===link.evidenceId);
+   const contextTitle=evidence?.title||source?.title||'Original context unavailable';
+   const location=link.page?' · Page '+link.page:link.start!==undefined?' · '+link.start.toFixed(1)+'s':'';
+   const openContext=el('button','↗ '+contextTitle+location);
+   openContext.type='button';openContext.disabled=!source&&!evidence;openContext.onclick=()=>onContext(link);
+   if(!draft){context.append(openContext);continue;}
+   const chip=el('span',undefined,'note-context-chip'),unlink=el('button','×');
+   unlink.type='button';unlink.setAttribute('aria-label','Remove linked context: '+contextTitle);
+   unlink.onclick=()=>{
+    draft.links=draft.links.filter(item=>item!==link);
+    renderContext(project,draft);
+    textarea.focus({preventScroll:true});
+   };
+   chip.append(openContext,unlink);context.append(chip);
+  }
+ }
+ function revealDock(){dock.dispatchEvent(new Event('research-panel-focus',{bubbles:true}));}
+ function setDock(value){docked=value;if(value){dock.append(editor);dock.hidden=false;revealDock();}else{panel.append(editor);dock.hidden=true;}render();onRender?.(value);updateExcerpt();}
+ function hasDraftContent(note){return !!note&&(!!note.text.trim()||note.title!==note.initialTitle);}
  function discardDraft(){
-  if(draft?.text.trim()&&!confirm('Discard this unsaved note?'))return false;
+  if(hasDraftContent(draft)&&!confirm('Discard this unsaved note?'))return false;
   draft=null;
   return true;
  }
  function open(id,{dock:asDock=true}={}){if(!discardDraft())return;if(asDock&&!docked)origin=document.activeElement;stopClips();activeId=id;setDock(asDock);textarea.focus();}
  function takeNote(link,titleText,boardId=getBoard()){
+  const caseKey=getDraftCaseKey();
+  if(!draft&&hasDraftContent(parkedDrafts.get(caseKey)?.draft)&&!confirm('Discard this unsaved note?'))return;
   if(!discardDraft())return;
+  parkedDrafts.delete(caseKey);
   if(!docked)origin=document.activeElement;
   const now=new Date().toISOString();
-  draft={title:titleText?('Notes · '+titleText).slice(0,200):'Untitled note',text:'',boardId,
+  const initialTitle=titleText?('Notes · '+titleText).slice(0,200):'Untitled note';
+  draft={title:initialTitle,initialTitle,text:'',boardId,
    links:link?[link]:[],audioSourceIds:[],createdAt:now,updatedAt:now};
   stopClips();setDock(true);textarea.focus();
  }
- function related(context){return relatedNotes(getProject(),context);}
- title.onchange=()=>{editNote({title:title.value.trim()||'Untitled note'});render();};pin.onclick=()=>{mutate(()=>updateNote(getProject(),current().id,{pinned:!current().pinned}),{render:false});render();};archive.onclick=()=>{mutate(()=>updateNote(getProject(),current().id,{archived:!current().archived}),{render:false});render();};search.oninput=event=>{if(event.isComposing)return;query=search.value.trim().toLowerCase();renderList();};newButton.onclick=()=>{if(!discardDraft())return;let n;mutate(()=>n=createNote(getProject()),{render:false});open(n.id,{dock:false});};close.onclick=()=>{
-  if(!discardDraft())return;
-  setDock(false);stopClips();
-  if(origin?.isConnected&&origin.getClientRects().length)origin.focus({preventScroll:true});
-  else document.querySelector('#board-panel:not(.hidden) #viewport, #preview-panel:not(.hidden) button, [data-panel=notebook]')?.focus();
+ function draftView(){
+  const {selectionStart,selectionEnd,selectionDirection,scrollTop}=textarea;
+  return {selectionStart,selectionEnd,selectionDirection,scrollTop};
+ }
+ function parkDraft(){
+  if(!draft)return;
+  if(document.activeElement===title)title.blur();
+  if(hasDraftContent(draft))parkedDrafts.set(getDraftCaseKey(),{draft,view:draftView()});
+  draft=null;
+ }
+ function focusQuickNote(link=null,titleText,boardId=null){
+  if(docked){
+   revealDock();
+   if(textarea.hidden)onRender?.(true);
+   textarea.focus({preventScroll:true});
+   return;
+  }
+  const caseKey=getDraftCaseKey(),saved=parkedDrafts.get(caseKey);
+  if(!draft&&!saved){takeNote(link,titleText,boardId);return;}
+  origin=document.activeElement;
+  const view=draft?draftView():saved.view;
+  if(!draft){draft=saved.draft;parkedDrafts.delete(caseKey);}
+  setDock(true);
+  textarea.focus({preventScroll:true});
+  textarea.setSelectionRange(view.selectionStart,view.selectionEnd,view.selectionDirection);
+  textarea.scrollTop=view.scrollTop;
+ }
+ function dismissQuickNote({restoreFocus=true}={}){
+  if(!docked)return;
+  parkDraft();setDock(false);stopClips();
+  if(restoreFocus){
+   if(origin?.isConnected&&!origin.closest('[inert]')&&origin.getClientRects().length)origin.focus({preventScroll:true});
+   else {
+    const target=document.querySelector('#board-panel:not(.hidden) #viewport, #preview-panel:not(.hidden) button, #notebook-panel:not(.hidden) #notes-search, #sources-panel:not(.hidden) #source-search')||document.querySelector('#main');
+    if(target?.tabIndex<0&&!target.hasAttribute('tabindex'))target.tabIndex=-1;
+    target?.focus({preventScroll:true});
+   }
+  }
   origin=null;
- };
+ }
+ function related(context){return relatedNotes(getProject(),context);}
+ title.onchange=()=>{editNote({title:title.value.trim()||'Untitled note'});render();};pin.onclick=()=>{mutate(()=>updateNote(getProject(),current().id,{pinned:!current().pinned}),{render:false});render();};archive.onclick=()=>{mutate(()=>updateNote(getProject(),current().id,{archived:!current().archived}),{render:false});render();};search.oninput=event=>{if(event.isComposing)return;query=search.value.trim().toLowerCase();renderList();};newButton.onclick=()=>{if(!discardDraft())return;let n;mutate(()=>n=createNote(getProject()),{render:false});open(n.id,{dock:false});};close.onclick=()=>dismissQuickNote();
  expand.onclick=()=>{
   const {selectionStart,selectionEnd,selectionDirection,scrollTop}=textarea;
   setDock(false);
@@ -143,7 +203,7 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,saveStatu
   origin=null;
  };
  dock.addEventListener('keydown',event=>{
-  if(event.key==='Escape'&&!document.querySelector('dialog[open]')){
+  if(event.key==='Escape'&&!document.querySelector('dialog[open], :popover-open')){
    event.preventDefault();event.stopPropagation();close.click();
   }
  });
@@ -169,8 +229,16 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,saveStatu
  }
  const modes=editor.querySelector('.notebook-modes');
  modes.addEventListener('click',updateExcerpt);
- for(const event of ['select','input','keyup','pointerup'])textarea.addEventListener(event,updateExcerpt);
+ let lastContextSelection;
+ for(const event of ['select','input','keyup','pointerup'])textarea.addEventListener(event,()=>{
+  updateExcerpt();
+  const {value,selectionStart,selectionEnd}=textarea;
+  const previous=lastContextSelection;
+  if(previous?.value===value&&previous.selectionStart===selectionStart&&previous.selectionEnd===selectionEnd)return;
+  lastContextSelection={value,selectionStart,selectionEnd};
+  onContextSelectionChange?.();
+ });
  updateExcerpt();
  record.onclick=()=>onRecord(current());
- return {render,current,write,isDraft:()=>!!draft,open,takeNote,related,refreshList:renderList,reset(){stopClips();draft=null;activeId=null;query='';search.value='';archiveFilter.value='active';kind='all';sort.value='updated';scope.value='';origin=null;if(docked){docked=false;panel.append(editor);dock.hidden=true;}},excerpt(){if(draft||textarea.hidden)return;const text=textarea.value.slice(textarea.selectionStart,textarea.selectionEnd);onExcerpt(current(),text);}};
+ return {render,current,write,isDraft:()=>!!draft,open,takeNote,focusQuickNote,dismissQuickNote,related,refreshList:renderList,reset(){parkDraft();stopClips();activeId=null;query='';search.value='';archiveFilter.value='active';kind='all';sort.value='updated';scope.value='';origin=null;if(docked){docked=false;panel.append(editor);dock.hidden=true;}},excerpt(){if(draft||textarea.hidden)return;const text=textarea.value.slice(textarea.selectionStart,textarea.selectionEnd);onExcerpt(current(),text);}};
 }

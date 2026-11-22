@@ -31,7 +31,7 @@ const presets = {
   'Draft timeline': 'Draft a timeline of supported events. Distinguish different meanings of dates.',
 };
 
-export function setupGumshoe({ desktop, getContext, apply, openEvidence, openProjectSource, saveNote, saveVoiceAudio, acceptClaim, openClaim, openJobs, applyConnections, previewConnections, updateBriefings, updateChats, draftsHost, openDrafts, closeDrafts, isDraftsOpen, viewDraftEvidence }) {
+export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, openEvidence, openProjectSource, saveNote, saveVoiceAudio, acceptClaim, openClaim, openJobs, applyConnections, previewConnections, updateBriefings, updateChats, draftsHost, openDrafts, closeDrafts, isDraftsOpen, viewDraftEvidence }) {
   const panel = document.querySelector('#gumshoe-panel');
   const toggle = document.querySelector('#gumshoe-toggle');
   const enabled = () => localStorage.getItem(enabledKey) !== 'off';
@@ -63,7 +63,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   const runButtons = [...panel.querySelectorAll('[data-gumshoe-mode]')];
   let connections = {}, active = null, result = null, resultContext = null, extraction = null;
   let claimsResult = null, lastReviewTab = null;
-  let history = [], historyCase = null, chatId = null, previousContext = null, visibleContext = null;
+  let history = [], historyCase = null, historyCaseKey = null, chatId = null, previousContext = null, visibleContext = null;
+  const caseChatDrafts = new Map();
 
   let activeBriefing;
   let briefingRequest;
@@ -141,6 +142,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   let currentTab, draftStatus = '', draftReady = false;
   let draftNoticeSeen = false, draftJob = null;
   const composerFields = [...form.querySelectorAll('textarea, input:not([type=search]), [name=gumshoe-scope]')];
+  const readComposerFields = () => composerFields.map(field => [field.value, field.checked]);
+  const questionField = composerFields.indexOf(question);
   const claimTarget = find('[name=gumshoe-claim-target]');
   const investigationCaseKey = ({project, casePath}) => casePath ? JSON.stringify([project.id, casePath]) : null;
   function refreshDraftStatus() {
@@ -198,7 +201,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   function switchTab(name, focus = false) {
     if (currentTab !== name) { closeBriefing(); cancelBriefingRequest(); closeContextPopovers(); }
     if (hasComposer(currentTab) && currentTab !== name) {
-      composers.set(currentTab, { fields: composerFields.map(field => [field.value, field.checked]) });
+      composers.set(currentTab, { fields: readComposerFields() });
     }
     for (const tab of tabs) {
       const selected = tab.id === 'gumshoe-' + name + '-tab';
@@ -293,7 +296,14 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     widen.setAttribute('aria-pressed', String(expanded));
     widen.textContent = expanded ? 'Narrow' : 'Widen';
   };
-  find('[data-quick-attach]').onclick = () => find('[data-attach-selection]').click();
+  const quickAttach = find('[data-quick-attach]');
+  const attachSelection = find('[data-attach-selection]');
+  const selectedWorkspaceContext = getWorkspaceContext || workspaceContext;
+  quickAttach.textContent = attachSelection.textContent = 'Add selection to context';
+  quickAttach.onclick = attachSelection.onclick = event => {
+    const selection = selectedWorkspaceContext();
+    if (selection && addContext(selection) && event.currentTarget === quickAttach) question.focus({ preventScroll: true });
+  };
   const reviewMenu = find('[data-review-menu]');
   function updateReviewMenu() {
     const entries = {
@@ -381,17 +391,15 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     attachedIds = [...new Set([...attachedIds, ...ids.filter(id => knownIds.has(id))])].slice(0, 9);
     refreshContext();
   }
-  find('[data-attach-selection]').onclick = () => {
+  function workspaceContext() {
     const { project, selection, selectedKind } = getContext();
-    if (selectedKind === 'source') {
-      for (const id of selection) if (!attachedSourceIds.includes(id)) attachSource(id);
-      return;
-    }
-    const ids = selectedKind === 'evidence' ? selection
-      : ['card', 'board-items'].includes(selectedKind) ? project.cards.filter(card => selection.includes(card.id)).map(card => card.evidenceId) : [];
-    if (!ids.length) { error('Select an evidence card first, or drag one from the Evidence tray.'); return; }
-    attachEvidence(ids);
-  };
+    if (selectedKind === 'source') return { sourceIds: selection };
+    if (selectedKind === 'evidence') return { evidenceIds: selection };
+    if (['card', 'board-items'].includes(selectedKind)) return {
+      evidenceIds: project.cards.filter(card => selection.includes(card.id)).map(card => card.evidenceId)
+    };
+    return null;
+  }
   panel.addEventListener('dragover', event => {
     if ([...event.dataTransfer.types].some(type => [evidenceDrag, 'text/plain', 'text/uri-list'].includes(type))) event.preventDefault();
   });
@@ -566,21 +574,17 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const attachedCount = renderAttachments();
     if (contextPicker.matches(':popover-open')) renderContextPicker();
     updateReviewMenu();
-    const { project, selection, selectedKind } = getContext();
-    const selectedIds = selectedKind === 'evidence' ? selection
-      : ['card', 'board-items'].includes(selectedKind) ? project.cards.filter(card => selection.includes(card.id)).map(card => card.evidenceId) : [];
-    const attachable = project.evidence.filter(item => selectedIds.includes(item.id) && !attachedIds.includes(item.id));
-    const sourceSelection = selectedKind === 'source' ? project.sources.filter(source =>
-      selection.includes(source.id) && !attachedSourceIds.includes(source.id) && watsonSourceContext(source)) : [];
-    const quickAttach = find('[data-quick-attach]');
-    const canQuickAttach = sourceSelection.length ? attachedSourceIds.length < 9 : attachable.length && attachedIds.length < 9;
+    const { project } = getContext();
+    const workspace = selectedWorkspaceContext();
+    const canQuickAttach = Boolean(workspace && (
+      attachedIds.length < 9 && project.evidence.some(item => workspace.evidenceIds?.includes(item.id) && !attachedIds.includes(item.id)) ||
+      attachedSourceIds.length < 9 && project.sources.some(source => workspace.sourceIds?.includes(source.id) &&
+        !attachedSourceIds.includes(source.id) && watsonSourceContext(source)) ||
+      contextRecords.length < 9 && workspace.records?.some(record => record.text?.trim() &&
+        (!record.id || !contextRecords.some(context => context.draftId === record.id)))
+    ));
     quickAttach.hidden = !canQuickAttach;
-    const selectionLabel = sourceSelection.length ? 'Attach selected sources' : 'Attach selected cards';
-    const selectedItem = sourceSelection.length === 1 ? sourceSelection[0] : attachable.length === 1 ? attachable[0] : null;
-    quickAttach.textContent = selectedItem ? 'Attach “' + selectedItem.title + '”' : selectionLabel;
-    const attachSelection = find('[data-attach-selection]');
-    attachSelection.disabled = !canQuickAttach;
-    attachSelection.textContent = sourceSelection.length ? 'Attach selected sources' : 'Attach selected evidence';
+    quickAttach.disabled = attachSelection.disabled = !canQuickAttach || Boolean(active || linkUI.busy());
     const hasPasted = Boolean(find('[name=gumshoe-urls]').value.trim() || find('[name=gumshoe-notes]').value.trim());
     const scope = find('[name=gumshoe-scope]').value;
     const scopeLabel = scope === 'selected' ? '' : find('[name=gumshoe-scope]').selectedOptions[0]?.textContent;
@@ -1599,7 +1603,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const signature = contextSignature(selected, urls);
     if (!sources.length && !urls.length) { error(mode === 'claims' ? 'Choose case evidence with readable text or a source link before drafting claims.' : 'Select evidence, paste text, or add a link.'); return; }
     const inputSnapshot = boardDraft ? snapshotInvestigationInputs(context.project, sources, urls) : null;
-    const brief = question.value.trim() || (mode === 'claims' ? 'What claims or alternative hypotheses does this case evidence support?' : boardDraft
+    const submittedQuestion = question.value;
+    const brief = submittedQuestion.trim() || (mode === 'claims' ? 'What claims or alternative hypotheses does this case evidence support?' : boardDraft
       ? 'Build a board from this material. Create distinct cited cards for key people, events, evidence, and open questions, then connect the cards where the sources establish a specific relationship.' : '');
     const previous = history.at(-1);
     const includePrevious = mode === 'chat' && Boolean(previous) && (previousContext === signature || find('[name=gumshoe-include-previous]').checked);
@@ -1633,7 +1638,8 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     const tiles = find('[data-tiles]');
     tiles.replaceChildren();
     find('[data-cancel]').hidden = false;
-    linkUI.refresh();
+    if (panel.hidden) linkUI.refresh();
+    else refreshContext();
     const transcript = find('.gumshoe-transcript');
     transcript.scrollTop = transcript.scrollHeight;
     runButtons.forEach(button => button.disabled = true);
@@ -1682,7 +1688,12 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
         renderDraftJob();
       }
       if (draftRun) draftStatus = 'Draft ready to review' + misses;
-      if (currentTab === operation.tab) question.value = '';
+      if (currentTab === operation.tab) {
+        if (question.value === submittedQuestion) question.value = '';
+      } else {
+        const savedQuestion = composers.get(operation.tab)?.fields[questionField];
+        if (savedQuestion?.[0] === submittedQuestion) savedQuestion[0] = '';
+      }
       if (mode === 'chat' && currentTab === 'chat') find('[data-conversation]').lastElementChild?.scrollIntoView({ block: 'start' });
       if (mode === 'chat' && !panel.hidden && currentTab === 'chat') autoplayLatest?.();
     } catch (failure) {
@@ -1873,7 +1884,26 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     updateChats(historyCase, [...getChats(), chat]);
     selectConversation(chat.id);
   }
+  function rememberChatDraft() {
+    if (!historyCaseKey) return;
+    const fields = currentTab === 'chat' ? readComposerFields() : composers.get('chat')?.fields;
+    if (!fields) return;
+    caseChatDrafts.delete(historyCaseKey);
+    const hasDraft = fields.some(([value, checked], index) => {
+      const field = composerFields[index];
+      if (field.type === 'checkbox') return checked !== field.defaultChecked;
+      if (field.name === 'gumshoe-scope') return value !== 'selected';
+      return Boolean(value.trim());
+    }) || attachedIds.length || attachedSourceIds.length || contextRecords.length || droppedUrls.length || usesFirecrawl();
+    if (hasDraft) {
+      caseChatDrafts.set(historyCaseKey, structuredClone({
+        chatId, fields, attachedIds, attachedSourceIds, contextRecords, contextLabels, droppedUrls, contextual,
+        linkCapture: linkCapture.value,
+      }));
+    } else if (chatId) caseChatDrafts.set(historyCaseKey, {chatId});
+  }
   function reset() {
+    rememberChatDraft();
     if (draftReady && result && resultContext?.mode === 'investigate' && resultContext.caseKey) {
       completedDrafts.delete(resultContext.caseKey);
       completedDrafts.set(resultContext.caseKey, {result, resultContext, draftStatus, draftNoticeSeen, draftJob});
@@ -1921,17 +1951,34 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     contextLabels.clear();
     droppedUrls = [];
     unavailableLinks.clear();
+    historyCase = nextCase.project.id;
+    historyCaseKey = nextCaseKey;
+    const savedDraft = caseChatDrafts.get(nextCaseKey);
+    caseChatDrafts.delete(nextCaseKey);
+    const savedChat = savedDraft?.chatId && getChats().find(chat => chat.id === savedDraft.chatId && !chat.archived);
+    const restoreDraft = savedDraft && (!savedDraft.chatId || savedChat);
+    const initial = restoreDraft ? savedChat : latestConversation();
+    chatId = initial?.id ?? null;
+    history = initial?.turns ?? [];
+    contextual = Boolean(initial);
+    visibleContext = null;
+    if (restoreDraft && savedDraft.fields) {
+      const evidenceIds = new Set(nextCase.project.evidence.map(item => item.id));
+      const sourceIds = new Set(nextCase.project.sources.filter(source => watsonSourceContext(source)).map(source => source.id));
+      composers.set('chat', {fields: savedDraft.fields});
+      attachedIds = savedDraft.attachedIds.filter(id => evidenceIds.has(id));
+      attachedSourceIds = savedDraft.attachedSourceIds.filter(id => sourceIds.has(id));
+      contextRecords = savedDraft.contextRecords.filter(record => !record.projectSourceId || sourceIds.has(record.projectSourceId));
+      contextLabels = savedDraft.contextLabels;
+      droppedUrls = savedDraft.droppedUrls;
+      contextual = savedDraft.contextual;
+      if ([...linkCapture.options].some(option => option.value === savedDraft.linkCapture)) linkCapture.value = savedDraft.linkCapture;
+    }
     switchTab('chat');
     find('[data-pending]').hidden = true;
     find('[data-log]').hidden = true;
     find('[data-cancel]').hidden = find('[data-progress]').hidden = find('[data-ready]').hidden = true;
     runButtons.forEach(button => button.disabled = false);
-    historyCase = nextCase.project.id;
-    const initial = latestConversation();
-    chatId = initial?.id ?? null;
-    history = initial?.turns ?? [];
-    contextual = Boolean(initial);
-    visibleContext = null;
     conversationHistory.reset();
     renderHistory();
     setStatus('');
@@ -1945,16 +1992,31 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
     voice.stop(); panel.hidden = true; toggle.setAttribute('aria-expanded', 'false'); previewConnections([]);
   }
   find('[data-close-gumshoe]').onclick = () => { hidePanel(); toggle.focus(); };
-  toggle.onclick = () => {
-    if (!enabled()) return;
-    panel.hidden = !panel.hidden;
-    toggle.setAttribute('aria-expanded', String(!panel.hidden));
-    if (panel.hidden) { hidePanel(); return; }
-    if (historyCase !== getContext().project.id) reset();
+  function revealPanel() {
+    const context = getContext();
+    if (historyCase !== context.project.id || historyCaseKey !== investigationCaseKey(context)) reset();
+    const wasHidden = panel.hidden;
+    panel.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
+    panel.dispatchEvent(new Event('research-panel-focus', { bubbles: true }));
+    if (!wasHidden) return;
     if (currentTab === 'briefings') library.render(true);
     refreshConnections().catch(failure => error(failure.message));
+  }
+  toggle.onclick = () => {
+    if (!enabled()) return;
+    if (!panel.hidden) { hidePanel(); return; }
+    revealPanel();
     if (currentTab === 'chat') question.focus(); else find('[role=tab][aria-selected=true]').focus();
   };
+  function focusChat() {
+    if (!enabled() || settingsDialog.open) return false;
+    revealPanel();
+    closeContextPopovers();
+    switchTab('chat');
+    question.focus({ preventScroll: true });
+    return true;
+  }
   question.addEventListener('input', () => updateContextEstimate());
   find('[name=gumshoe-include-previous]').addEventListener('change', refreshContext);
   form.onsubmit = event => { event.preventDefault(); run(event.submitter?.dataset.gumshoeMode || 'chat'); };
@@ -2056,8 +2118,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       (popup === contextPicker ? pickerTrigger : contextTrigger).focus();
       return;
     }
-    if (active || linkUI.busy()) cancelCurrentRun();
-    else { hidePanel(); toggle.focus(); }
+    hidePanel(); toggle.focus();
     event.stopPropagation();
   });
   function close() {
@@ -2067,16 +2128,16 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   }
   function openConnections(existing = false) {
     if (!enabled()) return;
-    if (panel.hidden) toggle.click();
+    revealPanel();
     switchTab('connections', true);
     find(existing ? '[data-link-mode=existing]' : '[data-link-mode=new]').click();
   }
   function pendingClaimReview() { return claimsResult?.response.claims.some(proposal => !proposal.acceptedId); }
   function openWorkflow(workflow) {
     if (!enabled()) return;
-    if (panel.hidden) toggle.click();
+    if (workflow === 'chat') return focusChat();
+    revealPanel();
     if (active) return;
-    if (workflow === 'chat') leaveArchivedConversation();
     if (workflow === 'review') {
       if (pendingClaimReview() && (lastReviewTab === 'claims' || !draftReady || !result)) switchTab('claims', true);
       else if (draftReady && result) {
@@ -2104,11 +2165,6 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       }
       refreshConnections().then(() => run('investigate')).catch(failure => error(failure.message));
     } else if (workflow === 'claims') openClaimsBrief();
-    else {
-      switchTab('chat');
-      refreshContext();
-      question.focus();
-    }
   }
   function addContext({ evidenceIds = [], sourceIds = [], records = [], labels = [] } = {}) {
     if (!enabled() || active || linkUI.busy()) return 0;
@@ -2137,7 +2193,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
   }
   function askContext({evidenceIds=[],sourceIds=[],records=[],labels=[]}) {
     if (!enabled() || active || linkUI.busy()) return false;
-    if (panel.hidden) toggle.click();
+    revealPanel();
     leaveArchivedConversation();
     switchTab('chat');
     contextual=true;
@@ -2236,7 +2292,7 @@ export function setupGumshoe({ desktop, getContext, apply, openEvidence, openPro
       if (trigger?.isConnected && panel.contains(trigger)) trigger.focus();
     };
   }
-  return { reset, close, refreshContext, openConnections, openWorkflow, addContext, askContext, askCapture, openSettings, openResearchSettings, enabled, setEnabled, suspendForResearch,
+  return { reset, close, refreshContext, openConnections, openWorkflow, focusChat, addContext, askContext, askCapture, openSettings, openResearchSettings, enabled, setEnabled, suspendForResearch,
     listExtractionModels, extractSource, cancelSourceExtraction,
     hasReview: () => Boolean(draftReady && result || pendingClaimReview()), busy: () => Boolean(active || extraction || briefingRequest),
     hasEvidence: () => {

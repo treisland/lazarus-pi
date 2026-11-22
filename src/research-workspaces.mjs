@@ -10,7 +10,7 @@ import {assignTags,createTag,tagKey} from './tags.mjs';
 import {isEntity,entityCategory,newClaim,addClaim,updateClaim,placeClaim,promoteConnector,claimNeighborhood,reportingLevels} from './relationship-claims.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const reviewStates=['Unreviewed','Reported','Documented','Interpretation','Open question'];
-export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,showEvidenceOnBoard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,filterControls,getFilterEntries,clearFilters,getEvidenceTotal,openBulkClaim,assignCategory,manageCategories,addToWatson}){
+export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,showEvidenceOnBoard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,filterControls,getFilterEntries,clearFilters,getEvidenceTotal,openBulkClaim,assignCategory,manageCategories,addToWatson,onContextSelectionChange}){
  let archiveFilter='active',lastFocus='',center='',mode='direct',depth=1,relationshipQuery='',certainty='';
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=e=>{e.stopPropagation();Promise.resolve().then(fn).catch(e=>toast(e.message,true));};return b;};
  const entities=()=>getProject().evidence.filter(isEntity),name=id=>getProject().evidence.find(e=>e.id===id)?.title||'Unknown record';
@@ -158,7 +158,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
    const all=keyed(el('input'),'check-all');
    all.type='checkbox';all.checked=checked.size===visible.length;all.indeterminate=!!checked.size&&!all.checked;
    all.setAttribute('aria-label','Select all visible evidence');
-   all.onchange=()=>{checked.clear();if(all.checked)for(const id of visibleIds)checked.add(id);rebuild();};
+   all.onchange=()=>{checked.clear();if(all.checked)for(const id of visibleIds)checked.add(id);rebuild();onContextSelectionChange?.();};
    bulk.append(all,el('span',checked.size?checked.size+' selected':'Select all'));
   }
   if(checked.size){
@@ -198,7 +198,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
      for(const id of target)setEvidenceArchived(p,id,archived);
     },archived?'Archived evidence':'Restored evidence')),'bulk-archive-'+archived));
    }
-   bulk.append(button('Clear selection',()=>{checked.clear();rebuild();host.querySelector('[data-evidence-focus="check-all"]')?.focus();}));
+   bulk.append(button('Clear selection',()=>{checked.clear();rebuild();onContextSelectionChange?.();host.querySelector('[data-evidence-focus="check-all"]')?.focus();}));
   }
   actions.append(bulk);
   const table=el('div',undefined,'evidence-record-table evidence-'+layout);
@@ -230,7 +230,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
    checkbox.type='checkbox';checkbox.checked=checked.has(id);
    checkbox.setAttribute('aria-label','Select '+record.title);
    checkbox.disabled=!visibleIds.has(id);
-   checkbox.onchange=()=>{if(checkbox.checked)checked.add(id);else checked.delete(id);rebuild();};
+   checkbox.onchange=()=>{if(checkbox.checked)checked.add(id);else checked.delete(id);rebuild();onContextSelectionChange?.();};
    const choose=keyed(button('',()=>select(id,'evidence')),'record-'+id);
    choose.className='evidence-record-button';
    choose.dataset.selectEvidence=id;
@@ -576,5 +576,5 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
  const used=el('section');used.append(el('h3','Shown on boards'));for(const edge of p.connections.filter(e=>connectionClaimIds(e).includes(id)))used.append(button(p.boards.find(b=>b.id===edge.boardId)?.title||'Board',()=>showCard(claimSource(edge))));used.append(button('Show / add on board…',async()=>{if(!saveChanges())return;const r=await form('Place shared relationship',[{name:'boardId',label:'Board',type:'select',value:getBoard(),options:p.boards.map(b=>({value:b.id,label:b.title}))}],'Place claim');if(r){let edge;mutate(()=>edge=placeClaim(getProject(),id,r.boardId));showCard(claimSource(edge));}}));host.append(used,button('Delete shared claim…',()=>deleteClaim(id)));
  }
  function decorateConnector(host,c){if(!c.claimId&&!isBranched(c))host.append(button('Promote to shared relationship claim',()=>promote(c.id)));}
- return {showArchived(){syncEvidenceProject(getProject().id);archiveFilter='all';quick='all';},evidence,renderRelationships,renderEvidenceInspector,renderClaimInspector,decorateConnector,openClaim,createClaim};
+ return {checkedEvidence:()=>[...checked],showArchived(){syncEvidenceProject(getProject().id);archiveFilter='all';quick='all';},evidence,renderRelationships,renderEvidenceInspector,renderClaimInspector,decorateConnector,openClaim,createClaim};
 }

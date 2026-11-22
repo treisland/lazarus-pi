@@ -175,14 +175,34 @@ try {
   await deleteDialog.getByRole('button', { name: 'Delete chat', exact: true }).click();
   assert.equal(await chatTitle(history, secondQuestion).count(), 0);
 
+  await chatTitle(history, renamed).click();
+  const unsent = 'An unsent Harbor question';
+  await draftQuestion.fill(unsent);
+  await panel.locator('[data-open-context-picker]').click();
+  await panel.getByRole('checkbox', { name: /Harbor closing notice/ }).check();
+  await panel.getByRole('button', { name: 'Add selected', exact: true }).click();
+  await page.keyboard.press('Control+Shift+w');
+  await page.waitForFunction(() => document.activeElement?.matches('[name=gumshoe-question]'));
+  assert.equal(await draftQuestion.inputValue(), unsent);
+  assert.match(await panel.locator('[data-attachment-summary]').textContent(), /1 attached/);
+  assert.equal(await app.evaluate(() => globalThis.chatRequests.length), 2);
+
   await openCase(secondPath, second.title);
   await openWatson();
+  assert.equal(await draftQuestion.inputValue(), '');
+  assert.match(await panel.locator('[data-attachment-summary]').textContent(), /0 attached/);
   history = await openHistory();
   assert.equal(await chatTitle(history, renamed).count(), 0);
   assert.equal(await panel.getByText(savedAnswer, { exact: true }).count(), 0);
   await ask('What was recorded for the other case?', 'The witness made a separate note.');
   history = await openHistory();
   await chatTitle(history, 'What was recorded for the other case?').waitFor();
+  await openCase(firstPath, first.title);
+  await page.keyboard.press('Control+Shift+w');
+  await draftQuestion.waitFor();
+  assert.equal(await draftQuestion.inputValue(), unsent);
+  assert.match(await panel.locator('[data-attachment-summary]').textContent(), /1 attached/);
+  assert.equal(await app.evaluate(() => globalThis.chatRequests.length), 3);
   await app.close();
   app = null;
 
@@ -226,13 +246,31 @@ try {
     ipcMain.removeHandler('gumshoe:run');
     ipcMain.handle('gumshoe:run', (event, request) => new Promise(resolve => {
       event.sender.send('gumshoe:progress', { stage: 'answer', text: interruptedText });
-      globalThis.releaseLateChat = () => {
-        event.sender.send('gumshoe:progress', { stage: 'answer', text: lateReply });
-        resolve({ summary: lateReply, citations: [], sources: [], failures: [], followups: [], drafts: [],
+      globalThis.releaseLateChat = (reply = lateReply) => {
+        event.sender.send('gumshoe:progress', { stage: 'answer', text: reply });
+        resolve({ summary: reply, citations: [], sources: [], failures: [], followups: [], drafts: [],
           provider: request.provider, privateContext: true });
       };
     }));
   }, { interruptedText, lateReply });
+  const runningDraft = 'This unsent follow-up should survive the reply.';
+  const backgroundReply = 'Watson finished while the note was focused.';
+  const newQuestion = panel.getByLabel('Research question');
+  await newQuestion.fill('What should be checked next?');
+  await panel.getByRole('button', { name: 'Ask Watson', exact: true }).click();
+  await panel.locator('[data-stream-answer]').getByText(interruptedText, { exact: true }).waitFor();
+  await page.keyboard.press('Control+Shift+w');
+  await page.waitForFunction(() => document.activeElement?.matches('[name=gumshoe-question]'));
+  await newQuestion.fill(runningDraft);
+  await page.keyboard.press('Control+Shift+n');
+  await page.waitForFunction(() => document.activeElement?.matches('#note-dock #notebook'));
+  await app.evaluate((_, text) => globalThis.releaseLateChat(text), backgroundReply);
+  await page.waitForFunction(text => document.querySelector('[data-conversation]').textContent.includes(text), backgroundReply);
+  assert.equal(await page.evaluate(() => document.activeElement?.matches('#note-dock #notebook')), true);
+  assert.equal(await app.evaluate(() => globalThis.chatCancellations), 0);
+  await page.keyboard.press('Control+Shift+w');
+  assert.equal(await newQuestion.inputValue(), runningDraft);
+
   await panel.getByLabel('Research question').fill(pendingQuestion);
   await panel.getByRole('button', { name: 'Ask Watson', exact: true }).click();
   await panel.locator('[data-stream-answer]').getByText(interruptedText, { exact: true }).waitFor();

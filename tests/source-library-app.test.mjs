@@ -23,6 +23,13 @@ try{
  await page.locator('#source-search').click();
  assert.equal(await secondMenu.getAttribute('open'),null);
  console.log('PASS source menus are exclusive with each other and Project, and dismiss on Escape or outside click');
+ await tile(sources[3].id).click();
+ await page.keyboard.press('Control+Shift+n');
+ const quickNote=page.locator('#note-dock');
+ await quickNote.getByRole('button',{name:/Permit application/}).first().waitFor();
+ assert(await page.locator('#sources-panel').isVisible());
+ await page.keyboard.press('Escape');
+ assert(await quickNote.isHidden());
  const deleteFromMenu=async id=>{
   const menu=tile(id).locator('.source-tile-menu');
   await menu.locator('summary').click();

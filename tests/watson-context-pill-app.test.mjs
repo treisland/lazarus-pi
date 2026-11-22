@@ -61,6 +61,13 @@ try {
  assert.equal(await scope.inputValue(),'selected');
  await page.keyboard.press('Escape');
  await watson.locator('[data-context-popover]').waitFor({state:'hidden'});
+ await watson.locator('[data-quick-attach]').getByText('Add selection to context',{exact:true}).click();
+ await waitForSummary(/1 attached/);
+ assert.equal(await question.inputValue(),'Keep this draft unchanged.');
+ await toggleContext();
+ await attachmentList.getByRole('button',{name:'Remove Subject on the board',exact:true}).click();
+ await page.keyboard.press('Escape');
+ await waitForSummary(/0 attached/);
  await openPanel('sources');
  for (const source of project.sources) {
   const tile = page.locator('[data-inspect-source="'+source.id+'"]');

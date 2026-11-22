@@ -29,7 +29,7 @@
     "test:audio": "node --test tests/audio.test.mjs && node tests/audio-ui.test.mjs",
     "test:audio-regressions": "node tests/audio-regressions.test.mjs",
     "test:navigation": "node --test tests/evidence-navigation.test.mjs && node tests/navigation-hardening-app.test.mjs",
-    "test:notes-workspace": "node --test tests/notes-workspace.test.mjs && node tests/notes-workspace-app.test.mjs",
+    "test:notes-workspace": "node --test tests/notes-workspace.test.mjs && node tests/notes-workspace-app.test.mjs && node tests/research-panels-app.test.mjs",
     "test:dossier": "node tests/dossier-app.test.mjs",
     "test:source-library": "node --test tests/source-assessment-security.test.mjs && node tests/source-library-app.test.mjs && node tests/person-statements-app.test.mjs",
     "test:board-actions": "node --test tests/board-actions.test.mjs && node tests/board-actions-app.test.mjs",

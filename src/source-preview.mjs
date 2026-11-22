@@ -1,5 +1,7 @@
 import {mountAudioResearch} from './audio-research.mjs';
 import {savedJobCaptureText} from './research-capture-text.mjs';
+const noteContexts=new WeakMap();
+export const sourcePreviewNoteContext=container=>noteContexts.get(container)?.();
 function element(tag,text,className){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;}
 function showPassage(node, text, quote) {
   const start = quote ? text.indexOf(quote) : -1;
@@ -31,7 +33,14 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
   if(options.onMediaViewer)button('Open media viewer',options.onMediaViewer);
   let currentPage=1,transcript='';
   if(options.onCreateEvent)button('Create event from citation',()=>{const player=body.querySelector('audio,video'),start=player&&Number.isFinite(player.currentTime)?player.currentTime:initialRange?.start;return options.onCreateEvent({sourceId:source.id,locator:options.citationLocator&&(!body.querySelector('canvas')||currentPage===initialPage)?options.citationLocator:source.kind==='document'&&body.querySelector('canvas')?'Page '+currentPage:start!==undefined?'Time '+start.toFixed(2)+' seconds':selectedText()?'Selected passage':'Original source',...(source.kind==='document'?{page:currentPage}:{}),...(start!==undefined?{start,end:Math.max(start,initialRange?.end||start)}:{})});});
-  if(options.onTakeNote)button('Take note',()=>{const player=body.querySelector('audio,video');options.onTakeNote({sourceId:source.id,...(source.kind==='document'?{page:currentPage}:{}),...(player&&Number.isFinite(player.currentTime)?{start:player.currentTime}:initialRange?{start:initialRange.start,end:initialRange.end}:{})});});
+  const noteContext=()=>{
+    if(disposed)return null;
+    const player=body.querySelector('audio,video');
+    return {sourceId:source.id,...(source.kind==='document'?{page:currentPage}:{}),
+      ...(player&&Number.isFinite(player.currentTime)?{start:player.currentTime}:initialRange?{start:initialRange.start,end:initialRange.end}:{})};
+  };
+  noteContexts.set(container,noteContext);
+  if(options.onTakeNote)button('Take note',()=>options.onTakeNote(noteContext()));
   const selectedText=()=>{const selection=window.getSelection();return selection&&body.contains(selection.anchorNode)&&body.contains(selection.focusNode)?selection.toString().trim():'';};
   const excerpt=(action=onExcerpt)=>{if(disposed)return;const text=selectedText();if(!text){status.textContent='Select a passage in this preview first.';return;}if(text.length>20000){status.textContent='Select an excerpt under 20,000 characters.';return;}return action({text,sourceId:source.id,locator:body.querySelector('canvas')?'Page '+currentPage:'Selected passage',...(body.querySelector('canvas')?{page:currentPage}:{})});};
   if(options.onAddToWatson){

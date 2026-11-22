@@ -26,6 +26,8 @@ const workflows = [
     summary: 'Capture observations and questions while you work through the material.',
     steps: [
       'Open Notebook and start a note for observations, questions, or follow-up tasks.',
+      'Press Ctrl+Shift+N in an open investigation to open Quick note or return to your draft. When you start a note with one card, evidence record, or source selected, its link appears above the editor.',
+      'Use the × on a link to remove it from the note. Choose Save note to add the draft to Notebook.',
       'Search or filter the note library while the current note stays open in the editor.',
       'Keep the working note private and create an evidence excerpt for a passage you want on the board.',
       'Use Timeline to review evidence that has an event date.',
@@ -37,6 +39,8 @@ const workflows = [
     steps: [
       'Open Settings, then Watson. Save and test a model connection.',
       'Open Watson from a card or a saved source. Check the destination model and attachments before sending.',
+      'Press Ctrl+Shift+W to focus Watson’s question box. Press ? while the Board canvas or a card has keyboard focus to do the same.',
+      'Press Ctrl+Shift+P and choose Ask Watson about selection to add the selection to Context. Review the attachments and press Shift+Enter to send when ready.',
       'Open citations and review any proposed cards or claims before applying them.',
     ],
   },
@@ -175,6 +179,12 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
     element('p', 'Wider scopes exclude private material by default. Review any private material you deliberately include, along with the included and omitted counts, before sending.'),
   );
 
+  const shortcuts = section('Keep writing while Watson answers', 'Press Ctrl+Shift+N for Quick note and Ctrl+Shift+W for Watson. Each shortcut returns you to its editor and keeps both drafts in the current investigation.');
+  shortcuts.append(
+    element('p', 'In a compact window, use the Quick note and Watson buttons to switch between open panels. Press Escape to dismiss a popover first. With both panels open, Escape from an editor returns keyboard focus to the workspace.'),
+    element('p', 'In Quick note, choose Add note to Watson context for the whole note, or highlight a passage and choose Add selection to Watson context. Review what you added in the Context pill.'),
+  );
+
   const conversations = section('Revisit a chat', 'Open the Chat History tab to search the current case’s active or archived chats. Hover over an icon or focus it with the keyboard to see its label. Choose New chat to start a separate conversation.');
   conversations.append(
     element('p', 'Open a saved chat to read its earlier answers and citations. Check the current context before sending your next question.'),
@@ -199,7 +209,7 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
     element('p', 'In Watson settings, open Soundtrack for the built-in track, a local MP3 up to 25 MB, or silence. Master, Narration, and Music volume apply on this device. Use Music in a briefing to turn the track on.'),
     element('p', 'Use Download to save a separate HTML file. Play the whole briefing with the same voice to enable narration MP3 and WebVTT captions. To include an imported MP3 in the HTML, select Include global soundtrack in HTML and confirm.'),
   );
-  watsonGuide.append(setup, firstQuestion, context, conversations, briefings, nextSteps);
+  watsonGuide.append(setup, firstQuestion, context, shortcuts, conversations, briefings, nextSteps);
   const showWatsonGuide = () => { if (!watsonGuide.open) watsonGuide.showModal(); };
 
   const useCases = dialog('application-use-cases', 'Use cases');
