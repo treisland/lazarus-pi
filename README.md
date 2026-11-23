@@ -2,13 +2,15 @@
 
 ![Lazarus PI magnifying glass and wordmark](docs/lazarus-pi-logo.png)
 
-Lazarus PI is a local-first Windows app for visual investigations and storytelling. Build evidence boards, trace claims back to sources, and turn your research into a story you can present or export offline.
+Lazarus PI is a local-first app for visual investigations and storytelling, available as a Windows desktop app or a self-hosted browser companion. Build evidence boards, trace claims back to sources, and turn your research into a story you can present or export offline.
 
-**1.0.0-alpha.20 · Windows x64 and browser**
+**1.0.0-alpha.21 · Windows x64 and browser**
 
 ![Lazarus PI Family board showing one branching connection from Mom and Dad to Son and Daughter, labeled Parent of and Child of](docs/screenshots/branching-family.png)
 
 ## Get started
+
+**In a browser.** Use your team's deployment or run the companion with Docker Compose on Linux or WSL2. The editor runs in the browser without a client install. Watson, live web search, and public-site crawling require the browser service to be enabled. [Docker deployment guide](docs/web-docker-deployment.md)
 
 **From source.** Install Node.js 22.13 or newer, then run these commands in PowerShell. Cloning the private repository and installing dependencies require internet access. The sample and ordinary research workflows run offline.
 
@@ -26,7 +28,9 @@ Open **Settings** from Case Desk or the editor’s **Case** menu to manage start
 
 ![Case Desk start screen with New investigation, Open project, and Explore sample case choices](docs/screenshots/case-desk.png)
 
-## New in this alpha
+## What's new
+
+**New in alpha.21.** Toggle card-type accents for a board, or apply the theme to every card and undo it in one step. Start open-source research from a case item, preview the exact request, and run, save, or schedule it for review. Both features are available on desktop and web. [Card colors](docs/workspace-appearance.md#board-card-colors) · [Open-source research](docs/gumshoe-jobs.md#follow-a-lead-from-a-case-item)
 
 **Gumshoe is now Watson.** Use **Ask Watson** from a saved web source, evidence card, card selection, claim, or Notebook passage. Review the removable attachments and destination model before sending a question. The redesigned Chat panel keeps long source titles within the composer and puts **Speak replies** beside **Ask Watson**. [Watson guide](docs/gumshoe-milestones.md)
 
@@ -36,17 +40,53 @@ Open **Settings** from Case Desk or the editor’s **Case** menu to manage start
 
 **Tidy and navigate boards.** Choose a spacing preset and preview connection routing or small card moves with **Optimize connections**. Use **Ctrl+A** to select visible board cards and the mouse wheel to zoom toward the pointer. [Board controls](docs/direct-board-actions.md#board-spacing-and-connection-optimization)
 
-## What you can do
+## Feature list
 
-- **Find commands from any workspace.** Use the Case, Edit, View, Board, Research, Story, and Help menus, or press **Ctrl+Shift+P** to search the command palette. If a command is unavailable, its menu entry explains what it needs.
+This inventory follows `main`. The browser companion shares the editor and stores cases in the current browser profile and site origin. Watson and live Research use the optional browser service. Desktop uses local case folders. [Browser deployment](docs/web-deployment.md) · [Docker and provider setup](docs/web-docker-deployment.md)
 
-- **Work with Watson.** Ask questions about saved sources, generate cited evidence boards, review connections, and save open hypotheses. [Watson guide](docs/gumshoe-milestones.md) · [Jobs guide](docs/gumshoe-jobs.md)
-- **Find and monitor sources.** Open Research to search Brave or Firecrawl, schedule capture jobs while a case is open, and review changed sources one at a time. [Research workspace](docs/research-workspace.md)
+### Case Desk and workspace
 
-- **Build evidence boards.** Reuse evidence across boards and organize it with tags, bookmarks, folders, sections, and timelines. Use branching connections, manual routing, and labels at either end.
-- **Track shared claims.** Connect people and entities, record certainty for each claim, attach citations, and use one board connection to display multiple claims. Choose whether deleting a board display affects the shared claims.
-- **Work with sources.** Preview PDFs, text, images, audio, and video. Capture cited excerpts and timestamped notes. Record private voice notes or configure public-source watches that run while the app and project are open.
-- **Present a story.** Save independent layouts, reveal evidence in order, and preview the audience view. Approve media for presentation or export a standalone HTML story. Keep complete research backups in a separate project bundle.
+- Create, reopen, or resume investigations. Browse recent cases, search and filter, pin cases, group them into collections, and choose covers. Explore the guided tour or editable Harbor sample. [Case Desk](docs/case-desk-start-screen.md)
+- Work in recoverable drafts, save a separate copy, restore a previous save, and import or export research bundles with attachments. Transfer portable bundles between desktop and browser. [Case management](docs/case-desk-clarity.md) · [Schema and migration policy](docs/schema-policy.md)
+- Navigate through menus, the command palette, global search, bookmarks, and evidence backlinks. Use quick notes, Focus mode, interface zoom, reduced motion, and workspace layouts. Find platform-specific bindings under **Help → Keyboard shortcuts**. [Workspace layout](docs/workspace-layout.md) · [Evidence navigation](docs/evidence-navigation.md) · [Browser shortcuts](docs/web-deployment.md#keyboard-shortcuts-in-the-browser)
+- Choose light, dark, or system appearance with themes, accent colors, card treatments, canvas patterns, and adjustable intensity. [Workspace appearance](docs/workspace-appearance.md)
+
+### Evidence boards and connections
+
+- Create typed evidence cards or bring content in by paste, drag and drop, or import. Reuse the same evidence on multiple boards and give each placement its own position, size, and appearance. Duplicate boards and move or group cards with multi-selection. [Board intake](docs/board-intake.md) · [Board actions](docs/direct-board-actions.md)
+- Organize boards into folders and sections. Use the evidence tray, tags, filters, stacking, bookmarks, layout presets, spacing, zoom to fit, and undo or redo. [Workspace filters](docs/workspace-filters.md) · [Board actions](docs/direct-board-actions.md)
+- Customize card typography, visible fields, status styles, and board defaults. Toggle color accents by type, override an individual accent, or apply the theme to all cards. [Card typography](docs/card-typography.md) · [Board card colors](docs/workspace-appearance.md#board-card-colors)
+- Connect evidence with directional or branching links, endpoint labels, junctions, free endpoints, and pins on image details. Edit routes and styles, optimize routing, and create or edit relationships in bulk. [Connectors](docs/connectors.md) · [Connection editing](docs/connection-editing.md) · [Connection workbench](docs/connection-workbench.md)
+
+### Evidence, people, claims, and timelines
+
+- Browse evidence in Grid or List and open dossiers for details, attachments, citations, and backlinks. Use tags, custom fields, review status, privacy, and archive or restore. [Evidence dossier](docs/evidence-dossier.md) · [Evidence classification](docs/classifying-evidence.md)
+- Build profiles for people and other entities with portraits, linked evidence, sourced statements, and relationship views. Explore hierarchies and networks from the same case records. [People workspaces](docs/people-workspaces.md) · [Image and entity cards](docs/image-entity-cards.md)
+- Record dated and undated events, link related records, and review chronology. Track shared claims, certainty, and supporting or contradicting evidence. Review open hypotheses and maintain claim identity across board appearances. [Timeline and relationship workspaces](docs/timeline-and-relationship-workspaces.md) · [Hypothesis review](docs/hypothesis-review.md)
+
+### Sources, media, and Notebook
+
+- Import or link sources in Source Library, inspect metadata and assessments, find backlinks, and relink missing originals where supported. Preview PDFs, text, images, audio, and video. Use page, excerpt, or timestamp citations. [Source Library](docs/source-library.md) · [Media viewer](docs/media-viewer.md)
+- Capture public pages individually or in batches, cancel captures, and review saved versions. Use YouTube link previews and supported transcript jobs. Fit, crop, or reposition media on cards and manage attachments. [Source capture](docs/source-library.md#capture-web-pages) · [Research Jobs](docs/gumshoe-jobs.md) · [Media fit](docs/media-fit.md)
+- Write searchable Notebook notes with formatting, checklists, links, and evidence or source anchors. Pin and archive notes, turn a note into evidence, and navigate back to cited excerpts. [Notebook](docs/notebook-and-voice-notes.md)
+- Record private voice notes with microphone permission, or import audio and TXT, SRT, or VTT transcripts. Use waveforms, markers, and timestamped excerpts on supported media. [Audio and person evidence](docs/audio-and-person-evidence.md) · [Notebook and voice notes](docs/notebook-and-voice-notes.md)
+
+### Research Search, Jobs, and Review
+
+- Search Brave Web or News and Firecrawl Web with provider-supported date windows and domain filters. Reopen recent searches, open originals, capture pages, or save results to Sources and Jobs. [Research workspace](docs/research-workspace.md)
+- Start open-source research from a card, evidence item, source, public link, or selection. Refine and save the exact query, or approve a bounded crawl on one public site. Reopen the search from the originating item. [Follow a lead](docs/gumshoe-jobs.md#follow-a-lead-from-a-case-item)
+- Run capture-only or Watson-assisted Jobs for RSS or Atom feeds, public pages, search results, saved sources, supplied text, case evidence, or supported transcripts. Schedule recurring checks while the case is open, inspect run history and versions, and approve findings before saving or attaching evidence. Browser Jobs require **Allow in this tab** for recurring runs. [Research Jobs](docs/gumshoe-jobs.md) · [Public-source watches](docs/research-watches.md)
+
+### Watson
+
+- Configure Ollama, OpenAI, or Anthropic and choose a model. Ask from board selections, claims, sources, Notebook, or Research findings. Review attachments and destination before sending, cancel a response, and revisit cited exchanges in case Chat History. [Watson guide](docs/gumshoe-milestones.md) · [Browser Watson](docs/web-watson.md)
+- Extract cited people, places, events, or quotes from source material. Generate evidence boards, connection labels, or investigation drafts, then review and selectively apply proposed changes. [Watson extraction and drafts](docs/gumshoe-milestones.md#extract-cited-evidence-from-a-source)
+- Generate and reopen cited briefings with narration, captions, and an optional soundtrack. With ElevenLabs configured, speak replies, save generated audio to Notebook, or export MP3. Download supported briefing formats for offline use. [Briefings and speech](docs/gumshoe-milestones.md#generate-a-briefing)
+
+### Story and presentation
+
+- Arrange chapters and saved views with independent framing, layout, typography, and reveal order. Preview the audience view and present evidence with covers, presenter cards, approved media, and narration. [Presentation media](docs/presentation-media.md)
+- Export a standalone offline HTML story for an audience. Export a separate research bundle when the recipient needs the editable investigation and its attachments. [Presentation media](docs/presentation-media.md) · [Portable research bundles](docs/web-deployment.md#bundle-limits)
 
 ![Story workspace preview with revealed evidence from the fictional Harbor investigation](docs/screenshots/story.png)
 

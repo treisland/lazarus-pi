@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.21 — 2026-11-23
+
+- Toggle card colors by type on desktop and web. Preview the theme, preserve individual accents, or apply it to every card on the board with Undo.
+- Start open-source research from a card, evidence item, source, link, or selection. Preview the query or bounded crawl, save it, or approve a recurring job. Review findings with their URL, capture time, and originating request.
+- Find the full feature inventory in the README, with links to workflow guides and browser deployment requirements.
+
 ## 1.0.0-alpha.20 — 2026-11-22
 
 - Use browser-specific keyboard shortcuts from the board canvas or a focused card. Press N for Quick Note, / for investigation search, > for the command palette, or ? for Watson.

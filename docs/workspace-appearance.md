@@ -37,3 +37,8 @@ Live preview does not rewrite card colors, appearance overrides, source files, p
 Run `npm run test:workspace-appearance` for contrast/model and Electron workflow checks. `npm run check` includes these with the combined development gate. The existing portable executable has not been rebuilt; run `npm start` on `codex/roadmap-local-implementation` for user testing.
 
 The complete development gate passed: `test-results/milestone27-full-check.log` ends with `FULL_CHECK_EXIT=0`. Three model checks and four Electron workflow groups cover theme/contrast combinations, preference migration, neutral-card boundaries, live preview/cancellation, video retention, System/restart, viewer styling and compact layout. Expanded Reset/viewer checks passed as well.
+## Board card colors
+
+On desktop or in the browser, open **Board options** and switch on **Color by card type**. The board shows an accent for each card type and preserves individual colors. Switch it off to hide the type accents.
+
+Open **Board options → Card colors…** to preview the theme. **Apply theme** keeps individual settings. **Apply theme to all cards** replaces individual accent settings on the current board and adds type accents to cards with custom backgrounds. The dialog shows how many individual settings will be replaced. Use **Undo** to restore them.
