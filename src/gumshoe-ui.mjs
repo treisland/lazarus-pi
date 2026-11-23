@@ -1,4 +1,5 @@
 import {playDeskEvent} from './desk-audio.mjs';
+import {mountWatsonPanelMotion} from './watson-panel-motion.mjs';
 import { mountGumshoeConnections } from './gumshoe-link-ui.mjs';
 import { icon, labelWithIcon } from './icons.mjs';
 import { mountGumshoeVoice } from './gumshoe-voice-ui.mjs';
@@ -299,9 +300,15 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
       }
     });
   }
+  const transcript = find('.gumshoe-transcript');
+  const panelMotion = mountWatsonPanelMotion(panel, transcript);
   const widen = find('[data-widen]');
+  widen.addEventListener('pointerdown', event => {
+    if (event.button === 0 && form.contains(document.activeElement)) event.preventDefault();
+  });
   widen.onclick = () => {
-    const expanded = panel.classList.toggle('gumshoe-wide');
+    const expanded = !panel.classList.contains('gumshoe-wide');
+    panelMotion.setWide(expanded);
     widen.setAttribute('aria-pressed', String(expanded));
     widen.textContent = expanded ? 'Narrow' : 'Widen';
   };
@@ -1559,8 +1566,7 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
     }
     if (stage === 'answer' && active.mode === 'chat') {
       linkUI.refresh();
-    const transcript = find('.gumshoe-transcript');
-      const nearEnd = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 64;
+      const nearEnd = !panel.hidden && panelMotion.nearBottom();
       renderGumshoeAnswer(find('[data-stream-answer]'), text);
       find('[data-chat-wait]').hidden = true;
       if (nearEnd) transcript.scrollTop = transcript.scrollHeight;
@@ -1652,7 +1658,6 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
     find('[data-cancel]').hidden = false;
     if (panel.hidden) linkUI.refresh();
     else refreshContext();
-    const transcript = find('.gumshoe-transcript');
     transcript.scrollTop = transcript.scrollHeight;
     runButtons.forEach(button => button.disabled = true);
     const started = performance.now();
@@ -1661,6 +1666,7 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
       if (mode !== 'chat') playDeskEvent('watson.investigation.started');
       const response = await desktop.runGumshoe({ mode, style: voice.style(), provider: runProvider, question: concise ? prompt.slice(0, 5880) + '\n\nAnswer in at most 120 words. Include only the most relevant findings and citations.' : prompt, urls, sources, privateContext: selected.privateContext || Boolean(includePrevious && previous.result.privateContext !== false), firecrawl });
       if (active !== operation || operation.cancelled || getContext().project.id !== context.project.id) return;
+      const followReply = !panel.hidden && panelMotion.nearBottom();
       unavailableLinks = new Set(response.failures);
       recordRun(mode, response.provider, 'Ready', started, response.sources.length, response.drafts.length);
       if (mode === 'chat') {
@@ -1708,7 +1714,7 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
         if (savedQuestion?.[0] === submittedQuestion) savedQuestion[0] = '';
       }
       playDeskEvent(mode === 'chat' ? 'watson.chat.reply.completed' : 'watson.investigation.completed');
-      if (mode === 'chat' && currentTab === 'chat') find('[data-conversation]').lastElementChild?.scrollIntoView({ block: 'start' });
+      if (mode === 'chat' && currentTab === 'chat' && followReply) find('[data-conversation]').lastElementChild?.scrollIntoView({ block: 'start' });
       if (mode === 'chat' && !panel.hidden && currentTab === 'chat') autoplayLatest?.();
     } catch (failure) {
       if (active === operation && !operation.cancelled) {
@@ -1923,6 +1929,7 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
     } else if (chatId) caseChatDrafts.set(historyCaseKey, {chatId});
   }
   function reset() {
+    panelMotion.reset();
     rememberChatDraft();
     if (draftReady && result && resultContext?.mode === 'investigate' && resultContext.caseKey) {
       completedDrafts.delete(resultContext.caseKey);
@@ -2009,7 +2016,7 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
     soundtrack.stopPreview();
     cancelBriefingRequest();
     closeBriefing();
-    voice.stop(); panel.hidden = true; toggle.setAttribute('aria-expanded', 'false'); previewConnections([]);
+    voice.stop(); panelMotion.setOpen(false); toggle.setAttribute('aria-expanded', 'false'); previewConnections([]);
   }
   let chatReturnFocus;
   function dismissChat() {
@@ -2024,7 +2031,7 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
     const context = getContext();
     if (historyCase !== context.project.id || historyCaseKey !== investigationCaseKey(context)) reset();
     const wasHidden = panel.hidden;
-    panel.hidden = false;
+    panelMotion.setOpen(true);
     toggle.setAttribute('aria-expanded', 'true');
     panel.dispatchEvent(new Event('research-panel-focus', { bubbles: true }));
     if (!wasHidden) return;
@@ -2036,7 +2043,8 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
     if (!panel.hidden) { hidePanel(); playDeskEvent('workspace.panel.closed'); return; }
     revealPanel();
     playDeskEvent('workspace.panel.opened');
-    if (currentTab === 'chat') question.focus(); else find('[role=tab][aria-selected=true]').focus();
+    if (currentTab === 'chat') question.focus({preventScroll:true});
+    else find('[role=tab][aria-selected=true]').focus({preventScroll:true});
   };
   function focusChat({returnFocus} = {}) {
     if (!enabled() || settingsDialog.open) return false;

@@ -682,3 +682,10 @@
 }
 #gumshoe-panel .gumshoe-draft-notice span { min-width: 0; overflow-wrap: anywhere; }
 #gumshoe-panel .gumshoe-draft-notice button { flex: none; }
+
+
+/* The closing panel stays painted while its controls are inactive. */
+#gumshoe-panel[hidden][data-watson-motion="closing"] {
+ display:flex !important;
+ pointer-events:none;
+}

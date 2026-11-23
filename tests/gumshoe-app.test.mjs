@@ -15,6 +15,7 @@ const expect = locator => ({
   not: { toContainText: value => locator.filter({ hasText: value }).waitFor({ state: 'detached' }) },
 });
 let failConnection = false, noLinkChanges = false, interruptReply = false;
+let holdMotionStream = false, finishMotionStream;
 let ollamaModelRequests = 0;
 const chatPrompts = [];
 const quote = 'The update first became available on November 10, 2026.';
@@ -100,7 +101,9 @@ const server = createServer(async (request, response) => {
     response.setHeader('Content-Type', 'application/x-ndjson');
     await new Promise(resolve => setTimeout(resolve, 350));
     response.write(JSON.stringify({ message: { content: '{"summary":"The advisory' }, done: false }) + '\n');
-    await new Promise(resolve => setTimeout(resolve, 800));
+    if (holdMotionStream) {
+      await new Promise(resolve => { finishMotionStream = resolve; response.once('close', resolve); });
+    } else await new Promise(resolve => setTimeout(resolve, 800));
     if (interruptReply) { response.end(); return; }
     const markdown = value.summary + '\n\n## What changed\n- **Available:** Nov 10\n- Detected: Nov 12\n\n| Event | Date |\n| --- | --- |\n| Release | Nov 10 |\n\n<img src=x onerror="alert(1)">';
     const citations = [...value.citations, ...value.citations, { sourceId: 'S1', quote: 'November 10, 2026.' }];
@@ -287,12 +290,54 @@ try {
   const switcher = panel.getByRole('combobox', { name: 'Watson model' });
   assert.deepEqual(await switcher.locator('option').allTextContents(), ['Ollama · gumshoe-test', 'Anthropic · custom-model']);
   await switcher.selectOption('ollama');
+  holdMotionStream = true;
   await panel.locator('[name=gumshoe-question]').fill('When was the update available?');
   await panel.getByText(/Estimated input · ~/).waitFor();
   await panel.getByRole('button', { name: 'Ask Watson' }).click();
   await panel.locator('[data-chat-wait]').waitFor();
   assert.equal(await panel.locator('header h2').first().evaluate(node => getComputedStyle(node).animationName), 'gumshoe-workflow-pulse');
   await expect(panel.locator('[data-stream-answer]')).toHaveText('The advisory');
+  const composer = panel.locator('[name=gumshoe-question]');
+  await composer.focus();
+  await panel.getByRole('button',{name:'Widen',exact:true}).click();
+  assert.equal(await panel.getByRole('button',{name:'Narrow',exact:true}).getAttribute('aria-pressed'),'true');
+  assert.equal(await composer.evaluate(input=>document.activeElement===input),true);
+  const motion = await panel.evaluate(element=>{
+    const trigger=document.querySelector('#gumshoe-toggle');
+    trigger.click();
+    const closing=element.getAnimations().find(animation=>animation.effect.getKeyframes().some(frame=>frame.transform));
+    closing.pause();
+    closing.currentTime=75;
+    const midpoint=element.getBoundingClientRect().left;
+    const inactive=element.hidden&&element.inert;
+    const closeDuration=closing.effect.getTiming().duration;
+    trigger.click();
+    const reopening=element.getAnimations().find(animation=>animation.effect.getKeyframes().some(frame=>frame.transform));
+    reopening.pause();
+    reopening.currentTime=0;
+    const continued=element.getBoundingClientRect().left;
+    reopening.play();
+    return {inactive,closeDuration,openDuration:reopening.effect.getTiming().duration,midpoint,continued};
+  });
+  assert.equal(motion.inactive,true);
+  assert.equal(motion.closeDuration,190);
+  assert.equal(motion.openDuration,250);
+  assert(Math.abs(motion.midpoint-motion.continued)<1);
+  assert.equal(await composer.evaluate(input=>document.activeElement===input),true);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const instant = await panel.evaluate(element=>{
+    const trigger=document.querySelector('#gumshoe-toggle');
+    trigger.click();
+    const hidden=element.hidden&&getComputedStyle(element).display==='none';
+    trigger.click();
+    return {hidden,open:!element.hidden,motions:element.getAnimations().length};
+  });
+  assert.deepEqual(instant,{hidden:true,open:true,motions:0});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await expect(panel.locator('[data-stream-answer]')).toHaveText('The advisory');
+  holdMotionStream = false;
+  finishMotionStream();
+  console.log('PASS Watson widens and reverses panel motion without interrupting a streaming reply or composer focus');
   assert.equal(await panel.locator('[data-progress]').isHidden(), true);
   await panel.locator('[data-pending]').waitFor({ state: 'hidden' });
   await expect(panel.locator('[data-conversation]')).toContainText('The advisory gives an availability date.');
