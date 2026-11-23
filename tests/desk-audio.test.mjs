@@ -143,7 +143,7 @@ test('a loop blocked by the browser can retry after a playback gesture', async (
   };
   const audio = createDeskAudio({storage: {}, createAudio: () => track});
   audio.setChannel('ambience', {enabled: true});
-  await Promise.resolve();
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(track.paused, true);
   audio.syncLoops();
   assert.equal(attempts, 2);

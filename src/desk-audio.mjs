@@ -23,6 +23,7 @@ export function createDeskAudio({
 
   const loops = new Map();
   const active = new Map();
+  const loopStarts = new Map();
   let lastAttention = -Infinity;
 
   const pause = audio => audio.pause();
@@ -55,7 +56,10 @@ export function createDeskAudio({
         loops.set(id, audio);
       }
       audio.volume = gain;
-      if (audio.paused !== false) void begin(audio);
+      if (audio.paused !== false && !loopStarts.has(id)) {
+        const pending = begin(audio).finally(() => loopStarts.delete(id));
+        loopStarts.set(id, pending);
+      }
     }
   }
 
@@ -115,6 +119,14 @@ export function createDeskAudio({
   return {
     playEvent,
     syncLoops,
+    async startMusic() {
+      this.setChannel('music', {enabled: true});
+      if (settings.masterMuted) return 'muted';
+      if (!settings.channels.music.volume) return 'zero';
+      const pending = loopStarts.get('background-music');
+      if (pending && !await pending) return 'failed';
+      return loops.get('background-music')?.paused === false ? 'playing' : 'failed';
+    },
     getSettings: () => structuredClone(settings),
     setMasterMuted(muted) {
       settings.masterMuted = Boolean(muted);
