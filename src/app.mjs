@@ -3241,7 +3241,11 @@ function endDrag(event){
   return;
  }
  if(drag?.kind==='connection'||drag?.kind==='endpoint'){const gesture=drag,target=event?dropTarget(event):null;drag=null;clearConnectionGesture();if(!event||!gesture.moved||!target||gesture.target&&(target.id!==gesture.target.id||target.side!==gesture.target.side))return;if(gesture.kind==='connection'){if(target.id===gesture.from)return;const c=inheritConnection(project,newConnection(activeBoardId,gesture.from,target.id,{fromAnchor:gesture.side,toAnchor:target.side,...(target.detail?{toDetail:target.detail}:{})}));if(peopleUI.active()){overrideConnection(project,c,'arrow',true);c.certainty='unverified';}run(()=>finishEntityConnection(c));}else{const c=project.connections.find(c=>c.id===gesture.id),other=c[gesture.end==='from'?'to':'from'];if(target.id===other)return;mutate(()=>{c[gesture.end]=target.id;c[gesture.end+'Anchor']=target.side;delete c[gesture.end+'Point'];delete c[gesture.end+'Detail'];if(target.detail)c[gesture.end+'Detail']=target.detail;delete c.needsReconnect;});}return;}
- if(drag?.moved&&drag.kind!=='pan'){history.record(drag.before);changed();renderAll();}drag=null;
+ if(drag?.moved&&drag.kind!=='pan'){
+  const placed=drag.kind==='cards'&&drag.items.some(item=>project.cards.some(card=>card.id===item.id&&(card.x!==item.x||card.y!==item.y)));
+  history.record(drag.before);changed();renderAll();
+  if(placed)playDeskEvent('board.evidence.added-by-drop');
+ }drag=null;
 }
 function renderConnectionLegend(displayProject=project){let host=$('#connection-legend');if(!host){host=document.createElement('div');host.id='connection-legend';$('#viewport').append(host);}host.replaceChildren();for(const item of displayProject.boards.find(b=>b.id===activeBoardId)?.connectionLegend||[]){const row=document.createElement('div'),line=document.createElement('span');line.className='legend-style '+(item.style||'clean');line.style.color=item.color;row.append(line,document.createTextNode(item.name));host.append(row);}host.hidden=!host.childElementCount;}
 $('#viewport').addEventListener('pointerup',endDrag);$('#viewport').addEventListener('pointercancel',cancelGesture);
