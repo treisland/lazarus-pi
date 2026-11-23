@@ -40,3 +40,5 @@ const resumeLoops = event => {
 };
 document.addEventListener('click', resumeLoops, {capture: true});
 document.addEventListener('keydown', resumeLoops, {capture: true});
+
+deskAudio.syncLoops();
