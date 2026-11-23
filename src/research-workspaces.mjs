@@ -416,8 +416,10 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
  recordMenu.append(
   button(e.attributes?.archived?'Restore evidence':'Archive evidence',()=>{
    const archived=!e.attributes?.archived;
-   mutate(()=>setEvidenceArchived(p,id,archived));
-   playDeskEvent(archived?'items.archive.succeeded':'items.restore.succeeded');
+   mutate(()=>{
+    setEvidenceArchived(p,id,archived);
+    playDeskEvent(archived?'items.archive.succeeded':'items.restore.succeeded');
+   });
   }),
   button('Delete evidence everywhere…',()=>deleteRecord(id))
  );

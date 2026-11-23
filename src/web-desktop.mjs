@@ -139,8 +139,10 @@ export function createWebDesktop(capabilities = {}) {
   async function importFile(file) {
     if (!file) return null;
     if (file.name.toLowerCase() === 'project.json') return importFolder(file, async () => null);
+    const started = performance.now();
     const {project, assets} = await readWebBundle(file);
-    return create(project, assets);
+    const result = await create(project, assets);
+    return {...result, processingMs: performance.now() - started};
   }
   const importProject = async () => importFile(await pickFile('.lpbundle'));
   async function openFolder() {
@@ -413,6 +415,7 @@ export function createWebDesktop(capabilities = {}) {
       return use(await (await store()).recover(active.id, active.revision));
     },
     async exportProject(project) {
+      const started = performance.now();
       validateProject(project);
       const portable = structuredClone(project);
       const assets = referencedAssets(portable);
@@ -430,7 +433,7 @@ export function createWebDesktop(capabilities = {}) {
       const blob = await writeWebBundle(portable, assets);
       const name = project.title.replace(/[^a-z0-9._ -]/gi, '_').slice(0, 100).trim() || 'Investigation';
       download(blob, name + '.lpbundle');
-      return true;
+      return {processingMs: performance.now() - started};
     },
     importProject, openCaseProject: openFolder, openFolder, openDroppedProject,
     openProjectFile: async () => importFile(await pickFile('.json')),
@@ -621,11 +624,12 @@ export function createWebDesktop(capabilities = {}) {
           !allowMedia()) return null;
       const owner = new AbortController();
       audienceExport = owner;
+      const started = performance.now();
       try {
         const {html, views} = await webAudienceHTML(project, assetBytes, {signal: owner.signal, renderMedia: mediaRenderer()});
         const title = project.title.replace(/[^a-z0-9 _-]/gi, '_').slice(0, 100);
         download(new Blob([html], {type: 'text/html'}), title + '-audience.html');
-        return {views};
+        return {views, processingMs: performance.now() - started};
       } catch (error) {
         if (!owner.signal.aborted) throw error;
         return null;

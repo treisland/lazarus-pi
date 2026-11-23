@@ -38,6 +38,14 @@ try{
  assert.equal(await camera(),originalCamera);
  console.log('PASS board folder disclosure preserves the canvas and Notebook Back restores the board camera');
  console.log('PASS collapsed board picker search, keyboard navigation and focus restoration');assert(await page.locator('#inspector').isHidden());
+ await page.locator('#viewport').focus();
+ await page.keyboard.press('d');
+ assert(await page.locator('#inspector').isVisible());
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'viewport');
+ await node(first.id).focus();
+ await page.keyboard.press('d');
+ assert(await page.locator('#inspector').isHidden());
+ assert.equal(await page.evaluate(()=>document.activeElement.dataset.card),first.id);
  const rightTab=await page.locator('#restore-inspector').boundingBox();
  const canvas=await viewportSize();
  near(rightTab.x+rightTab.width,canvas.x+canvas.width);

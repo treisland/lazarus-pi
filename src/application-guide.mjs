@@ -266,7 +266,9 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
   const assistant = section('Watson', 'Manage model connections, personality, voice, and response color.');
   const watsonEnabled = checkbox('Enable Watson AI', control => setWatsonEnabled(control.checked));
   assistant.append(watsonEnabled.field, button('Watson configuration…', openWatsonSettings));
-  settings.append(startup, display);
+  const audio = section('Audio', 'Set background music, office ambience, and sound effects.');
+  audio.append(button('Audio settings…', () => document.dispatchEvent(new Event('open-desk-audio'))));
+  settings.append(startup, display, audio);
   if (!web || openBrowserServiceSettings) settings.append(research, assistant);
   if (web && openBrowserServiceSettings) {
     const browser = section('Browser services', 'Provider keys and settings are saved in this browser profile. Other people using this profile can use those connections. Provider keys are sent to this site’s service for authorized requests.');

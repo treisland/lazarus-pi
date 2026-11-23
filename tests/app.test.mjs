@@ -165,6 +165,22 @@ try{
  const dx=p.sections[0].x-before.sections[0].x,dy=p.sections[0].y-before.sections[0].y;assert(dx>0);assert(dy>0);assert.equal(p.cards.find(c=>c.id===member.id).x-before.cards.find(c=>c.id===member.id).x,dx);
  await page.locator('#viewport').focus();await page.keyboard.press('Control+z');p=await save();assert.equal(p.sections[0].x,before.sections[0].x);
  await page.locator('[data-select-section="'+id+'"]').click();await (await boardControl(page, '[data-action=fit-section]', "dossier")).click();await page.waitForTimeout(250);
+ before=await save();
+ const outer=before.cards.filter(c=>c.sectionId===id).sort((a,b)=>(b.x+b.width)-(a.x+a.width))[0];
+ const card=page.locator('[data-card="'+outer.id+'"] h3');
+ const moveCard=async dx=>{
+  const rect=await card.boundingBox();
+  const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx,y,{steps:5});await page.mouse.up();
+ };
+ await moveCard(55);p=await save();
+ const moved=p.cards.find(c=>c.id===outer.id),expanded=p.sections[0];
+ assert.equal(moved.sectionId,id);
+ assert(expanded.x+expanded.width>before.sections[0].x+before.sections[0].width);
+ assert(expanded.x+expanded.width>=moved.x+moved.width+25-1e-6);
+ await moveCard(-55);p=await save();assert.deepEqual(p.sections[0],expanded);
+ await page.locator('#viewport').focus();await page.keyboard.press('Control+z');await page.keyboard.press('Control+z');
+ p=await save();assert.deepEqual(p.sections[0],before.sections[0]);assert.deepEqual(p.cards.find(c=>c.id===outer.id),outer);
  const handle=page.locator('[data-section-resize="'+id+'"]');await handle.scrollIntoViewIfNeeded();const h=await handle.boundingBox();before=await save();await page.mouse.move(h.x+10,h.y+10);await page.mouse.down();await page.mouse.move(h.x+55,h.y+40,{steps:5});await page.mouse.up();p=await save();assert(p.sections[0].width>before.sections[0].width);
  await page.locator('#viewport').focus();await page.keyboard.press('Control+z');
  await page.keyboard.press('Escape');before=await save();await (await boardControl(page, '#add-section', "navigation")).click();await page.locator('input[name=title]').fill('Empty section');await page.locator('#dialog-submit').click();p=await save();const empty=p.sections.at(-1);assert(p.cards.every(c=>c.sectionId!==empty.id));assert(empty.x>Math.max(...before.cards.map(c=>c.x+c.width),...before.sections.map(c=>c.x+c.width)));

@@ -1,9 +1,45 @@
+import config from './desk-audio-config.mjs';
+import {icon} from './icons.mjs';
+import {keyboardBindings} from './keyboard-shortcuts.mjs';
 import {deskAudio} from './desk-audio.mjs';
 
 const dialog = document.querySelector('#desk-audio-settings');
 const master = dialog.querySelector('[name="master-muted"]');
+const muteButton = document.querySelector('#desk-audio-mute');
+const muteShortcut = keyboardBindings().muteDeskAudio;
+muteButton.setAttribute('aria-keyshortcuts', muteShortcut.replace('Ctrl', 'Control') + ' ' +
+  muteShortcut.replace('Ctrl', 'Meta'));
+
+function renderMute(muted) {
+  master.checked = muted;
+  muteButton.setAttribute('aria-pressed', String(muted));
+  muteButton.title = (muted ? 'Unmute desk audio' : 'Mute desk audio') + ' (' +
+    (navigator.platform.startsWith('Mac') ? muteShortcut.replace('Ctrl', 'Cmd') : muteShortcut) + ')';
+  muteButton.innerHTML = icon(muted ? 'speakerMuted' : 'speaker');
+}
+
+function setDeskMuted(muted) {
+  deskAudio.setMasterMuted(muted);
+  renderMute(muted);
+  musicStatus.textContent = '';
+}
+
+export function toggleDeskAudioMute() {
+  setDeskMuted(!deskAudio.getSettings().masterMuted);
+}
+muteButton.addEventListener('click', toggleDeskAudioMute);
 const musicStatus = dialog.querySelector('#desk-music-status');
 const musicPlay = dialog.querySelector('#desk-music-play');
+const musicTrack = dialog.querySelector('#desk-music-track');
+const musicPreview = dialog.querySelector('#desk-music-preview');
+for (const {id, title} of config.musicTracks) musicTrack.add(new Option(title, id));
+if (config.musicTracks.length > 1) musicTrack.add(new Option('Shuffle', 'shuffle'));
+let previewRequest = 0;
+let previewing = false;
+function resetPreview() {
+  previewing = false;
+  musicPreview.textContent = 'Preview music';
+}
 const channels = Array.from(dialog.querySelectorAll('[data-audio-channel]'), field => ({
   name: field.dataset.audioChannel,
   enabled: field.querySelector('[type="checkbox"]'),
@@ -14,7 +50,8 @@ const channels = Array.from(dialog.querySelectorAll('[data-audio-channel]'), fie
 function showSettings() {
   const settings = deskAudio.getSettings();
   musicStatus.textContent = "";
-  master.checked = settings.masterMuted;
+  renderMute(settings.masterMuted);
+  musicTrack.value = settings.musicTrack;
   for (const control of channels) {
     const channel = settings.channels[control.name];
     control.enabled.checked = channel.enabled;
@@ -25,12 +62,40 @@ function showSettings() {
 }
 
 document.addEventListener('open-desk-audio', showSettings);
-document.querySelector('#desk-audio-settings-button').addEventListener('click', showSettings);
 document.querySelector('#desk-audio-done').addEventListener('click', () => dialog.close());
-master.addEventListener('change', () => {
-  deskAudio.setMasterMuted(master.checked);
+dialog.addEventListener('close', () => {
+  previewRequest++;
+  deskAudio.stopMusicPreview();
+  resetPreview();
+});
+musicTrack.addEventListener('change', () => {
+  deskAudio.setMusicTrack(musicTrack.value);
   musicStatus.textContent = '';
 });
+musicPreview.addEventListener('click', async () => {
+  if (previewing) {
+    previewRequest++;
+    deskAudio.stopMusicPreview();
+    resetPreview();
+    musicStatus.textContent = '';
+    return;
+  }
+  const request = ++previewRequest;
+  previewing = true;
+  musicPreview.textContent = 'Stop preview';
+  musicStatus.textContent = '';
+  const outcome = await deskAudio.previewMusic(() => {
+    if (previewRequest === request) resetPreview();
+  });
+  if (outcome === 'playing' || outcome === 'stopped' || !dialog.open || previewRequest !== request) return;
+  resetPreview();
+  musicStatus.textContent = {
+    muted: 'Turn off Mute all desk audio to preview music.',
+    zero: 'Raise Music volume to preview it.',
+    failed: 'The music preview could not start.'
+  }[outcome];
+});
+master.addEventListener('change', () => setDeskMuted(master.checked));
 musicPlay.addEventListener('click', async () => {
   const music = channels.find(control => control.name === 'music');
   music.enabled.checked = true;
@@ -59,9 +124,11 @@ for (const control of channels) {
 // A returning web visitor may need to interact before the browser permits playback.
 const resumeLoops = event => {
   if (!event.isTrusted) return;
+  deskAudio.preloadEffects();
   deskAudio.syncLoops();
 };
 document.addEventListener('click', resumeLoops, {capture: true});
 document.addEventListener('keydown', resumeLoops, {capture: true});
 
+renderMute(deskAudio.getSettings().masterMuted);
 deskAudio.syncLoops();

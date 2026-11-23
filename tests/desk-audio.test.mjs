@@ -1,3 +1,4 @@
+import config from '../src/desk-audio-config.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createDeskAudio} from '../src/desk-audio.mjs';
@@ -12,6 +13,7 @@ function harness() {
       setItem: (key, value) => saved.set(key, value)
     },
     createAudio(url) {
+      const listeners = new Map();
       const audio = {
         url: String(url),
         loop: false,
@@ -27,13 +29,17 @@ function harness() {
         pause() {
           this.paused = true;
         },
-        addEventListener() {},
-        removeEventListener() {}
+        addEventListener(type, listener) { listeners.set(type, listener); },
+        finish() {
+          this.paused = true;
+          listeners.get('ended')?.();
+        }
       };
       clips.push(audio);
       return audio;
     },
-    now: () => time
+    now: () => time,
+    random: () => 0
   };
   return {
     audio: createDeskAudio(options),
@@ -65,7 +71,7 @@ test('channel settings persist and master mute restores the exact mix', () => {
   audio.setChannel('effects', {enabled: false, volume: 0.42});
   audio.syncLoops();
   const ambience = getPlayed().find(track => /office-ambience\.[^.]+$/.test(track.url));
-  const music = getPlayed().find(track => /background-music\.[^.]+$/.test(track.url));
+  const music = getPlayed().find(track => track.url.endsWith(config.musicTracks.find(track => track.id === config.defaults.musicTrack).file.slice(1)));
   assert.equal(getPlayed().length, 2);
   assert([ambience, music].every(track => track.loop && !track.paused));
   const mix = structuredClone(audio.getSettings().channels);
@@ -121,12 +127,20 @@ test('an investigation result uses the completion cue only', () => {
   ]);
 });
 
-test('the context menu and optional follow-up events stay silent', () => {
+test('desk actions play their own cues and only slow successful transfers play a completion cue', () => {
   const {audio, getPlayed} = harness();
   audio.playEvent('desk.context-menu.opened');
-  audio.playEvent('board.relationship.created');
-  audio.playEvent('items.restore.succeeded');
+  audio.playTransferComplete(null);
+  const threshold = config.playback.transferCueThresholdMs;
+  audio.playTransferComplete({processingMs: threshold - 1});
   assert.equal(getPlayed().length, 0);
+  audio.playEvent('board.relationship.created');
+  audio.playEvent('board.relationship.removed');
+  audio.playEvent('items.restore.succeeded');
+  audio.playEvent('source.excerpt.saved');
+  audio.playTransferComplete({processingMs: threshold});
+  assert.deepEqual(getPlayed().map(track => track.url.split('/').at(-1)),
+    ['connection-made.wav', 'connection-removed.wav', 'undo.wav', 'excerpt-saved.wav', 'transfer-done.wav']);
 });
 
 test('a loop blocked by the browser can retry after a playback gesture', async () => {
@@ -148,4 +162,54 @@ test('a loop blocked by the browser can retry after a playback gesture', async (
   audio.syncLoops();
   assert.equal(attempts, 2);
   assert.equal(track.paused, false);
+});
+
+test('track choice persists and shuffle advances without repeating', () => {
+  const {audio, reopen, getPlayed} = harness();
+  audio.setMusicTrack('rain-on-colfax');
+  assert.equal(reopen().getSettings().musicTrack, 'rain-on-colfax');
+  audio.setChannel('music', {enabled: true});
+  const first = getPlayed().at(-1);
+  assert(first.url.endsWith('/background-music_02.mp3'));
+  assert.equal(first.loop, true);
+  audio.setMusicTrack('shuffle');
+  assert.equal(first.loop, false);
+  first.finish();
+  const second = getPlayed().at(-1);
+  assert.notEqual(second.url, first.url);
+  assert.equal(second.loop, false);
+  second.finish();
+  assert.notEqual(getPlayed().at(-1).url, second.url);
+  assert.equal(reopen().getSettings().musicTrack, 'shuffle');
+});
+
+test('preview can play with background music off and does not change the saved state', async () => {
+  const {audio, getPlayed} = harness();
+  audio.setMusicTrack('after-hours');
+  assert.equal(await audio.previewMusic(), 'playing');
+  const clip = getPlayed().at(-1);
+  assert(clip.url.endsWith('/background-music.mp3'));
+  assert.equal(clip.loop, false);
+  assert.equal(audio.getSettings().channels.music.enabled, false);
+  audio.stopMusicPreview();
+  assert.equal(clip.paused, true);
+  audio.setMasterMuted(true);
+  assert.equal(await audio.previewMusic(), 'muted');
+  assert.equal(getPlayed().length, 1);
+});
+
+test('preloaded cues reuse their audio and restart from the beginning', () => {
+  const {audio, getPlayed} = harness();
+  audio.preloadEffects();
+  assert.equal(getPlayed().length, 0);
+  audio.playEvent('board.evidence.added-by-drop');
+  const [drop] = getPlayed();
+  assert.equal(drop.preload, 'auto');
+  assert.equal(drop.currentTime, 0);
+  drop.currentTime = 0.4;
+  audio.playEvent('board.evidence.added-by-drop');
+  assert.equal(getPlayed().at(-1), drop);
+  assert.equal(drop.currentTime, 0);
+  audio.playEvent('board.relationship.created');
+  assert.equal(getPlayed().at(-1).preload, 'auto');
 });

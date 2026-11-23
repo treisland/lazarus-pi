@@ -566,9 +566,20 @@ try {
   assert.match(JSON.stringify(optedIn.messages), /Previous exchange for context only/);
   assert.match(await panel.locator('[data-conversation]').innerText(), /The advisory gives an availability date/);
   await switcher.selectOption('ollama');
+  await page.evaluate(() => {
+    const play = HTMLMediaElement.prototype.play;
+    window.thinkingCues = [];
+    HTMLMediaElement.prototype.play = function (...args) {
+      if (this.src.endsWith('/watson-thinking.wav')) {
+        window.thinkingCues.push(!document.querySelector('[data-pending]').hidden);
+      }
+      return play.apply(this, args);
+    };
+  });
   interruptReply = true;
   await panel.getByLabel('Research question').fill('Test the interrupted stream.');
   await panel.getByRole('button', { name: 'Ask Watson' }).click();
+  assert.deepEqual(await page.evaluate(() => window.thinkingCues), [true]);
   await panel.getByText(/Ollama reply ended before it was complete/).waitFor();
   await panel.getByText('Partial reply · Citations and findings have not been verified.').waitFor();
   assert.equal(await panel.locator('[data-stream-answer]').textContent(), 'The advisory');

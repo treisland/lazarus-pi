@@ -1642,6 +1642,7 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
     find('[data-progress]').hidden = mode === 'chat';
     find('[data-pending]').hidden = mode !== 'chat';
     find('[data-pending-question]').textContent = brief;
+    if (mode === 'chat' && !panel.hidden) playDeskEvent('watson.chat.waiting');
     find('[data-partial-warning]').hidden = find('[data-retry-actions]').hidden = true;
     find('[data-stream-answer]').textContent = '';
     find('[data-chat-wait]').hidden = false;
@@ -2012,6 +2013,7 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
   }
   let chatReturnFocus;
   function dismissChat() {
+    if (!panel.hidden) playDeskEvent('workspace.panel.closed');
     hidePanel();
     const origin = chatReturnFocus;
     chatReturnFocus = null;
@@ -2031,13 +2033,16 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
   }
   toggle.onclick = () => {
     if (!enabled()) return;
-    if (!panel.hidden) { hidePanel(); return; }
+    if (!panel.hidden) { hidePanel(); playDeskEvent('workspace.panel.closed'); return; }
     revealPanel();
+    playDeskEvent('workspace.panel.opened');
     if (currentTab === 'chat') question.focus(); else find('[role=tab][aria-selected=true]').focus();
   };
   function focusChat({returnFocus} = {}) {
     if (!enabled() || settingsDialog.open) return false;
+    const wasHidden = panel.hidden;
     revealPanel();
+    if (wasHidden) playDeskEvent('workspace.panel.opened');
     chatReturnFocus = returnFocus;
     closeContextPopovers();
     switchTab('chat');

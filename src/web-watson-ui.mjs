@@ -170,6 +170,7 @@ export function mountWebWatson({getContext, onOpenSource, endpoint = '/api/watso
     const authorization = 'Bearer ' + token.value.trim();
     output.hidden = true;
     status.textContent = 'Waiting for Watson…';
+    playDeskEvent('watson.chat.waiting');
     refreshSend();
     try {
       const deadline = AbortSignal.timeout(55000);

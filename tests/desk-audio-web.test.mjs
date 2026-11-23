@@ -1,3 +1,4 @@
+import config from '../src/desk-audio-config.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -37,6 +38,12 @@ test('the served desk audio controls play bundled MP3 and WAV and restore the mi
     window.deskAudioClips = [];
     window.Audio = function (...args) {
       const clip = new NativeAudio(...args);
+      const play = clip.play.bind(clip);
+      clip.testPlayCount = 0;
+      clip.play = () => {
+        clip.testPlayCount++;
+        return play();
+      };
       window.deskAudioClips.push(clip);
       return clip;
     };
@@ -58,8 +65,16 @@ test('the served desk audio controls play bundled MP3 and WAV and restore the mi
   assert.equal(await ambience.isChecked(), false);
   assert.equal(await music.isChecked(), false);
   assert.equal(await effects.isChecked(), true);
-  assert.equal(await page.evaluate(() => window.deskAudioClips.length), 0);
+  assert.equal(await page.evaluate(() => window.deskAudioClips.filter(clip => !clip.paused).length), 0);
   await volume.fill('42');
+  const track = dialogue.getByLabel('Track', {exact: true});
+  await track.selectOption('rain-on-colfax');
+  await dialogue.getByRole('button', {name: 'Preview music'}).click();
+  await page.waitForFunction(() => window.deskAudioClips.some(clip =>
+    clip.src.endsWith('/background-music_02.mp3') && !clip.loop && clip.currentTime > 0));
+  assert.equal(await music.isChecked(), false);
+  await dialogue.getByRole('button', {name: 'Stop preview'}).click();
+  await track.selectOption(config.defaults.musicTrack);
 
   const loopPlaying = () => page.waitForFunction(() =>
     window.deskAudioClips.some(clip => clip.src.endsWith('/office-ambience.mp3') &&
@@ -67,15 +82,29 @@ test('the served desk audio controls play bundled MP3 and WAV and restore the mi
   await ambience.check();
   await loopPlaying();
   await music.check();
-  await page.waitForFunction(() => window.deskAudioClips.some(clip => clip.src.endsWith('/background-music.mp3') &&
-    clip.loop && !clip.paused && clip.currentTime > 0));
+  await page.waitForFunction(file => window.deskAudioClips.some(clip => clip.src.endsWith(file) &&
+    clip.loop && !clip.paused && clip.currentTime > 0), config.musicTracks.find(track => track.id === config.defaults.musicTrack).file.slice(1));
 
+  await track.selectOption('after-hours');
+  await page.waitForFunction(() => window.deskAudioClips.some(clip =>
+    clip.src.endsWith('/background-music.mp3') && clip.loop && clip.currentTime > 0));
   await mute.check();
   await page.waitForFunction(() => window.deskAudioClips.every(clip => !clip.loop || clip.paused || clip.volume === 0));
   await mute.uncheck();
   await loopPlaying();
   await dialogue.getByRole('button', {name: 'Done', exact: true}).click();
   await page.getByRole('button', {name: 'Explore sample case'}).click();
+  await page.waitForFunction(() => !document.body.classList.contains('case-desk-open'));
+  const canvas = page.locator('#viewport');
+  await canvas.waitFor();
+  const details = page.locator('#inspector');
+  const detailsOpen = await details.isVisible();
+  await canvas.focus();
+  await page.keyboard.press('d');
+  assert.equal(await details.isVisible(), !detailsOpen);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'viewport');
+  await page.keyboard.press('d');
+  assert.equal(await details.isVisible(), detailsOpen);
   await page.locator('#board-picker-trigger').click();
   const folder = page.locator('details[data-folder] > summary').filter({hasText: 'Archive'});
   await folder.click();
@@ -84,10 +113,10 @@ test('the served desk audio controls play bundled MP3 and WAV and restore the mi
 
   await folder.press('Enter');
   assert.equal(await folder.evaluate(node => node.parentElement.open), false);
-  assert.equal(await page.evaluate(() => window.deskAudioClips.filter(clip => clip.src.endsWith('/folder-open.wav')).length), 1);
+  assert.equal(await page.evaluate(() => window.deskAudioClips.find(clip => clip.src.endsWith('/folder-open.wav'))?.testPlayCount), 1);
   await folder.press('Space');
   assert.equal(await folder.evaluate(node => node.parentElement.open), true);
-  await page.waitForFunction(() => window.deskAudioClips.filter(clip => clip.src.endsWith('/folder-open.wav')).at(1)?.currentTime > 0);
+  await page.waitForFunction(() => window.deskAudioClips.some(clip => clip.src.endsWith('/folder-open.wav') && clip.testPlayCount === 2 && clip.currentTime > 0));
 
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await context.setOffline(true);
@@ -96,6 +125,9 @@ test('the served desk audio controls play bundled MP3 and WAV and restore the mi
   assert.equal(await ambience.isChecked(), true);
   assert.equal(await music.isChecked(), true);
   assert.equal(await volume.inputValue(), '42');
+  assert.equal(await track.inputValue(), 'after-hours');
+  await page.waitForFunction(() => window.deskAudioClips.some(clip =>
+    clip.src.endsWith('/background-music.mp3') && clip.loop && clip.currentTime > 0));
   await loopPlaying();
   assert.deepEqual(errors, []);
 });

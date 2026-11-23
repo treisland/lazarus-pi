@@ -1,3 +1,4 @@
+import {playDeskEvent} from './desk-audio.mjs';
 import {icon} from './icons.mjs';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -12,13 +13,13 @@ export function mountWorkspaceLayout({getContext,getCamera,setCamera,fitSelectio
  const railAdd=button('＋','Add evidence');railAdd.id='rail-add-evidence';sidebar.insertBefore(railAdd,leftHead.nextSibling);
  const shell=el('div',undefined,'inspector-shell'),rightHead=el('header',undefined,'inspector-panel-header'),rightToggle=button('›','Collapse right panel',()=>toggleRight());rightToggle.id='toggle-inspector';rightHead.append(el('strong','Details'),rightToggle);inspector.before(shell);shell.append(rightHead,inspector);
  leftToggle.innerHTML=icon('panelLeft');rightToggle.innerHTML=icon('panelRight');
- const restore=button('‹ Details','Show details panel',()=>{if(body.classList.contains('media-viewer-open')){showMedia();viewerToggle.focus();}else{inspect();rightToggle.focus();}});restore.id='restore-inspector';workspace.append(restore);
+ const restore=button('‹ Details','Show details panel',()=>toggleDetails());restore.id='restore-inspector';workspace.append(restore);
  const viewer=document.querySelector('#media-viewer');const viewerToggle=button('›','Collapse right panel',()=>toggleRight());viewerToggle.className='viewer-panel-collapse';viewer?.querySelector('header')?.append(viewerToggle);
  const leftResize=el('div',undefined,'navigation-resize');leftResize.tabIndex=0;leftResize.setAttribute('role','separator');leftResize.setAttribute('aria-label','Resize navigation');leftResize.setAttribute('aria-orientation','vertical');leftResize.setAttribute('aria-valuemin','180');leftResize.setAttribute('aria-valuemax','360');workspace.append(leftResize);
  const entry=el('span',undefined,'focus-entry'),focusButton=button('Focus','Focus workspace',()=>enter()),options=button('▾','Focus options',()=>showMenu(!menuOpen));focusButton.id='focus-workspace';options.id='focus-options-toggle';options.setAttribute('aria-haspopup','menu');options.setAttribute('aria-expanded','false');entry.append(focusButton,options);document.querySelector('#board-tools').append(entry);
  sidebar.id='workspace-navigation';
  const menu=el('div',undefined,'focus-options');menu.id='focus-options';menu.hidden=true;menu.setAttribute('role','menu');const workspaceOption=button('Focus workspace','Focus workspace',()=>enter()),selectionOption=button('Focus selection','Focus selection',()=>enter({selection:true}));selectionOption.id='focus-selection';for(const b of [workspaceOption,selectionOption])b.setAttribute('role','menuitem');menu.append(workspaceOption,selectionOption);document.body.append(menu);
- const toolbar=el('nav',undefined,'focus-toolbar');toolbar.id='focus-toolbar';toolbar.hidden=true;toolbar.setAttribute('aria-label','Focus controls');const detailsButton=button('Details','Show selected details',()=>inspect());const exitButton=button('← Exit focus','Exit focus',()=>exit()),add=button('＋ Add evidence','Add evidence'),connectButton=button('⌁ Connect','Connect evidence',()=>connect()),fit=button('Fit selection','Fit selected cards',()=>fitSelection()),label=el('span',undefined,'focus-context'),save=el('span',undefined,'focus-save-status');save.setAttribute('role','status');connectButton.innerHTML=icon('link')+'<span>Connect</span>';toolbar.append(exitButton,label,add,connectButton,fit,detailsButton,save);document.body.append(toolbar);
+ const toolbar=el('nav',undefined,'focus-toolbar');toolbar.id='focus-toolbar';toolbar.hidden=true;toolbar.setAttribute('aria-label','Focus controls');const detailsButton=button('Details','Show selected details',()=>{const wasOpen=details;inspect();if(!wasOpen&&details)playDeskEvent('workspace.panel.opened');});const exitButton=button('← Exit focus','Exit focus',()=>exit()),add=button('＋ Add evidence','Add evidence'),connectButton=button('⌁ Connect','Connect evidence',()=>connect()),fit=button('Fit selection','Fit selected cards',()=>fitSelection()),label=el('span',undefined,'focus-context'),save=el('span',undefined,'focus-save-status');save.setAttribute('role','status');connectButton.innerHTML=icon('link')+'<span>Connect</span>';toolbar.append(exitButton,label,add,connectButton,fit,detailsButton,save);document.body.append(toolbar);
  document.querySelector('#board-select').setAttribute('aria-label','Choose board');
  const navLabels=new Map([...sidebar.querySelectorAll('.nav-item')].map(b=>[b,(b.querySelector('span')?.textContent||b.textContent).trim()]));
  const navTooltip=el('div',undefined,'nav-rail-tooltip');
@@ -57,8 +58,15 @@ export function mountWorkspaceLayout({getContext,getCamera,setCamera,fitSelectio
   toolbar.hidden=!focused;
  }
  function showMenu(value){menuOpen=value;menu.hidden=!value;options.setAttribute('aria-expanded',String(value));if(value){const r=options.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(r.right-210,innerWidth-218))+'px';menu.style.top=Math.min(r.bottom+6,innerHeight-100)+'px';workspaceOption.focus();}}
- function toggleLeft(){if(focused)return;preserve(()=>{preferences.leftCollapsed=!preferences.leftCollapsed;persist();apply();});leftToggle.focus();}
- function toggleRight(){preserve(()=>{if(focused){details=false;media=false;}else{preferences.rightCollapsed=!preferences.rightCollapsed;persist();}apply();});if(preferences.rightCollapsed&&!focused)restore.focus();}
+ function toggleLeft(){if(focused)return;preserve(()=>{preferences.leftCollapsed=!preferences.leftCollapsed;persist();apply();});playDeskEvent(preferences.leftCollapsed?'workspace.panel.closed':'workspace.panel.opened');leftToggle.focus();}
+ function toggleRight({keepFocus=false}={}){const closing=focused||!preferences.rightCollapsed;preserve(()=>{if(focused){details=false;media=false;}else{preferences.rightCollapsed=!preferences.rightCollapsed;persist();}apply();});playDeskEvent(closing?'workspace.panel.closed':'workspace.panel.opened');if(preferences.rightCollapsed&&!focused&&!keepFocus)restore.focus();}
+ function toggleDetails({keepFocus=false}={}){
+  if(focused?details||media:!preferences.rightCollapsed){toggleRight({keepFocus});return;}
+  const showingMedia=body.classList.contains('media-viewer-open');
+  if(showingMedia)showMedia();else inspect();
+  playDeskEvent('workspace.panel.opened');
+  if(!keepFocus)(showingMedia?viewerToggle:rightToggle).focus();
+ }
  function showRight(){preserve(()=>{if(focused){details=true;media=false;}else{preferences.rightCollapsed=false;persist();}apply();});}
  function showMedia(){preserve(()=>{if(focused){media=true;details=false;}else{preferences.rightCollapsed=false;persist();}apply();});}
  function enter({selection=false}={}){if(!getContext().available||selection&&!canFitSelection())return;showMenu(false);document.querySelector('.board-tool-popover:popover-open')?.hidePopover();document.activeElement?.blur();if(!focused){snapshot={...preferences};preserve(()=>{focused=true;details=false;media=false;apply();});}if(selection)fitSelection();update();exitButton.focus();}
@@ -79,5 +87,5 @@ export function mountWorkspaceLayout({getContext,getCamera,setCamera,fitSelectio
    persist();apply();
   });
  }
- apply();update();return {addButton:add,railAddButton:railAdd,enter,exit,update,showRight,showMedia,resetLayout,get isFocused(){return focused;}};
+ apply();update();return {addButton:add,railAddButton:railAdd,enter,exit,update,showRight,showMedia,toggleDetails,resetLayout,get isFocused(){return focused;}};
 }
