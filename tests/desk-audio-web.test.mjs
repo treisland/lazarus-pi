@@ -104,7 +104,21 @@ test('the served desk audio controls play bundled MP3 and WAV and restore the mi
   assert.equal(await details.isVisible(), !detailsOpen);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'viewport');
   await page.keyboard.press('d');
-  assert.equal(await details.isVisible(), detailsOpen);
+  await details.waitFor({state:detailsOpen?'visible':'hidden'});
+  await page.setViewportSize({width:760,height:700});
+  await canvas.focus();
+  await page.keyboard.press('d');
+  const narrowMotion = await page.locator('.workspace').evaluate(async workspace => {
+    const animations = workspace.getAnimations();
+    const duration = animations[0]?.effect.getTiming().duration;
+    await Promise.all(animations.map(animation => animation.finished.catch(() => {})));
+    return {duration, canvasWidth: workspace.querySelector('#viewport').getBoundingClientRect().width};
+  });
+  assert.equal(narrowMotion.duration, detailsOpen ? 190 : 250);
+  assert(narrowMotion.canvasWidth > 320);
+  await page.keyboard.press('d');
+  await details.waitFor({state:detailsOpen?'visible':'hidden'});
+  await page.setViewportSize({width:1280,height:720});
   await page.locator('#board-picker-trigger').click();
   const folder = page.locator('details[data-folder] > summary').filter({hasText: 'Archive'});
   await folder.click();
