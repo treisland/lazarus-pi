@@ -225,7 +225,22 @@ for (const name of selected) {
       await submit(page);
       await page.getByText(/original\.txt.*Paragraph 1/).first().waitFor();
 
-      await page.keyboard.press('Control+Shift+n');
+      const canvas = page.locator('#viewport');
+      await canvas.press('/');
+      const find = page.getByRole('dialog', {name: 'Find in investigation'});
+      await find.getByRole('searchbox').press('n');
+      assert.equal(await find.getByRole('searchbox').inputValue(), 'n');
+      await page.keyboard.press('Escape');
+      await find.waitFor({state: 'hidden'});
+      await canvas.press('>');
+      const palette = page.getByRole('dialog', {name: 'Command palette'});
+      await palette.getByRole('searchbox').waitFor();
+      await page.keyboard.press('Escape');
+      await palette.waitFor({state: 'hidden'});
+      assert(await canvas.evaluate(node => document.activeElement === node));
+      assert(await canvas.evaluate(node => [['n', true], ['k', false], ['s', false], ['0', false], ['f', true], ['p', true]].every(([key, shiftKey]) =>
+        node.dispatchEvent(new KeyboardEvent('keydown', {key, ctrlKey: true, shiftKey, bubbles: true, cancelable: true})))));
+      await canvas.press('n');
       await page.locator('#note-dock').waitFor();
       await page.locator('#note-title').fill('Browser note');
       await page.locator('#notebook').fill(noteText);

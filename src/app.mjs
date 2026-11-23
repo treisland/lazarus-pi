@@ -42,6 +42,7 @@ import {mountBoardActions} from './board-actions-ui.mjs';
 import {mountBoardNavigation} from './board-navigation.mjs';
 import {fitCamera,stackedCards,mediaReplacementImpact,replaceEvidenceMedia} from './board-actions-model.mjs';
 import {mountWorkspaceAppearance} from './workspace-appearance-ui.mjs';
+import {keyboardBindings,matchesShortcut} from './keyboard-shortcuts.mjs';
 import {mountInterfaceZoom} from './interface-zoom.mjs';
 import {applyWorkspaceCardTreatment} from './workspace-appearance.mjs';
 import {projectFilesUI} from './project-files-ui.mjs';
@@ -118,6 +119,7 @@ if(webCompanion){
   document.documentElement.dataset.webRecording='enabled';
  window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
 }
+const bindings=keyboardBindings(webCompanion);
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const workspaceSearch=$('#search');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -3194,7 +3196,7 @@ $('#viewport').addEventListener('wheel',event=>{
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&connectionOptimizePreview){e.preventDefault();closeOptimizer();return;}
  if(e.key==='Escape'&&document.querySelector('.board-tool-popover:popover-open,.workspace-filter-popover:popover-open,#bulk-selection-menu:popover-open'))return;
- if(document.querySelector('.project-files-dialog[open],#workspace-appearance-dialog[open],#connection-defaults-dialog[open],.association-dialog[open],.application-dialog[open],.watson-extraction-dialog[open],.record-fields-dialog[open],[data-gumshoe-settings][open]')&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();return;}
+ if(!webCompanion&&document.querySelector('.project-files-dialog[open],#workspace-appearance-dialog[open],#connection-defaults-dialog[open],.association-dialog[open],.application-dialog[open],.watson-extraction-dialog[open],.record-fields-dialog[open],[data-gumshoe-settings][open]')&&matchesShortcut(e,bindings.save)){e.preventDefault();return;}
  if(e.key==='Escape'&&drag){e.preventDefault();cancelGesture();return;}
  if(e.target.closest('#media-viewer,.card-media,.board-media-attachment'))return;
  const branchHandle=e.target.closest('[data-add-branch]');
@@ -3206,14 +3208,14 @@ document.addEventListener('keydown',e=>{
  }
  const bendHandle=e.target.closest('[data-bend-connection]');if(bendHandle&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Delete'].includes(e.key)){e.preventDefault();const id=bendHandle.dataset.bendConnection,index=Number(bendHandle.dataset.bendIndex);mutate(()=>{const c=project.connections.find(c=>c.id===id),points=(c.bends?.length?c.bends:c.bend?[c.bend]:[]).map(p=>({...p}));if(e.key==='Delete')points.splice(index,1);else{const axis=['ArrowLeft','ArrowRight'].includes(e.key)?'x':'y',delta=(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)*(e.shiftKey?20:10);points[index][axis]=Math.max(-100000,Math.min(100000,points[index][axis]+delta));}c.bends=points;if(points.length)c.bend={...points[0]};else delete c.bend;overrideConnection(project,c,'routing','manual');});document.querySelector('[data-bend-connection="'+id+'"][data-bend-index="'+index+'"]')?.focus();return;}
  const grip=e.target.closest('[data-resize]');if(grip&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();const id=grip.dataset.resize,dimension=['ArrowLeft','ArrowRight'].includes(e.key)?'width':'height',delta=(e.key==='ArrowLeft'||e.key==='ArrowUp'?-1:1)*(e.shiftKey?20:10);mutate(()=>{const c=project.cards.find(c=>c.id===id);c[dimension]=Math.min(1200,Math.max(dimension==='width'?160:120,c[dimension]+delta));});$('[data-resize="'+id+'"]')?.focus();return;}
- if(deskOpen){if((e.ctrlKey||e.metaKey)&&['s','d','z'].includes(e.key.toLowerCase()))e.preventDefault();return;}
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){
+ if(deskOpen){if(!webCompanion&&(e.ctrlKey||e.metaKey)&&['s','d','z'].includes(e.key.toLowerCase()))e.preventDefault();return;}
+ if(!webCompanion&&matchesShortcut(e,bindings.find)&&!document.querySelector('dialog[open]')){
   e.preventDefault();findInvestigation();return;
  }
- if(e.altKey&&!e.ctrlKey&&!e.metaKey&&['ArrowLeft','ArrowRight'].includes(e.key)&&!document.querySelector('dialog[open]')){
+ if(!webCompanion&&e.altKey&&!e.ctrlKey&&!e.metaKey&&['ArrowLeft','ArrowRight'].includes(e.key)&&!document.querySelector('dialog[open]')){
   e.preventDefault();restoreLocation(e.key==='ArrowLeft'?-1:1);return;
  }
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&!$('#input-dialog').open){e.preventDefault();document.activeElement?.blur();run(saveProject);return;}
+ if(matchesShortcut(e,bindings.save)&&!$('#input-dialog').open){e.preventDefault();document.activeElement?.blur();run(saveProject);return;}
  if(!document.querySelector('dialog[open]')&&mode==='research'&&panel==='board'){
    const sectionNav=e.target.closest('#section-nav [data-jump]');
    if(sectionNav&&['ArrowUp','ArrowDown'].includes(e.key)){
@@ -3232,31 +3234,34 @@ document.addEventListener('keydown',e=>{
    }
  }
  const editing=e.target.matches('input,textarea,select')||e.target.isContentEditable||!!e.target.closest('audio,video')||!!document.querySelector('dialog[open]');if(editing)return;
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();run(saveProject);return;}
- if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='a'&&mode==='research'&&panel==='board'&&!e.target.closest('[contenteditable]:not([contenteditable=false]),#gumshoe-panel,#gumshoe-jobs')){
+ if(matchesShortcut(e,bindings.save)){e.preventDefault();run(saveProject);return;}
+ if(matchesShortcut(e,bindings.selectAll)&&(!webCompanion||focusedBoard(e))&&mode==='research'&&panel==='board'&&!e.target.closest('[contenteditable]:not([contenteditable=false]),#gumshoe-panel,#gumshoe-jobs')){
   e.preventDefault();selectAllBoardCards();return;
  }
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();project=e.shiftKey?history.redo(project):history.undo(project);changed();renderAll();refreshAudioHistory();return;}
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&selectedKind==='card'){e.preventDefault();mutate(()=>selection=duplicateCards(project,selection));return;}
- if(e.key.toLowerCase()==='c'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&mode==='research'&&panel==='board'&&selectionSidesCount){e.preventDefault();run(()=>openBulkDialog(false));return;}
- const boardShortcut=mode==='research'&&panel==='board'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.defaultPrevented&&
+ if((matchesShortcut(e,bindings.undo)||matchesShortcut(e,bindings.redo))&&(!webCompanion||!shortcutOverlay())){e.preventDefault();project=e.shiftKey?history.redo(project):history.undo(project);changed();renderAll();refreshAudioHistory();return;}
+ if(!webCompanion&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&selectedKind==='card'){e.preventDefault();mutate(()=>selection=duplicateCards(project,selection));return;}
+ if(e.key.toLowerCase()==='c'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&mode==='research'&&panel==='board'&&selectionSidesCount&&(!webCompanion||focusedBoard(e))){e.preventDefault();run(()=>openBulkDialog(false));return;}
+ const boardShortcut=(!webCompanion||focusedBoard(e))&&mode==='research'&&panel==='board'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.defaultPrevented&&
   !document.querySelector(':popover-open,.board-context-menu,.workspace-command-menu[open]');
  const boardKey=boardShortcut&&!e.target.closest('button,a,summary,iframe,.card-media,.board-inspection');
- if(boardShortcut&&!e.shiftKey&&e.key.toLowerCase()==='r'&&(boardKey||e.target.closest('.zoom-controls button'))&&boardNavigation.canReturn()){
+ if(boardShortcut&&matchesShortcut(e,bindings.returnView)&&(boardKey||e.target.closest('.zoom-controls button'))&&boardNavigation.canReturn()){
   e.preventDefault();if(!e.repeat)boardNavigation.returnView();return;
  }
- if(boardKey&&e.key.toLowerCase()==='f'){
+ if(boardKey&&(matchesShortcut(e,bindings.fit)||matchesShortcut(e,bindings.fitBoard))){
   e.preventDefault();if(!e.repeat){if(e.shiftKey)fitBoard();else boardNavigation.fitSelection();}return;
  }
- if(boardKey&&!e.shiftKey&&e.key.toLowerCase()==='p'&&e.target.matches('#cards-layer [data-card]')){
+ if(boardKey&&matchesShortcut(e,bindings.preview)&&e.target.matches('#cards-layer [data-card]')){
   e.preventDefault();if(!e.repeat)boardInspection.open(e.target.dataset.card,'preview');return;
  }
- if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='f'){e.preventDefault();if(workspaceLayout.isFocused)workspaceLayout.exit();else workspaceLayout.enter();return;}
+ if(matchesShortcut(e,bindings.focus)){e.preventDefault();if(workspaceLayout.isFocused)workspaceLayout.exit();else workspaceLayout.enter();return;}
  if(e.key==='Escape'&&workspaceLayout.isFocused){e.preventDefault();if(!$('#file-menu').classList.contains('hidden'))$('#file-menu').classList.add('hidden');else workspaceLayout.exit();return;}
  if(e.key==='Escape'){bulkClaimId='';bulkBranchIds=[];selection=[];$('#file-menu').classList.add('hidden');renderAll();}
  if(e.key==='Delete')run(deleteSelection);
  if(e.key==='Enter'){const j=e.target.closest('[data-junction]');if(j)select(j.dataset.junction,'junction');const c=e.target.closest('[data-card]'),con=e.target.closest('[data-connection]');if(c&&c===e.target){select(c.dataset.card,'card',e.shiftKey);if(!e.shiftKey){workspaceLayout.showRight();$('[data-field="title"]')?.focus();}}else if(con){if(con.hasAttribute('data-bulk-spoke'))workspaceLayout.showRight();const branch=e.target.closest('[data-branch-card]');if(branch&&!e.shiftKey){e.preventDefault();focusBranch(con.dataset.connection,branch.dataset.branchCard);}else select(con.dataset.connection,'connection',e.shiftKey);}}
- if(mode==='story'&&e.key==='ArrowRight')next();if(mode==='story'&&e.key==='ArrowLeft')previousStep();
+ if(mode==='story'&&(!webCompanion||(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!shortcutOverlay()&&!e.target.closest('button,a,summary,iframe')))){
+  if(e.key==='ArrowRight')next();
+  if(e.key==='ArrowLeft')previousStep();
+ }
  if(mode==='research'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)&&selection.length&&selectedKind==='card'){e.preventDefault();mutate(()=>project.cards.filter(c=>selection.includes(c.id)).forEach(c=>{c.x+=(e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0)*(e.shiftKey?20:5);c.y+=(e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0)*(e.shiftKey?20:5);}));}
 });
 
@@ -3293,7 +3298,7 @@ const boardOptions=document.createElement('details');
 boardOptions.id='board-options';
 boardOptions.innerHTML='<summary aria-label="Board options" title="Board options"><span>Board options</span><span aria-hidden="true">⋯</span></summary><div><button id="board-take-note" type="button">Take note</button><button id="board-settings" type="button">Board settings</button><button id="duplicate-board" type="button">Duplicate board…</button><button id="board-bulk-claims" type="button" hidden>Bulk claims</button></div>';
 boardOptions.querySelector('#board-bulk-claims').onclick=()=>showBulkClaims('*');
-boardOptions.querySelector('#board-take-note').setAttribute('aria-keyshortcuts','Control+Shift+N');
+boardOptions.querySelector('#board-take-note').setAttribute('aria-keyshortcuts',bindings.note.replace('Ctrl','Control'));
 const focusBulkClaims=boardOptions.querySelector('#board-bulk-claims').cloneNode(true);
 focusBulkClaims.id='focus-bulk-claims';
 focusBulkClaims.onclick=()=>showBulkClaims('*');
@@ -3545,7 +3550,7 @@ boardInspection=mountBoardInspection({host:$('#viewport'),getCard:id=>{
  jumpCard(row.target);boardCardNode(row.target)?.focus({preventScroll:true});
 }});
 $('#fit').title='Fit board (Shift+F)';
-$('#fit').setAttribute('aria-keyshortcuts','Shift+F');
+$('#fit').setAttribute('aria-keyshortcuts',bindings.fitBoard);
 boardNavigation=mountBoardNavigation({host:$('#viewport'),onReturn:clearConnectedFit,onJump:next=>{boardMotion.move(next);markBoardDestination();},moveCamera:next=>boardMotion.move(next,{interpolate:true}),getItems:()=>[
  ...filteredCards({scope:'board'}).filter(c=>visibleGeometry(c).id===c.id),
  ...project.sections.filter(s=>s.boardId===activeBoardId&&s.collapsed).map(s=>({...s,width:Math.min(s.width,300),height:68})),
@@ -3813,6 +3818,7 @@ for(const id of ['theme','motion']){
  $('#'+id).append(state);
 }
 const interfaceZoom=mountInterfaceZoom({
+ keyboard:!webCompanion,
  async apply(percent){
   const board=$('#viewport'),before=board.getBoundingClientRect(),boardId=activeBoardId;
   await window.desktop.setInterfaceZoom(percent);
@@ -3834,7 +3840,7 @@ const workspaceRequired=()=>mode==='story'?'Open a research workspace first.':''
 const investigationRequired=()=>hasWorkspace&&!deskOpen?'':'Open an investigation first.';
 const watsonRequired=()=>investigationRequired()||(webCompanion&&!sharedBrowserServices?(!webWatson?'Watson is unavailable on this host.':''):(!gumshoe.enabled()?'Enable Watson in Settings.':''));
 const researchPanels=mountResearchPanels({focusNote:()=>notesWorkspace.focusQuickNote(),focusWatson:()=>gumshoe.focusChat()});
-if(!webCompanion)$('#gumshoe-toggle').setAttribute('aria-keyshortcuts','Control+Shift+W');
+$('#gumshoe-toggle').setAttribute('aria-keyshortcuts',bindings.watson.replace('Ctrl','Control'));
 function workspaceWatsonContext(){
  if(!hasWorkspace||deskOpen||mode!=='research')return null;
  if(mediaViewer.isOpen){
@@ -3894,24 +3900,30 @@ function takeWorkspaceNote(){
  }
  return researchPanels.activate('note',()=>notesWorkspace.focusQuickNote(context?.link,context?.title,context?.boardId));
 }
-function focusWatson(){return webCompanion&&!sharedBrowserServices?webWatson?.open():researchPanels.activate('watson',()=>gumshoe.focusChat());}
+function focusWatson(returnFocus){return webCompanion&&!sharedBrowserServices?webWatson?.open():researchPanels.activate('watson',()=>gumshoe.focusChat({returnFocus}));}
 async function askWatsonAboutSelection(){
  const context=workspaceWatsonContext();
  if(!context)return;
  await addWatsonContext(context);
  focusWatson();
 }
+function shortcutOverlay(){
+ return document.querySelector('dialog[open],:popover-open,.board-context-menu,.workspace-command-menu[open],#board-inline-editor,#media-viewer[aria-modal=true],#file-menu:not(.hidden)');
+}
+function focusedBoard(event){
+ return mode==='research'&&panel==='board'&&event.target.matches('#viewport,#cards-layer [data-card]')&&!shortcutOverlay();
+}
 document.addEventListener('keydown',event=>{
  if(event.defaultPrevented||event.isComposing||event.repeat||event.altKey||investigationRequired()||document.querySelector('dialog[open], #media-viewer[aria-modal=true]'))return;
- const key=event.key.toLowerCase();
- const modifier=(event.ctrlKey||event.metaKey)&&event.shiftKey;
- const canvasQuestion=key==='?'&&!event.ctrlKey&&!event.metaKey&&mode==='research'&&panel==='board'&&
-  event.target.matches('#viewport,#cards-layer [data-card]')&&!document.querySelector(':popover-open,.board-context-menu');
- if(modifier&&key==='n'){
-  event.preventDefault();event.stopImmediatePropagation();takeWorkspaceNote();
- }else if(((!webCompanion&&modifier&&key==='w')||canvasQuestion)&&!watsonRequired()){
-  event.preventDefault();event.stopImmediatePropagation();focusWatson();
- }
+ const board=focusedBoard(event);
+ const canvasQuestion=board&&matchesShortcut(event,'?');
+ let action;
+ if((!webCompanion||board)&&matchesShortcut(event,bindings.note))action=takeWorkspaceNote;
+ else if((canvasQuestion||(!webCompanion&&matchesShortcut(event,bindings.watson)))&&!watsonRequired())action=()=>focusWatson(webCompanion?event.target:undefined);
+ else if(webCompanion&&board&&matchesShortcut(event,bindings.find))action=findInvestigation;
+ else if((!webCompanion||board)&&matchesShortcut(event,bindings.palette))action=()=>workspaceCommands.openPalette();
+ if(!action)return;
+ event.preventDefault();event.stopImmediatePropagation();action();
 },true);
 const selectedBoardCards=()=>project.cards.filter(card=>card.boardId===activeBoardId&&selection.includes(card.id));
 const needsCard=()=>boardRequired()||(selectedBoardCards().length?'':'Select at least one card on this board.');
@@ -3972,17 +3984,17 @@ const commandGroups={
   command('New investigation…',clickCommand('[data-file=new]')),
   command('Open investigation…',clickCommand('[data-file=open]')),
   command('Recent investigations',clickCommand('[data-file=case-desk]')),
-  command('Save project',clickCommand('[data-file=save]'),null,'Ctrl+S'),
+  command('Save project',clickCommand('[data-file=save]'),null,bindings.save),
  command('Backup & share…',clickCommand('[data-file=export]')),
   command('Import research bundle…',clickCommand('[data-file=import]')),
   command('Settings…',applicationGuide.showSettings)
  ],
  Edit:[
-  command('Take note',takeWorkspaceNote,investigationRequired,'Ctrl+Shift+N'),
-  command('Undo',clickCommand('#undo'),()=>history.past.length?'':'No changes to undo.','Ctrl+Z'),
-  command('Redo',clickCommand('#redo'),()=>history.future.length?'':'No changes to redo.','Ctrl+Shift+Z'),
-  command('Find in investigation…',()=>findInvestigation(),null,'Ctrl+K'),
-  command('Select all board cards',selectAllBoardCards,boardRequired,'Ctrl+A'),
+  command('Take note',takeWorkspaceNote,investigationRequired,bindings.note),
+  command('Undo',clickCommand('#undo'),()=>history.past.length?'':'No changes to undo.',bindings.undo),
+  command('Redo',clickCommand('#redo'),()=>history.future.length?'':'No changes to redo.',bindings.redo),
+  command('Find in investigation…',()=>findInvestigation(),null,bindings.find),
+  command('Select all board cards',selectAllBoardCards,boardRequired,bindings.selectAll),
   command('Clear selection',()=>select(null),()=>selection.length?'':'Nothing is selected.')
  ],
  View:[
@@ -3991,8 +4003,8 @@ const commandGroups={
   command('Toggle Evidence tray',clickCommand('[aria-controls=evidence-tray]'),boardRequired),
   command('Toggle minimap',clickCommand('#board-minimap > button'),boardRequired),
   command('Reset workspace layout',()=>workspaceLayout.resetLayout(),workspaceRequired),
-  command('Reset interface zoom to 100%',()=>interfaceZoom.choose(100),null,'Ctrl+0'),
-  command('Toggle Focus mode',()=>workspaceLayout.isFocused?workspaceLayout.exit():workspaceLayout.enter(),()=>mode==='research'&&['board','list'].includes(panel)?'':'Open Boards or Evidence first.','Ctrl+Shift+F')
+  command('Reset interface zoom to 100%',()=>interfaceZoom.choose(100),null,bindings.zoom),
+  command('Toggle Focus mode',()=>workspaceLayout.isFocused?workspaceLayout.exit():workspaceLayout.enter(),()=>mode==='research'&&['board','list'].includes(panel)?'':'Open Boards or Evidence first.',bindings.focus)
  ],
  Board:[
   command('New board…',()=>run(newBoard)),
@@ -4002,17 +4014,17 @@ const commandGroups={
   command('Arrange board…',clickCommand('#board-layout'),boardRequired),
   command('Optimize connections…',()=>run(optimizeBoardConnections),boardRequired),
   command('Board spacing…',()=>run(changeBoardSpacing),boardRequired),
-  command('Fit board',()=>fitBoard(),boardRequired,'Shift+F'),
-  command('Fit selection',()=>boardNavigation.fitSelection(),needsCard,'F'),
-  command('Return view',()=>boardNavigation.returnView(),()=>boardRequired()||(boardNavigation.canReturn()?'':'No previous board view to restore.'),'R'),
-  command('Preview selected card',()=>boardInspection.open(selection[0],'preview'),needsCard,'P'),
+  command('Fit board',()=>fitBoard(),boardRequired,bindings.fitBoard),
+  command('Fit selection',()=>boardNavigation.fitSelection(),needsCard,bindings.fit),
+  command('Return view',()=>boardNavigation.returnView(),()=>boardRequired()||(boardNavigation.canReturn()?'':'No previous board view to restore.'),bindings.returnView),
+  command('Preview selected card',()=>boardInspection.open(selection[0],'preview'),needsCard,bindings.preview),
   command('Browse card connections',()=>boardInspection.open(selection[0],'connections'),needsCard),
   command('Fit connected cards',()=>fitConnectedCards(selection[0]),()=>boardRequired()||
    (selectedKind!=='card'||selection.length!==1||!boardCardNode(selection[0])?'Select one visible card.':
     inspectionConnections(selection[0]).length?'':'This card has no visible linked cards.'))
  ],
  Research:[
-  command('Ask Watson',focusWatson,watsonRequired,'Ctrl+Shift+W'),
+  command('Ask Watson',focusWatson,watsonRequired,bindings.watson),
   command('Ask Watson about selection',askWatsonAboutSelection,()=>watsonRequired()||researchBusy()||(workspaceWatsonContext()?'':'Select a card, evidence record, source, or note.')),
   command('Ask Watson about this source',()=>gumshoe.askContext({sourceIds:[selection[0]]}),()=>researchBusy()||(hasSavedWebSource()?'':'Select a saved public web link.')),
   command('Draft board',()=>gumshoe.openWorkflow('generate'),needsResearchEvidence),
@@ -4032,8 +4044,11 @@ const commandGroups={
  Help:[
   command('Feature tour',applicationGuide.showTour),
   command('Use cases',applicationGuide.showUseCases),
-  command('Command palette…',()=>workspaceCommands.openPalette(),null,'Ctrl+Shift+P'),
-  command('Keyboard shortcuts',()=>showHelp('Keyboard shortcuts','Ctrl+Shift+P  Command palette\nCtrl+K  Find in investigation\nCtrl+Shift+N  Take note\n'+(webCompanion?'':'Ctrl+Shift+W  Ask Watson\n')+'?  Ask Watson from the board canvas\nCtrl+A  Select all visible board cards\nCtrl+S  Save project\nCtrl+Z  Undo\nCtrl+Shift+Z  Redo\nCtrl+Shift+F  Toggle Focus mode\nF  Fit selection\nShift+F  Fit board\nR  Return view\nP  Preview focused card')),
+  command('Command palette…',()=>workspaceCommands.openPalette(),null,bindings.palette),
+  command('Keyboard shortcuts',()=>showHelp('Keyboard shortcuts',[
+   ...Object.values(commandGroups).flat().filter(item=>item.shortcut).map(item=>item.shortcut+'  '+item.name),
+   ...(!webCompanion?['?  Ask Watson from the board canvas']:['Single-key shortcuts work when the board canvas or a card has focus.', 'Use Case to save, and View to toggle Focus mode.']),
+  ].join('\n'))),
   command('About Lazarus PI',()=>showHelp('About Lazarus PI','Visual investigations and storytelling · '+$('.sidebar-footer span:last-child').textContent)),
   command('Open sample investigation',clickCommand('[data-file=sample]')),
   command('Watson guide',applicationGuide.showWatsonGuide)
@@ -4048,14 +4063,18 @@ if(webCompanion){
   const copy=await form('Save a copy',[{name:'title',label:'Investigation name',value:project.title.slice(0,193)+' (copy)',required:true}],'Save copy');
   if(copy)await load(await window.desktop.saveCopy(clone(project),copy.title));
  }),investigationRequired));
- if(sharedBrowserServices)commandGroups.Research=commandGroups.Research.map(item=>item.name==='Ask Watson'?{...item,shortcut:undefined}:item);
- else commandGroups.Research=[
+ if(!sharedBrowserServices)commandGroups.Research=[
   command('Open Research',()=>openWorkspacePanel('research-hub'),investigationRequired),
-  command('Ask Watson',focusWatson,watsonRequired),
+  command('Ask Watson',focusWatson,watsonRequired,bindings.watson),
  ];
  commandGroups.Research.push(command('Set up Watson and Research…',()=>window.open('./web-service-setup.html','_blank','noopener')));
 
  if(!sharedBrowserServices)commandGroups.Help=commandGroups.Help.filter(item=>item.name!=='Watson guide');
+}
+for(const [action,shortcut] of [['find',bindings.find],['save',bindings.save]]){
+ const hint=$('[data-file='+action+'] kbd');
+ hint.hidden=!shortcut;
+ hint.textContent=shortcut;
 }
 workspaceCommands=mountWorkspaceCommands({groups:commandGroups,paletteItems:()=>{
  const boards=new Map(project.boards.map(board=>[board.id,board.title]));

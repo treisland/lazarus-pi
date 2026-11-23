@@ -39,6 +39,8 @@ export function mountWorkspaceCommands({ groups, paletteItems=()=>[], viewMenu, 
   button.append(name);
   const shortcut=document.createElement('kbd');
   shortcut.textContent=command.shortcut||'';
+  if(command.shortcut)button.setAttribute('aria-keyshortcuts',command.shortcut.replace('Ctrl','Control'));
+  else shortcut.hidden=true;
   button.append(shortcut);
   const hint=document.createElement('small');
   hint.className='command-unavailable';
@@ -172,12 +174,6 @@ export function mountWorkspaceCommands({ groups, paletteItems=()=>[], viewMenu, 
   if(['ArrowDown','ArrowUp','Home','End'].includes(event.key))move(event,[...helpMenu.querySelectorAll('button')]);
  });
  document.addEventListener('pointerdown',event=>{if(!bar.contains(event.target)&&!helpMenu.contains(event.target))closeMenus();});
- document.addEventListener('keydown',event=>{
-  if((event.ctrlKey||event.metaKey)&&event.shiftKey&&event.key.toLowerCase()==='p'&&available()){
-   event.preventDefault();
-   event.stopImmediatePropagation();
-   openPalette();
-  }
- },true);
+
  return {openPalette};
 }

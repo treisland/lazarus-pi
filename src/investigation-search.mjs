@@ -41,6 +41,12 @@ export function openInvestigationSearch(groups) {
    if(first){event.preventDefault();if(event.key==='Enter')first.click();else first.focus();}
   }
  };
+ dialog.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||event.isComposing)return;
+  event.preventDefault();
+  event.stopPropagation();
+  dialog.close();
+ });
  dialog.onclose=()=>dialog.remove();
  dialog.append(heading,search,results,close);
  document.body.append(dialog);dialog.showModal();search.focus();

@@ -89,3 +89,4 @@
 @media(max-width:950px){
  .story-workspace{grid-template-columns:minmax(0,1fr)}
 }
+.audience-body footer { flex-wrap: wrap; }

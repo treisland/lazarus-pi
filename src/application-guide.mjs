@@ -100,7 +100,8 @@ function checkbox(label, onChange) {
 
 export function mountApplicationGuide({ needsSample, visit, openAppearance, openWatsonSettings, openResearchSettings, openBrowserServiceSettings, getWatsonEnabled, setWatsonEnabled, getPreferences, setReopenLast, setHideCovers, setReduced, resetLayout, hasWorkspace, web = false }) {
   const workflows = web ? desktopWorkflows.filter(workflow => workflow.id !== 'watson' || openBrowserServiceSettings).map(workflow => {
-    if (workflow.id === 'watson') return {...workflow, steps: workflow.steps.filter(step => !step.includes('Ctrl+Shift+W'))};
+    if (workflow.id === 'watson') return {...workflow, steps: workflow.steps.map(step => step.replace('Press Ctrl+Shift+W to focus Watson’s question box. Press ? while the Board canvas or a card has keyboard focus to do the same.', 'Press ? while the Board canvas or a card has keyboard focus to open Watson.').replace('Press Ctrl+Shift+P and choose', 'Open the command palette and choose'))};
+    if (workflow.id === 'notebook') return {...workflow, steps: workflow.steps.map(step => step.replace('Press Ctrl+Shift+N in an open investigation', 'Press N from the focused board or choose Edit → Take note'))};
     if (workflow.id === 'story') return {...workflow, steps: [
       workflow.steps[0], 'Review the evidence that appears in the audience preview, then rehearse with Next cue.',
       'Choose an available presentation action for your browser. Use Backup & share for a complete research bundle with private material.',
@@ -188,7 +189,7 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
   );
 
   const shortcuts = section('Keep writing while Watson answers', web
-    ? 'Choose Watson from the Research menu, or press ? while the board canvas or a card has keyboard focus. Use Ctrl+Shift+N for Quick note.'
+    ? 'Choose Watson from the Research menu, or press ? while the board canvas or a card has keyboard focus. Press N from the focused board or choose Edit → Take note for Quick note.'
     : 'Press Ctrl+Shift+N for Quick note and Ctrl+Shift+W for Watson. Each shortcut returns you to its editor and keeps both drafts in the current investigation.');
   shortcuts.append(
     element('p', 'In a compact window, use the Quick note and Watson buttons to switch between open panels. Press Escape to dismiss a popover first. With both panels open, Escape from an editor returns keyboard focus to the workspace.'),

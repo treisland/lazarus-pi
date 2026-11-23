@@ -2001,7 +2001,14 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
     closeBriefing();
     voice.stop(); panel.hidden = true; toggle.setAttribute('aria-expanded', 'false'); previewConnections([]);
   }
-  find('[data-close-gumshoe]').onclick = () => { hidePanel(); toggle.focus(); };
+  let chatReturnFocus;
+  function dismissChat() {
+    hidePanel();
+    const origin = chatReturnFocus;
+    chatReturnFocus = null;
+    (origin?.isConnected && origin.getClientRects().length ? origin : toggle).focus({preventScroll: true});
+  }
+  find('[data-close-gumshoe]').onclick = dismissChat;
   function revealPanel() {
     const context = getContext();
     if (historyCase !== context.project.id || historyCaseKey !== investigationCaseKey(context)) reset();
@@ -2019,9 +2026,10 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
     revealPanel();
     if (currentTab === 'chat') question.focus(); else find('[role=tab][aria-selected=true]').focus();
   };
-  function focusChat() {
+  function focusChat({returnFocus} = {}) {
     if (!enabled() || settingsDialog.open) return false;
     revealPanel();
+    chatReturnFocus = returnFocus;
     closeContextPopovers();
     switchTab('chat');
     question.focus({ preventScroll: true });
@@ -2128,10 +2136,11 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
       (popup === contextPicker ? pickerTrigger : contextTrigger).focus();
       return;
     }
-    hidePanel(); toggle.focus();
+    dismissChat();
     event.stopPropagation();
   });
   function close() {
+    chatReturnFocus = null;
     reset();
     panel.hidden = true;
     toggle.setAttribute('aria-expanded', 'false');

@@ -1,7 +1,7 @@
 const levels=[80,90,100,110,125,150];
 const preference='th-interface-zoom';
 
-export function mountInterfaceZoom({apply,onError}){
+export function mountInterfaceZoom({apply,onError,keyboard=true}){
  let percent=Number(localStorage.getItem(preference));
  if(!levels.includes(percent))percent=100;
  let pending=Promise.resolve();
@@ -26,7 +26,7 @@ export function mountInterfaceZoom({apply,onError}){
   else set(levels[Math.max(0,Math.min(levels.length-1,levels.indexOf(percent)+action))]);
  }
  window.addEventListener('keydown',event=>{
-  if(!(event.ctrlKey||event.metaKey)||event.altKey||event.defaultPrevented)return;
+  if(!keyboard||!(event.ctrlKey||event.metaKey)||event.altKey||event.defaultPrevented)return;
   const action={'+':1,'=':1,'-':-1,'0':'reset'}[event.key];
   if(action===undefined)return;
   event.preventDefault();

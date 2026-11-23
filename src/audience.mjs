@@ -4,11 +4,27 @@ window.audience.onView(d=>{document.getElementById('audience-project').textConte
 window.addEventListener('resize',()=>resize?.());
 document.getElementById('audience-prev').onclick=()=>window.audience.command('previous');
 document.getElementById('audience-next').onclick=()=>window.audience.command('next');
-window.addEventListener('keydown',e=>{if(e.target.closest('audio,video,input,select'))return;if(['ArrowRight',' ','PageDown'].includes(e.key)){e.preventDefault();window.audience.command('next');}if(['ArrowLeft','PageUp'].includes(e.key))window.audience.command('previous');if(e.key==='Escape')window.audience.command('close');if(e.key.toLowerCase()==='f'){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen();}});
+function toggleFullscreen(){
+ const transition=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+ transition.catch(()=>{});
+}
+const fullscreen=document.getElementById('audience-fullscreen');
+fullscreen.onclick=toggleFullscreen;
+fullscreen.hidden=!document.fullscreenEnabled;
+document.addEventListener('fullscreenchange',()=>{fullscreen.textContent=document.fullscreenElement?'Exit full screen':'Full screen';});
+document.getElementById('audience-close').onclick=()=>window.audience.command('close');
+window.addEventListener('keydown',event=>{
+ if(event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||
+    event.target.closest('audio,video,input,select,textarea,[contenteditable]'))return;
+ if(event.key===' '&&event.target.closest('button,a,summary'))return;
+ const command={ArrowRight:'next',' ':'next',PageDown:'next',ArrowLeft:'previous',PageUp:'previous',Escape:'close'}[event.key];
+ if(command){event.preventDefault();window.audience.command(command);}
+ else if(event.key.toLowerCase()==='f'&&document.fullscreenEnabled){event.preventDefault();toggleFullscreen();}
+});
 window.audience.ready();
 document.getElementById('audience-reset').onclick=()=>resize?.reset?.();
 window.addEventListener('keydown',event=>{
- if(event.key.toLowerCase()==='k'&&!event.repeat&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
+ if(event.key.toLowerCase()==='k'&&!event.defaultPrevented&&!event.isComposing&&!event.target.closest('input,textarea,select,[contenteditable]')&&!event.repeat&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
   document.body.classList.toggle('presenter-keyed');
   window.audience.command('cutout');
  }
