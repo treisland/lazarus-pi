@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.22 — 2026-11-23
+
+- Customize desk audio on Windows and in the browser with a background music picker, track preview and shuffle, office ambience, and separate effects volume. Use the speaker button or Ctrl+Shift+M to mute the desk.
+- Hear cues for board actions, source excerpts, Watson activity, and actionable alerts. Time-sensitive clips preload for faster playback.
+- Press D on the board to toggle Details. Section boundaries expand when member cards move outside them, with the move and expansion in one Undo step.
+
 ## 1.0.0-alpha.21 — 2026-11-23
 
 - Toggle card colors by type on desktop and web. Preview the theme, preserve individual accents, or apply it to every card on the board with Undo.

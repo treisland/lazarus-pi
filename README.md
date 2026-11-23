@@ -4,7 +4,7 @@
 
 Lazarus PI is a local-first app for visual investigations and storytelling, available as a Windows desktop app or a self-hosted browser companion. Build evidence boards, trace claims back to sources, and turn your research into a story you can present or export offline.
 
-**1.0.0-alpha.21 · Windows x64 and browser**
+**1.0.0-alpha.22 · Windows x64 and browser**
 
 ![Lazarus PI Family board showing one branching connection from Mom and Dad to Son and Daughter, labeled Parent of and Child of](docs/screenshots/branching-family.png)
 
@@ -30,7 +30,9 @@ Open **Settings** from Case Desk or the editor’s **Case** menu to manage start
 
 ## What's new
 
-**New in alpha.21.** Toggle card-type accents for a board, or apply the theme to every card and undo it in one step. Start open-source research from a case item, preview the exact request, and run, save, or schedule it for review. Both features are available on desktop and web. [Card colors](docs/workspace-appearance.md#board-card-colors) · [Open-source research](docs/gumshoe-jobs.md#follow-a-lead-from-a-case-item)
+**New in alpha.22.** Choose and preview background tracks, mix office ambience and effects, or mute desk audio from the toolbar. Press D on the board to toggle Details. Section boundaries expand as member cards move outside them. [Desk audio](docs/desk-audio.md)
+
+**Added in alpha.21.** Toggle card-type accents for a board, or apply the theme to every card and undo it in one step. Start open-source research from a case item, preview the exact request, and run, save, or schedule it for review. Both features are available on desktop and web. [Card colors](docs/workspace-appearance.md#board-card-colors) · [Open-source research](docs/gumshoe-jobs.md#follow-a-lead-from-a-case-item)
 
 **Gumshoe is now Watson.** Use **Ask Watson** from a saved web source, evidence card, card selection, claim, or Notebook passage. Review the removable attachments and destination model before sending a question. The redesigned Chat panel keeps long source titles within the composer and puts **Speak replies** beside **Ask Watson**. [Watson guide](docs/gumshoe-milestones.md)
 
