@@ -47,7 +47,7 @@ GitHub tracking issues are linked where available. No dates or public release ar
 | [No-install web companion · GitHub milestone #57](https://github.com/treisland/lazarus-pi/milestone/57) | [Scope and sign-off](web-companion.md) · [Deployment](web-deployment.md) | Closed after hosted maintainer testing. |
 | [Watson for the browser companion · GitHub milestone #58](https://github.com/treisland/lazarus-pi/milestone/58) | [Scope and sign-off](web-watson.md) · [Deployment](web-watson-deployment.md) | Initial implementation delivered. Superseded by milestone #60. |
 | [Research for the browser companion · GitHub milestone #59](https://github.com/treisland/lazarus-pi/milestone/59) | [Scope and sign-off](web-research.md) · [Deployment](web-research-deployment.md) | Initial implementation delivered. Superseded by milestone #60. |
-| [Browser parity with the Windows app · GitHub milestone #60](https://github.com/treisland/lazarus-pi/milestone/60) | [Desktop feature inventory and acceptance gates](web-desktop-parity.md) | Planned. Covers all desktop workflows, including personal provider settings, Watson and Research. |
+| [Browser parity with the Windows app · GitHub milestone #60](https://github.com/treisland/lazarus-pi/milestone/60) | [Desktop feature inventory and acceptance gates](web-desktop-parity.md) | Complete. Browser deployment, personal provider settings, Watson and Research accepted. |
 
 ## 18. Drag-and-drop and paste evidence
 

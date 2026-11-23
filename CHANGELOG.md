@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.19 — 2026-11-22
+
+- Run the browser app with Docker Compose on Linux or WSL2. Use an HTTPS proxy for a shared or remote deployment.
+- Configure Watson and Research providers in each browser profile, including OpenAI, Brave, and Firecrawl. Browser access tokens survive a refresh in the same tab, and Research Search exposes its time window on the toolbar.
+- Transfer investigation bundles between Windows and the browser. Browser workflows include local case recovery, Watson draft and citation review, Research Jobs, and audience exports.
+
 ## 1.0.0-alpha.18 — 2026-11-22
 
 - Use filters fitted to each workspace, with removable filter chips and result counts. Filter the Evidence list or Notebook library while keeping the selected record or open note available.

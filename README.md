@@ -4,7 +4,7 @@
 
 Lazarus PI is a local-first Windows app for visual investigations and storytelling. Build evidence boards, trace claims back to sources, and turn your research into a story you can present or export offline.
 
-**1.0.0-alpha.18 · Windows x64**
+**1.0.0-alpha.19 · Windows x64 and browser**
 
 ![Lazarus PI Family board showing one branching connection from Mom and Dad to Son and Daughter, labeled Parent of and Child of](docs/screenshots/branching-family.png)
 
@@ -62,7 +62,7 @@ Launch `release/Lazarus PI-win32-x64/Lazarus PI.exe` with the entire folder inta
 
 ## Project files and alpha scope
 
-The no-install web companion can be built and previewed from source. It stores cases in the browser and imports and downloads portable research bundles. [Web deployment and testing](docs/web-deployment.md)
+Lazarus PI supports a no-install browser deployment on Linux with Docker Compose, including Ubuntu under WSL2. Use loopback HTTP on the host or an HTTPS reverse proxy for access from other devices. Cases and personal provider settings are stored in each browser profile, and research bundles transfer between the browser and Windows apps. Enable the server relay to use Watson and Research with your own provider keys. [Docker deployment guide](docs/web-docker-deployment.md) · [Web build and testing](docs/web-deployment.md)
 
 Projects and recovery copies live locally. New and sample investigations start as recoverable drafts. **Save** lets you choose a permanent project folder. When upgrading schema 1 or 2 projects, keep a separate backup and open the copy in this build. [Schema and migration policy](docs/schema-policy.md)
 
