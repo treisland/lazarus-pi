@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.23 — 2026-11-23
+
+- Open and close Navigation and Details with short, reversible transitions. Board position and keyboard focus stay steady, and Reduce motion switches panels immediately.
+- Press D from the board or supported investigation pages to toggle Details. The compact Evidence layout animates its record overlay.
+- Open, close, widen, and narrow Watson without interrupting a streaming reply. The standalone browser Watson dialog also animates.
+
 ## 1.0.0-alpha.22 — 2026-11-23
 
 - Customize desk audio on Windows and in the browser with a background music picker, track preview and shuffle, office ambience, and separate effects volume. Use the speaker button or Ctrl+Shift+M to mute the desk.
