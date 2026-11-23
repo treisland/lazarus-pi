@@ -14,6 +14,7 @@ import {validateBulkClaims} from './bulk-relationships.mjs';
 import {validateClaims,removeClaim,pruneClaimBranch} from './relationship-claims.mjs';
 import {detachInvestigationEvidence,statementSourceIds,validateInvestigativeRecords} from './investigation-claims.mjs';
 import {stackedCards} from './board-actions-model.mjs';
+import {validateBoardCardColors} from './board-card-colors.mjs';
 import {validateCardAppearances,effectiveCardAppearance} from './card-appearance.mjs';
 import {validateMediaFit} from './media-fit.mjs';
 import {validAttachmentURL,validateCardAttachments} from './card-attachments.mjs';
@@ -55,7 +56,7 @@ export function addEvidenceRecord(p,c){
 }
 export function addEvidence(p,c,boardId=p.boards[0].id){
  const evidence=addEvidenceRecord(p,c);
- const placement={id:c.id,evidenceId:evidence.id,boardId,x:c.x,y:c.y,width:c.width,height:c.height,sectionId:c.sectionId||null,...(c.mediaFit?{mediaFit:clone(c.mediaFit)}:{}),...(c.cardAppearance?{cardAppearance:clone(c.cardAppearance)}:{}),...(c.cardTagIds?{cardTagIds:[...c.cardTagIds]}:{})};
+ const placement={id:c.id,evidenceId:evidence.id,boardId,x:c.x,y:c.y,width:c.width,height:c.height,sectionId:c.sectionId||null,...(c.mediaFit?{mediaFit:clone(c.mediaFit)}:{}),...(c.cardAppearance?{cardAppearance:clone(c.cardAppearance)}:{}),...(c.boardColorAccent?{boardColorAccent:c.boardColorAccent}:{}),...(c.cardTagIds?{cardTagIds:[...c.cardTagIds]}:{})};
  if(c.attachmentMediaFit&&evidence.mediaAttachments){
   const fits=evidence.mediaAttachments.flatMap((attachment,index)=>{
    const previousId=c.mediaAttachments[index].id;
@@ -111,7 +112,7 @@ export function migrateProject(input){
  if(!Array.isArray(p.cards))throw Error('Invalid legacy cards.');
  p.cards=p.cards.map(c=>{
  const evidence={id:'evidence_'+c.id};for(const key of CONTENT_FIELDS)evidence[key]=clone(c[key]??(key==='attributes'?{}:key==='tagIds'?[]:null));p.evidence.push(evidence);
- return {id:c.id,evidenceId:evidence.id,boardId,x:c.x,y:c.y,width:c.width,height:c.height,sectionId:c.sectionId||null,...(c.mediaFit?{mediaFit:clone(c.mediaFit)}:{}),...(c.cardAppearance?{cardAppearance:clone(c.cardAppearance)}:{})};
+ return {id:c.id,evidenceId:evidence.id,boardId,x:c.x,y:c.y,width:c.width,height:c.height,sectionId:c.sectionId||null,...(c.mediaFit?{mediaFit:clone(c.mediaFit)}:{}),...(c.cardAppearance?{cardAppearance:clone(c.cardAppearance)}:{}),...(c.boardColorAccent?{boardColorAccent:c.boardColorAccent}:{})};
  });
  for(const s of p.sections||[])s.boardId=boardId;
  for(const c of p.connections||[])c.boardId=boardId;
@@ -138,7 +139,7 @@ export function validateProject(p,{legacy=false}={}) {
  assert(o&&str(o.id,200)&&/^[a-zA-Z0-9_-]+$/.test(o.id)&&!all.has(o.id),'Invalid or duplicated identity.');all.add(o.id);
  }
  for(const j of p.junctions||[]){assert(j&&str(j.id,200)&&/^[a-zA-Z0-9_-]+$/.test(j.id)&&!all.has(j.id),'Invalid connection point identity.');all.add(j.id);assert(p.boards.some(b=>b.id===j.boardId)&&str(j.title,200)&&number(j.x,-100000,100000)&&number(j.y,-100000,100000),'Invalid connection point.');}
- validateClaims(p,all);validateBulkClaims(p,all);validateCardAppearances(p);validateConnectionSettings(p);validateNotes(p,all);validateBriefings(p,all);validateEvidenceAssociations(p);validateTags(p,all);validateAudioResearch(p);validateEvidenceOrganization(p);
+ validateClaims(p,all);validateBulkClaims(p,all);validateCardAppearances(p);validateBoardCardColors(p);validateConnectionSettings(p);validateNotes(p,all);validateBriefings(p,all);validateEvidenceAssociations(p);validateTags(p,all);validateAudioResearch(p);validateEvidenceOrganization(p);
  for(const item of [...(p.tags||[]),...(p.cardTags||[]),...(p.bookmarks||[]),...(p.research?.watches||[]),...(p.research?.findings||[])]){assert(item&&str(item.id,200)&&/^[a-zA-Z0-9_-]+$/.test(item.id)&&!all.has(item.id),'Invalid or duplicated registry identity.');all.add(item.id);}
  validateWatsonChats(p,all);validateRecordFields(p,all);validateSourceAssessments(p);
  const cs=new Map(p.cards.map(x=>[x.id,x])),ss=new Set(p.sources.map(x=>x.id)),sections=new Map(p.sections.map(x=>[x.id,x])),chs=new Set(p.chapters.map(x=>x.id)),boards=new Set(p.boards.map(x=>x.id)),evs=new Set(p.evidence.map(e=>e.id)),folders=new Map(p.folders.map(x=>[x.id,x]));
@@ -162,7 +163,7 @@ export function validateProject(p,{legacy=false}={}) {
  for(const c of p.cards){
  validateMediaFit(c.mediaFit);
  if(c.stackOrder!==undefined)assert(Number.isInteger(c.stackOrder)&&number(c.stackOrder,0,5000),'Invalid card stacking order.');
- assert(Object.keys(c).every(k=>['id','evidenceId','boardId','x','y','width','height','sectionId','mediaFit','attachmentMediaFit','cardAppearance','stackOrder','cardTagIds'].includes(k)),'Placement contains evidence content.');
+ assert(Object.keys(c).every(k=>['id','evidenceId','boardId','x','y','width','height','sectionId','mediaFit','attachmentMediaFit','cardAppearance','boardColorAccent','stackOrder','cardTagIds'].includes(k)),'Placement contains evidence content.');
  assert(evs.has(c.evidenceId)&&boards.has(c.boardId),'Missing evidence or board.');
  assert(number(c.x,-100000,100000)&&number(c.y,-100000,100000)&&number(c.width,160,1200)&&number(c.height,120,1200),'Invalid card geometry.');
  assert(!c.sectionId||(sections.has(c.sectionId)&&sections.get(c.sectionId).boardId===c.boardId),'Missing section.');
