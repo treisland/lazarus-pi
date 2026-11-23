@@ -1,3 +1,4 @@
+import {playDeskEvent} from './desk-audio.mjs';
 import { mountGumshoeConnections } from './gumshoe-link-ui.mjs';
 import { icon, labelWithIcon } from './icons.mjs';
 import { mountGumshoeVoice } from './gumshoe-voice-ui.mjs';
@@ -1656,6 +1657,7 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
     const started = performance.now();
     progress({ stage: 'collect', count: sources.length });
     try {
+      if (mode !== 'chat') playDeskEvent('watson.investigation.started');
       const response = await desktop.runGumshoe({ mode, style: voice.style(), provider: runProvider, question: concise ? prompt.slice(0, 5880) + '\n\nAnswer in at most 120 words. Include only the most relevant findings and citations.' : prompt, urls, sources, privateContext: selected.privateContext || Boolean(includePrevious && previous.result.privateContext !== false), firecrawl });
       if (active !== operation || operation.cancelled || getContext().project.id !== context.project.id) return;
       unavailableLinks = new Set(response.failures);
@@ -1704,6 +1706,7 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
         const savedQuestion = composers.get(operation.tab)?.fields[questionField];
         if (savedQuestion?.[0] === submittedQuestion) savedQuestion[0] = '';
       }
+      playDeskEvent(mode === 'chat' ? 'watson.chat.reply.completed' : 'watson.investigation.completed');
       if (mode === 'chat' && currentTab === 'chat') find('[data-conversation]').lastElementChild?.scrollIntoView({ block: 'start' });
       if (mode === 'chat' && !panel.hidden && currentTab === 'chat') autoplayLatest?.();
     } catch (failure) {
@@ -1720,6 +1723,7 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
         };
         error(failure.message);
         if (draftRun) draftStatus = status.textContent;
+        playDeskEvent('alert.actionable.shown');
       }
     } finally {
       if (active === operation) {
@@ -1859,7 +1863,10 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
     reviseConversation(id, chat => renameWatsonChat(chat, title));
   }
   function setConversationArchived(id, archived) {
+    const chat = getChats().find(item => item.id === id);
+    if (!chat || chat.archived === archived) return;
     reviseConversation(id, chat => archiveWatsonChat(chat, archived));
+    playDeskEvent(archived ? 'items.archive.succeeded' : 'items.restore.succeeded');
     if (id !== chatId) return;
     if (archived) clearConversationComposer();
     else setStatus('');
@@ -1867,7 +1874,9 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
     refreshContext();
   }
   function removeConversation(id) {
+    if (!getChats().some(chat => chat.id === id)) return;
     updateChats(historyCase, deleteWatsonChat(getChats(), id));
+    playDeskEvent('items.delete.succeeded');
     if (id !== chatId) { conversationHistory.render(chatId); return; }
     const next = latestConversation();
     chatId = null;

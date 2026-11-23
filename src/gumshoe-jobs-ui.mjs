@@ -1,3 +1,4 @@
+import {playDeskEvent} from './desk-audio.mjs';
 import {openSavedResearch} from './saved-research-ui.mjs';
 import {leadJobInput,leadScope} from './saved-research.mjs';
 import { labelWithIcon } from './icons.mjs';
@@ -338,12 +339,19 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
         owner.cancelled = true;
         return;
       }
+      playDeskEvent('watson.investigation.started');
       const result = await desktop.runGumshoeJob(input);
-      if (stillCurrent() && !owner.cancelled) updateJob(job.id, current => recordJobRun(current, result));
+      if (stillCurrent() && !owner.cancelled) {
+        updateJob(job.id, current => recordJobRun(current, result));
+        playDeskEvent(result.errors.length && !result.checked ? 'alert.actionable.shown' : 'watson.investigation.completed');
+      }
     } catch (error) {
       if (stillCurrent() && !owner.cancelled && !started) preparationError = error.message;
-      if (stillCurrent() && !owner.cancelled && started) updateJob(job.id, current => recordJobRun(current, { captures: [], checked: 0,
-        errors: [{ resource: 'Job run', message: 'The job was busy or could not complete the run. Try Run now.' }] }));
+      if (stillCurrent() && !owner.cancelled && started) {
+        updateJob(job.id, current => recordJobRun(current, { captures: [], checked: 0,
+          errors: [{ resource: 'Job run', message: 'The job was busy or could not complete the run. Try Run now.' }] }));
+        playDeskEvent('alert.actionable.shown');
+      }
     } finally {
       if (active === owner) {
         if (stillCurrent() && owner.cancelled) change(project => recoverJobs(project, Date.now(), owner.stopReason));
@@ -1574,6 +1582,7 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
       saved.paused = saved.schedule.kind !== 'manual';
       saved.nextRunAt = null;
     });
+    playDeskEvent(archived ? 'items.archive.succeeded' : 'items.restore.succeeded');
     jobFilter = archived ? 'archived' : 'all';
     selectedId = job.id;
     render();
@@ -1599,6 +1608,7 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
     });
     render();
     status.textContent = 'Job deleted.';
+    playDeskEvent('items.delete.succeeded');
     (body.querySelector('.is-selected .watson-job-name button') || body.querySelector('.watson-jobs-toolbar button'))?.focus();
   }
 

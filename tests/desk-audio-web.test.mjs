@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {createServer} from 'node:net';
+import test from 'node:test';
+import {chromium} from 'playwright';
+
+test('the served desk audio controls play bundled MP3 and WAV and restore the mix offline', {timeout: 30000}, async t => {
+  const portFinder = createServer().listen(0, '127.0.0.1');
+  await once(portFinder, 'listening');
+  const {port} = portFinder.address();
+  await new Promise((resolve, reject) => portFinder.close(error => error ? reject(error) : resolve()));
+  const preview = spawn(process.execPath, ['scripts/serve-web.mjs', String(port)], {
+    stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true
+  });
+  t.after(async () => {
+    if (preview.exitCode !== null || preview.signalCode !== null) return;
+    const exited = once(preview, 'exit');
+    preview.kill();
+    await exited;
+  });
+  await new Promise((resolve, reject) => {
+    let stderr = '';
+    preview.stderr.on('data', chunk => { stderr += chunk; });
+    preview.on('error', reject);
+    preview.on('exit', code => reject(new Error('Web preview exited with code ' + code + '\n' + stderr)));
+    preview.stdout.on('data', chunk => {
+      if (chunk.toString().includes('web preview at')) resolve();
+    });
+  });
+
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  await context.addInitScript(() => {
+    const NativeAudio = window.Audio;
+    window.deskAudioClips = [];
+    window.Audio = function (...args) {
+      const clip = new NativeAudio(...args);
+      window.deskAudioClips.push(clip);
+      return clip;
+    };
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('http://127.0.0.1:' + port + '/');
+
+  const openSettings = () => page.getByRole('button', {name: 'Audio settings', exact: true}).click();
+  const dialogue = page.getByRole('dialog', {name: 'Audio settings'});
+  await openSettings();
+  const ambience = dialogue.getByLabel('Enable office ambience');
+  const music = dialogue.getByLabel('Enable background music');
+  const effects = dialogue.getByLabel('Enable sound effects');
+  const mute = dialogue.getByLabel('Mute all desk audio');
+  const volume = dialogue.getByRole('slider', {name: /Ambience volume/});
+  assert.equal(await ambience.isChecked(), false);
+  assert.equal(await music.isChecked(), false);
+  assert.equal(await effects.isChecked(), true);
+  assert.equal(await page.evaluate(() => window.deskAudioClips.length), 0);
+  await volume.fill('42');
+
+  const loopPlaying = () => page.waitForFunction(() =>
+    window.deskAudioClips.some(clip => clip.src.endsWith('/office-ambience.mp3') &&
+      clip.loop && !clip.paused && clip.currentTime > 0 && clip.volume === 0.42));
+  await ambience.check();
+  await loopPlaying();
+  await music.check();
+  await page.waitForFunction(() => window.deskAudioClips.some(clip => clip.src.endsWith('/background-music.mp3') &&
+    clip.loop && !clip.paused && clip.currentTime > 0));
+
+  await mute.check();
+  await page.waitForFunction(() => window.deskAudioClips.every(clip => !clip.loop || clip.paused || clip.volume === 0));
+  await mute.uncheck();
+  await loopPlaying();
+  await dialogue.getByRole('button', {name: 'Done', exact: true}).click();
+  await page.getByRole('button', {name: 'Explore sample case'}).click();
+  await page.locator('#board-picker-trigger').click();
+  await page.locator('details[data-folder] > summary').filter({hasText: 'Archive'}).click();
+  await page.waitForFunction(() => window.deskAudioClips.some(clip => clip.src.endsWith('/folder-open.wav') &&
+    !clip.loop && clip.currentTime > 0));
+
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await context.setOffline(true);
+  await page.reload();
+  await openSettings();
+  assert.equal(await ambience.isChecked(), true);
+  assert.equal(await music.isChecked(), true);
+  assert.equal(await volume.inputValue(), '42');
+  await loopPlaying();
+  assert.deepEqual(errors, []);
+});

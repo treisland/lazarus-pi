@@ -50,6 +50,8 @@ const types = new Map([
   ['.css', 'text/css; charset=utf-8'],
   ['.svg', 'image/svg+xml'],
   ['.ico', 'image/x-icon'],
+  ['.wav', 'audio/wav'],
+  ['.mp3', 'audio/mpeg'],
   ['.lpbundle', 'application/octet-stream'],
   ['.txt', 'text/plain; charset=utf-8']
 ]);

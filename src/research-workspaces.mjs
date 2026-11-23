@@ -1,3 +1,4 @@
+import {playDeskEvent} from './desk-audio.mjs';
 import {createFilterPopover, filterResultText, renderFilterChips} from './workspace-filters.mjs';
 import {evidenceCategories,categoryFor} from './evidence-organization.mjs';
 import {icon} from './icons.mjs';
@@ -164,11 +165,12 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   if(checked.size){
    const ids=[...checked];
    const current=()=>getProject()===p?ids.filter(id=>p.evidence.some(record=>record.id===id)):[];
-   const change=(set,message)=>{
+   const change=(set,message,event)=>{
     const target=current();
     if(!target.length)return;
     mutate(()=>set(target));
     toast(message+' for '+target.length+' records. Undo is available.');
+    if(event)playDeskEvent(event);
    };
    bulk.append(
     keyed(button('Assign category…',()=>assignCategory(current())),'bulk-category'),
@@ -196,7 +198,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
     if(!visible.some(record=>checked.has(record.evidenceId)&&!!record.attributes?.archived!==archived))continue;
     bulk.append(keyed(button(archived?'Archive':'Restore',()=>change(target=>{
      for(const id of target)setEvidenceArchived(p,id,archived);
-    },archived?'Archived evidence':'Restored evidence')),'bulk-archive-'+archived));
+    },archived?'Archived evidence':'Restored evidence',archived?'items.archive.succeeded':'items.restore.succeeded')),'bulk-archive-'+archived));
    }
    bulk.append(button('Clear selection',()=>{checked.clear();rebuild();onContextSelectionChange?.();host.querySelector('[data-evidence-focus="check-all"]')?.focus();}));
   }
@@ -412,7 +414,11 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
  actionsLabel.setAttribute('aria-label','Record actions');
  const recordMenu=el('div',undefined,'evidence-dossier-action-list');
  recordMenu.append(
-  button(e.attributes?.archived?'Restore evidence':'Archive evidence',()=>mutate(()=>setEvidenceArchived(p,id,!e.attributes?.archived))),
+  button(e.attributes?.archived?'Restore evidence':'Archive evidence',()=>{
+   const archived=!e.attributes?.archived;
+   mutate(()=>setEvidenceArchived(p,id,archived));
+   playDeskEvent(archived?'items.archive.succeeded':'items.restore.succeeded');
+  }),
   button('Delete evidence everywhere…',()=>deleteRecord(id))
  );
  lifecycle.append(actionsLabel,recordMenu);

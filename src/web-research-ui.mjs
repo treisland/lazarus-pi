@@ -1,3 +1,4 @@
+import {playDeskEvent} from './desk-audio.mjs';
 import {
   createResearchMonitor, dueResearchMonitors, normalizeResearchSearch, recordResearchMonitorResult,
   recordWebSearch, removeResearchMonitor, reviewResearchFinding, setResearchMonitorScheduled,
@@ -321,9 +322,11 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
       onChange(project => { result = recordResearchMonitorResult(project, monitor.id, {results: data.results}); });
       const summary = result.added ? result.added + ' findings ready to review.' : 'Monitor finished with no changed results.';
       message(result.limited ? 'The review queue is full. Review findings before running this monitor again.' : summary, result.limited);
+      if (result.added || result.limited) playDeskEvent('alert.actionable.shown');
     }, error => {
       if (state().monitors.some(item => item.id === monitor.id)) {
         onChange(project => recordResearchMonitorResult(project, monitor.id, {error}));
+        playDeskEvent('alert.actionable.shown');
       }
     });
   }
@@ -438,6 +441,7 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
           if (!confirm('Remove this monitor and its findings? Sources you saved will stay in the investigation.')) return;
           onChange(project => removeResearchMonitor(project, monitor.id));
           refresh();
+          playDeskEvent('items.delete.succeeded');
         }));
       tile.append(actions);
       monitorsView.append(tile);
