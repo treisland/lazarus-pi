@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.20 — 2026-11-22
+
+- Use browser-specific keyboard shortcuts from the board canvas or a focused card. Press N for Quick Note, / for investigation search, > for the command palette, or ? for Watson.
+- Use browser-native shortcuts for page saving, zoom, and window actions. Lazarus PI lists the applicable bindings in its menus and keyboard help.
+- Use visible Full screen and Close audience controls during Story presentations.
+
 ## 1.0.0-alpha.19 — 2026-11-22
 
 - Run the browser app with Docker Compose on Linux or WSL2. Use an HTTPS proxy for a shared or remote deployment.
