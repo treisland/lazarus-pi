@@ -3,6 +3,12 @@ import {sampleProject,card,addEvidence} from '../src/core.mjs';import {enterInve
 const require=createRequire(import.meta.url),root=await fs.mkdtemp(path.join(os.tmpdir(),'th-layout-')),dir=path.join(root,'project');await fs.mkdir(path.join(dir,'assets'),{recursive:true});const p=sampleProject();p.title='Panel layout fixture';const folder={id:crypto.randomUUID(),title:'Case files',parentId:null};p.folders.push(folder);p.boards[0].folderId=folder.id;const source={id:crypto.randomUUID(),kind:'image',title:'Gate illustration',asset:'assets/image.png'};p.sources.push(source);await fs.writeFile(path.join(dir,source.asset),illustration());const image=card('image',700,100);image.title='Gate photograph';image.sourceId=source.id;image.attributes.associatedEntityIds=[p.evidence[0].id];addEvidence(p,image);await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(p));
 const env={...process.env,TH_TEST_DIR:dir,TH_TEST_USERDATA:path.join(root,'profile')};delete env.ELECTRON_RUN_AS_NODE;const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||require('electron'),args:process.env.TH_PACKAGED_EXE?[]:['.'],env,cwd:process.cwd()}),page=await app.firstWindow(),errors=[];page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));
 const node=id=>page.locator('[data-card="'+id+'"]'),box=async id=>node(id).boundingBox(),camera=()=>page.locator('#world').evaluate(n=>n.style.transform),save=async()=>{await page.evaluate(()=>window.flushProject());return JSON.parse(await fs.readFile(path.join(dir,'project.json'),'utf8'));},near=(a,b)=>assert(Math.abs(a-b)<1.1,a+' versus '+b),exit=()=>page.locator('#focus-toolbar').getByRole('button',{name:'Exit focus',exact:true}).click();
+ const transitions=()=>page.evaluate(async()=>{
+  const workspace=document.querySelector('.workspace'),world=document.querySelector('#world');
+  const shell=document.querySelector('.inspector-shell');
+  const animations=[...workspace.getAnimations(),...world.getAnimations(),...shell.getAnimations()];
+  await Promise.all(animations.map(animation=>animation.finished.catch(()=>{})));
+ });
 try{
  await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=open]').click();await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='Panel layout fixture');const first=p.cards[0];
  const inspect=async()=>{await page.locator('#restore-inspector').click();await transitions();};
@@ -32,18 +38,27 @@ try{
  assert(await pickerTrigger.evaluate(node=>document.activeElement===node));
  await page.locator('[data-panel=notebook]').click();
  assert.equal(await page.locator('#panel-title').textContent(),'Notebook');
+ const notebook=page.locator('#notebook');
+ const notebookBefore=await notebook.inputValue();
+ await notebook.focus();
+ await page.keyboard.press('Control+End');
+ await page.keyboard.press('d');
+ assert.equal(await notebook.inputValue(),notebookBefore+'d');
+ await notebook.fill(notebookBefore);
+ assert(await page.locator('#inspector').isHidden());
+ await page.locator('#main').focus();
+ await page.keyboard.press('d');
+ await page.locator('#inspector').waitFor();
+ await transitions();
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'main');
+ await page.keyboard.press('d');
+ await page.locator('#inspector').waitFor({state:'hidden'});
  assert(await pickerTrigger.isHidden());
  assert(await page.locator('#notebook-header-actions button').isVisible());
  await page.locator('#history-back').click();
  assert.equal(await camera(),originalCamera);
  console.log('PASS board folder disclosure preserves the canvas and Notebook Back restores the board camera');
  console.log('PASS collapsed board picker search, keyboard navigation and focus restoration');assert(await page.locator('#inspector').isHidden());
- const transitions=()=>page.evaluate(async()=>{
-  const workspace=document.querySelector('.workspace'),world=document.querySelector('#world');
-  const shell=document.querySelector('.inspector-shell');
-  const animations=[...workspace.getAnimations(),...world.getAnimations(),...shell.getAnimations()];
-  await Promise.all(animations.map(animation=>animation.finished.catch(()=>{})));
- });
  const motionSample=milliseconds=>page.evaluate(time=>{
   const workspace=document.querySelector('.workspace'),world=document.querySelector('#world');
   const animations=[...workspace.getAnimations(),...world.getAnimations()];

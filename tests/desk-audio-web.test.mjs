@@ -118,7 +118,34 @@ test('the served desk audio controls play bundled MP3 and WAV and restore the mi
   assert(narrowMotion.canvasWidth > 320);
   await page.keyboard.press('d');
   await details.waitFor({state:detailsOpen?'visible':'hidden'});
+  await page.locator('[data-panel="list"]').click();
+  await page.locator('[data-select-evidence]').first().click();
+  const dossier = details.locator('.evidence-dossier-header');
+  await dossier.waitFor();
+  await page.locator('#main').focus();
+  await page.keyboard.press('d');
+  await page.waitForFunction(() => document.querySelector('.workspace').dataset.panelMotion === 'evidence-details');
+  await details.waitFor({state:'hidden'});
+  await page.keyboard.press('d');
+  await dossier.waitFor();
+  await page.keyboard.press('d');
+  await details.waitFor({state:'hidden'});
   await page.setViewportSize({width:1280,height:720});
+  for (const panel of ['sources','timeline','relationships']) {
+    await page.locator('[data-panel="' + panel + '"]').click();
+    await page.locator('#main').focus();
+    const initiallyOpen = await details.isVisible();
+    await page.keyboard.press('d');
+    await details.waitFor({state:initiallyOpen?'hidden':'visible'});
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'main');
+    await page.keyboard.press('d');
+    await details.waitFor({state:initiallyOpen?'visible':'hidden'});
+  }
+  await page.locator('[data-panel="claims"]').click();
+  await page.locator('#main').focus();
+  await page.keyboard.press('d');
+  assert(await details.isHidden());
+  await page.locator('[data-panel="board"]').click();
   await page.locator('#board-picker-trigger').click();
   const folder = page.locator('details[data-folder] > summary').filter({hasText: 'Archive'});
   await folder.click();
