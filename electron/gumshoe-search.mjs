@@ -4,6 +4,7 @@ import { boundedJson } from './gumshoe-model.mjs';
 
 const domain = z.string().regex(/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i).max(200);
 export const discoverySchema = z.object({
+  snippetsOnly: z.boolean().optional(),
   backend: z.enum(['brave', 'firecrawl', 'model']).default('brave'),
   query: z.string().trim().min(1).max(300),
   domain: z.union([domain, z.literal('')]).default(''),

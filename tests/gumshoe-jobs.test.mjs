@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { addEvidence, blankProject, card, validateProject } from '../src/core.mjs';
 import { dueJobs, jobsState, newJob, nextJobRun, recordJobRun, recoverJobs } from '../src/gumshoe-jobs-model.mjs';
 import { reviewJobCapture } from '../src/gumshoe-jobs-review.mjs';
+import { leadJobInput, leadScope } from '../src/saved-research.mjs';
 
 function jobFor(project, options = {}) {
   const job = newJob({ title: 'Advisory watch', task: 'changes', goal: 'Flag a corrected date', provider: 'ollama', instructions: '',
@@ -20,6 +21,58 @@ const material = (version, url = advisoryUrl) => ({
 });
 const result = (capture, finding) => ({
   checked: 1, errors: [], captures: [capture], findings: finding ? [finding] : [], analyzed: [{ key: capture.key, hash: capture.hash }],
+});
+
+test('a saved lead collects search excerpts without fetching results and retains provenance through Review', async () => {
+  const { runGumshoeJob } = await import('../electron/gumshoe-jobs.mjs');
+  const lead = { id: 'saved-lead', kind: 'source', originId: 'local-source', terms: 'county permit',
+    refinement: 'public meeting', provider: 'brave', crawl: null };
+  const project = blankProject();
+  const job = newJob(leadJobInput(lead, { kind: 'manual' }));
+  Object.assign(jobsState(project), { jobs: [job], savedLeads: [lead] });
+  const output = await runGumshoeJob({ ...job, previous: [], targets: [] }, { get: async () => ({ key: 'fixture' }) },
+    new AbortController().signal, undefined, {
+      fetch: async url => {
+        assert.equal(new URL(url).searchParams.get('q'), 'county permit public meeting');
+        return Response.json({ web: { results: [{ url: advisoryUrl, title: 'Public hearing',
+          description: 'The hearing reviewed a county permit at the November meeting.' }] } });
+      },
+      fetchPublic: async () => assert.fail('A search-only request cannot fetch result pages.'),
+    });
+  assert.deepEqual(output.errors, []);
+  recordJobRun(job, output);
+  assert.equal(job.runs[0].researchScope, leadScope(lead));
+  assert.equal(project.sources.length, 0);
+  const [capture] = job.captures;
+  reviewJobCapture(project, job, capture, capture.versions[0].hash, { action: 'capture' });
+  assert.equal(project.sources[0].url, advisoryUrl);
+  assert.equal(project.sources[0].gumshoeCaptureAt, capture.versions[0].at);
+  assert.equal(project.sources[0].savedResearchId, lead.id);
+  assert.equal(project.sources[0].savedResearchScope, leadScope(lead));
+  validateProject(project);
+  job.discovery.query = 'unapproved';
+  assert.throws(() => validateProject(project), /approved scope/);
+});
+
+test('an approved crawl follows only same-origin links up to its page limit', async () => {
+  const { runGumshoeJob } = await import('../electron/gumshoe-jobs.mjs');
+  const seed = 'https://example.com/start';
+  const lead = { id: 'crawl', kind: 'link', originId: seed, terms: 'County permits',
+    refinement: '', provider: 'brave', crawl: { url: seed, pages: 2 } };
+  const job = newJob(leadJobInput(lead, { kind: 'manual' }));
+  const calls = [];
+  const output = await runGumshoeJob({ ...job, previous: [], targets: [] }, {},
+    new AbortController().signal, undefined, {
+      fetchPublic: async (url, { allowedOrigin, budget }) => {
+        calls.push(url);
+        assert.equal(allowedOrigin, 'https://example.com');
+        assert.equal(budget.limit, 2);
+        return { url, body: '<article><p>The county released the permit review after the public meeting.</p>' +
+          '<a href="https://outside.test">Outside</a><a href="/second">Next</a><a href="/third">More</a></article>' };
+      },
+    });
+  assert.deepEqual(calls, [seed, 'https://example.com/second']);
+  assert.deepEqual(output.captures.map(capture => capture.url), calls);
 });
 
 test('three observed revisions share one review item and preserve the reviewed baseline', () => {

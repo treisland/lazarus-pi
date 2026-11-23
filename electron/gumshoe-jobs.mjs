@@ -15,6 +15,7 @@ import { approvedHost, discoverySchema, monitoringFreshness, searchWatson, suppo
 
 const resource = z.object({
   id: z.string().max(200), kind: z.enum(['rss', 'url', 'text', 'evidence', 'source']), title: z.string().max(200),
+  crawlPages: z.number().int().min(1).max(10).optional(),
   value: z.string().max(10000), capture: z.enum(['direct', 'firecrawl', 'transcript']).optional(),
   text: z.string().max(10000).optional(), private: z.boolean().optional(),
 });
@@ -62,9 +63,9 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
   }
   let checked = 0, networkRequests = 0, search;
   const collectionSignal = AbortSignal.any([signal, AbortSignal.timeout(90000)]);
-  async function fetchPage(value, { allowedHost, allowedOrigin } = {}) {
+  async function fetchPage(value, { allowedHost, allowedOrigin, budget } = {}) {
     if (networkRequests++) await delay(1100, undefined, { signal: collectionSignal });
-    return (io.fetchPublic || research.fetchPublic)(value, { signal: collectionSignal, allowedHost, allowedOrigin });
+    return (io.fetchPublic || research.fetchPublic)(value, { signal: collectionSignal, allowedHost, allowedOrigin, budget });
   }
   function add(key, item) {
     const body = item.text?.trim().slice(0, item.transcript ? transcriptLimit : 10000);
@@ -120,6 +121,27 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
         const page = await fetchPage(item.value);
         for (const entry of research.parseFeed(page.body, page.url).slice(0, 10)) {
           if (entry.text) add(entry.url, entry);
+        }
+      } else if (item.kind === 'url' && item.capture === 'direct' && item.crawlPages) {
+        if (!validPublicURL(item.value)) throw Error('Choose a public crawl address.');
+        const origin = new URL(item.value).origin;
+        const queue = [item.value];
+        const seen = new Set([canonicalURL(item.value)]);
+        const budget = {limit:item.crawlPages, requests:0, deadline:Date.now()+60000};
+        for (const url of queue) {
+          collectionSignal.throwIfAborted();
+          const page = await fetchPage(url, {allowedOrigin:origin,budget});
+          if (new URL(page.url).origin !== origin) throw Error('The crawl left the approved site.');
+          const text = sourceCapture.articleText(page.body);
+          if (text) add(page.url, {url:page.url,title:new URL(page.url).pathname,text});
+          for (const link of sourceCapture.pageLinks(page.body,page.url)) {
+            if (queue.length >= item.crawlPages) break;
+            if (!validPublicURL(link)) continue;
+            const key = canonicalURL(link);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            queue.push(link);
+          }
         }
       } else if (item.capture === 'transcript') {
         const video = youtubeWatchURL(item.value);
@@ -219,6 +241,11 @@ export async function runGumshoeJob(raw, connections, signal, advance = () => {}
       const title = typeof hit.title === 'string' ? research.plain(hit.title, 200) : '';
       const snippet = typeof hit.description === 'string' ? research.plain(hit.description, 600) : '';
       const searchExcerpt = snippet && !isCaptureHeadline(snippet, title) ? snippet : '';
+      if (discovery.snippetsOnly) {
+        add(discovered.href, {url:discovered.href,title,text:searchExcerpt || title,reportedDate:hit.reportedDate,
+          contentKind:searchExcerpt ? 'excerpt' : 'headline',searchExcerpt});
+        continue;
+      }
       try {
         const page = await fetchPage(discovered.href, { allowedHost: publisher });
         if (!approvedHost(new URL(page.url).hostname, publisher)) {

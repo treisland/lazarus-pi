@@ -306,5 +306,36 @@ test('served browser uses desktop provider settings, Watson Chat, Research Searc
   assert.ok(applied?.citations.some(item => item.sourceId === log.id && item.locator === passage));
   await page.keyboard.press('Control+z');
   assert.equal((await readReviewCase()).evidence.length, 0);
+
+  await page.locator('[data-panel=sources]').click();
+  const source = page.locator('[data-inspect-source=gate-log]');
+  const savedResearch = page.getByRole('dialog', {name: 'Open-source research'});
+  async function openSavedResearch() {
+    await source.click({button: 'right'});
+    await page.getByRole('menuitem', {name: 'Open-source research…'}).click();
+  }
+  await openSavedResearch();
+  assert.equal(await savedResearch.getByLabel('Search terms', {exact: true}).inputValue(), log.title);
+  await savedResearch.getByLabel('Optional refinement').fill('public transcript');
+  await savedResearch.getByText(`Search brave for “${log.title} public transcript”`, {exact: true}).waitFor();
+  page.once('dialog', modal => modal.accept());
+  await savedResearch.getByRole('button', {name: 'Schedule with Jobs'}).click();
+  await savedResearch.waitFor({state: 'hidden'});
+  const approved = (await readReviewCase()).gumshoeJobs.jobs.find(job => job.lead);
+  assert.equal(approved.discovery.query, log.title + ' public transcript');
+  assert.deepEqual(approved.schedule, {kind: 'interval', every: 30, unit: 'minutes'});
+  await page.locator('[data-panel=sources]').click();
+  await openSavedResearch();
+  await savedResearch.getByLabel('Optional refinement').fill('public hearing');
+  await savedResearch.getByRole('button', {name: 'Save search'}).click();
+  await savedResearch.waitFor({state: 'hidden'});
+  const revised = (await readReviewCase()).gumshoeJobs;
+  assert.equal(revised.savedLeads[0].refinement, 'public hearing');
+  assert.equal(revised.jobs.find(job => job.id === approved.id).discovery.query, approved.discovery.query);
+  await openSavedResearch();
+  page.once('dialog', modal => modal.accept());
+  await savedResearch.getByRole('button', {name: 'Schedule with Jobs'}).click();
+  await savedResearch.waitFor({state: 'hidden'});
+  assert.equal((await readReviewCase()).gumshoeJobs.jobs.find(job => job.id === approved.id).discovery.query, log.title + ' public hearing');
   assert.deepEqual(errors, []);
 });

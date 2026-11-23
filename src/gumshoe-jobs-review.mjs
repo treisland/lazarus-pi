@@ -35,15 +35,17 @@ export function reviewJobCapture(project, job, capture, hash, { action, targetId
     && (item.gumshoeCaptureAt === version.at || (item.gumshoeCaptureAt === undefined && typeof item.description === 'string'
       && item.description.startsWith('Captured ' + version.at + '\n\n')))
     && Boolean(item.gumshoeJobPrivate) === Boolean(version.private)
+    && item.savedResearchId === version.leadId && item.savedResearchScope === version.researchScope
     && savedJobCaptureText(item) === (version.transcript ? version.text : version.text.slice(0, 10000)));
   if (!source) {
     source = { id: crypto.randomUUID(), title: capture.title, kind: capture.url ? 'url' : 'reference',
       url: capture.url, date: '', author: '', description: 'Captured ' + version.at + '\n\n'
         + (version.contentKind === 'excerpt' ? 'Search excerpt\n' : version.contentKind === 'headline' ? 'Headline only\n' : '')
-        + version.text.slice(0, 10000),
+        + (version.researchScope ? version.researchScope + '\n\n' : '') + version.text.slice(0, 10000),
       ...(version.transcript ? { youtubeTranscript: version.text } : {}),
       ...(!version.transcript ? { gumshoeCaptureText: version.text.slice(0, 10000) } : {}),
       ...(version.contentKind ? { gumshoeCaptureKind: version.contentKind } : {}),
+      ...(version.leadId && {savedResearchId:version.leadId, savedResearchScope:version.researchScope}),
       gumshoeJobKey: capture.key, gumshoeVersion: hash, gumshoeCaptureAt: version.at, gumshoeJobPrivate: Boolean(version.private) };
     project.sources.push(source);
   }
