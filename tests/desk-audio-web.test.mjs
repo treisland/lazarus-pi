@@ -77,9 +77,17 @@ test('the served desk audio controls play bundled MP3 and WAV and restore the mi
   await dialogue.getByRole('button', {name: 'Done', exact: true}).click();
   await page.getByRole('button', {name: 'Explore sample case'}).click();
   await page.locator('#board-picker-trigger').click();
-  await page.locator('details[data-folder] > summary').filter({hasText: 'Archive'}).click();
+  const folder = page.locator('details[data-folder] > summary').filter({hasText: 'Archive'});
+  await folder.click();
   await page.waitForFunction(() => window.deskAudioClips.some(clip => clip.src.endsWith('/folder-open.wav') &&
     !clip.loop && clip.currentTime > 0));
+
+  await folder.press('Enter');
+  assert.equal(await folder.evaluate(node => node.parentElement.open), false);
+  assert.equal(await page.evaluate(() => window.deskAudioClips.filter(clip => clip.src.endsWith('/folder-open.wav')).length), 1);
+  await folder.press('Space');
+  assert.equal(await folder.evaluate(node => node.parentElement.open), true);
+  await page.waitForFunction(() => window.deskAudioClips.filter(clip => clip.src.endsWith('/folder-open.wav')).at(1)?.currentTime > 0);
 
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await context.setOffline(true);
