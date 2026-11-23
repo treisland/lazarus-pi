@@ -18,6 +18,14 @@ Verify three observed revisions to one advisory produce one open review item; ve
 
 Open an investigation and choose **Research → Jobs**. Create a capture-only job to check RSS or URLs without a model, or choose a configured model for draft outputs. Save optional Firecrawl and Brave Search keys under **Case → Settings… → Research provider settings…**. Brave discovery uses an explicit query and an optional domain. The desktop scheduler checks jobs while the case is open and uses local system time. Missed intervals coalesce into one due run. Run errors use bounded retries and appear in the job’s history.
 
+## Follow a lead from a case item
+
+On desktop or in a browser deployment with Research services enabled, right-click a card, evidence item, source, public link, or selected text and choose **Open-source research…**. Check the exact query under **Outbound request**. To read pages from one public site, choose **Crawl one public site** and review its starting URL and page limit.
+
+Choose **Run now** to collect results, or **Save search** to reopen the query and refinements from the same case item. **Schedule with Jobs** asks you to approve the request and interval. In the browser, select **Allow in this tab** for that job. Saving a new draft leaves the approved schedule in place until you approve an update.
+
+In **Research → Jobs**, you can stop an active run and see the scope and status of past runs. In **Research → Review**, choose which findings to save or attach to evidence. Saved sources keep the URL, capture time, and originating request.
+
 The **Review** queue retains captured versions and pending proposals. **Save to Sources** stores the selected snapshot, including a YouTube transcript, without adding it to a board. From the saved preview, select a passage and choose **Create cited evidence on current board**. Use **Attach to existing evidence** to append a citation, or **Attach to a different card** when a proposal names the wrong evidence. Review a proposed timeline or card change before applying it. Captures made from pasted text or private evidence remain private in audience output.
 
 Run `npm run test:gumshoe-jobs` for offline fixture coverage of RSS, Firecrawl, Brave discovery, model proposals, scheduling, source versions, and the desktop review journey.

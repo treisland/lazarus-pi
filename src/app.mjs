@@ -290,6 +290,45 @@ async function fetchReviewContext(job, capture, version,{token,isCurrent}){
  });
  return saved;
 }
+function canResearchLeads(){return !webCompanion||sharedBrowserServices;}
+function startResearchLead(kind,record){
+ if(!canResearchLeads())return;
+ const source=kind==='source'?record:project.sources.find(item=>item.id===record.sourceId);
+ gumshoeJobs.researchLead({kind,originId:kind==='card'?record.evidenceId:record.id,terms:record.title,url:source?.url});
+}
+document.addEventListener('contextmenu',event=>{
+ if(!canResearchLeads()||!hasWorkspace||deskOpen||event.target.closest('dialog,input[type=password],video,audio,iframe'))return;
+ const target=event.target, textRange=window.getSelection();
+ const selectedText=textRange?.rangeCount&&textRange.containsNode(target,true)?textRange.toString().trim():'';
+ const link=target.closest('a[href]');
+ const evidence=target.closest('[data-evidence-row]');
+ const sourceNode=target.closest('[data-inspect-source]');
+ const cardNode=target.closest('#cards-layer [data-card]');
+ const card=cardNode&&resolvedCard(project,cardNode.dataset.card);
+ const source=sourceNode?project.sources.find(item=>item.id===sourceNode.dataset.inspectSource)
+   : target.closest('#preview-panel')&&selectedKind==='source'?project.sources.find(item=>item.id===selection[0]):null;
+ const evidenceRecord=evidence&&project.evidence.find(item=>item.id===evidence.dataset.evidenceRow);
+ let origin;
+ if(selectedText)origin={kind:'text',originId:(card?.evidenceId||evidenceRecord?.id||source?.id||'')+' '+selectedText.slice(0,300),terms:selectedText};
+ else if(link&&/^https?:/i.test(link.href))origin={kind:'link',originId:link.href.slice(0,3000),terms:link.textContent.trim()||new URL(link.href).hostname,url:link.href};
+ else if(source)origin={kind:'source',originId:source.id,terms:source.title,url:source.url};
+ else if(evidenceRecord)origin={kind:'evidence',originId:evidenceRecord.id,terms:evidenceRecord.title,
+  url:project.sources.find(item=>item.id===evidenceRecord.sourceId)?.url};
+ if(!origin)return;
+ event.preventDefault();event.stopPropagation();closeContextMenus();
+ const menu=document.createElement('div');menu.className='board-context-menu';
+ menu.setAttribute('role','menu');menu.setAttribute('aria-label','Research actions');
+ const action=document.createElement('button');action.type='button';action.setAttribute('role','menuitem');
+ action.textContent='Open-source research…';menu.append(action);document.body.append(menu);
+ menu.style.left=Math.min(event.clientX,innerWidth-menu.offsetWidth-8)+'px';
+ menu.style.top=Math.min(event.clientY,innerHeight-menu.offsetHeight-8)+'px';
+ const close=()=>{menu.remove();document.removeEventListener('pointerdown',outside,true);};
+ const outside=pointer=>{if(!menu.contains(pointer.target))close();};
+ document.addEventListener('pointerdown',outside,true);
+ menu.onkeydown=key=>{if(key.key==='Escape'){key.stopPropagation();key.preventDefault();close();target.focus();}};
+ action.onclick=()=>{close();gumshoeJobs.researchLead(origin);};
+ action.focus();
+},true);
 const gumshoeJobs=mountGumshoeJobs({
  desktop:window.desktop,getProject:()=>project,getCaseKey:()=>projectPath,getBoard:()=>activeBoardId,isAvailable:()=>hasWorkspace&&!deskOpen,
  syncProject:syncResearchProject,
@@ -3585,7 +3624,7 @@ boardNavigation=mountBoardNavigation({host:$('#viewport'),onReturn:clearConnecte
  ...junctions(project).filter(j=>j.boardId===activeBoardId).map(j=>({...j,width:20,height:20}))
 ],getSelection:()=>selection,getCamera:()=>({...viewport}),setCamera:value=>{boardMotion.cancel();viewport={...value};transformWorld();},getContext:()=>project.id+':'+activeBoardId});
 entityImageUI=mountEntityImageActions({getProject:()=>project,mutate,form,refresh:renderAll,toast,thumbnail:entityThumbnail,choosePortrait:attachPortrait});
-boardActions=mountBoardActions({fitConnected:fitConnectedCards,canFitConnected:id=>inspectionConnections(id).length>0,previewCard:id=>boardInspection.open(id,'preview'),browseConnections:id=>boardInspection.open(id,'connections'),onOpenMenu:()=>closeContextMenus(),askWatson:askWatsonAboutCards,addToWatson:addCardsToWatson,watchYouTube:source=>gumshoeJobs.watchYouTube(source),connectWithGumshoe:(id,existing=false)=>{if(!selection.includes(id)||!['card','board-items','connection'].includes(selectedKind))select(id,existing?'connection':'card');gumshoe.openConnections(existing);},useForCover:ids=>openCoverEditor(ids),showInTimeline,fitCardTitle,fetchLinkPreview:source=>fetchBoardLinkPreview(source,{refresh:true}),openOriginalLink:url=>window.desktop.openResearchURL(url),fetchYouTubeTitle:id=>fillYouTubeTitle(id,{retry:true}),centerRadial:id=>arrangeBoard('radial',id),convertImage:(id,kind)=>entityImageUI.convert(project.cards.find(c=>c.id===id)?.evidenceId,kind),usePortrait:id=>entityImageUI.portrait(project.cards.find(c=>c.id===id)?.evidenceId),focusEntity:id=>personEvidence.focus(id),attachAudio:id=>personEvidence.audio(id),attachCardMedia:id=>chooseCardAttachment(id),openSharedClaim:id=>researchWorkspaces.openClaim(id),editBranchLabel:connection=>run(()=>renameBranchClaims(connection)),branchActions:connection=>{
+boardActions=mountBoardActions({fitConnected:fitConnectedCards,canFitConnected:id=>inspectionConnections(id).length>0,previewCard:id=>boardInspection.open(id,'preview'),browseConnections:id=>boardInspection.open(id,'connections'),onOpenMenu:()=>closeContextMenus(),askWatson:askWatsonAboutCards,addToWatson:addCardsToWatson,watchYouTube:source=>gumshoeJobs.watchYouTube(source),researchLead:canResearchLeads()?record=>startResearchLead('card',record):null,connectWithGumshoe:(id,existing=false)=>{if(!selection.includes(id)||!['card','board-items','connection'].includes(selectedKind))select(id,existing?'connection':'card');gumshoe.openConnections(existing);},useForCover:ids=>openCoverEditor(ids),showInTimeline,fitCardTitle,fetchLinkPreview:source=>fetchBoardLinkPreview(source,{refresh:true}),openOriginalLink:url=>window.desktop.openResearchURL(url),fetchYouTubeTitle:id=>fillYouTubeTitle(id,{retry:true}),centerRadial:id=>arrangeBoard('radial',id),convertImage:(id,kind)=>entityImageUI.convert(project.cards.find(c=>c.id===id)?.evidenceId,kind),usePortrait:id=>entityImageUI.portrait(project.cards.find(c=>c.id===id)?.evidenceId),focusEntity:id=>personEvidence.focus(id),attachAudio:id=>personEvidence.audio(id),attachCardMedia:id=>chooseCardAttachment(id),openSharedClaim:id=>researchWorkspaces.openClaim(id),editBranchLabel:connection=>run(()=>renameBranchClaims(connection)),branchActions:connection=>{
  const candidates=branchCandidates(connection);
  return candidates.length?connectionSides.filter(end=>sideIds(connection,end).length<branchLimit).map(end=>({
    label:'Add '+end+' branch…',action:()=>run(()=>chooseBranchCard(connection,end,candidates))

@@ -1,3 +1,5 @@
+import {openSavedResearch} from './saved-research-ui.mjs';
+import {leadJobInput,leadScope} from './saved-research.mjs';
 import { labelWithIcon } from './icons.mjs';
 import { youtubeId } from './media-viewer.mjs';
 import { linkPreviewThumbnail, youtubeThumbnail } from './source-previews.mjs';
@@ -222,8 +224,8 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
       : `${job.schedule.kind} at ${job.schedule.time}`;
     const query = job.discovery?.query || '';
     const disclosure = [`Allow “${job.title}” to run while this case is open?`, when,
-      `Destinations: ${[...destinations].join(', ')}`, query && `Search: ${query}`,
-      'Job resources and captures are sent to the browser service. Feeds, discovery and redirects can lead to additional public pages.',
+      `Destinations: ${[...destinations].join(', ')}`, job.lead ? leadScope(job.lead) : query && `Search: ${query}`,
+      job.lead ? 'The approved request is sent to the browser service.' : 'Job resources and captures are sent to the browser service. Feeds, discovery and redirects can lead to additional public pages.',
       needsWatson(job) && 'Analysis can send captures, selected evidence (including private evidence where selected), public case excerpts and open claims to the configured model.',
       'Closing the case or changing the approved settings ends permission.'].filter(Boolean).join('\n\n');
     if (window.confirm(disclosure)) {
@@ -300,7 +302,7 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
     const skipEvidence = usesSavedSourceTrust(job.sourceRules);
     const resources = job.resources.map(item => item.kind === 'evidence'
       ? { ...item, text: project.evidence.find(evidence => evidence.id === item.value)?.text?.slice(0, 10000), private: project.evidence.find(evidence => evidence.id === item.value)?.private } : item);
-    const captureOnly = desktop.webParity && !needsWatson(job);
+    const captureOnly = Boolean(job.lead) || desktop.webParity && !needsWatson(job);
     const previous = job.captures.map(item => {
       const baseline = reviewedJobVersion(item);
       return { key: item.key, hash: item.analyzed || '', capturedHash: item.versions.at(-1).hash,
@@ -316,7 +318,7 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
       })) : [])].slice(0, 100);
     const previousSearchAt = job.schedule.kind !== 'manual'
       ? job.runs.find(entry => entry.search && !entry.search.searchFailed)?.at : undefined;
-    const input = { previousSearchAt, resources, previous, targets: captureOnly ? [] : targets, provider: job.provider, model: job.model, goal: job.goal, task: job.task, instructions: job.instructions, output: job.output, discovery: job.discovery, retrySearchURLs: job.runs.find(entry => entry.search)?.search.retryURLs, reanalyze,
+    const input = { previousSearchAt: job.lead ? undefined : previousSearchAt, resources, previous: job.lead ? [] : previous, targets: captureOnly ? [] : targets, provider: job.provider, model: job.model, goal: job.goal, task: job.task, instructions: job.instructions, output: job.output, discovery: job.discovery, retrySearchURLs: job.lead ? undefined : job.runs.find(entry => entry.search)?.search.retryURLs, reanalyze,
       ...(restricted ? { caseId: project.id, jobId: job.id, sourceRules: job.sourceRules } : {}) };
     const stillCurrent = () => active === owner && generation === owner.generation && getProject().id === owner.caseId;
     let started = false, preparationError = '';
@@ -344,7 +346,7 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
         errors: [{ resource: 'Job run', message: 'The job was busy or could not complete the run. Try Run now.' }] }));
     } finally {
       if (active === owner) {
-        if (stillCurrent() && owner.cancelled) change(project => recoverJobs(project));
+        if (stillCurrent() && owner.cancelled) change(project => recoverJobs(project, Date.now(), owner.stopReason));
         active = null;
         progress = '';
         refresh();
@@ -791,13 +793,13 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
           });
           menu.append(iconButton('Open original', 'external', () => { more.open = false; summary.focus(); return open(); }), add);
           if (searchFirst) menu.append(button('Add to an existing job…', async () => {
-            const choices = current().filter(item => !item.archived && !item.startedAt && item.resources.length < 20);
+            const choices = current().filter(item => !item.lead && !item.archived && !item.startedAt && item.resources.length < 20);
             if (!choices.length) throw new Error('Create a job or make room in an existing job first.');
             const picked = await form('Add search result to a job', [{
               name: 'job', label: 'Job', type: 'select', options: choices.map(item => ({ value: item.id, label: item.title })),
             }], 'Add to job');
             if (!picked || getProject().id !== caseId) return;
-            const destination = current().find(item => item.id === picked.job && !item.archived && !item.startedAt);
+            const destination = current().find(item => item.id === picked.job && !item.lead && !item.archived && !item.startedAt);
             if (!destination) throw new Error('This job is no longer available.');
             updateJob(destination.id, saved => {
               if (saved.resources.some(item => item.kind === 'url' && canonicalURL(item.value) === canonicalURL(hit.url))) return;
@@ -1487,7 +1489,7 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
     menu.append(iconButton('Attach to existing evidence', 'linkAdd', chooseTarget));
     const isWatched = item => ['url', 'rss'].includes(item.kind)
       && canonicalURL(item.capture === 'transcript' ? youtubeWatchURL(item.value) : item.value) === capture.key;
-    const canFollow = hasPublicSource && version === latest && !job.archived && !job.resources.some(isWatched);
+    const canFollow = hasPublicSource && version === latest && !job.lead && !job.archived && !job.resources.some(isWatched);
     function followSource() {
       if (ownerGeneration !== generation) throw new Error('The investigation changed. Reopen the review.');
       edit(project => {
@@ -1851,13 +1853,26 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
     const job = selected();
     const detail = make('section'); detail.className = 'gumshoe-job-detail research-detail';
     detail.append(make('h3', job.title), ...(job.goal.trim().toLowerCase() === job.title.trim().toLowerCase() || !job.goal.trim() ? [] : [make('p', job.goal)]), ...(job.schedule.kind === 'interval' ? [make('p', 'Every ' + job.schedule.every + ' ' + (job.schedule.every === 1 ? job.schedule.unit.slice(0, -1) : job.schedule.unit))] : []));
+    if (job.lead) detail.append(make('p', leadScope(job.lead)));
     if (currentJobHidden) detail.append(make('p', 'This job is outside the current filters.'));
     if (!job.archived) {
       const detailActions = make('div');
       detailActions.className = 'research-job-detail-actions';
       const archive = iconButton('Archive job', 'archive', () => changeArchive(job.id, true, ownerGeneration));
       archive.disabled = Boolean(job.startedAt || active?.jobId === job.id);
-      detailActions.append(button('Edit job', () => editor(job)), archive);
+      detailActions.append(button('Edit job', () => job.lead ? researchLead(job.lead) : editor(job)), archive);
+      const running = active;
+      if (job.lead && running?.jobId === job.id) {
+        const stop = button('Stop research', () => {
+          if (active !== running || running.cancelled) return;
+          running.stopReason = 'Stopped by investigator.';
+          running.cancelled = true;
+          stop.disabled = true;
+          void desktop.cancelGumshoeJob().catch(() => {});
+        });
+        stop.disabled = Boolean(running.cancelled);
+        detailActions.append(stop);
+      }
       detail.append(detailActions);
     }
     if (!job.archived && !canRun(job)) detail.append(make('p', 'Enable Watson in Settings to run this analysis job.'));
@@ -1881,6 +1896,7 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
       const content = make('div');
       content.className = 'watson-run-content';
       content.append(make('p', entry.summary));
+      if (entry.researchScope) content.append(make('p', entry.researchScope));
       if (entry.search) {
         const { search } = entry;
         const stats = make('dl');
@@ -1972,6 +1988,47 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
     }
     void editor(null, { task: 'web', output: ['capture'] }).catch(error => { status.textContent = error.message; });
   }
+  function researchLead(origin) {
+    const project=getProject();
+    const caseKey=getCaseKey();
+    const saved=(project.gumshoeJobs?.savedLeads || []).filter(item=>item.kind===origin.kind&&item.originId===origin.originId);
+    if(origin.id&&!saved.some(item=>item.id===origin.id))saved.unshift(origin);
+    else if(origin.id)saved.sort((a,b)=>Number(b.id===origin.id)-Number(a.id===origin.id));
+    const getSchedule = id => current().find(item => !item.archived && item.lead?.id === id && item.schedule.kind === 'interval')?.schedule;
+    openSavedResearch({origin,saved,getSchedule,onAction(action,lead,schedule){
+      if(getProject()!==project||getCaseKey()!==caseKey||!isAvailable())throw Error('The investigation changed.');
+      if(action!=='save'&&active)throw Error('Wait for the current Research job to finish.');
+      const interval=action==='schedule';
+      const input=leadJobInput(lead,interval?schedule:{kind:'manual'});
+      const job=action==='save'?null:newJob(input);
+      const previous=job&&current().find(item=>!item.archived&&item.lead?.id===lead.id&&
+        (interval ? item.schedule.kind!=='manual' : item.schedule.kind==='manual'&&leadScope(item.lead)===leadScope(lead)));
+      const state=project.gumshoeJobs;
+      if(action!=='run'&&(state?.savedLeads?.length||0)>=100&&!state.savedLeads.some(item=>item.id===lead.id))
+        throw Error('This investigation has reached its saved research limit.');
+      if(job&&!previous&&current().length>=100)throw Error('This investigation has reached its Research job limit.');
+      edit(p=>{
+        const collection=jobsState(p);
+        if(action!=='run'){
+          collection.savedLeads??=[];
+          const index=collection.savedLeads.findIndex(item=>item.id===lead.id);
+          if(index<0)collection.savedLeads.push(lead);
+          else collection.savedLeads[index]=lead;
+        }
+        if(previous&&interval){
+          const scheduled = collection.jobs.find(item => item.id === previous.id);
+          Object.assign(scheduled,{lead:job.lead,task:job.task,resources:job.resources,discovery:job.discovery,
+            title:job.title,schedule:job.schedule,nextRunAt:scheduled.paused?null:job.nextRunAt});
+        }else if(job&&!previous)collection.jobs.push(job);
+      });
+      if(!job)return;
+      if(previous&&interval)revokeBrowserSchedule(previous.id);
+      selectedId=(previous||job).id;
+      openSection('jobs');
+      if(action==='run')void run(previous||job,true);
+      else if(desktop.web)status.textContent='Schedule saved. Select Allow in this tab to enable scheduled runs here.';
+    }});
+  }
   function openSection(section) {
     showWorkspace();
     if (!isVisible()) return;
@@ -2060,5 +2117,5 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
   }, 15000);
   window.addEventListener('pagehide', () => { browserSchedules.clear(); });
   dialog.querySelector('[data-close-jobs]').onclick = leaveWorkspace;
-  return { open, openSection, onWorkspaceRender, onWatsonPreferenceChanged, watchYouTube, reset };
+  return { open, openSection, researchLead, onWorkspaceRender, onWatsonPreferenceChanged, watchYouTube, reset };
 }

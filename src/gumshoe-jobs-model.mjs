@@ -1,3 +1,4 @@
+import { leadJobInput, leadScope, validLead } from './saved-research.mjs';
 import { transcriptLimit, youtubeWatchURL } from './youtube-transcripts.mjs';
 import { canonicalURL, validPublicURL } from './research-watches.mjs';
 import { jobSourceRules, publisherScopes, usesJobSourceRules, usesSavedSourceTrust } from './gumshoe-job-trust.mjs';
@@ -73,6 +74,7 @@ export function newJob(input, now = Date.now()) {
     instructions: input.instructions || '', provider: input.provider || '', model: input.model || '', destination: input.destination || null,
     schedule: { ...input.schedule }, output: [...input.output], resources: input.resources.map(resource => ({ ...resource, id: resource.id || crypto.randomUUID() })),
     discovery: input.discovery || null, paused: false, nextRunAt: nextJobRun(input.schedule, now), startedAt: null, runs: [], captures: [], findings: [],
+    ...(input.lead && {lead: structuredClone(input.lead)}),
     ...(usesJobSourceRules(sourceRules) ? { sourceRules } : {}),
   };
   validateJob(job);
@@ -86,6 +88,7 @@ export function reviewedJobVersion(capture) {
 
 function validateJob(job) {
   const sourceRules = jobSourceRules(job.sourceRules);
+  check(job.lead === undefined || validLead(job.lead), 'Invalid originating saved research.');
   check(text(job.id, 200) && job.id && text(job.title, 180) && job.title.trim() && text(job.goal, 4000), 'Invalid job title or goal.');
   check(jobTasks.includes(job.task) && text(job.instructions, 4000) && text(job.model, 160) && ['', 'ollama', 'openai', 'anthropic'].includes(job.provider), 'Invalid job instructions or model.');
   check(job.destination === null || text(job.destination, 200), 'Invalid destination board.');
@@ -98,12 +101,14 @@ function validateJob(job) {
     check(text(resource.id, 200) && resource.id && resourceKinds.includes(resource.kind) && text(resource.title, 200) && text(resource.value, 10000), 'Invalid job resource.');
     if (['rss', 'url'].includes(resource.kind)) check(validPublicURL(resource.value), 'Enter a public URL without credentials.');
     if (resource.capture === 'transcript') check(resource.kind === 'url' && youtubeWatchURL(resource.value), 'Enter a YouTube video link.');
+    check(resource.crawlPages === undefined || (resource.kind === 'url' && resource.capture === 'direct' && Number.isInteger(resource.crawlPages) && resource.crawlPages >= 1 && resource.crawlPages <= 10), 'Invalid crawl page limit.');
     if (resource.kind === 'url') check(['direct', 'firecrawl', 'transcript'].includes(resource.capture), 'Choose a page capture method.');
     if (resource.kind === 'source') check(/^[a-zA-Z0-9_-]{1,200}$/.test(resource.value) && resource.capture === undefined, 'Choose a saved case source.');
   }
   check(job.liveLog === undefined || validLog(job.liveLog), 'Invalid live job log.');
   check(Array.isArray(job.runs) && job.runs.length <= 30 && job.runs.every(run => date(run.at) && statuses.includes(run.status) && text(run.summary, 1000) && (run.log === undefined || validLog(run.log)) && (run.search === undefined || validSearchRun(run.search)) && (run.errors === undefined || (Array.isArray(run.errors) && run.errors.length <= 40 && run.errors.every(entry => text(entry.resource, 200) && text(entry.message, 400))))),
     'Invalid job history.');
+  check(job.runs.every(run => run.researchScope === undefined || text(run.researchScope, 6400)), 'Invalid run research scope.');
   check(job.runs.every(run => run.reviewItems === undefined || (Array.isArray(run.reviewItems) && run.reviewItems.length <= 80
     && run.reviewItems.every(item => text(item.key, 4000) && text(item.hash, 128)
       && (item.captureAt === undefined || date(item.captureAt))))), 'Invalid run review references.');
@@ -114,7 +119,17 @@ function validateJob(job) {
     && ['brave', 'firecrawl', 'model'].includes(job.discovery.backend || 'brave')
     && Number.isInteger(job.discovery.limit) && job.discovery.limit >= 1 && job.discovery.limit <= 20
     && ['web', 'news'].includes(job.discovery.mode ?? 'web')
-    && ['any', 'hour', 'day', 'week'].includes(job.discovery.freshness ?? 'any')), 'Invalid discovery scope.');
+    && ['any', 'hour', 'day', 'week'].includes(job.discovery.freshness ?? 'any')
+    && (job.discovery.snippetsOnly === undefined || typeof job.discovery.snippetsOnly === 'boolean')), 'Invalid discovery scope.');
+  if (job.lead) {
+    const approved = leadJobInput(job.lead, job.schedule);
+    check(job.task === approved.task && !job.goal && !job.instructions && !job.model && !job.provider
+      && !usesJobSourceRules(sourceRules) && job.output.length === 1 && job.output[0] === 'capture'
+      && job.resources.length === approved.resources.length
+      && approved.resources.every((resource, index) => Object.entries(resource).every(([key, value]) => job.resources[index][key] === value))
+      && (approved.discovery ? Object.entries(approved.discovery).every(([key, value]) => job.discovery?.[key] === value) : !job.discovery),
+    'A saved research job must match its approved scope.');
+  }
   check(job.discovery?.mode !== 'news' || [undefined, 'brave'].includes(job.discovery.backend), 'Choose Brave Search for News.');
   check(job.discovery?.freshness !== 'hour' || job.discovery.backend === 'firecrawl', 'Choose Firecrawl for past-hour search.');
   check(job.discovery?.backend !== 'model' || [undefined, 'any'].includes(job.discovery.freshness), 'Choose Any time for model search.');
@@ -142,6 +157,8 @@ function validateJob(job) {
       && (version.private === undefined || typeof version.private === 'boolean')
       && (version.transcript === undefined || typeof version.transcript === 'boolean')
       && (version.contentKind === undefined || ['article', 'excerpt', 'headline'].includes(version.contentKind))
+      && (version.researchScope === undefined || text(version.researchScope, 6400))
+      && (version.leadId === undefined || text(version.leadId, 200))
       && (version.searchExcerpt === undefined || text(version.searchExcerpt, 600))
       && text(version.text, version.transcript === true ? transcriptLimit : 10000)), 'Invalid source version.');
     check(new Set(item.versions.map(version => JSON.stringify([version.hash, version.at]))).size === item.versions.length,
@@ -184,6 +201,7 @@ export function validateJobs(project) {
         && Array.isArray(entry.snapshot.results) && entry.snapshot.results.length <= entry.limit
         && entry.snapshot.results.every(hit => hit && text(hit.url, 4000) && validPublicURL(hit.url)
           && text(hit.title, 200) && text(hit.description, 600) && text(hit.reportedDate, 100)))))), 'Invalid Research search history.');
+  check(state.savedLeads === undefined || (Array.isArray(state.savedLeads) && state.savedLeads.length <= 100 && state.savedLeads.every(validLead) && new Set(state.savedLeads.map(lead => lead.id)).size === state.savedLeads.length), 'Invalid saved research searches.');
   const ids = new Set();
   for (const job of state.jobs) {
     validateJob(job);
@@ -196,14 +214,15 @@ export function dueJobs(project, now = Date.now()) {
   return (project.gumshoeJobs?.jobs || []).filter(job => !job.archived && !job.paused && !job.startedAt && job.nextRunAt && Date.parse(job.nextRunAt) <= now);
 }
 
-export function recoverJobs(project, now = Date.now()) {
+export function recoverJobs(project, now = Date.now(), summary = 'The case closed before this run finished.') {
   let recovered = false;
   for (const job of project.gumshoeJobs?.jobs || []) {
     if (!job.startedAt) continue;
     recovered = true;
     job.startedAt = null;
     job.nextRunAt = job.paused || job.archived ? null : nextJobRun(job.schedule, now);
-    job.runs.unshift({ at: new Date(now).toISOString(), status: 'interrupted', summary: 'The case closed before this run finished.', log: job.liveLog || [] });
+    job.runs.unshift({ at: new Date(now).toISOString(), status: 'interrupted', summary, log: job.liveLog || [],
+      ...(job.lead ? { researchScope: leadScope(job.lead) } : {}) });
     delete job.liveLog;
     job.runs.length = Math.min(job.runs.length, 30);
   }
@@ -234,7 +253,7 @@ export function recordJobRun(job, result, now = Date.now()) {
     if (data.reportedDate) item.reportedDate = data.reportedDate;
     const latest = item.versions.at(-1);
     const version = appendJobVersion(item, { hash: data.hash, at: data.at, text: data.text,
-      private: Boolean(data.private), ...(data.transcript ? { transcript: true } : {}),
+      private: Boolean(data.private), ...(job.lead && {researchScope: leadScope(job.lead), leadId:job.lead.id}), ...(data.transcript ? { transcript: true } : {}),
       ...(data.searchExcerpt && !data.private ? { searchExcerpt: data.searchExcerpt } : {}),
       ...(data.contentKind ? { contentKind: data.contentKind } : {}) });
     if (version === latest) { repeats++; continue; }
@@ -274,8 +293,9 @@ export function recordJobRun(job, result, now = Date.now()) {
     job.findings.some(item => item.state === 'pending') ? job.findings.filter(item => item.state === 'pending').length + ' proposals ready to review' : (result.analyzed?.length && !result.errors.length ? 'No material changes proposed' : ''),
     result.errors.length ? result.errors.length + ' resources unavailable' : '',
     deferred ? deferred + ' captures deferred until older items are reviewed' : '',
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(' · ').slice(0, 1000);
   job.runs.unshift({ at: new Date(now).toISOString(), status, summary, reviewItems: [...reviewItems.values()], errors: result.errors.slice(0, 40), log: job.liveLog || [],
+    ...(job.lead ? { researchScope: leadScope(job.lead) } : {}),
     ...(result.search ? { search: result.search } : {}), ...(result.qualifications ? { qualifications: result.qualifications } : {}) });
   delete job.liveLog;
   job.runs.length = Math.min(job.runs.length, 30);

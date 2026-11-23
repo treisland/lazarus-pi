@@ -1,4 +1,9 @@
 #gumshoe-jobs { width: min(980px, calc(100vw - 32px)); max-height: 90vh; padding: 20px; }
+.saved-research-dialog { width: min(560px, calc(100vw - 32px)); max-height: 90vh; overflow: auto; }
+.saved-research-dialog label:not([hidden]) { display: grid; gap: 4px; margin-block: 8px; }
+.saved-research-dialog p { overflow-wrap: anywhere; }
+.saved-research-dialog [role="alert"]:empty { display: none; }
+.saved-research-dialog .dialog-actions { flex-wrap: wrap; }
 #gumshoe-jobs > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 #gumshoe-jobs h2 { margin: 0; }
 [data-jobs-status]:empty { display: none; }

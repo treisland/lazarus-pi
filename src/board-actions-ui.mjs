@@ -9,7 +9,7 @@ import {safeLink} from './board-intake.mjs';
 import {selectionSides} from './bulk-relationships.mjs';
 import {CONNECTION_FIELDS,overrideConnection,resetConnectionProperty} from './connection-settings.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-export function mountBoardActions({host,previewCard,browseConnections,fitConnected,canFitConnected,getProject,getBoard,getSelection,select,mutate,openMedia,replaceMedia,attachMedia,locateOriginal,inspect,duplicate,remove,fitSelection,fitCardTitle,focusSelection,addBendHere,toast,openSharedClaim,convertImage,usePortrait,focusEntity,attachAudio,attachCardMedia,branchActions,editBranchLabel,centerRadial,showInTimeline,fetchYouTubeTitle,fetchLinkPreview,openOriginalLink,bulkAction,useForCover,connectWithGumshoe,watchYouTube,askWatson,addToWatson,onOpenMenu}){
+export function mountBoardActions({host,previewCard,browseConnections,fitConnected,canFitConnected,getProject,getBoard,getSelection,select,mutate,openMedia,replaceMedia,attachMedia,locateOriginal,inspect,duplicate,remove,fitSelection,fitCardTitle,focusSelection,addBendHere,toast,openSharedClaim,convertImage,usePortrait,focusEntity,attachAudio,attachCardMedia,branchActions,editBranchLabel,centerRadial,showInTimeline,fetchYouTubeTitle,fetchLinkPreview,openOriginalLink,bulkAction,useForCover,connectWithGumshoe,watchYouTube,researchLead,askWatson,addToWatson,onOpenMenu}){
  let menu=null,editor=null,origin=null,menuTrigger=null,lastLinkPointer=null,lastCardPointer=null,submenuHoverTimer=null;
  const resolve=id=>{const p=getProject(),c=p.cards.find(c=>c.id===id);return c?{...p.evidence.find(e=>e.id===c.evidenceId),...c}:null;};
  function focusOrigin(){const n=origin?.kind==='card'?host.querySelector('[data-card="'+origin.id+'"]'):host.querySelector('[data-connection="'+origin?.id+'"]');n?.focus({preventScroll:true});}
@@ -71,6 +71,7 @@ export function mountBoardActions({host,previewCard,browseConnections,fitConnect
     if(addToWatson)add(menu,'Add to Watson context',()=>addToWatson(cards.map(card=>card.id)));
     add(menu,'Connect evidence with Watson',()=>connectWithGumshoe(id));
    }
+   if(single&&current&&researchLead)add(menu,'Open-source research…',()=>researchLead(current));
    if(current?.type==='person')add(menu,'View associated evidence',()=>focusEntity(current.evidenceId));
    if(!trigger&&cards.length)addRelationshipActions();
    if(single){
