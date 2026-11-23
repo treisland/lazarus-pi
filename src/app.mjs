@@ -46,6 +46,7 @@ import {keyboardBindings,matchesShortcut} from './keyboard-shortcuts.mjs';
 import {mountInterfaceZoom} from './interface-zoom.mjs';
 import {applyWorkspaceCardTreatment} from './workspace-appearance.mjs';
 import {projectFilesUI} from './project-files-ui.mjs';
+import {boardCardAccent} from './board-card-colors.mjs';
 import {effectiveCardAppearance} from './card-appearance.mjs';
 import {applyCardAppearance,renderConnectionLabels,renderConnectionPin,connectionPinRadius} from './appearance-render.mjs';
 import {createCardAppearanceUI} from './card-appearance-ui.mjs';
@@ -1245,8 +1246,15 @@ function renderBoard(){
    node.setAttribute('aria-pressed',String(selection.includes(id)||bulkSources.has(id)||bulkTargets.has(id)));
  }
  voiceNotes.decorate(layer,cards);personEvidence.decorateCards(layer,cards);
+ const colorTheme=project.boards.find(board=>board.id===activeBoardId)?.cardColorTheme;
  mountCardMedia(layer,cards,assetCache,project.sources,sourcePreviews);for(const c of cards){
   const node=layer.querySelector('[data-card="'+c.id+'"]'),appearance=effectiveCardAppearance(project,c);
+  const accent=boardCardAccent(colorTheme,c);
+  node.toggleAttribute('data-type-accent',Boolean(accent));
+  if(accent){
+   node.style.setProperty('--card-type-accent',accent[0]);
+   node.style.setProperty('--card-type-accent-dark',accent[1]);
+  }
   node.dataset.titleWrap=appearance.titleWrap;
   node.classList.toggle('narrow-link',c.width<240&&!!node.querySelector('[data-link-thumbnail]'));
   applyCardAppearance(node,appearance);applyWorkspaceCardTreatment(node,c,workspaceAppearance.settings);
@@ -2892,6 +2900,7 @@ document.addEventListener('click',e=>run(async()=>{
  case'project-title':{const r=await form('Rename investigation',[{name:'title',label:'Project name',value:project.title,required:true}]);if(r)mutate(()=>project.title=r.title);break;}
  case'new-board':await newBoard();break;
  case'board-settings':await editBoard();break;
+ case'board-card-colors':cardAppearanceUI.showColors();break;
  case'duplicate-board':case'duplicate-board-picker':await duplicateActiveBoard();break;
  case'new-folder':await newFolder();break;
  case'reuse-evidence':await reuseItem();break;
@@ -3296,7 +3305,7 @@ const timelineUI=mountTimeline({host:$('#timeline-panel'),getEvents:timelineEntr
 const boardToolbar=mountBoardToolbar(connectionDefaultsButton,layout=>run(()=>arrangeBoard(layout)));
 const boardOptions=document.createElement('details');
 boardOptions.id='board-options';
-boardOptions.innerHTML='<summary aria-label="Board options" title="Board options"><span>Board options</span><span aria-hidden="true">⋯</span></summary><div><button id="board-take-note" type="button">Take note</button><button id="board-settings" type="button">Board settings</button><button id="duplicate-board" type="button">Duplicate board…</button><button id="board-bulk-claims" type="button" hidden>Bulk claims</button></div>';
+boardOptions.innerHTML='<summary aria-label="Board options" title="Board options"><span>Board options</span><span aria-hidden="true">⋯</span></summary><div><button id="board-take-note" type="button">Take note</button><button id="board-settings" type="button">Board settings</button><button id="board-card-colors" type="button">Card colors…</button><button id="duplicate-board" type="button">Duplicate board…</button><button id="board-bulk-claims" type="button" hidden>Bulk claims</button></div>';
 boardOptions.querySelector('#board-bulk-claims').onclick=()=>showBulkClaims('*');
 boardOptions.querySelector('#board-take-note').setAttribute('aria-keyshortcuts',bindings.note.replace('Ctrl','Control'));
 const focusBulkClaims=boardOptions.querySelector('#board-bulk-claims').cloneNode(true);
@@ -4013,6 +4022,7 @@ const commandGroups={
   command('Connect selected cards',connectSelection,needsTwoCards),
   command('Arrange board…',clickCommand('#board-layout'),boardRequired),
   command('Optimize connections…',()=>run(optimizeBoardConnections),boardRequired),
+  command('Card colors…',cardAppearanceUI.showColors,boardRequired),
   command('Board spacing…',()=>run(changeBoardSpacing),boardRequired),
   command('Fit board',()=>fitBoard(),boardRequired,bindings.fitBoard),
   command('Fit selection',()=>boardNavigation.fitSelection(),needsCard,bindings.fit),
