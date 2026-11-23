@@ -107,6 +107,7 @@ export default {
     },
     "attention": {
       "file": "./assets/audio/attention.wav",
+      "preload": true,
       "channel": "effects",
       "loop": false,
       "enabled": true

@@ -343,14 +343,13 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
       const result = await desktop.runGumshoeJob(input);
       if (stillCurrent() && !owner.cancelled) {
         updateJob(job.id, current => recordJobRun(current, result));
-        playDeskEvent(result.errors.length && !result.checked ? 'alert.actionable.shown' : 'watson.investigation.completed');
+        if (current().find(item => item.id === job.id)?.runs[0]?.status === 'complete') playDeskEvent('watson.investigation.completed');
       }
     } catch (error) {
       if (stillCurrent() && !owner.cancelled && !started) preparationError = error.message;
       if (stillCurrent() && !owner.cancelled && started) {
         updateJob(job.id, current => recordJobRun(current, { captures: [], checked: 0,
           errors: [{ resource: 'Job run', message: 'The job was busy or could not complete the run. Try Run now.' }] }));
-        playDeskEvent('alert.actionable.shown');
       }
     } finally {
       if (active === owner) {
@@ -2080,6 +2079,19 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
     if (preset) void editor(null, preset).catch(error => { status.textContent = error.message; });
     else showList();
   }
+  function openAlert(ids) {
+    const job = current().find(item => ids.includes(item.id) && !item.archived && needsAttention(item));
+    if (!job) return;
+    showWorkspace();
+    if (!isVisible()) return;
+    jobFilter = 'attention';
+    jobQuery = jobTask = jobSchedule = '';
+    selectedId = job.id;
+    showList();
+    const row = body.querySelector('.research-queue-row.is-selected');
+    row?.scrollIntoView({block:'nearest'});
+    row?.querySelector('.watson-job-name button')?.focus({preventScroll:true});
+  }
   function watchYouTube(source) {
     const url = youtubeWatchURL(source.url);
     if (!url) return;
@@ -2127,5 +2139,5 @@ export function mountGumshoeJobs({ desktop, getProject, getCaseKey, getBoard, is
   }, 15000);
   window.addEventListener('pagehide', () => { browserSchedules.clear(); });
   dialog.querySelector('[data-close-jobs]').onclick = leaveWorkspace;
-  return { open, openSection, researchLead, onWorkspaceRender, onWatsonPreferenceChanged, watchYouTube, reset };
+  return { open, openSection, openAlert, researchLead, onWorkspaceRender, onWatsonPreferenceChanged, watchYouTube, reset };
 }

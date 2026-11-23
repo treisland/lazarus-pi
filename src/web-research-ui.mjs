@@ -313,7 +313,12 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
     dialog.showModal();
   }
   async function runMonitor(monitor) {
-    if (!capabilities?.providers.includes(monitor.search.backend)) throw Error('This monitor’s provider is unavailable.');
+    if (!capabilities?.providers.includes(monitor.search.backend)) {
+      const error = 'This monitor’s provider is unavailable.';
+      onChange(project => recordResearchMonitorResult(project, monitor.id, {error}));
+      refresh();
+      throw Error(error);
+    }
     await request('search', normalizeResearchSearch(monitor.search), data => {
       if (!Array.isArray(data.results)) throw Error('Research returned an invalid result list.');
       if (!state().monitors.some(item => item.id === monitor.id)) { message('Monitor removed. Results were discarded.'); return; }
@@ -322,11 +327,10 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
       onChange(project => { result = recordResearchMonitorResult(project, monitor.id, {results: data.results}); });
       const summary = result.added ? result.added + ' findings ready to review.' : 'Monitor finished with no changed results.';
       message(result.limited ? 'The review queue is full. Review findings before running this monitor again.' : summary, result.limited);
-      if (result.added || result.limited) playDeskEvent('alert.actionable.shown');
+      if (result.limited) playDeskEvent('alert.actionable.shown');
     }, error => {
       if (state().monitors.some(item => item.id === monitor.id)) {
         onChange(project => recordResearchMonitorResult(project, monitor.id, {error}));
-        playDeskEvent('alert.actionable.shown');
       }
     });
   }
@@ -424,7 +428,7 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
     monitorsView.replaceChildren(el('h3', 'Monitors'));
     if (!state().monitors.length) monitorsView.append(el('p', 'Save a search as a monitor to run it again or schedule checks.'));
     for (const monitor of state().monitors) {
-      const tile = el('article', undefined, {class: 'web-research-tile'});
+      const tile = el('article', undefined, {class: 'web-research-tile', id:'web-monitor-'+monitor.id, tabindex:'-1'});
       tile.append(el('h4', monitor.title), el('p', describe(monitor.search)),
         el('p', monitor.scheduled ? 'Scheduled every ' + monitor.intervalMinutes + ' minutes' : 'Manual checks'));
       if (monitor.scheduled && scheduleEnabled && approvedSearches.get(monitor.id) !== monitorAuthorization(monitor)) {
@@ -487,5 +491,12 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
   updateSchedule();
   updateDisclosure();
   show('search');
-  return {open, reset, refresh};
+  function openMonitor(id) {
+    open();
+    show('monitors');
+    const tile = document.getElementById('web-monitor-'+id);
+    tile?.scrollIntoView({block:'nearest'});
+    tile?.focus({preventScroll:true});
+  }
+  return {open, openMonitor, reset, refresh};
 }
