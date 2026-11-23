@@ -830,6 +830,7 @@ function updateBoardToolbar(){
  const onBoard=mode==='research'&&panel==='board';
  const board=project.boards.find(board=>board.id===activeBoardId);
  boardToolbar.update(onBoard,onBoard?tagUI.entries({placementScope:true}).length:0,board?.arrangement?.mode||'freeform');
+ $('#board-toggle-card-colors')?.setAttribute('aria-checked',String(board?.cardColorTheme==='index-tabs'));
 }
 function arrangeBoard(layout, root=safeSelectedCardId()){
  const board=project.boards.find(board=>board.id===activeBoardId);
@@ -2901,6 +2902,14 @@ document.addEventListener('click',e=>run(async()=>{
  case'new-board':await newBoard();break;
  case'board-settings':await editBoard();break;
  case'board-card-colors':cardAppearanceUI.showColors();break;
+ case'board-toggle-card-colors':{
+  const board=project.boards.find(item=>item.id===activeBoardId);
+  if(board)mutate(()=>{
+   if(board.cardColorTheme==='index-tabs')delete board.cardColorTheme;
+   else board.cardColorTheme='index-tabs';
+  },{reviewViews:false});
+  break;
+ }
  case'duplicate-board':case'duplicate-board-picker':await duplicateActiveBoard();break;
  case'new-folder':await newFolder();break;
  case'reuse-evidence':await reuseItem();break;
@@ -3307,6 +3316,14 @@ const boardOptions=document.createElement('details');
 boardOptions.id='board-options';
 boardOptions.innerHTML='<summary aria-label="Board options" title="Board options"><span>Board options</span><span aria-hidden="true">⋯</span></summary><div><button id="board-take-note" type="button">Take note</button><button id="board-settings" type="button">Board settings</button><button id="board-card-colors" type="button">Card colors…</button><button id="duplicate-board" type="button">Duplicate board…</button><button id="board-bulk-claims" type="button" hidden>Bulk claims</button></div>';
 boardOptions.querySelector('#board-bulk-claims').onclick=()=>showBulkClaims('*');
+const colorToggle=document.createElement('button');
+colorToggle.id='board-toggle-card-colors';
+colorToggle.type='button';
+colorToggle.setAttribute('role','switch');
+colorToggle.setAttribute('aria-label','Color by card type');
+colorToggle.setAttribute('aria-checked','false');
+colorToggle.textContent='Color by card type';
+boardOptions.querySelector('#board-card-colors').before(colorToggle);
 boardOptions.querySelector('#board-take-note').setAttribute('aria-keyshortcuts',bindings.note.replace('Ctrl','Control'));
 const focusBulkClaims=boardOptions.querySelector('#board-bulk-claims').cloneNode(true);
 focusBulkClaims.id='focus-bulk-claims';
@@ -3320,7 +3337,9 @@ coverButton.type='button';
 coverButton.textContent='Use current view for cover…';
 coverButton.onclick=()=>run(()=>openCoverEditor([],true));
 boardOptions.lastElementChild.append(coverButton);
-boardOptions.lastElementChild.addEventListener('click',()=>{boardOptions.open=false;});
+boardOptions.lastElementChild.addEventListener('click',event=>{
+ if(!colorToggle.contains(event.target))boardOptions.open=false;
+});
 document.addEventListener('pointerdown',event=>{
  if(boardOptions.open&&!boardOptions.contains(event.target))boardOptions.open=false;
 });

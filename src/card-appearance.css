@@ -40,6 +40,10 @@
 }
 
 .board-card-colors-dialog label { display: grid; gap: 6px; }
+.board-card-colors-dialog .dialog-actions { flex-wrap: wrap; }
+.board-card-colors-dialog p:empty { display: none; }
+#board-toggle-card-colors::after { content: 'Off'; float: right; margin-inline-start: 12px; color: var(--muted); }
+#board-toggle-card-colors[aria-checked="true"]::after { content: 'On'; color: var(--accent); }
 .board-card-colors-preview {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));

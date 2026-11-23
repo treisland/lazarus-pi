@@ -45,24 +45,45 @@ export function createCardAppearanceUI({getProject,getBoard,mutate}){
    sample.style.setProperty('--card-type-accent-dark',dark);
    preview.append(sample);
   }
-  const update=()=>{preview.dataset.theme=select.value;};
-  select.onchange=update;
-  update();
   const actions=el('div');
   actions.className='dialog-actions';
-  const apply=button('Apply theme',()=>{
-   if(getProject().boards.includes(board)&&getBoard()===board.id&&select.value!==(board.cardColorTheme||'original')){
-    mutate(()=>{
-     if(select.value==='original')delete board.cardColorTheme;
-     else board.cardColorTheme=select.value;
-    },{reviewViews:false});
+  const affected=el('p');
+  affected.setAttribute('aria-live','polite');
+  function applyTheme(allCards) {
+   if(getProject().boards.includes(board)&&getBoard()===board.id){
+    const nextTheme=select.value;
+    const placements=getProject().cards.filter(card=>card.boardId===board.id);
+    if(nextTheme!==(board.cardColorTheme||'original')||allCards){
+     mutate(()=>{
+      if(nextTheme==='original')delete board.cardColorTheme;
+      else board.cardColorTheme=nextTheme;
+      if(allCards)for(const card of placements)card.boardColorAccent='theme';
+     },{reviewViews:false});
+    }
    }
    dialog.close();
-  });
+  }
+  const apply=button('Apply theme',()=>applyTheme(false));
+  const bulk=button('Apply theme to all cards',()=>applyTheme(true));
+  const boardCards=getProject().cards.filter(card=>card.boardId===board.id);
+  const {evidence}=getProject();
+  const colorsByEvidence=new Map(evidence.map(record=>[record.id,record.color.toLowerCase()]));
+  const overrides=boardCards.filter(card=>card.boardColorAccent==='original'||card.boardColorAccent?.startsWith('#')).length;
+  const legacyFills=boardCards.some(card=>!card.boardColorAccent&&colorsByEvidence.get(card.evidenceId)!=='#ffffff');
+  function update(){
+   preview.dataset.theme=select.value;
+   bulk.disabled=select.value==='original'||!boardCards.length;
+   affected.textContent=select.value==='original'?'':[
+    overrides ? `Apply to all will replace ${overrides} custom or original-appearance ${overrides===1?'setting':'settings'}.` : '',
+    legacyFills ? 'Cards with custom backgrounds will also get a type accent.' : '',
+   ].filter(Boolean).join(' ');
+  }
+  select.onchange=update;
+  update();
   apply.className='primary';
-  actions.append(button('Cancel',()=>dialog.close()),apply);
+  actions.append(button('Cancel',()=>dialog.close()),bulk,apply);
   dialog.append(el('h2','Board card colors'),label,preview,
-   el('p','Existing card colors are preserved. Story uses its own appearance.'),actions);
+   el('p','Apply theme keeps individual card color settings.'),affected,actions);
   dialog.onclose=()=>{
    dialog.remove();
    if(opener?.isConnected&&opener.getClientRects().length)opener.focus();
