@@ -72,7 +72,7 @@ try {
     element.setSelectionRange(0, 'SEND_SELECTED_PASSAGE.'.length);
     element.dispatchEvent(new Event('select', { bubbles: true }));
   });
-  await page.getByRole('button', { name: 'Add selection to Watson context' }).click();
+  await page.getByRole('button', { name: 'Add to context' }).click();
   await panel.getByText(/Private material included/).waitFor();
   assert.equal(requests.length, 0);
   await panel.locator('[data-open-context]').click();

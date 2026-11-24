@@ -3,13 +3,16 @@ import {playDeskEvent} from './desk-audio.mjs';
 import {createFilterPopover,filterResultText,renderFilterChips} from './workspace-filters.mjs';
 import {ensureNotes,createNote,updateNote,relatedNotes,noteTimestamp} from './notes-model.mjs';
 const el=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
-export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftCaseKey=()=>getProject().id,saveStatus,mutate,desktop,onContext,onRecord,onDelete,onAssociate,onExcerpt,onRender,onAsk,onAddToWatson,onContextSelectionChange}){
+export function mountNoteWorkspace({panel,textarea,linkButton,getProject,getBoard,getDraftCaseKey=()=>getProject().id,saveStatus,mutate,desktop,onContext,onRecord,onDelete,onAssociate,onExcerpt,onRender,onAsk,onAddToWatson,onContextSelectionChange}){
  let draft=null,edit=null,activeId=null,query='',kind='all',docked=false,origin=null,clipKey='',clipsGeneration=0;
  const parkedDrafts=new Map();
  const editor=el('div',undefined,'note-editor'),head=el('div',undefined,'note-editor-heading'),title=el('input');title.id='note-title';title.maxLength=200;title.setAttribute('aria-label','Note title');const pin=el('button','Pin'),archive=el('button','Archive'),context=el('div',undefined,'note-context'),clips=el('div',undefined,'note-clips'),record=el('button','● Record voice note');record.id='record-note';head.append(title,pin,archive);for(const node of [...panel.children])editor.append(node);const board=el('select'),destination=el('label','Board','note-destination');
  board.setAttribute('aria-label','Board');
  destination.append(board);
  const status=el('span',undefined,'note-save-status'),footer=el('footer',undefined,'note-editor-footer');
+ const readingActions=el('div',undefined,'notebook-reading-actions'),editingActions=el('div',undefined,'notebook-editing-actions');
+ const selectionHint=el('span','Using selected text','note-selection-hint');
+ selectionHint.setAttribute('role','status');
  status.setAttribute('role','status');
  const saveDraft=el('button','Save note','primary');
  saveDraft.type='button';saveDraft.hidden=true;
@@ -61,7 +64,9 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
   remove.hidden=!!pending||!current().archived;
  }
  new MutationObserver(syncSave).observe(saveStatus,{childList:true,characterData:true,subtree:true});
- editor.prepend(head,destination,context);editor.append(clips,footer);panel.append(editor);
+ const editorBody=el('div',undefined,'note-editor-body');
+ editorBody.append(head,destination,context,...editor.children,clips);
+ editor.append(editorBody,footer);panel.append(editor);
  const library=el('aside',undefined,'note-library'),search=el('input'),newButton=el('button','＋ New note'),list=el('div');
  search.type='search';search.placeholder='Search notes…';search.setAttribute('aria-label','Search notes');search.id='notes-search';
  const filters=createFilterPopover('notebook-filters',{title:'Notebook filters'});
@@ -162,7 +167,7 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
   }
  }
  function revealDock(){dock.dispatchEvent(new Event('research-panel-focus',{bubbles:true}));}
- function setDock(value){docked=value;if(value){dock.append(editor);dock.hidden=false;revealDock();}else{panel.append(editor);dock.hidden=true;}render();onRender?.(value);updateExcerpt();}
+ function setDock(value){docked=value;layoutActions();if(value){dock.append(editor);dock.hidden=false;revealDock();}else{panel.append(editor);dock.hidden=true;editorBody.scrollTop=0;}render();onRender?.(value);updateExcerpt();}
  function hasDraftContent(note){return !!note&&(!!note.text.trim()||note.title!==note.initialTitle);}
  function discardDraft(){
   if(hasDraftContent(draft)&&!confirm('Discard this unsaved note?'))return false;
@@ -246,24 +251,62 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
   }
  });
  const excerpt=editor.querySelector('#note-to-card');
+ const toolbar=editor.querySelector('.notebook-toolbar'),preview=editor.querySelector('.notebook-preview');
+ const bodyActionAnchor=editorBody.querySelector('p.muted');
  const askNote=el('button','Ask Watson about this note'), askSelection=el('button','Ask Watson about selection');
  askNote.type=askSelection.type='button';
  askNote.dataset.watsonAction=askSelection.dataset.watsonAction='';
- askNote.onclick=()=>onAsk(current(),current().text,false);
+ askNote.onclick=()=>{
+  const note=current(),passage=docked?null:selectedPassage();
+  onAsk(note,passage?.text||note.text,!!passage);
+ };
  askSelection.onclick=()=>onAsk(current(),textarea.value.slice(textarea.selectionStart,textarea.selectionEnd),true);
  excerpt.after(askNote,askSelection);
  const attach=el('button','Add note to Watson context');
  attach.type='button';attach.dataset.watsonAction='';
- attach.onmousedown=event=>{if(!textarea.hidden&&textarea.selectionStart!==textarea.selectionEnd)event.preventDefault();};
  attach.onclick=()=>{
-  const note=current(),selectedText=edit||textarea.hidden?'':textarea.value.slice(textarea.selectionStart,textarea.selectionEnd);
-  onAddToWatson?.(note,selectedText||note.text,selectedText?{start:textarea.selectionStart,end:textarea.selectionEnd}:null);
+  const note=current(),passage=selectedPassage();
+  onAddToWatson?.(note,passage?.text||note.text,passage);
  };
- if(onAddToWatson)askSelection.after(attach);
+ for(const button of [excerpt,askNote,attach])button.onmousedown=event=>{if(selectedPassage())event.preventDefault();};
+ function selectedPassage(){
+  if(edit||(!docked&&draft))return null;
+  if(!textarea.hidden){
+   const {selectionStart:start,selectionEnd:end}=textarea;
+   const text=textarea.value.slice(start,end);
+   return text.trim()?{text,start,end}:null;
+  }
+  if(docked)return null;
+  const selection=document.getSelection();
+  if(!selection?.rangeCount||selection.isCollapsed||!preview.contains(selection.anchorNode)||!preview.contains(selection.focusNode))return null;
+  const text=selection.toString();
+  if(!text.trim())return null;
+  const range=selection.getRangeAt(0),prefix=document.createRange();
+  prefix.selectNodeContents(preview);prefix.setEnd(range.startContainer,range.startOffset);
+  const start=prefix.toString().length;
+  return {text,start,end:start+range.toString().length,formatted:true};
+ }
+ function layoutActions(){
+  askNote.textContent=docked?'Ask Watson about this note':'Ask Watson';
+  if(docked){
+   toolbar.append(linkButton);
+   bodyActionAnchor.before(excerpt,askNote,askSelection,...(onAddToWatson?[attach]:[]));
+   footer.replaceChildren(status,cancelEdit,saveDraft,record);
+  }else{
+   readingActions.append(excerpt,askNote,...(onAddToWatson?[attach]:[]),record,selectionHint);
+   editingActions.append(linkButton,cancelEdit,saveDraft);
+   footer.replaceChildren(readingActions,editingActions,status);
+  }
+ }
  function updateExcerpt(){
-  excerpt.hidden=!!draft||!!edit||textarea.hidden||(docked&&textarea.selectionStart===textarea.selectionEnd);
-  askSelection.hidden=!!edit||textarea.hidden||textarea.selectionStart===textarea.selectionEnd;
-  attach.textContent=askSelection.hidden?'Add note to Watson context':'Add selection to Watson context';
+  const passage=selectedPassage(),editing=canEdit();
+  readingActions.hidden=editing;editingActions.hidden=!editing;
+  selectionHint.hidden=!passage;
+  excerpt.hidden=docked&&(!!draft||textarea.hidden||!passage);
+  excerpt.disabled=!docked&&!passage;
+  excerpt.title=excerpt.disabled?'Select text to create an evidence excerpt':'';
+  askSelection.hidden=!docked||!passage;
+  attach.textContent=docked?(passage?'Add selection to Watson context':'Add note to Watson context'):'Add to context';
  }
  const modes=editor.querySelector('.notebook-modes');
  modes.addEventListener('click',updateExcerpt);
@@ -276,7 +319,10 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
   lastContextSelection={value,selectionStart,selectionEnd};
   onContextSelectionChange?.();
  });
- updateExcerpt();
+ document.addEventListener('selectionchange',()=>{
+  if(!docked&&!panel.classList.contains('hidden')&&!preview.hidden)updateExcerpt();
+ });
+ layoutActions();updateExcerpt();
  record.onclick=()=>onRecord(current());
- return {render,current,write,hasPendingEdit:()=>!!(draft||edit),canEdit,open,takeNote,focusQuickNote,dismissQuickNote,related,refreshList:renderList,reset(){parkDraft();edit=null;stopClips();activeId=null;query='';search.value='';archiveFilter.value='active';kind='all';sort.value='updated';scope.value='';origin=null;if(docked){docked=false;panel.append(editor);dock.hidden=true;}},excerpt(){if(draft||edit||textarea.hidden)return;const text=textarea.value.slice(textarea.selectionStart,textarea.selectionEnd);onExcerpt(current(),text);}};
+ return {render,current,write,selectedPassage,hasPendingEdit:()=>!!(draft||edit),canEdit,open,takeNote,focusQuickNote,dismissQuickNote,related,refreshList:renderList,reset(){parkDraft();edit=null;stopClips();activeId=null;query='';search.value='';archiveFilter.value='active';kind='all';sort.value='updated';scope.value='';origin=null;if(docked){docked=false;layoutActions();panel.append(editor);dock.hidden=true;}},excerpt(){const passage=selectedPassage();if(!draft&&passage)onExcerpt(current(),passage.text);}};
 }

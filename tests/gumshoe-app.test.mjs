@@ -893,7 +893,7 @@ try {
   await notebook.fill('Only share this passage. Keep this sentence out.');
   await page.getByRole('button',{name:'Save note',exact:true}).click();
   await notebook.evaluate(node=>{node.setSelectionRange(0,24);node.dispatchEvent(new Event('select'));});
-  await page.getByRole('button',{name:'Ask Watson about selection',exact:true}).click();
+  await page.getByRole('button',{name:'Ask Watson',exact:true}).click();
   await setContext(true);
   await attachments.getByText(/Selected passage/).waitFor();
   await attachments.getByText('Private', {exact:true}).waitFor();

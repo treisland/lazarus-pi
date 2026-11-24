@@ -95,7 +95,7 @@ try {
   element.setSelectionRange(offset,offset+selection.length);
   element.dispatchEvent(new Event('select',{bubbles:true}));
  });
- await page.getByRole('button',{name:'Add selection to Watson context',exact:true}).click();
+ await page.getByRole('button',{name:'Add to context',exact:true}).click();
  await waitForSummary(/6 attached/);
  await openPanel('board');
  await cardNode.locator('h3').click({button:'right'});

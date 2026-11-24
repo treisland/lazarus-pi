@@ -47,6 +47,45 @@
 .note-filter-count,.note-outside-filters{margin:4px 0;color:var(--muted);font-size:11px}
 .note-library-empty{padding:12px 0;font-size:12px}
 .note-library-empty button{padding:5px 8px}
+
+.notes-workspace:not(.hidden) {
+ grid-template-rows:minmax(0,1fr);
+ overflow:hidden;
+}
+.notes-workspace > :is(.note-library,.note-editor) {min-height:0}
+.notes-workspace > .note-library {overflow:auto}
+.notes-workspace > .note-editor {
+ display:grid;
+ grid-template-rows:minmax(0,1fr) auto;
+ gap:0;
+}
+.notes-workspace .note-editor-body {
+ display:flex;
+ flex-direction:column;
+ gap:12px;
+ overflow:auto;
+ padding-inline-end:6px;
+}
+.notes-workspace .note-editor-body > * {flex-shrink:0}
+.notes-workspace .note-editor #notebook {flex:1 0 auto;height:clamp(270px,50vh,720px)}
+.notes-workspace .note-editor-footer {
+ justify-content:flex-start;
+ flex-wrap:wrap;
+ padding:10px 0 0;
+ border-top:1px solid var(--border);
+ background:var(--canvas);
+}
+.notebook-reading-actions:not([hidden]),.notebook-editing-actions:not([hidden]) {
+ display:flex;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:8px;
+}
+.notebook-editing-actions {flex:1 1 100%}
+.notebook-editing-actions > :first-child {margin-inline-end:auto}
+.note-selection-hint {color:var(--muted);font-size:12px}
+.note-dock .note-editor-body {display:contents}
+.note-dock .note-editor-body > :is(.eyebrow,p.muted) {display:none}
 .note-context-chip{display:inline-flex;max-width:100%}
 .note-context-chip button{overflow-wrap:anywhere}
 .note-context-chip button:first-child{min-width:0;border-start-end-radius:0;border-end-end-radius:0}
