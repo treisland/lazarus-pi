@@ -96,7 +96,35 @@ function offsetEndpoint(point, card, offset) {
  return {...point,y:Math.max(card.y+12,Math.min(card.y+card.height-12,point.y+offset))};
 }
 
-export function planConnectionOptimization(cards, connections, { deadline=performance.now()+350 }={}) {
+const pinDirections={left:[-1,0],right:[1,0],top:[0,-1],bottom:[0,1]};
+const pad=(box,gap)=>({x:box.x-gap,y:box.y-gap,width:box.width+2*gap,height:box.height+2*gap});
+const labelBounds=({x,y,width,height})=>({x:x-width/2,y:y-height/2,width,height});
+const hits=(lines,box)=>lines.some(([a,b])=>segmentBlocked(a,b,box));
+function overlappingPins(edge,points,other){
+ if(!edge.pinRadius||!other.pinRadius)return 0;
+ let count=0;
+ for(const [id,point] of [[edge.from,points[0]],[edge.to,points.at(-1)]]){
+  if(!id||!point)continue;
+  for(const [otherId,otherPoint] of [[other.from,other.points[0]],[other.to,other.points.at(-1)]]){
+   if(id===otherId&&otherPoint&&length(point,otherPoint)<edge.pinRadius+other.pinRadius+4)count++;
+  }
+ }
+ return count;
+}
+function edgePin(card,side){
+ const [dx,dy]=pinDirections[side];
+ return {x:card.x+card.width*(1+dx)/2,y:card.y+card.height*(1+dy)/2};
+}
+function pinExit(point,side){
+ const [dx,dy]=pinDirections[side];
+ return {x:point.x+dx*20,y:point.y+dy*20};
+}
+function facingSide(card,other){
+ const x=other.x+other.width/2-card.x-card.width/2,y=other.y+other.height/2-card.y-card.height/2;
+ return Math.abs(x)>=Math.abs(y)?x>=0?'right':'left':y>=0?'bottom':'top';
+}
+
+export function planConnectionOptimization(cards, connections, { deadline=performance.now()+350, alternatePins=false }={}) {
  connections=connections.map(edge=>({...edge,points:simplify(edge.points)}));
  const byId=new Map(cards.map(card=>[card.id,card]));
  const settled=new Map(connections.map(edge=>[edge.id,edge]));
@@ -111,32 +139,44 @@ export function planConnectionOptimization(cards, connections, { deadline=perfor
   const baseline={points:edge.points,label:edge.label};
   const blockedCount=points=>segments(points).reduce((count,[a,b])=>count+cards.filter(card=>segmentBlocked(a,b,card)).length,0);
   const baselineBlockages=blockedCount(edge.points);
-  const score=({points,label})=>{
+  const fromCard=byId.get(edge.from),toCard=byId.get(edge.to);
+  const clearance=alternatePins?16:0;
+  const paddedObstacles=obstacles.map(card=>pad(card,clearance));
+  const score=({points,label,anchors})=>{
    const lines=segments(points);
+   if(alternatePins&&points!==edge.points&&((fromCard&&hits(lines,fromCard))||(toCard&&hits(lines,toCard))))return Infinity;
    const blocked=blockedCount(points);
    if(blocked>baselineBlockages)return Infinity;
+   const obstructions=paddedObstacles.filter(card=>hits(lines,card)).length;
    let conflicts=0;
    for(const other of others){
+    if(performance.now()>deadline)return Infinity;
     for(const line of lines)for(const otherLine of segments(other.points))conflicts+=routeConflict(line,otherLine);
    }
    let collisions=0;
+   if(alternatePins){
+    for(const other of others){
+     if(other.label&&hits(lines,labelBounds(other.label)))collisions++;
+     collisions+=overlappingPins(edge,points,other);
+    }
+   }
    if(label&&edge.label){
     const area={x:label.x-edge.label.width/2,y:label.y-edge.label.height/2,width:edge.label.width,height:edge.label.height};
     collisions=cards.filter(card=>overlaps(area,card)).length;
-    for(const other of others)if(other.label){
-     const {x,y,width,height}=other.label;
-     if(overlaps(area,{x:x-width/2,y:y-height/2,width,height}))collisions++;
+    for(const other of others){
+     if(other.label&&overlaps(area,labelBounds(other.label)))collisions++;
+     if(alternatePins&&hits(segments(other.points),area))collisions++;
     }
    }
-   return blocked*10000+conflicts*100+collisions*120+lines.reduce((sum,[a,b])=>sum+length(a,b),0)*.004+(label?.penalty||0);
+   return blocked*10000+obstructions*(alternatePins?2000:0)+conflicts*100+collisions*(alternatePins?600:120)+lines.reduce((sum,[a,b])=>sum+length(a,b),0)*(alternatePins ? .08 : .004)+(alternatePins?Math.max(0,lines.length-1)*8+(anchors?3:0):0)+(label?.penalty||0);
   };
   let best=baseline, bestScore=score(baseline);
-  const tryRoute=points=>{
+  const tryRoute=(points,anchors)=>{
    if(points!==edge.points)points=simplify(points);
    if(points.length<2||points.length>64)return;
    for(const label of labelCandidates(points,edge.label)){
     if(performance.now()>deadline)return;
-    const candidate={points,label}, value=score(candidate);
+    const candidate={points,label,anchors}, value=score(candidate);
     if(value<bestScore-.25){best=candidate;bestScore=value;}
    }
   };
@@ -151,8 +191,19 @@ export function planConnectionOptimization(cards, connections, { deadline=perfor
     tryRoute([a,{x,y:a.y},{x,y:b.y},b]);
    }
   }
+  if(alternatePins&&fromCard&&toCard&&edge.fromAnchor&&edge.toAnchor){
+   const fromSides=[...new Set([facingSide(fromCard,toCard),edge.fromAnchor,...Object.keys(pinDirections)])];
+   const toSides=[...new Set([facingSide(toCard,fromCard),edge.toAnchor,...Object.keys(pinDirections)])];
+   for(const fromAnchor of fromSides)for(const toAnchor of toSides){
+    if(performance.now()>deadline)break;
+    const a=edgePin(fromCard,fromAnchor),b=edgePin(toCard,toAnchor),start=pinExit(a,fromAnchor),end=pinExit(b,toAnchor);
+    const middle=routePoints(start,end,cards,{deadline});
+    if(hits(segments(middle),fromCard)||hits(segments(middle),toCard))continue;
+    tryRoute([a,...middle,b],{fromAnchor,toAnchor});
+   }
+  }
   if(best!==baseline){
-   routes[edge.id]={...(best.points!==edge.points?{points:best.points}:{}),...(best.label?{label:{x:best.label.x,y:best.label.y}}:{})};
+   routes[edge.id]={...(best.points!==edge.points?{points:best.points}:{}),...(best.label?{label:{x:best.label.x,y:best.label.y}}:{}),...(best.anchors?{anchors:best.anchors}:{})};
   }
   settled.set(edge.id,{...edge,points:best.points,label:best.label&&{...edge.label,...best.label}});
  }
@@ -160,7 +211,14 @@ export function planConnectionOptimization(cards, connections, { deadline=perfor
 }
 export function planBoardRoom(cards, { movable, gap=boardSpacing.comfortable, sections=[], corridors=[], maxShift=96, deadline=performance.now()+350 }) {
  const current=new Map(cards.map(card=>[card.id,card]));
- const paths=corridors.map(edge=>({...edge,segments:segments(edge.points)}));
+ const paths=corridors.map(edge=>({...edge,lines:segments(edge.points)}));
+ const linkedLabels=new Map();
+ for(const {from,to,label,eligible} of paths){
+  if(!eligible||!label)continue;
+  const key=[from,to].sort().join(':');
+  const previous=linkedLabels.get(key);
+  linkedLabels.set(key,{width:Math.max(label.width,previous?.width||0),height:Math.max(label.height,previous?.height||0)});
+ }
  const moves=Object.create(null);
  for(const card of cards){
   if(performance.now()>deadline)break;
@@ -172,17 +230,26 @@ export function planBoardRoom(cards, { movable, gap=boardSpacing.comfortable, se
    const expanded={x:box.x-clearance,y:box.y-clearance,width:box.width+2*gap,height:box.height+2*gap};
    let total=0;
    for(const other of others){
-    const overlapX=Math.min(expanded.x+expanded.width,other.x+other.width)-Math.max(expanded.x,other.x);
-    const overlapY=Math.min(expanded.y+expanded.height,other.y+other.height)-Math.max(expanded.y,other.y);
+    const label=linkedLabels.get([card.id,other.id].sort().join(':'));
+    const horizontal=label&&['left','right'].includes(facingSide(card,other));
+    const extra=label?Math.max(0,(horizontal?label.width:label.height)+16-gap):0;
+    const clearance=horizontal?{...expanded,x:expanded.x-extra,width:expanded.width+extra*2}:
+     extra?{...expanded,y:expanded.y-extra,height:expanded.height+extra*2}:expanded;
+    const overlapX=Math.min(clearance.x+clearance.width,other.x+other.width)-Math.max(clearance.x,other.x);
+    const overlapY=Math.min(clearance.y+clearance.height,other.y+other.height)-Math.max(clearance.y,other.y);
     if(overlapX>0&&overlapY>0)total+=overlapX*overlapY;
    }
-   for(const {from,to,segments:lines} of paths)if(from!==card.id&&to!==card.id&&lines.some(([a,b])=>segmentBlocked(a,b,expanded)))total+=gap*gap;
+   for(const {from,to,lines,label} of paths){
+    if(label&&overlaps(pad(box,16),labelBounds(label)))total+=gap*gap;
+    if(from!==card.id&&to!==card.id&&hits(lines,expanded))total+=gap*gap;
+   }
    return total;
   };
   const baseline=score(card);
   if(!baseline)continue;
   let best=card,bestScore=baseline;
   for(let shift=24;shift<=maxShift;shift+=24)for(const [dx,dy] of [[shift,0],[-shift,0],[0,shift],[0,-shift]]){
+   if(performance.now()>deadline)break;
    const candidate={...card,x:card.x+dx,y:card.y+dy};
    if(Math.abs(candidate.x)>100000||Math.abs(candidate.y)>100000||section&&(
     candidate.x<section.x||candidate.y<section.y||candidate.x+candidate.width>section.x+section.width||candidate.y+candidate.height>section.y+section.height))continue;
@@ -196,4 +263,83 @@ export function planBoardRoom(cards, { movable, gap=boardSpacing.comfortable, se
   }
  }
  return moves;
+}
+
+
+function assessLayout(cards,edges,{gap,deadline}){
+ let conflicts=0,cost=0;
+ const lines=edges.map(edge=>segments(edge.points));
+ const labels=edges.map(edge=>edge.labels?.map(labelBounds)||(edge.label?[labelBounds(edge.label)]:[]));
+ for(let i=0;i<cards.length;i++){
+  if(performance.now()>deadline)return null;
+  for(let j=i+1;j<cards.length;j++){
+   if(overlaps(cards[i],cards[j]))conflicts++;
+   if(overlaps(pad(cards[i],gap),cards[j]))cost+=40;
+  }
+ }
+ for(let i=0;i<edges.length;i++){
+  if(performance.now()>deadline)return null;
+  const edge=edges[i];
+  for(const card of cards){
+   const endpoint=edge.endpointIds?.includes(card.id)??(card.id===edge.from||card.id===edge.to);
+   if(endpoint?edge.eligible&&hits(lines[i],card):hits(lines[i],pad(card,16)))conflicts++;
+   for(const label of labels[i])if(overlaps(label,pad(card,8)))conflicts++;
+  }
+  for(let j=0;j<edges.length;j++){
+   if((j&15)===0&&performance.now()>deadline)return null;
+   if(i===j)continue;
+   for(const label of labels[i])if(hits(lines[j],label))conflicts++;
+   if(j<i){
+    conflicts+=overlappingPins(edge,edge.points,edges[j]);
+    for(const label of labels[i])for(const other of labels[j])if(overlaps(label,other))conflicts++;
+    for(const a of lines[i])for(const b of lines[j])cost+=routeConflict(a,b)*100;
+   }
+  }
+  const simplified=segments(simplify(edge.points));
+  cost+=simplified.reduce((sum,[a,b])=>sum+length(a,b),0)*.08+Math.max(0,simplified.length-1)*8;
+ }
+ return {conflicts,cost};
+}
+
+export function planBoardConnections(cards,edges,{movable,gap=boardSpacing.comfortable,sections=[],deadline=performance.now()+650}){
+ const settings={gap,deadline};
+ const original=new Map(cards.map(card=>[card.id,card]));
+ let best=assessLayout(cards,edges,settings),moves={},routes={};
+ if(!best)return {moves,routes,conflicts:null};
+ for(let pass=0;pass<3&&performance.now()<deadline;pass++){
+  const workDeadline=deadline-45;
+  const roomDeadline=performance.now()+(workDeadline-performance.now())*.4;
+  const shifts=planBoardRoom(cards,{movable,gap,sections,corridors:edges,maxShift:240,deadline:roomDeadline});
+  const nextCards=cards.map(card=>shifts[card.id]?{...card,...shifts[card.id]}:card);
+  const byId=new Map(nextCards.map(card=>[card.id,card]));
+  const movedRoutes={};
+  const nextEdges=edges.map(edge=>{
+   if(!edge.eligible||!shifts[edge.from]&&!shifts[edge.to])return edge;
+   const a=edgePin(byId.get(edge.from),edge.fromAnchor),b=edgePin(byId.get(edge.to),edge.toAnchor);
+   const middle=routePoints(pinExit(a,edge.fromAnchor),pinExit(b,edge.toAnchor),nextCards,{deadline});
+   const points=simplify([a,...middle,b]);
+   const label=edge.label&&{x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+   movedRoutes[edge.id]={points,...(label?{label}:{})};
+   return {...edge,points,label:label&&{...edge.label,...label}};
+  });
+  const adjustments=planConnectionOptimization(nextCards,nextEdges,{deadline:workDeadline,alternatePins:true});
+  const planned=nextEdges.map(edge=>{
+   const route=adjustments[edge.id];
+   return route?{...edge,...route.anchors,points:route.points||edge.points,label:route.label&&edge.label?{...edge.label,...route.label}:edge.label}:edge;
+  });
+  const assessment=assessLayout(nextCards,planned,settings);
+  if(!assessment)break;
+  assessment.cost+=nextCards.reduce((sum,card)=>sum+length(card,original.get(card.id)),0)*.18;
+  if(assessment.conflicts>best.conflicts||assessment.conflicts===best.conflicts&&assessment.cost>=best.cost-.25)break;
+  best=assessment;cards=nextCards;edges=planned;moves={...moves,...shifts};
+  for(const id of new Set([...Object.keys(movedRoutes),...Object.keys(adjustments)])){
+   routes[id]={...routes[id],...movedRoutes[id],...adjustments[id]};
+  }
+  if(!best.conflicts)break;
+ }
+ return {moves,routes,conflicts:best.conflicts};
+}
+
+export function countConnectionConflicts(cards,edges,{deadline=performance.now()+120}={}){
+ return assessLayout(cards,edges,{gap:0,deadline})?.conflicts??null;
 }

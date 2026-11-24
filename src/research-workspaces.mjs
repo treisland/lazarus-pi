@@ -12,7 +12,7 @@ import {evidenceType} from './people.mjs';
 import {isEntity,entityCategory,newClaim,addClaim,updateClaim,placeClaim,promoteConnector,claimNeighborhood,reportingLevels} from './relationship-claims.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 
-export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,removeBoardCards,showEvidenceOnBoard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,filterControls,getFilterEntries,clearFilters,getEvidenceTotal,openBulkClaim,assignCategory,manageCategories,addToWatson,onContextSelectionChange}){
+export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,removeBoardCards,showEvidenceOnBoard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,filterControls,getFilterEntries,clearFilters,getEvidenceTotal,openBulkClaim,assignCategory,manageCategories,markSelection,addToWatson,onContextSelectionChange}){
  let archiveFilter='active',lastFocus='',center='',mode='direct',depth=1,relationshipQuery='',certainty='';
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=e=>{e.stopPropagation();Promise.resolve().then(fn).catch(e=>toast(e.message,true));};return b;};
  const entities=()=>getProject().evidence.filter(isEntity),name=id=>getProject().evidence.find(e=>e.id===id)?.title||'Unknown record';
@@ -80,6 +80,11 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   manage.append(el('summary','Manage evidence'),manageItem('Review unused evidence…',reviewUnused),manageItem('Clean up copied media…',reviewMedia));
   heading.append(manage);
   const selectedForContext=checked.size?[...checked]:visibleIds.has(recordId)?[recordId]:[];
+  if(selectedForContext.length){
+   const mark=keyed(button('Mark as evidence…',markSelection),'mark-evidence');
+   mark.setAttribute('aria-keyshortcuts','M');
+   heading.append(mark);
+  }
   if(addToWatson&&selectedForContext.length){
    const attach=keyed(button('Add to Watson context',()=>addToWatson(selectedForContext)),'watson-context');
    attach.dataset.watsonAction='';

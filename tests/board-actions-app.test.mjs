@@ -302,6 +302,7 @@ try{
  await state.selectOption('Documented');
  await state.press('Enter');
  await mark.waitFor({state:'hidden'});
+ await node(a.id).getByText('Documented ✓',{exact:true}).waitFor();
  assert.equal(record(await save(),a.id).markedEvidence,true);
 
  await select(b.id);
@@ -347,8 +348,55 @@ try{
  await state.selectOption('Unreviewed');
  await state.press('Enter');
  await mark.waitFor({state:'hidden'});
+ await node(a.id).getByText('Unreviewed',{exact:true}).waitFor();
  assert(!record(await save(),a.id).markedEvidence);
  assert.deepEqual(errors,[]);
  console.log('PASS M marks canonical records, bulk Undo and Escape, All records and Marked evidence, and Unreviewed clears designation');
+
+ const boardMark=page.locator('#board-mark-evidence');
+ await boardMark.click();
+ assert.equal(await designation.inputValue(),'include');
+ await state.selectOption('Documented');
+ await state.press('Enter');
+ await mark.waitFor({state:'hidden'});
+ await node(a.id).getByText('Documented ✓',{exact:true}).waitFor();
+ assert.equal(record(await save(),a.id).markedEvidence,true);
+
+ await (await boardControl(page,'[data-panel=list]','navigation')).click();
+ const evidencePage=page.locator('#list-panel');
+ assert(await boardMark.isHidden());
+ await evidenceRow(b.id).click();
+ await evidenceRow(b.id).press('m');
+ await mark.waitFor();
+ assert.equal(await designation.inputValue(),'keep');
+ assert.equal(await state.inputValue(),'Open question');
+ await page.keyboard.press('Escape');
+ await mark.waitFor({state:'hidden'});
+
+ const evidenceMark=evidencePage.getByRole('button',{name:'Mark as evidence…',exact:true});
+ await evidenceMark.click();
+ assert.equal(await designation.inputValue(),'include');
+ await state.press('Enter');
+ await mark.waitFor({state:'hidden'});
+ await evidencePage.getByText('Open question · Marked evidence',{exact:true}).waitFor();
+ assert.equal(record(await save(),b.id).markedEvidence,true);
+
+ const rows=evidencePage.locator('.evidence-workspace-row');
+ for(const id of [a.id,b.id])await rows.filter({has:evidenceRow(id)}).getByRole('checkbox').check();
+ await rows.filter({has:evidenceRow(b.id)}).getByRole('checkbox').press('m');
+ await mark.getByRole('heading',{name:'Mark cards'}).waitFor();
+ await designation.selectOption('exclude');
+ await state.press('Enter');
+ await mark.waitFor({state:'hidden'});
+ await evidencePage.getByText('Open question',{exact:true}).last().waitFor();
+ const clearedMarks=await save();
+ assert(!record(clearedMarks,a.id).markedEvidence&&!record(clearedMarks,b.id).markedEvidence);
+
+ const evidenceSearch=evidencePage.getByRole('searchbox',{name:'Search evidence records'});
+ await evidenceSearch.press('m');
+ assert.equal(await evidenceSearch.inputValue(),'m');
+ assert(await mark.isHidden());
+ assert.deepEqual(errors,[]);
+ console.log('PASS Board and Evidence actions preselect Yes, while M opens the same dialog for individual and checked records');
 
 }catch(error){console.log('RENDERER',errors);await page.screenshot({path:'test-results/board-actions-failure.png'});throw error;}finally{await app.close();}

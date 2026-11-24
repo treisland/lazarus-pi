@@ -1,4 +1,4 @@
-import {addEvidence,card} from '../src/core.mjs';
+import {addEvidence,card,validateProject} from '../src/core.mjs';
 import {addClaim,newClaim,placeClaim} from '../src/relationship-claims.mjs';
 import {boardControl} from './startup-helper.mjs';
 import {sampleProject} from '../src/core.mjs';
@@ -13,6 +13,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 const require=createRequire(import.meta.url),temp=await fs.mkdtemp(path.join(os.tmpdir(),'true-holmes-connectors-')),dir=path.join(temp,'project');await fs.mkdir(dir);const fixture=path.join(temp,'image.png');await fs.writeFile(fixture,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=','base64'));
 const seed=sampleProject(),legacyTo=seed.connections[0].to;seed.connections[0].to=null;seed.connections[0].toPoint={x:700,y:500};const familyBoard={id:crypto.randomUUID(),title:'Family claims',folderId:null};
+seed.title='Connector test investigation';
 seed.boards.push(familyBoard);
 const [mom,dad,son,daughter]=['Mom','Dad','Son','Daughter'].map((title,index)=>addEvidence(seed,{
  ...card('person',100+index%2*460,100+Math.floor(index/2)*380),title,width:220,height:160
@@ -25,15 +26,20 @@ const from=addEvidence(seed,{...card('note',100,100),title:'First card'},optimiz
 const to=addEvidence(seed,{...card('note',700,100),title:'Second card'},optimizeBoard.id);
 const automatic=newConnection(optimizeBoard.id,from.id,to.id,{label:'Evidence supports conclusion',style:'clean'});
 const fixed=newConnection(optimizeBoard.id,from.id,to.id,{label:'A reference relationship',style:'clean',routing:'direct'});
-seed.connections.push(automatic,fixed);
-await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(seed));
+const crowdedA=addEvidence(seed,{...card('note',120,440),width:160,height:120,title:'Overlapping first card'},optimizeBoard.id);
+const crowdedB=addEvidence(seed,{...card('note',245,440),width:160,height:120,title:'Overlapping second card'},optimizeBoard.id);
+const crowded=newConnection(optimizeBoard.id,crowdedA.id,crowdedB.id,{
+ label:'Evidence supports the working conclusion',style:'clean',fromAnchor:'bottom',toAnchor:'top'
+});
+seed.connections.push(automatic,fixed,crowded);
+await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(validateProject(seed)));
 const env={...process.env,TH_TEST_DIR:dir,TH_TEST_ASSET:fixture,TH_TEST_USERDATA:path.join(temp,'profile')};delete env.ELECTRON_RUN_AS_NODE;
 const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||require('electron'),args:process.env.TH_PACKAGED_EXE?[]:['.'],cwd:process.cwd(),env});const page=await app.firstWindow(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
 const save=async()=>{await page.evaluate(()=>window.flushProject());return JSON.parse(await fs.readFile(path.join(dir,'project.json')));};
 const submit=async()=>{await page.locator('#dialog-submit').click();await page.locator('#input-dialog').waitFor({state:'hidden'});await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));};
 const inspect=async id=>{await (await boardControl(page, '[data-panel=relationships]', "navigation")).click();await page.locator('.legacy-connectors > summary').click();await page.locator('[data-inspect-connection="'+id+'"]').click();};
 try{
- await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=open]').click();await page.waitForSelector('.evidence-card');await page.keyboard.press('Control+s');await page.waitForFunction(()=>document.querySelector('#save-status').textContent==='Saved locally');let p=await save();const c=p.connections[0];
+ await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=open]').click();await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='Connector test investigation');await page.waitForSelector('.evidence-card');await page.keyboard.press('Control+s');await page.waitForFunction(()=>document.querySelector('#save-status').textContent==='Saved locally');let p=await save();const c=p.connections[0];
  await inspect(c.id);await boardControl(page,'#inspector','dossier');assert.equal(p.connections[0].to,null);assert(await page.locator('.connection-repair').isVisible());await (await boardControl(page, '[data-field=to]', "dossier")).selectOption(legacyTo);p=await save();assert.equal(p.connections[0].to,legacyTo);assert.equal(p.connections[0].toPoint,undefined);
  await (await boardControl(page, '[data-action=endpoint-junction][data-end=to]', "dossier")).click();p=await save();assert.equal(p.junctions.length,1);assert.equal(p.connections.filter(edge=>edge.boardId===seed.boards[0].id).length,4);const j=p.junctions[0];
  await (await boardControl(page, '[data-panel=board]', "navigation")).click();await page.locator('[data-junction="'+j.id+'"]').focus();await page.keyboard.press('Enter');await (await boardControl(page, '[data-field=title]', "dossier")).fill('Shared lead');await page.locator('[data-field=title]').blur();
@@ -276,6 +282,9 @@ try{
  await (await boardControl(page,'#board-select','navigation')).selectOption(optimizeBoard.id);
  const route=id=>page.locator('[data-connection="'+id+'"] path.connection-line').first();
  const initial=await route(automatic.id).getAttribute('d'),fixedRoute=await route(fixed.id).getAttribute('d');
+ const cardPlacement=id=>page.locator('[data-card="'+id+'"]').evaluate(node=>[node.style.left,node.style.top]);
+ const initialPlacement=await cardPlacement(crowdedA.id);
+ const initialCrowded=await route(crowded.id).getAttribute('d');
  const preview=page.locator('#connection-optimizer-preview');
  const runOptimization=async()=>{
   await page.locator('#board-options summary').click();
@@ -286,15 +295,24 @@ try{
  await runOptimization();
  assert.notEqual(await route(automatic.id).getAttribute('d'),initial);
  assert.equal(await route(fixed.id).getAttribute('d'),fixedRoute);
+ assert.notDeepEqual(await cardPlacement(crowdedA.id),initialPlacement);
+ assert.notEqual(await route(crowded.id).getAttribute('d'),initialCrowded);
+ assert.match(await preview.getByRole('status').textContent(),/card move.*route.*moved pins/);
  assert.equal((await save()).boards.find(board=>board.id===optimizeBoard.id).connectionOptimization,undefined);
  await preview.getByRole('button',{name:'Cancel'}).click();
  assert.equal(await route(automatic.id).getAttribute('d'),initial);
  await runOptimization();
  await preview.getByRole('button',{name:'Apply optimization'}).click();
- assert((await save()).boards.find(board=>board.id===optimizeBoard.id).connectionOptimization.routes[automatic.id]);
+ const optimized=await save();
+ assert(optimized.boards.find(board=>board.id===optimizeBoard.id).connectionOptimization.routes[automatic.id]);
+ const optimizedCrowded=optimized.connections.find(edge=>edge.id===crowded.id);
+ assert.notDeepEqual([optimizedCrowded.fromAnchor,optimizedCrowded.toAnchor],[crowded.fromAnchor,crowded.toAnchor]);
+ assert.notDeepEqual(await cardPlacement(crowdedA.id),initialPlacement);
  await page.keyboard.press('Control+z');
  assert.equal(await route(automatic.id).getAttribute('d'),initial);
- console.log('PASS connection optimization preview, cancel, apply and one-step Undo preserve fixed lines');
+ assert.deepEqual(await cardPlacement(crowdedA.id),initialPlacement);
+ assert.equal(await route(crowded.id).getAttribute('d'),initialCrowded);
+ console.log('PASS combined connection optimization previews, applies and undoes card moves, routes and pins while preserving fixed lines');
 
  await fs.mkdir('test-results',{recursive:true});await page.screenshot({path:'test-results/connectors.png'});console.log('PASS save/reopen restores the connector network without renderer errors');
 }finally{await app.close();}

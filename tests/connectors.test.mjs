@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sampleProject,validateProject,duplicateCards,removeCard,audienceProjection,History,clone,card,addEvidence,blankProject} from '../src/core.mjs';
 import {newConnection,endpointPosition,detachEndpoint,createJunction,removeJunction,routePoints,segmentBlocked,routedPath,sectionJunctions,createRoutingContext} from '../src/connectors.mjs';
-import {planBoardRoom,planConnectionOptimization} from '../src/connection-optimizer.mjs';
+import {countConnectionConflicts,planBoardConnections,planBoardRoom,planConnectionOptimization} from '../src/connection-optimizer.mjs';
 
 test('optimization separates overlapping automatic routes while leaving fixed connections alone',()=>{
  const cards=[{id:'one',x:0,y:0,width:160,height:120},{id:'two',x:420,y:0,width:160,height:120}];
@@ -19,6 +19,24 @@ test('Make room shifts only movable cards within their section',()=>{
  const moves=planBoardRoom(cards,{movable:new Set(['move']),gap:48,sections:[{id:'group',x:160,y:0,width:260,height:100}]});
  assert.deepEqual({...moves},{move:{x:213,y:0}});
 });
+test('combined optimization opens a padded label gap and switches pins on overlapping cards',()=>{
+ const cards=[{id:'a',x:100,y:100,width:160,height:100},{id:'b',x:225,y:100,width:160,height:100},{id:'fixed',x:800,y:450,width:160,height:100}];
+ const edge={id:'edge',from:'a',to:'b',fromAnchor:'bottom',toAnchor:'top',eligible:true,
+  points:[{x:180,y:200},{x:200,y:280},{x:450,y:280},{x:450,y:50},{x:305,y:100}],
+  label:{x:235,y:150,width:173,height:27}};
+ assert(countConnectionConflicts(cards,[edge])>0);
+ const plan=planBoardConnections(cards,[edge],{movable:new Set(['a','b']),gap:48});
+ assert.equal(plan.conflicts,0);
+ assert(!plan.moves.fixed);
+ assert(plan.moves.a||plan.moves.b);
+ assert.notDeepEqual(plan.routes.edge.anchors,{fromAnchor:'bottom',toAnchor:'top'});
+ assert(plan.routes.edge.anchors);
+ const moved=cards.map(card=>({...card,...plan.moves[card.id]}));
+ const route=plan.routes.edge;
+ assert.equal(countConnectionConflicts(moved,[{...edge,points:route.points,label:{...edge.label,...route.label}}]),0);
+ assert.equal(planBoardConnections(cards,[edge],{movable:new Set(['a','b']),deadline:0}).conflicts,null);
+});
+
 test('free endpoints and shared junctions preserve references and history',()=>{const p=sampleProject(),c=p.connections[0],oldFrom=c.from,oldTo=c.to,h=new History();h.record(p);const j=createJunction(p,c,'to');assert.equal(p.connections.at(-1).to,oldTo);assert.equal(c.to,j.id);assert.equal(c.from,oldFrom);validateProject(p);j.x+=80;assert.equal(endpointPosition(p,c,'to').x,j.x);removeJunction(p,j.id);assert.equal(c.to,null);assert.equal(p.connections.at(-1).from,null);validateProject(p);assert.equal(h.undo(p).connections.length,3);});
 test('duplicate selected junction networks without sharing points or copying outside links',()=>{const p=sampleProject(),c=p.connections[0],a=c.from,b=c.to;createJunction(p,c,'to');const count=p.connections.length,added=duplicateCards(p,[a,b]);assert.equal(added.length,2);assert.equal(p.junctions.length,2);assert.equal(p.connections.length,count+2);const duplicated=p.connections.slice(count);assert(duplicated.every(c=>![a,b].includes(c.from)&&![a,b].includes(c.to)));validateProject(p);removeCard(p,a);validateProject(p);});
 test('free and image detail endpoints validate, survive clones and fail closed',()=>{const p=sampleProject(),image=card('image');addEvidence(p,image);const c=newConnection(p.boards[0].id,image.id,null,{fromDetail:{x:.25,y:.75},toPoint:{x:900,y:600}});p.connections.push(c);validateProject(p);assert.deepEqual(endpointPosition(p,c,'from'),{x:image.x+image.width*.25,y:image.y+image.height*.75});assert.deepEqual(endpointPosition(clone(p),c,'to'),{x:900,y:600});c.fromDetail.x=1.1;assert.throws(()=>validateProject(p),/detail/);c.fromDetail.x=.5;c.to='missing';assert.throws(()=>validateProject(p),/Missing connection/);});

@@ -10,7 +10,7 @@ import {safeLink} from './board-intake.mjs';
 import {selectionSides} from './bulk-relationships.mjs';
 import {CONNECTION_FIELDS,overrideConnection,resetConnectionProperty} from './connection-settings.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-export function mountBoardActions({host,previewCard,browseConnections,fitConnected,canFitConnected,getProject,getBoard,getSelection,select,mutate,openMedia,replaceMedia,attachMedia,locateOriginal,inspect,duplicate,remove,fitSelection,fitCardTitle,focusSelection,addBendHere,toast,openSharedClaim,convertImage,usePortrait,focusEntity,attachAudio,attachCardMedia,branchActions,editBranchLabel,centerRadial,showInTimeline,fetchYouTubeTitle,fetchLinkPreview,openOriginalLink,bulkAction,useForCover,connectWithGumshoe,watchYouTube,researchLead,askWatson,addToWatson,onOpenMenu}){
+export function mountBoardActions({host,previewCard,browseConnections,fitConnected,canFitConnected,getProject,getBoard,getSelection,select,mutate,openMedia,replaceMedia,attachMedia,locateOriginal,inspect,duplicate,remove,fitSelection,fitCardTitle,focusSelection,addBendHere,toast,openSharedClaim,convertImage,usePortrait,focusEntity,attachAudio,attachCardMedia,markSelection,canMarkSelection,branchActions,editBranchLabel,centerRadial,showInTimeline,fetchYouTubeTitle,fetchLinkPreview,openOriginalLink,bulkAction,useForCover,connectWithGumshoe,watchYouTube,researchLead,askWatson,addToWatson,onOpenMenu}){
  let menu=null,editor=null,origin=null,menuTrigger=null,lastLinkPointer=null,lastCardPointer=null,submenuHoverTimer=null;
  const resolve=id=>{const p=getProject(),c=p.cards.find(c=>c.id===id);return c?{...p.evidence.find(e=>e.id===c.evidenceId),...c}:null;};
  function focusOrigin(){const n=origin?.kind==='card'?host.querySelector('[data-card="'+origin.id+'"]'):host.querySelector('[data-connection="'+origin?.id+'"]');n?.focus({preventScroll:true});}
@@ -145,6 +145,12 @@ export function mountBoardActions({host,previewCard,browseConnections,fitConnect
  const [trigger,focusTrigger]=triggers;
  document.querySelector('#connect').after(trigger);
  document.querySelector('#focus-toolbar [aria-label="Connect evidence"]').after(focusTrigger);
+ const markButton=el('button','Mark as evidence…');
+ markButton.id='board-mark-evidence';
+ markButton.type='button';
+ markButton.setAttribute('aria-keyshortcuts','M');
+ markButton.onclick=markSelection;
+ host.querySelector('.zoom-controls').append(markButton);
  function refresh(){
   const {kind,ids}=getSelection();
   for(const button of triggers){
@@ -152,6 +158,7 @@ export function mountBoardActions({host,previewCard,browseConnections,fitConnect
    button.textContent=ids.length>1&&!button.disabled?'Selection ('+ids.length+')':'Selection';
   }
   focusTrigger.hidden=!document.body.classList.contains('canvas-first');
+  markButton.hidden=!canMarkSelection();
  }
  function rememberDisclosure(node,key){const storage='th-card-group-'+key;node.open=localStorage.getItem(storage)==='true';node.querySelector(':scope > summary')?.addEventListener('click',()=>localStorage.setItem(storage,String(!node.open)));node.ontoggle=()=>{if(node.isConnected)localStorage.setItem(storage,String(node.open));};}
  function decorateInspector(root){const s=getSelection();if(s.kind!=='card'||s.ids.length!==1)return;const c=resolve(s.ids[0]),panel=root.querySelector('#dossier-panel-details');if(!panel)return;const editButton=el('button','Edit content on board');editButton.type='button';editButton.dataset.editBoardContent=c.id;editButton.onclick=()=>edit(c.id,'card','text');panel.prepend(editButton);if(c.sourceId){const replace=el('button','Replace media…');replace.type='button';replace.onclick=()=>replaceMedia(c.id);panel.prepend(replace);}else if(['image','audio'].includes(c.type)||c.attributes?.mediaKind==='video'){const attach=el('button','Attach media…');attach.type='button';attach.onclick=()=>attachMedia(c.id);panel.prepend(attach);}const review=c.attributes?.mediaReplacementReview;if(review){const notice=el('details',undefined,'media-replacement-review');notice.open=true;notice.append(el('summary','Media replacement — review needed'),el('p','Original source retained. Review timestamps, detail pins, crops and audience approval before reusing them.'));if(review.ranges)notice.append(el('p','Previous range: '+review.ranges.start+'–'+review.ranges.end+' seconds'));if(review.detailPins?.length){notice.append(el('p',review.detailPins.length+' detail pins were detached to card edges. Review them against the replacement:'));for(const pin of review.detailPins){const c=getProject().connections.find(c=>c.id===pin.connectionId);if(!c)continue;const b=el('button','Review '+(c.label||'connection')+' · '+pin.end+' at '+Math.round(pin.point.x*100)+'%, '+Math.round(pin.point.y*100)+'%');b.type='button';b.onclick=()=>select(c.id,'connection');notice.append(b);}}if(review.savedDetailPins?.length){const saved=el('details');saved.append(el('summary','Saved story detail pins · '+review.savedDetailPins.length));for(const pin of review.savedDetailPins){const view=getProject().views.find(v=>v.id===pin.viewId);saved.append(el('p',(view?.title||'Saved view')+' · '+pin.end+' at '+Math.round(pin.point.x*100)+'%, '+Math.round(pin.point.y*100)+'%. Review the saved composition against the replacement.'));}notice.append(saved);}if(review.crops?.length)notice.append(el('p',review.crops.length+' placement crops were reset.'));if(review.previousSourceId){const original=el('button','Inspect original source');original.type='button';original.onclick=()=>{select(review.previousSourceId,'source');};notice.append(original);}const done=el('button','Mark reviewed');done.type='button';done.onclick=()=>mutate(()=>delete getProject().evidence.find(e=>e.id===c.evidenceId).attributes.mediaReplacementReview);notice.append(done);panel.prepend(notice);}

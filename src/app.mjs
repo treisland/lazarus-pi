@@ -2,7 +2,7 @@ import {EVIDENCE_STATES,markEvidence} from './evidence-state.mjs';
 import {playDeskEvent,playTransferComplete} from './desk-audio.mjs';
 import {mountWorkspaceAlerts} from './workspace-alerts.mjs';
 import {toggleDeskAudioMute} from './desk-audio-ui.mjs';
-import {boardSpacing,optimizationSignature,planBoardRoom,planConnectionOptimization} from './connection-optimizer.mjs';
+import {boardSpacing,optimizationSignature,planBoardConnections,countConnectionConflicts} from './connection-optimizer.mjs';
 import {mountWorkspaceCommands} from './workspace-commands.mjs';
 import {mountResearchPanels} from './research-panels.mjs';
 import {applyGumshoeConnections} from './gumshoe-connections-board.mjs';
@@ -1213,10 +1213,9 @@ optimizerPanel.querySelector('[data-optimizer-apply]').onclick=()=>{
  connectionOptimizePreview=null;
  optimizerPanel.hidePopover();
  mutate(()=>{
-  if(plan.moves){
-   for(const card of project.cards)if(plan.moves[card.id])Object.assign(card,plan.moves[card.id]);
-   delete board.connectionOptimization;
-  }else board.connectionOptimization={signature:plan.signature,routes:plan.routes};
+  for(const card of project.cards)if(plan.moves[card.id])Object.assign(card,plan.moves[card.id]);
+  for(const edge of project.connections)if(plan.anchors[edge.id])Object.assign(edge,plan.anchors[edge.id]);
+  board.connectionOptimization={signature:optimizationSignature(project,activeBoardId),routes:plan.routes};
  });
  toast('Connection optimization applied.');
 };
@@ -1224,9 +1223,41 @@ optimizerPanel.querySelector('[data-optimizer-apply]').onclick=()=>{
 async function changeBoardSpacing(){
  const original=project,board=project.boards.find(board=>board.id===activeBoardId);
  if(!board)return;
- const result=await form('Board spacing',[{name:'spacing',label:'Spacing for board layouts and Make room',type:'select',value:board.spacing||'comfortable',
+ const result=await form('Board spacing',[{name:'spacing',label:'Spacing for board layouts and connection optimization',type:'select',value:board.spacing||'comfortable',
   options:Object.entries(boardSpacing).map(([value,gap])=>({value,label:value[0].toUpperCase()+value.slice(1)+' · '+gap}))}],'Save spacing');
  if(result&&original===project&&board.id===activeBoardId)mutate(()=>board.spacing=result.spacing);
+}
+
+function measureConnectionGeometry(edges,visible,inScope){
+ const rendered=[];
+ for(const row of $$('#connections-layer > [data-connection]')){
+  const edge=edges.get(row.dataset.connection);
+  const path=row.querySelector('path.connection-line');
+  if(!edge||!path)continue;
+  const distance=path.getTotalLength();
+  if(!distance)continue;
+  const samples=Math.max(2,Math.min(64,Math.ceil(distance/16)));
+  const points=Array.from({length:samples+1},(_,i)=>{
+   const {x,y}=path.getPointAtLength(distance*i/samples);
+   return {x,y};
+  });
+  const text=row.querySelector('[data-connection-label=center]');
+  const labelBox=text?.getBBox(),background=text?.previousElementSibling?.matches('.connection-label-background')?text.previousElementSibling.getBBox():null;
+  const label=labelBox?.width?{x:labelBox.x+labelBox.width/2,y:Number(text.getAttribute('y'))-(edge.labelSize||12)*.34,
+   width:(background?.width??labelBox.width)+8,height:(background?.height??labelBox.height)+8}:null;
+  const labels=[...row.querySelectorAll('[data-connection-label]')].flatMap(node=>{
+   const pill=node.previousElementSibling?.matches('.connection-label-background')?node.previousElementSibling:node;
+   const box=pill.getBBox();
+   if(!box.width)return [];
+   const transforms=node.parentNode===row?null:node.parentNode.transform.baseVal;
+   const transform=transforms?.numberOfItems?transforms.getItem(0).matrix:null;
+   return [{x:box.x+box.width/2+(transform?.e||0),y:box.y+box.height/2+(transform?.f||0),width:box.width+8,height:box.height+8}];
+  });
+  const selected=inScope(edge);
+  rendered.push({id:edge.id,from:edge.from,to:edge.to,fromAnchor:edge.fromAnchor,toAnchor:edge.toAnchor,points,label,labels,selected,endpointIds:connectionIds(edge),pinRadius:connectionPinRadius(edge)/viewport.zoom,
+   eligible:selected&&visible.has(edge.from)&&visible.has(edge.to)&&!isBranched(edge)&&!edge.fromDetail&&!edge.toDetail&&!edge.bend&&!edge.bends?.length&&!['manual','direct'].includes(edge.routing)});
+ }
+ return rendered;
 }
 
 async function optimizeBoardConnections(){
@@ -1237,9 +1268,6 @@ async function optimizeBoardConnections(){
  const canScope=selectedIds.size>0&&['card','board-items','connection'].includes(selectionKind);
  const scope=await form('Optimize connections',[{name:'scope',label:'Connections to optimize',type:'select',value:canScope?'selection':'board',options:[
   {value:'board',label:'Current board'},...(canScope?[{value:'selection',label:'Current selection'}]:[])
- ]},{name:'approach',label:'How to optimize',type:'select',value:'routes',options:[
-  {value:'routes',label:'Route lines and labels'},
-  {value:'room',label:'Make room for connections'}
  ]}],'Preview optimization');
  if(!scope||project!==original||boardId!==activeBoardId||mode!=='research'||panel!=='board')return;
  const cards=visibleBoardCards();
@@ -1247,51 +1275,43 @@ async function optimizeBoardConnections(){
   .map(section=>({...section,width:Math.min(300,section.width),height:68})));
  const visible=new Set(cards.map(card=>card.id));
  const edges=new Map(project.connections.filter(edge=>edge.boardId===boardId).map(edge=>[edge.id,effectiveConnection(project,edge)]));
- const rendered=[];
- for(const row of $$('#connections-layer > [data-connection]')){
-  const edge=edges.get(row.dataset.connection);
-  const path=row.querySelector('path.connection-line');
-  if(!edge||!path)continue;
-  const distance=path.getTotalLength();
-  if(!distance)continue;
-  const samples=Math.max(2,Math.min(16,Math.ceil(distance/45)));
-  const points=Array.from({length:samples+1},(_,i)=>{
-   const {x,y}=path.getPointAtLength(distance*i/samples);
-   return {x,y};
-  });
-  const text=row.querySelector('[data-connection-label=center]');
-  const labelBox=text?.getBBox(),background=row.querySelector('.connection-label-background')?.getBBox();
-  const label=labelBox?{x:labelBox.x+labelBox.width/2,y:Number(text.getAttribute('y'))-(edge.labelSize||12)*.34,
-   width:(background?.width??labelBox.width)+8,height:(background?.height??labelBox.height)+8}:null;
-  const selected=scope.scope==='board'||(selectionKind==='connection'?selectedIds.has(edge.id):connectionIds(edge).some(id=>selectedIds.has(id)));
-  rendered.push({id:edge.id,from:edge.from,to:edge.to,points,label,selected,
-   eligible:selected&&visible.has(edge.from)&&visible.has(edge.to)&&!isBranched(edge)&&!edge.fromDetail&&!edge.toDetail&&!edge.bend&&!edge.bends?.length&&!['manual','direct'].includes(edge.routing)});
- }
+ const inScope=edge=>scope.scope==='board'||(selectionKind==='connection'?selectedIds.has(edge.id):connectionIds(edge).some(id=>selectedIds.has(id)));
+ const rendered=measureConnectionGeometry(edges,visible,inScope);
+ const initialConflicts=countConnectionConflicts(obstacles,rendered);
+ // The planner can reposition center labels. Validate every drawn label after preview rendering.
+ for(const edge of rendered)edge.labels=null;
  const signature=optimizationSignature(project,boardId);
  const board=project.boards.find(board=>board.id===boardId);
- let previewText;
- if(scope.approach==='room'){
-  const fixed=new Set([...edges.values()].filter(edge=>isBranched(edge)||edge.bend||edge.bends?.length||edge.fromDetail||edge.toDetail||['direct','manual'].includes(edge.routing)).flatMap(connectionIds));
-  const candidates=new Set(rendered.filter(edge=>edge.selected).flatMap(edge=>[edge.from,edge.to]));
-  const movable=new Set(cards.filter(card=>candidates.has(card.id)&&!fixed.has(card.id)&&
-   (scope.scope==='board'||selectionKind==='connection'||selectedIds.has(card.id))).map(card=>card.id));
-  const moves=planBoardRoom(obstacles,{movable,gap:boardSpacing[board.spacing],sections:project.sections,corridors:rendered});
-  const count=Object.keys(moves).length;
-  if(!count){toast('No nearby card moves improve the clearance.');return;}
-  connectionOptimizePreview={project,boardId,signature,moves};
-  previewText='Previewing '+count+(count===1?' card move.':' card moves.');
- }else{
-  const routes=planConnectionOptimization(obstacles,rendered);
-  const count=Object.keys(routes).length;
-  if(!count){toast('No clearer routes or label positions found.');return;}
-  const saved=board.connectionOptimization;
-  const previous=saved?.signature===signature?saved.routes:{};
-  const merged={...previous,...Object.fromEntries(Object.entries(routes).map(([id,route])=>[id,{...previous[id],...route}]))};
-  connectionOptimizePreview={project,boardId,signature,routes:merged};
-  previewText='Previewing '+count+(count===1?' connection.':' connections.');
+ const eligible=new Set(rendered.filter(edge=>edge.eligible).map(edge=>edge.id));
+ const fixed=new Set([...edges.values()].filter(edge=>!eligible.has(edge.id)).flatMap(connectionIds));
+ const candidates=new Set(rendered.filter(edge=>edge.selected).flatMap(edge=>[edge.from,edge.to]));
+ const movable=new Set(cards.filter(card=>!fixed.has(card.id)&&(scope.scope==='board'?rendered.length>0:candidates.has(card.id))&&
+  (scope.scope==='board'||selectionKind==='connection'||selectedIds.has(card.id))).map(card=>card.id));
+ const plan=planBoardConnections(obstacles,rendered,{movable,gap:boardSpacing[board.spacing],sections:project.sections});
+ const cardCount=Object.keys(plan.moves).length,routeCount=Object.keys(plan.routes).length;
+ if(!cardCount&&!routeCount){
+  toast(plan.conflicts?'No improvement found. '+plan.conflicts+' clearance '+(plan.conflicts===1?'conflict remains.':'conflicts remain.'):
+   'No clearer layout found within the optimization budget.');return;
  }
+ const saved=board.connectionOptimization;
+ const routes=saved?.signature===signature?{...saved.routes}:{};
+ const anchors={};
+ for(const [id,{anchors:pinSides,...route}] of Object.entries(plan.routes)){
+  routes[id]={...routes[id],...route};
+  const edge=edges.get(id);
+  if(pinSides&&(pinSides.fromAnchor!==edge.fromAnchor||pinSides.toAnchor!==edge.toAnchor))anchors[id]=pinSides;
+ }
+ connectionOptimizePreview={project,boardId,signature,moves:plan.moves,routes,anchors};
  renderBoard();
- optimizerPanel.querySelector('[role=status]').textContent=previewText;
+ const conflicts=countConnectionConflicts(obstacles.map(visibleGeometry),measureConnectionGeometry(edges,visible,inScope));
+ if(conflicts!==null&&initialConflicts!==null&&conflicts>initialConflicts){
+  closeOptimizer();toast('No layout improved the drawn connections and labels without adding clearance conflicts.');return;
+ }
+ const pinCount=Object.keys(anchors).length;
+ const summary='Previewing '+cardCount+' card '+(cardCount===1?'move':'moves')+', '+routeCount+' '+(routeCount===1?'route':'routes')+
+  ', and '+pinCount+' '+(pinCount===1?'connection with moved pins.':'connections with moved pins.');
+ optimizerPanel.querySelector('[role=status]').textContent=summary+(conflicts===null?' Clearance check reached its time limit.':
+  conflicts?' '+conflicts+' clearance '+(conflicts===1?'conflict remains.':'conflicts remain.'):' No clearance conflicts detected.');
  optimizerPanel.showPopover();
  optimizerPanel.querySelector('[data-optimizer-apply]').focus();
 }
@@ -1428,7 +1448,9 @@ function renderBoard(){
  }
  $('#viewport').classList.toggle('board-label-overview',viewport.zoom<.48);
 
- for(const raw of visibleEdges){if(bundled.has(raw.id))continue;const c=effectiveConnection(appearanceProject,raw);
+ for(const raw of visibleEdges){if(bundled.has(raw.id))continue;
+ const pinSides=connectionOptimizePreview?.boardId===activeBoardId&&connectionOptimizePreview.anchors[raw.id];
+ const effective=effectiveConnection(appearanceProject,raw),c=pinSides?{...effective,...pinSides}:effective;
  const ca=endpointItem(project,c.from)||{title:'Free endpoint'},cb=endpointItem(project,c.to)||{title:'Free endpoint'};if(ca.attributes?.archived||cb.attributes?.archived)continue;if(peopleUI.active()&&((ca.evidenceId&&!peopleUI.matches(ca))||(cb.evidenceId&&!peopleUI.matches(cb))))continue;
  const ids=connectionIds(c), branched=isBranched(c);
  if(branched&&ids.some(id=>{const card=resolvedCard(project,id);return card.attributes?.archived||(peopleUI.active()&&!peopleUI.matches(card));}))continue;
@@ -3518,9 +3540,6 @@ document.addEventListener('keydown',e=>{
  const boardShortcut=(!webCompanion||focusedBoard(e))&&mode==='research'&&panel==='board'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.defaultPrevented&&
   !document.querySelector(':popover-open,.board-context-menu,.workspace-command-menu[open]');
  const boardKey=boardShortcut&&!e.target.closest('button,a,summary,iframe,.card-media,.board-inspection');
- if(boardKey&&focusedBoard(e)&&matchesShortcut(e,bindings.mark)&&selectedKind==='card'&&selectedBoardCards().length){
-  e.preventDefault();if(!e.repeat)run(markSelectedCards);return;
- }
  if(boardShortcut&&matchesShortcut(e,bindings.returnView)&&(boardKey||e.target.closest('.zoom-controls button'))&&boardNavigation.canReturn()){
   e.preventDefault();if(!e.repeat)boardNavigation.returnView();return;
  }
@@ -3924,7 +3943,7 @@ boardNavigation=mountBoardNavigation({host:$('#viewport'),onReturn:clearConnecte
  ...junctions(project).filter(j=>j.boardId===activeBoardId).map(j=>({...j,width:20,height:20}))
 ],getSelection:()=>selection,getCamera:()=>({...viewport}),setCamera:value=>{boardMotion.cancel();viewport={...value};transformWorld();},getContext:()=>project.id+':'+activeBoardId});
 entityImageUI=mountEntityImageActions({getProject:()=>project,mutate,form,refresh:renderAll,toast,thumbnail:entityThumbnail,choosePortrait:attachPortrait});
-boardActions=mountBoardActions({fitConnected:fitConnectedCards,canFitConnected:id=>inspectionConnections(id).length>0,previewCard:id=>boardInspection.open(id,'preview'),browseConnections:id=>boardInspection.open(id,'connections'),onOpenMenu:()=>closeContextMenus(),askWatson:askWatsonAboutCards,addToWatson:addCardsToWatson,watchYouTube:source=>gumshoeJobs.watchYouTube(source),researchLead:canResearchLeads()?record=>startResearchLead('card',record):null,connectWithGumshoe:(id,existing=false)=>{if(!selection.includes(id)||!['card','board-items','connection'].includes(selectedKind))select(id,existing?'connection':'card');gumshoe.openConnections(existing);},useForCover:ids=>openCoverEditor(ids),showInTimeline,fitCardTitle,fetchLinkPreview:source=>fetchBoardLinkPreview(source,{refresh:true}),openOriginalLink:url=>window.desktop.openResearchURL(url),fetchYouTubeTitle:id=>fillYouTubeTitle(id,{retry:true}),centerRadial:id=>arrangeBoard('radial',id),convertImage:(id,kind)=>entityImageUI.convert(project.cards.find(c=>c.id===id)?.evidenceId,kind),usePortrait:id=>entityImageUI.portrait(project.cards.find(c=>c.id===id)?.evidenceId),focusEntity:id=>personEvidence.focus(id),attachAudio:id=>personEvidence.audio(id),attachCardMedia:id=>chooseCardAttachment(id),openSharedClaim:id=>researchWorkspaces.openClaim(id),editBranchLabel:connection=>run(()=>renameBranchClaims(connection)),branchActions:connection=>{
+boardActions=mountBoardActions({fitConnected:fitConnectedCards,canFitConnected:id=>inspectionConnections(id).length>0,previewCard:id=>boardInspection.open(id,'preview'),browseConnections:id=>boardInspection.open(id,'connections'),onOpenMenu:()=>closeContextMenus(),askWatson:askWatsonAboutCards,addToWatson:addCardsToWatson,watchYouTube:source=>gumshoeJobs.watchYouTube(source),researchLead:canResearchLeads()?record=>startResearchLead('card',record):null,connectWithGumshoe:(id,existing=false)=>{if(!selection.includes(id)||!['card','board-items','connection'].includes(selectedKind))select(id,existing?'connection':'card');gumshoe.openConnections(existing);},useForCover:ids=>openCoverEditor(ids),showInTimeline,fitCardTitle,fetchLinkPreview:source=>fetchBoardLinkPreview(source,{refresh:true}),openOriginalLink:url=>window.desktop.openResearchURL(url),fetchYouTubeTitle:id=>fillYouTubeTitle(id,{retry:true}),centerRadial:id=>arrangeBoard('radial',id),convertImage:(id,kind)=>entityImageUI.convert(project.cards.find(c=>c.id===id)?.evidenceId,kind),usePortrait:id=>entityImageUI.portrait(project.cards.find(c=>c.id===id)?.evidenceId),focusEntity:id=>personEvidence.focus(id),attachAudio:id=>personEvidence.audio(id),attachCardMedia:id=>chooseCardAttachment(id),openSharedClaim:id=>researchWorkspaces.openClaim(id),editBranchLabel:connection=>run(()=>renameBranchClaims(connection)),markSelection:()=>run(()=>markSelectedRecords({designation:'include'})),canMarkSelection:()=>panel==='board'&&getMarkTargets().length>0,branchActions:connection=>{
  const candidates=branchCandidates(connection);
  return candidates.length?connectionSides.filter(end=>sideIds(connection,end).length<branchLimit).map(end=>({
    label:'Add '+end+' branch…',action:()=>run(()=>chooseBranchCard(connection,end,candidates))
@@ -3933,6 +3952,7 @@ boardActions=mountBoardActions({fitConnected:fitConnectedCards,canFitConnected:i
 researchWorkspaces=mountResearchWorkspaces({
  evidenceHost:$('#list-panel'),relationshipsHost:$('#relationships-panel'),openBulkClaim:openBulkClaimOnBoard,
  showEvidenceOnBoard:id=>navigateEvidence(id,{focusBoardCard:true}),
+ markSelection:()=>run(()=>markSelectedRecords({designation:'include'})),
  addToWatson:evidenceIds=>addWatsonContext({evidenceIds}),onContextSelectionChange:()=>gumshoe.refreshContext(),
  getProject:()=>project,getBoard:()=>activeBoardId,thumbnail:entityThumbnail,recordPreview:evidencePreview,
  citationLabel:evidenceCitationLabel,openRecordCitation:openEvidenceCitation,
@@ -4302,6 +4322,11 @@ document.addEventListener('keydown',event=>{
  if(event.defaultPrevented||event.isComposing||event.repeat||event.altKey||investigationRequired()||document.querySelector('dialog[open], #media-viewer[aria-modal=true]'))return;
  const board=focusedBoard(event);
  const canvasQuestion=board&&matchesShortcut(event,'?');
+ const markSurface=panel==='board'?'#board-panel,#board-tools,#focus-toolbar,#inspector':panel==='list'?'#list-panel,#inspector':null;
+ if(mode==='research'&&markSurface&&event.target.closest(markSurface)&&matchesShortcut(event,bindings.mark)&&!shortcutOverlay()&&
+  !event.target.closest('textarea,select,audio,video,[contenteditable]:not([contenteditable=false]),input:not([type=checkbox])')&&getMarkTargets().length){
+  event.preventDefault();event.stopImmediatePropagation();run(markSelectedRecords);return;
+ }
  let action;
  if((!webCompanion||board)&&matchesShortcut(event,bindings.note))action=takeWorkspaceNote;
  else if((canvasQuestion||(!webCompanion&&matchesShortcut(event,bindings.watson)))&&!watsonRequired())action=()=>focusWatson(webCompanion?event.target:undefined);
@@ -4311,10 +4336,17 @@ document.addEventListener('keydown',event=>{
  event.preventDefault();event.stopImmediatePropagation();action();
 },true);
 const selectedBoardCards=()=>project.cards.filter(card=>card.boardId===activeBoardId&&selection.includes(card.id));
-async function markSelectedCards(){
- if(selectedKind!=='card'||$('#input-dialog').open)return;
- const owner=project,boardId=activeBoardId;
- const ids=new Set(selectedBoardCards().map(card=>card.evidenceId));
+function getMarkTargets(){
+ if(deskOpen||mode!=='research')return [];
+ if(panel==='board')return selectedKind==='card'?selectedBoardCards().map(card=>card.evidenceId):[];
+ if(panel!=='list')return [];
+ const checked=personEvidence.focused()?[]:researchWorkspaces.checkedEvidence();
+ return checked.length?checked:selectedKind==='evidence'?selection:[];
+}
+async function markSelectedRecords({designation='keep'}={}){
+ if($('#input-dialog').open)return;
+ const owner=project,boardId=activeBoardId,origin=panel;
+ const ids=new Set(getMarkTargets());
  const records=owner.evidence.filter(record=>ids.has(record.id));
  if(!records.length)return;
  const [first]=records;
@@ -4324,7 +4356,7 @@ async function markSelectedCards(){
  const focusedCard=document.activeElement?.closest('[data-card]')?.dataset.card;
  const result=await form(records.length===1?'Mark card':'Mark cards',[
   {name:'status',label:'State',type:'select',value:commonState,options:[{value:'',label:'Keep current state'},...EVIDENCE_STATES]},
-  {name:'designation',label:'Count as evidence',type:'select',value:'keep',options:[
+  {name:'designation',label:'Count as evidence',type:'select',value:designation,options:[
    {value:'keep',label:marked===0?'Keep unmarked':marked===records.length?'Keep marked':'Keep current designations'},
    {value:'include',label:'Yes'},
    {value:'exclude',label:'No'}
@@ -4333,7 +4365,7 @@ async function markSelectedCards(){
   if(values.designation==='include'&&records.some(record=>(values.status||record.status)==='Unreviewed'))
    throw Error('Choose a state other than Unreviewed to count these records as evidence.');
  },summary+'. Setting a record to Unreviewed clears its evidence designation.',{enterSubmits:true});
- if(!result||project!==owner||activeBoardId!==boardId||records.some(record=>!owner.evidence.includes(record)))return;
+ if(!result||project!==owner||activeBoardId!==boardId||panel!==origin||records.some(record=>!owner.evidence.includes(record)))return;
  const updates=records.map(record=>{
   const next={...record};
   markEvidence(next,{status:result.status||record.status,designation:result.designation});
@@ -4341,7 +4373,7 @@ async function markSelectedCards(){
  }).filter(({record,next})=>record.status!==next.status||record.markedEvidence!==next.markedEvidence);
  if(!updates.length)return;
  mutate(()=>{for(const {record,next} of updates)markEvidence(record,{status:next.status,designation:next.markedEvidence?'include':'exclude'});});
- (boardCardNode(focusedCard)||$('#viewport'))?.focus({preventScroll:true});
+ if(origin==='board'&&focusedCard)(boardCardNode(focusedCard)||$('#viewport')).focus({preventScroll:true});
 }
 const needsCard=()=>boardRequired()||(selectedBoardCards().length?'':'Select at least one card on this board.');
 const needsTwoCards=()=>boardRequired()||(selectedBoardCards().length===2?'':'Select two cards on this board.');
@@ -4441,7 +4473,6 @@ const commandGroups={
   command('Board spacing…',()=>run(changeBoardSpacing),boardRequired),
   command('Fit board',()=>fitBoard({audible:true}),boardRequired,bindings.fitBoard),
   command('Fit selection',()=>boardNavigation.fitSelection(),needsCard,bindings.fit),
-  command('Mark selected cards…',markSelectedCards,()=>needsCard()||(selectedKind==='card'?'':'Select cards on this board.'),bindings.mark),
   command('Return view',()=>boardNavigation.returnView(),()=>boardRequired()||(boardNavigation.canReturn()?'':'No previous board view to restore.'),bindings.returnView),
   command('Preview selected card',()=>boardInspection.open(selection[0],'preview'),needsCard,bindings.preview),
   command('Browse card connections',()=>boardInspection.open(selection[0],'connections'),needsCard),
@@ -4450,6 +4481,7 @@ const commandGroups={
     inspectionConnections(selection[0]).length?'':'This card has no visible linked cards.'))
  ],
  Research:[
+  command('Mark as evidence…',()=>markSelectedRecords({designation:'include'}),()=>getMarkTargets().length?'':'Select records on a board or the Evidence page.',bindings.mark),
   command('Ask Watson',focusWatson,watsonRequired,bindings.watson),
   command('Ask Watson about selection',askWatsonAboutSelection,()=>watsonRequired()||researchBusy()||(workspaceWatsonContext()?'':'Select a card, evidence record, source, or note.')),
   command('Ask Watson about this source',()=>gumshoe.askContext({sourceIds:[selection[0]]}),()=>researchBusy()||(hasSavedWebSource()?'':'Select a saved public web link.')),

@@ -13,6 +13,18 @@ body[data-workspace-theme] #viewport .evidence-card .pin[data-pin]:before{displa
 #board-marquee{position:absolute;z-index:16;pointer-events:none;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}
 
 #viewport #connection-legend{bottom:85px}
+.zoom-controls #board-mark-evidence {
+ position: absolute;
+ right: 0;
+ bottom: calc(100% + 8px);
+ padding: 7px 10px;
+ border: 1px solid var(--border);
+ background: var(--surface);
+ box-shadow: var(--shadow);
+ font-size: 11px;
+ white-space: nowrap;
+}
+.zoom-controls #board-mark-evidence:hover { background: var(--accent-soft); }
 
 /* Context submenus are viewport-positioned flyouts, outside the root menu's flow. */
 .board-context-menu details[open]{border:0;border-radius:0}.board-context-menu details[open]>summary{background:var(--accent-soft)}.board-context-menu details>summary:after,.board-context-menu details[open]>summary:after{content:'›'}

@@ -50,7 +50,7 @@ Open **Settings** from Case Desk or the editor’s **Case** menu to manage start
 
 **Review generated boards before applying.** Watson previews the proposed cards and connections, with an option to create a separate board or add to the current one. The **Review drafts** menu brings pending results into reach. [Generate an evidence board](docs/gumshoe-milestones.md#generate-an-evidence-board)
 
-**Tidy and navigate boards.** Choose a spacing preset and preview connection routing or small card moves with **Optimize connections**. Use **Ctrl+A** to select visible board cards and the mouse wheel to zoom toward the pointer. [Board controls](docs/direct-board-actions.md#board-spacing-and-connection-optimization)
+**Tidy and navigate boards.** Choose a spacing preset and preview card spacing, pin positions, and connection routes together with **Optimize connections**. Use **Ctrl+A** to select visible board cards and the mouse wheel to zoom toward the pointer. [Board controls](docs/direct-board-actions.md#board-spacing-and-connection-optimization)
 
 ## Feature list
 

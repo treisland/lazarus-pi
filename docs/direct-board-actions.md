@@ -65,6 +65,6 @@ The full gate also covers existing media, privacy, source, intake, typography, C
 
 ## Board spacing and connection optimization
 
-Choose **Spacing** for Compact, Comfortable, or Spacious board layout gaps. Choose **Optimize connections** in the board toolbar, select a scope, and preview the result. The route-only mode improves eligible automatic paths and label positions. **Make room for connections** also previews small moves for eligible cards. Manual routes, branches, and image-detail pins are preserved. Apply the preview as one undoable change or cancel it.
+Choose **Spacing** for Compact, Comfortable, or Spacious board layout gaps. Choose **Optimize connections** in the board toolbar, select a scope, and preview the result. The preview combines card spacing, automatic pin positions, paths, and label placement. It reports any clearance conflicts still detected after the optimization. Manual routes, branches, and image-detail pins are preserved. Apply the preview as one undoable change or cancel it.
 
 Use **Select all** or **Ctrl+A** to select visible cards on the board. Inside a text editor, **Ctrl+A** selects text. The mouse wheel zooms toward the pointer. At low zoom, unrelated connection labels fade to make the board easier to scan.
