@@ -3067,11 +3067,11 @@ $('#inspector').addEventListener('change',e=>{
 });
 function bindNotes(selector,assign,isDraft=()=>false){
  const node=$(selector);let editing=false;
- node.addEventListener('input',()=>{if(isDraft()){assign(node.value);return;}if(!editing){history.record(project);editing=true;}assign(node.value);changed();});
+ node.addEventListener('input',()=>{if(node.readOnly)return;if(isDraft()){assign(node.value);return;}if(!editing){history.record(project);editing=true;}assign(node.value);changed();});
  node.addEventListener('blur',()=>{editing=false;});
 }
-bindNotes('#notebook',text=>{notesWorkspace.write(text);notesWorkspace.refreshList();},()=>notesWorkspace.isDraft());
-const notebookUI=mountNotebook({textarea:$('#notebook'),getProject:()=>({...project,notebook:notesWorkspace.current().text}),onChange:text=>{if(text.length>500000){toast('Notebook limit is 500,000 characters.',true);return;}if(notesWorkspace.isDraft())notesWorkspace.write(text);else mutate(()=>notesWorkspace.write(text));},onNavigate:id=>run(()=>navigateEvidence(id)),onLink:insert=>run(async()=>{if(!project.evidence.length){toast('Add evidence before inserting a link.');return;}const r=await form('Link notebook to evidence',[{name:'evidenceId',label:'Evidence',type:'select',options:project.evidence.map(e=>({value:e.id,label:e.title}))}],'Insert link');if(r)insert(r.evidenceId);})});
+bindNotes('#notebook',text=>{notesWorkspace.write(text);if(!notesWorkspace.hasPendingEdit())notesWorkspace.refreshList();},()=>notesWorkspace.hasPendingEdit());
+const notebookUI=mountNotebook({textarea:$('#notebook'),getProject:()=>({...project,notebook:$('#notebook').value}),onChange:text=>{if(text.length>500000){toast('Notebook limit is 500,000 characters.',true);return false;}if(!notesWorkspace.canEdit())return false;if(notesWorkspace.hasPendingEdit())notesWorkspace.write(text);else mutate(()=>notesWorkspace.write(text),{render:false});},onNavigate:id=>run(()=>navigateEvidence(id)),onLink:insert=>run(async()=>{if(!project.evidence.length){toast('Add evidence before inserting a link.');return;}const r=await form('Link notebook to evidence',[{name:'evidenceId',label:'Evidence',type:'select',options:project.evidence.map(e=>({value:e.id,label:e.title}))}],'Insert link');if(r)insert(r.evidenceId);})});
 const notesWorkspace=mountNoteWorkspace({getDraftCaseKey:()=>JSON.stringify([project.id,projectPath]),onContextSelectionChange:()=>gumshoe.refreshContext(),onAddToWatson:(note,text,range)=>{
  if(!text.trim())return;
  const id=note.id&&range?note.id+':'+range.start+':'+range.end:note.id;
@@ -4374,7 +4374,7 @@ function workspaceWatsonContext(){
    selectedKind==='source'&&selection.includes(source.id)&&!source.privateNoteId&&!source.gumshoeJobPrivate).map(source=>source.id);
   return sourceIds.length?{sourceIds}:null;
  }
- if(panel==='notebook'&&!$('#note-dock').contains($('#notebook'))&&$('#notebook').value.trim()){
+ if(panel==='notebook'&&!notesWorkspace.hasPendingEdit()&&!$('#note-dock').contains($('#notebook'))&&$('#notebook').value.trim()){
   const note=notesWorkspace.current(),editor=$('#notebook');
   const passage=editor.hidden?'':editor.value.slice(editor.selectionStart,editor.selectionEnd);
   return {records:[{id:passage?note.id+':'+editor.selectionStart+':'+editor.selectionEnd:note.id,

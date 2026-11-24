@@ -4,7 +4,7 @@ import {createFilterPopover,filterResultText,renderFilterChips} from './workspac
 import {ensureNotes,createNote,updateNote,relatedNotes,noteTimestamp} from './notes-model.mjs';
 const el=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
 export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftCaseKey=()=>getProject().id,saveStatus,mutate,desktop,onContext,onRecord,onDelete,onAssociate,onExcerpt,onRender,onAsk,onAddToWatson,onContextSelectionChange}){
- let draft=null,activeId=null,query='',kind='all',docked=false,origin=null,clipKey='',clipsGeneration=0;
+ let draft=null,edit=null,activeId=null,query='',kind='all',docked=false,origin=null,clipKey='',clipsGeneration=0;
  const parkedDrafts=new Map();
  const editor=el('div',undefined,'note-editor'),head=el('div',undefined,'note-editor-heading'),title=el('input');title.id='note-title';title.maxLength=200;title.setAttribute('aria-label','Note title');const pin=el('button','Pin'),archive=el('button','Archive'),context=el('div',undefined,'note-context'),clips=el('div',undefined,'note-clips'),record=el('button','● Record voice note');record.id='record-note';head.append(title,pin,archive);for(const node of [...panel.children])editor.append(node);const board=el('select'),destination=el('label','Board','note-destination');
  board.setAttribute('aria-label','Board');
@@ -13,8 +13,31 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
  status.setAttribute('role','status');
  const saveDraft=el('button','Save note','primary');
  saveDraft.type='button';saveDraft.hidden=true;
- footer.append(status,saveDraft,record);
+ const pencil=el('button','Edit note'),cancelEdit=el('button','Cancel');
+ pencil.type=cancelEdit.type='button';
+ labelWithIcon(pencil,'documentEdit');
+ head.insertBefore(pencil,pin);
+ footer.append(status,cancelEdit,saveDraft,record);
+ pencil.onclick=()=>{
+  const {id,title,text,boardId}=current();
+  edit={id,title,text,boardId};
+  render();onRender?.();updateExcerpt();textarea.focus();
+ };
+ cancelEdit.onclick=()=>{
+  edit=draft=null;
+  render();onRender?.();updateExcerpt();pencil.focus();
+ };
  saveDraft.onclick=()=>{
+  if(edit){
+   const {id,...changes}=edit;
+   const saved=getProject().notes.find(note=>note.id===id);
+   edit=null;
+   if(saved&&Object.entries(changes).some(([key,value])=>value!==saved[key])){
+    mutate(()=>updateNote(getProject(),id,changes));
+   }
+   render();onRender?.();updateExcerpt();pencil.focus();
+   return;
+  }
   if(!draft||!draft.text.trim())return;
   const pending=draft;
   mutate(()=>{
@@ -22,14 +45,20 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
    updateNote(getProject(),note.id,{text:pending.text});
    activeId=note.id;draft=null;
   });
-  render();updateExcerpt();
+  render();onRender?.();updateExcerpt();
+  if(!docked)pencil.focus();
  };
+ const canEdit=()=>docked||!!draft||!!edit;
  function syncSave(){
-  status.textContent=draft?'Unsaved note':saveStatus.textContent;
-  saveDraft.hidden=!draft;saveDraft.disabled=!draft?.text.trim();
-  record.disabled=!!draft;record.title=draft?'Save the note before recording':'';
-  for(const control of [pin,archive,associate,metadata])control.hidden=!!draft;
-  remove.hidden=!!draft||!current().archived;
+  const pending=draft||edit;
+  status.textContent=pending?'Unsaved note':saveStatus.textContent;
+  saveDraft.hidden=!pending;saveDraft.disabled=!!draft&&!draft.text.trim();
+  pencil.hidden=canEdit();cancelEdit.hidden=docked||!pending;
+  title.readOnly=textarea.readOnly=board.disabled=!canEdit();
+  record.disabled=!!pending;record.title=pending?'Save the note before recording':'';
+  for(const control of [pin,archive,associate])control.hidden=!!pending;
+  metadata.hidden=!!draft;
+  remove.hidden=!!pending||!current().archived;
  }
  new MutationObserver(syncSave).observe(saveStatus,{childList:true,characterData:true,subtree:true});
  editor.prepend(head,destination,context);editor.append(clips,footer);panel.append(editor);
@@ -69,12 +98,13 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
  function current(){if(draft)return draft;const notes=ensureNotes(getProject());let n=notes.find(n=>n.id===activeId);if(!n)n=notes.find(n=>!n.archived)||notes[0];if(!n){mutate(()=>n=createNote(getProject()),{render:false});}activeId=n.id;return n;}
  function editNote(changes){
   if(draft)Object.assign(draft,changes);
-  else mutate(()=>updateNote(getProject(),current().id,changes),{render:false});
+  else if(edit)Object.assign(edit,changes);
+  else if(docked)mutate(()=>updateNote(getProject(),current().id,changes),{render:false});
  }
  function write(text){
   if(text.length>500000)throw Error('Note limit: 500,000 characters.');
-  if(draft){draft.text=text;syncSave();}
-  else updateNote(getProject(),current().id,{text});
+  if(draft||edit){editNote({text});syncSave();}
+  else if(docked)updateNote(getProject(),current().id,{text});
  }
  function stopClips(){clipsGeneration++;clips.querySelectorAll('audio').forEach(a=>{a.pause();a.removeAttribute('src');a.load();});clips.replaceChildren();clipKey='';}
  function renderList(){
@@ -111,7 +141,7 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
    list.append(empty);
   }
  }
- function render(){const p=getProject(),n=current();syncSave();metadata.replaceChildren(el('span','Created '+noteTimestamp(n.createdAt)),el('span','Last edited '+noteTimestamp(n.updatedAt)));if(document.activeElement!==title)title.value=n.title;if(document.activeElement!==textarea)textarea.value=n.text;pin.textContent=n.pinned?'Unpin':'Pin';pin.setAttribute('aria-pressed',String(n.pinned));labelWithIcon(archive,n.archived?'undo':'archive',n.archived?'Restore note':'Archive');board.replaceChildren(new Option('Investigation-wide',''),...p.boards.map(item=>new Option(item.title,item.id)));board.value=n.boardId||'';renderContext(p,n);const key=n.id+'|'+n.audioSourceIds.join('|');if(key!==clipKey){stopClips();clipKey=key;const generation=clipsGeneration;for(const id of n.audioSourceIds){const source=p.sources.find(s=>s.id===id),row=el('div'),audio=el('audio');audio.controls=true;audio.preload='metadata';audio.setAttribute('aria-label',source?.title||'Voice note');row.append(el('span',source?.title||'Unavailable recording'),el('small',(source?.recordedAt?'Recorded ':source?.importedAt?'Imported ':'Recorded ')+noteTimestamp(source?.recordedAt||source?.importedAt||source?.date)),audio);clips.append(row);desktop.readAsset(id).then(data=>{if(generation!==clipsGeneration)return;if(typeof data!=='string')throw Error('Recording unavailable.');audio.src=data;}).catch(()=>{if(generation===clipsGeneration)row.append(el('p','Voice recording unavailable.'));});}}renderList();}
+ function render(){const p=getProject(),saved=current(),n=edit?{...saved,...edit}:saved;syncSave();metadata.replaceChildren(el('span','Created '+noteTimestamp(n.createdAt)),el('span','Last edited '+noteTimestamp(n.updatedAt)));if(document.activeElement!==title||title.readOnly)title.value=n.title;if(document.activeElement!==textarea||textarea.readOnly)textarea.value=n.text;pin.textContent=n.pinned?'Unpin':'Pin';pin.setAttribute('aria-pressed',String(n.pinned));labelWithIcon(archive,n.archived?'undo':'archive',n.archived?'Restore note':'Archive');board.replaceChildren(new Option('Investigation-wide',''),...p.boards.map(item=>new Option(item.title,item.id)));board.value=n.boardId||'';renderContext(p,n);const key=n.id+'|'+n.audioSourceIds.join('|');if(key!==clipKey){stopClips();clipKey=key;const generation=clipsGeneration;for(const id of n.audioSourceIds){const source=p.sources.find(s=>s.id===id),row=el('div'),audio=el('audio');audio.controls=true;audio.preload='metadata';audio.setAttribute('aria-label',source?.title||'Voice note');row.append(el('span',source?.title||'Unavailable recording'),el('small',(source?.recordedAt?'Recorded ':source?.importedAt?'Imported ':'Recorded ')+noteTimestamp(source?.recordedAt||source?.importedAt||source?.date)),audio);clips.append(row);desktop.readAsset(id).then(data=>{if(generation!==clipsGeneration)return;if(typeof data!=='string')throw Error('Recording unavailable.');audio.src=data;}).catch(()=>{if(generation===clipsGeneration)row.append(el('p','Voice recording unavailable.'));});}}renderList();}
  function renderContext(project,note){
   context.replaceChildren();
   for(const link of note.links){
@@ -136,11 +166,15 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
  function hasDraftContent(note){return !!note&&(!!note.text.trim()||note.title!==note.initialTitle);}
  function discardDraft(){
   if(hasDraftContent(draft)&&!confirm('Discard this unsaved note?'))return false;
-  draft=null;
+  if(edit){
+   const saved=getProject().notes.find(note=>note.id===edit.id);
+   if(saved&&['title','text','boardId'].some(field=>edit[field]!==saved[field])&&!confirm('Discard unsaved changes to this note?'))return false;
+  }
+  edit=draft=null;
   return true;
  }
  function open(id,{dock:asDock=true}={}){if(!discardDraft())return;if(asDock&&!docked)origin=document.activeElement;stopClips();activeId=id;setDock(asDock);textarea.focus();}
- function takeNote(link,titleText,boardId=getBoard()){
+ function takeNote(link,titleText,boardId=getBoard(),asDock=true){
   const caseKey=getDraftCaseKey();
   if(!draft&&hasDraftContent(parkedDrafts.get(caseKey)?.draft)&&!confirm('Discard this unsaved note?'))return;
   if(!discardDraft())return;
@@ -150,7 +184,7 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
   const initialTitle=titleText?('Notes · '+titleText).slice(0,200):'Untitled note';
   draft={title:initialTitle,initialTitle,text:'',boardId,
    links:link?[link]:[],audioSourceIds:[],createdAt:now,updatedAt:now};
-  stopClips();setDock(true);textarea.focus();
+  stopClips();setDock(asDock);textarea.focus();
  }
  function draftView(){
   const {selectionStart,selectionEnd,selectionDirection,scrollTop}=textarea;
@@ -172,6 +206,7 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
   const caseKey=getDraftCaseKey(),saved=parkedDrafts.get(caseKey);
   if(!draft&&!saved){takeNote(link,titleText,boardId);return;}
   origin=document.activeElement;
+  if(edit&&!discardDraft())return;
   const view=draft?draftView():saved.view;
   if(!draft){draft=saved.draft;parkedDrafts.delete(caseKey);}
   setDock(true);
@@ -193,7 +228,7 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
   origin=null;
  }
  function related(context){return relatedNotes(getProject(),context);}
- title.onchange=()=>{editNote({title:title.value.trim()||'Untitled note'});render();};pin.onclick=()=>{mutate(()=>updateNote(getProject(),current().id,{pinned:!current().pinned}),{render:false});render();};archive.onclick=()=>{const archived=!current().archived;mutate(()=>updateNote(getProject(),current().id,{archived}),{render:false});render();playDeskEvent(archived?'items.archive.succeeded':'items.restore.succeeded');};search.oninput=event=>{if(event.isComposing)return;query=search.value.trim().toLowerCase();renderList();};newButton.onclick=()=>{if(!discardDraft())return;let n;mutate(()=>n=createNote(getProject()),{render:false});open(n.id,{dock:false});};close.onclick=()=>dismissQuickNote();
+ title.oninput=()=>{if(draft||edit)editNote({title:title.value.trim()||'Untitled note'});};title.onchange=()=>{if(docked&&!draft)editNote({title:title.value.trim()||'Untitled note'});render();};pin.onclick=()=>{mutate(()=>updateNote(getProject(),current().id,{pinned:!current().pinned}),{render:false});render();};archive.onclick=()=>{const archived=!current().archived;mutate(()=>updateNote(getProject(),current().id,{archived}),{render:false});render();playDeskEvent(archived?'items.archive.succeeded':'items.restore.succeeded');};search.oninput=event=>{if(event.isComposing)return;query=search.value.trim().toLowerCase();renderList();};newButton.onclick=()=>takeNote(null,null,null,false);close.onclick=()=>dismissQuickNote();
  expand.onclick=()=>{
   const {selectionStart,selectionEnd,selectionDirection,scrollTop}=textarea;
   setDock(false);
@@ -221,13 +256,13 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
  attach.type='button';attach.dataset.watsonAction='';
  attach.onmousedown=event=>{if(!textarea.hidden&&textarea.selectionStart!==textarea.selectionEnd)event.preventDefault();};
  attach.onclick=()=>{
-  const note=current(),selectedText=textarea.hidden?'':textarea.value.slice(textarea.selectionStart,textarea.selectionEnd);
+  const note=current(),selectedText=edit||textarea.hidden?'':textarea.value.slice(textarea.selectionStart,textarea.selectionEnd);
   onAddToWatson?.(note,selectedText||note.text,selectedText?{start:textarea.selectionStart,end:textarea.selectionEnd}:null);
  };
  if(onAddToWatson)askSelection.after(attach);
  function updateExcerpt(){
-  excerpt.hidden=!!draft||textarea.hidden||(docked&&textarea.selectionStart===textarea.selectionEnd);
-  askSelection.hidden=textarea.hidden||textarea.selectionStart===textarea.selectionEnd;
+  excerpt.hidden=!!draft||!!edit||textarea.hidden||(docked&&textarea.selectionStart===textarea.selectionEnd);
+  askSelection.hidden=!!edit||textarea.hidden||textarea.selectionStart===textarea.selectionEnd;
   attach.textContent=askSelection.hidden?'Add note to Watson context':'Add selection to Watson context';
  }
  const modes=editor.querySelector('.notebook-modes');
@@ -243,5 +278,5 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
  });
  updateExcerpt();
  record.onclick=()=>onRecord(current());
- return {render,current,write,isDraft:()=>!!draft,open,takeNote,focusQuickNote,dismissQuickNote,related,refreshList:renderList,reset(){parkDraft();stopClips();activeId=null;query='';search.value='';archiveFilter.value='active';kind='all';sort.value='updated';scope.value='';origin=null;if(docked){docked=false;panel.append(editor);dock.hidden=true;}},excerpt(){if(draft||textarea.hidden)return;const text=textarea.value.slice(textarea.selectionStart,textarea.selectionEnd);onExcerpt(current(),text);}};
+ return {render,current,write,hasPendingEdit:()=>!!(draft||edit),canEdit,open,takeNote,focusQuickNote,dismissQuickNote,related,refreshList:renderList,reset(){parkDraft();edit=null;stopClips();activeId=null;query='';search.value='';archiveFilter.value='active';kind='all';sort.value='updated';scope.value='';origin=null;if(docked){docked=false;panel.append(editor);dock.hidden=true;}},excerpt(){if(draft||edit||textarea.hidden)return;const text=textarea.value.slice(textarea.selectionStart,textarea.selectionEnd);onExcerpt(current(),text);}};
 }

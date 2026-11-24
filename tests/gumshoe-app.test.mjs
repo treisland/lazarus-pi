@@ -889,8 +889,9 @@ try {
   await panel.getByRole('button',{name:'Close Watson'}).click();
   await (await boardControl(page,'[data-panel=notebook]','navigation')).click();
   const notebook=page.locator('#notebook');
-  if(!await notebook.isVisible()) await page.getByRole('button',{name:'Write',exact:true}).click();
+  await page.getByRole('button',{name:'Edit note',exact:true}).click();
   await notebook.fill('Only share this passage. Keep this sentence out.');
+  await page.getByRole('button',{name:'Save note',exact:true}).click();
   await notebook.evaluate(node=>{node.setSelectionRange(0,24);node.dispatchEvent(new Event('select'));});
   await page.getByRole('button',{name:'Ask Watson about selection',exact:true}).click();
   await setContext(true);
