@@ -1,3 +1,4 @@
+import {createSelectionBar} from './selection-bar.mjs';
 import {labelWithIcon} from './icons.mjs';
 import {sourceUsage} from './evidence-lifecycle.mjs';
 import {createFilterPopover,filterResultText,renderFilterChips} from './workspace-filters.mjs';
@@ -13,7 +14,7 @@ export function sourceCategory(s){return ['image','video','audio'].includes(s.ki
 export function sourceUse(project,id){return project.evidence.filter(e=>e.sourceId===id||e.attributes?.portraitSourceId===id||e.mediaAttachments?.some(attachment=>attachment.sourceId===id)||e.citations.some(c=>c.sourceId===id));}
 export function sourceTitle(source){if(!/^https?:\/\//i.test(source.title))return source.title;try{const u=new URL(source.url||source.title);return /(^|\.)youtu(?:be\.com|\.be)$/.test(u.hostname)?'YouTube video':decodeURIComponent(u.pathname.split('/').filter(Boolean).at(-1)||u.hostname).replace(/[-_]/g,' ');}catch{return source.title;}}
 export function sourceMetadata(source){if(source.kind==='image'&&source.fileName)return source.fileName;if(source.url){try{return new URL(source.url).hostname;}catch{return source.url;}}return source.fileName||source.author||source.title;}
-export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,onSelect,onPreview,onAdd,onAsk,onAddToWatson,onMarkEvidence,onContextSelectionChange,onRelink,onOpen,onBatch,onReview,onDelete,onArchive,onShowUsage,saveCapture,previews,desktop,
+export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,onSelect,onPreview,onAdd,onAsk,onAddToWatson,onMarkEvidence,onContextSelectionChange,onRelink,onOpen,onBatch,onReview,onDelete,onDeleteSelected,onArchive,onShowUsage,saveCapture,previews,desktop,
  renderRecordFilters,clearSharedFilters,matchRecordFields=()=>true}){
  let query='',tab='sources',type='all',missing=false,unused=false,caseTag='',sort='newest',view=localStorage.getItem('th-source-view')||'grid',epoch=0,frame=null,observer=null,scan=false;const info=new Map(),versions=new Map();
  let assessmentType='',assessmentRating='';
@@ -41,15 +42,39 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
  mark.type='button';
  mark.setAttribute('aria-keyshortcuts','M');
  mark.onclick=onMarkEvidence;
- const archive=el('button','Archive selected');archive.type='button';
- const archiveSelection=()=>sourceSelection(source=>!source.privateNoteId&&!!source.archived===(tab==='archived'));
- archive.onclick=()=>onArchive(archiveSelection(),tab!=='archived');
- toolbar.append(mark,archive);
+ let visibleSources=[];
+ const selectionHost=el('div');
+ toolbar.append(mark);
+ function updateSelectionBar(){
+  const focused=document.activeElement;
+  const keepFocus=selectionHost.contains(focused);
+  const {bar,all,clear}=createSelectionBar({
+   label:'Select all visible sources',total:visibleSources.length,count:checkedSources.size,
+   onSelectAll:selected=>{checkedSources.clear();if(selected)for(const source of visibleSources)checkedSources.add(source.id);syncChecks();},
+   onClear:()=>{checkedSources.clear();syncChecks();selectionHost.querySelector('input')?.focus();}
+  });
+  for(const archived of [true,false]){
+   const ids=visibleSources.filter(source=>checkedSources.has(source.id)&&!!source.archived!==archived).map(source=>source.id);
+   if(!ids.length)continue;
+   const action=el('button',archived?'Archive':'Restore');action.type='button';
+   labelWithIcon(action,archived?'archive':'undo');action.onclick=()=>onArchive(ids,archived);bar.append(action);
+  }
+  if(checkedSources.size&&(tab==='archived'||tab==='unused')){
+   const remove=el('button','Delete permanently…');remove.type='button';
+   labelWithIcon(remove,'trash');remove.onclick=()=>onDeleteSelected([...checkedSources]);bar.append(remove);
+  }
+  if(checkedSources.size)bar.append(clear);
+  selectionHost.replaceChildren(bar);
+  if(keepFocus&&focused.matches('input'))all.focus({preventScroll:true});
+ }
+ function syncChecks(){
+  for(const check of grid.querySelectorAll('.source-context-check'))check.checked=checkedSources.has(check.closest('[data-inspect-source]').dataset.inspectSource);
+  updateContextAction();onContextSelectionChange?.();
+ }
  function updateContextAction(){
   const count=contextSelection().length;
   mark.disabled=!markSelection().length;
-  archive.disabled=!archiveSelection().length;
-  labelWithIcon(archive,tab==='archived'?'undo':'archive',tab==='archived'?'Restore selected':'Archive selected');
+  updateSelectionBar();
   addContext.hidden=!onAddToWatson||!count;
   addContext.textContent=count>1?'Add '+count+' sources to Watson context':'Add to Watson context';
  }
@@ -95,7 +120,7 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
  filterMenu.body.append(assessmentFilters);
  const recordFilters=el('div',undefined,'source-record-filters');
  filterMenu.body.append(recordFilters);
- const status=el('p','','muted');status.setAttribute('role','status');const grid=el('div',undefined,'source-grid'),drop=el('div','Drop files or links here to add sources','source-library-drop');drop.tabIndex=0;host.replaceChildren(tabs,toolbar,controls,filters,filterSummary,status,grid,drop);host.classList.add('source-library');host.tabIndex=0;
+ const status=el('p','','muted');status.setAttribute('role','status');const grid=el('div',undefined,'source-grid'),drop=el('div','Drop files or links here to add sources','source-library-drop');drop.tabIndex=0;host.replaceChildren(tabs,toolbar,controls,filters,filterSummary,status,selectionHost,grid,drop);host.classList.add('source-library');host.tabIndex=0;
  const fetchAll=el('button','Fetch all');
  fetchAll.type='button';
  fetchAll.title='Fetch or refresh all saved web links';
@@ -129,7 +154,7 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
  }
  async function scanMissing(){if(scan)return;scan=true;const generation=epoch,items=sources().filter(s=>s.asset||s.linked);status.textContent='Checking source availability…';try{for(let i=0;i<items.length;i+=4){if(generation!==epoch)return;await Promise.all(items.slice(i,i+4).map(async s=>{const version=versions.get(s.id)||0;try{const data=await desktop.sourceInfo(s.id);if(generation===epoch&&version===(versions.get(s.id)||0))info.set(s.id,{missing:!data.available,...data});}catch(e){if(generation===epoch&&version===(versions.get(s.id)||0))info.set(s.id,{missing:true,error:e.message});}}));schedule();}}finally{if(generation===epoch){scan=false;status.textContent='';schedule();}}}
  function paint(){
-  updateContextAction();updateFetchAll();const p=getProject(),available=sources(),
+  updateFetchAll();const p=getProject(),available=sources(),
    all=available.filter(source=>tab==='archived'?source.archived:tab==='unused'?!sourceUsage(p,source.id).length:
     !source.archived&&(tab==='assets'?source.asset||source.linked:tab==='intake'?source.needsIntake:true)),
    selected=getSelected(),terms=[query,getGlobalSearch()].map(term=>term.trim().toLowerCase()).filter(Boolean),usage=new Map(all.map(s=>[s.id,sourceUse(p,s.id)]));for(const [value,button] of Object.entries(tabButtons))button.setAttribute('aria-pressed',String(value===tab));
@@ -195,6 +220,11 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
     check.onchange=()=>{if(check.checked)checkedSources.add(source.id);else checkedSources.delete(source.id);updateContextAction();onContextSelectionChange?.();};
     tile.append(check);
    }tile.onclick=e=>{if(!e.target.closest('button, details'))onSelect(source.id);};tile.ondblclick=e=>{if(!e.target.closest('button, details'))onPreview(source);};tile.onkeydown=e=>{if(e.target!==tile||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();onSelect(source.id);}if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();e.stopPropagation();const tiles=[...grid.children],index=tiles.indexOf(tile),columns=Math.max(1,Math.round(grid.clientWidth/Math.max(1,tile.clientWidth))),delta=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:e.key==='ArrowDown'?columns:-columns,next=tiles[Math.max(0,Math.min(tiles.length-1,index+delta))];if(next){onSelect(next.dataset.inspectSource);grid.querySelector('[data-inspect-source="'+next.dataset.inspectSource+'"]')?.focus();}}};grid.append(tile);if(!thumbnail)observer.observe(thumb);}
+  visibleSources=rows;
+  const visibleIds=new Set(rows.map(source=>source.id));
+  for(const id of checkedSources)if(!visibleIds.has(id))checkedSources.delete(id);
+  for(const check of grid.querySelectorAll('.source-context-check'))check.checked=checkedSources.has(check.closest('[data-inspect-source]').dataset.inspectSource);
+  updateContextAction();
   if(!rows.length){
    const empty=el('div',undefined,'source-library-empty');
    empty.append(el('p',scan?'Checking files…':all.length?'No sources match these filters.':tab==='intake'?'No files or links waiting for review.':'No sources in this view.'));

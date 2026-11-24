@@ -19,7 +19,7 @@ try{
  await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=open]').click();await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='Lifecycle fixture');await (await boardControl(page, '[data-panel=list]', "navigation")).click();
  // Project-wide scope is the canonical evidence registry, including unplaced records.
  await page.evaluate(()=>{const select=document.querySelector('[data-filter=scope]');if(select){select.value='project';select.dispatchEvent(new Event('change',{bubbles:true}));}});
- await page.getByText('Manage evidence',{exact:true}).click();await page.getByRole('button',{name:'Review unused evidence…',exact:true}).click();assert.equal(await page.locator('#lifecycle-review input:checked').count(),0);await page.getByRole('checkbox',{name:'Select all unused evidence'}).check();assert.equal(await page.locator('[data-cleanup-id]:checked').count(),2);await page.evaluate(()=>window.confirm=()=>false);await page.locator('[data-cleanup-apply]').click();assert((await saved()).evidence.some(e=>e.id===unused));assert.deepEqual(await audioCues(),[]);await page.evaluate(()=>window.confirm=()=>true);await page.locator('[data-cleanup-apply]').click();await page.waitForSelector('#lifecycle-review',{state:'detached'});const cleaned=await saved();assert.deepEqual(await audioCues(),['delete.wav']);assert(!cleaned.evidence.some(e=>[unused,citedId].includes(e.id)));assert(cleaned.sources.some(s=>s.id===cited.sourceId));assert(await page.locator('#undo').isDisabled());console.log('PASS unused evidence review protects references and supports cancellation and permanent deletion');
+ await page.getByText('Manage evidence',{exact:true}).click();await page.getByRole('button',{name:'Review unused evidence…',exact:true}).click();assert.equal(await page.locator('#lifecycle-review input:checked').count(),0);await page.getByRole('checkbox',{name:'Select all unused evidence'}).check();assert.equal(await page.locator('[data-cleanup-id]:checked').count(),2);const deletion=page.getByRole('dialog',{name:'Delete permanently',exact:true});await page.locator('[data-cleanup-apply]').click();await deletion.getByRole('button',{name:'Cancel'}).click();assert((await saved()).evidence.some(e=>e.id===unused));assert.deepEqual(await audioCues(),[]);await page.locator('[data-cleanup-apply]').click();await deletion.getByRole('button',{name:'Delete permanently',exact:true}).click();await page.waitForSelector('#lifecycle-review',{state:'detached'});const cleaned=await saved();assert.deepEqual(await audioCues(),['delete.wav']);assert(!cleaned.evidence.some(e=>[unused,citedId].includes(e.id)));assert(cleaned.sources.some(s=>s.id===cited.sourceId));assert(await page.locator('#undo').isDisabled());console.log('PASS unused evidence review protects references and supports cancellation and permanent deletion');
  const id=p.evidence[0].id;await page.locator('[data-select-evidence="'+id+'"]').click();await boardControl(page,'#inspector','dossier');await page.getByLabel('Record actions',{exact:true}).click();await page.getByRole('button',{name:'Archive evidence',exact:true}).click();assert((await saved()).evidence.find(e=>e.id===id).attributes.archived);assert.deepEqual(await audioCues(),['delete.wav','archive.wav']);await (await boardControl(page, '[data-panel=board]', "navigation")).click();for(const placement of p.cards.filter(c=>c.evidenceId===id))assert.equal(await page.locator('[data-card="'+placement.id+'"]').count(),0);for(const edge of p.connections.filter(edge=>p.cards.some(c=>c.evidenceId===id&&(c.id===edge.from||c.id===edge.to))))assert.equal(await page.locator('[data-connection="'+edge.id+'"]').count(),0);await (await boardControl(page, '[data-panel=list]', "navigation")).click();await page.locator('#evidence-filters').click();await page.locator('#evidence-archive-filter').selectOption('archived');await page.keyboard.press('Escape');assert.equal(await page.locator('[data-evidence-row]').count(),1);await page.locator('[data-select-evidence="'+id+'"]').click();await page.getByLabel('Record actions',{exact:true}).click();await page.getByRole('button',{name:'Restore evidence',exact:true}).click();await page.locator('#evidence-filters').click();await page.locator('#evidence-archive-filter').selectOption('all');await page.keyboard.press('Escape');assert(!(await saved()).evidence.find(e=>e.id===id).attributes.archived);console.log('PASS canonical evidence archive, active-board visibility, archived filter and restore');
  await page.getByLabel('Record actions',{exact:true}).click();
  assert.equal(await page.getByRole('button',{name:'Delete permanently…',exact:true}).count(),0);
@@ -32,6 +32,8 @@ try{
  await page.keyboard.press('Enter');
  await page.locator('#viewport').focus();
  await page.keyboard.press('Delete');
+ await page.getByRole('dialog',{name:'Remove connections'}).getByRole('button',{name:'Remove connections'}).click();
+ await page.locator('#connections-layer [data-connection="'+edge.id+'"]').waitFor({state:'detached'});
  assert(!(await saved()).connections.some(connection=>connection.id===edge.id));
  assert.equal((await audioCues()).at(-1),'connection-removed.wav');
  await page.keyboard.press('Control+z');
@@ -48,15 +50,14 @@ try{
  await page.locator('#evidence-archive-filter').selectOption('archived');
  await page.keyboard.press('Escape');
  await page.locator('[data-select-evidence="'+id+'"]').click();
- const recordActions=page.getByLabel('Record actions',{exact:true});
- await recordActions.click();
- await page.evaluate(()=>window.confirm=message=>{window.deletionImpact=message;return false;});
- const remove=page.getByRole('button',{name:'Delete permanently…',exact:true});
+ await page.getByRole('checkbox',{name:'Select all visible evidence'}).check();
+ const remove=page.locator('.evidence-bulk').getByRole('button',{name:'Delete permanently…',exact:true});
  await remove.click();
- assert.match(await page.evaluate(()=>window.deletionImpact),/board placements/);
+ await deletion.getByText(/board placements/).waitFor();
+ await deletion.getByRole('button',{name:'Cancel'}).click();
  assert((await saved()).evidence.some(e=>e.id===id));
- await page.evaluate(()=>window.confirm=()=>true);
  await remove.click();
+ await deletion.getByRole('button',{name:'Delete permanently',exact:true}).click();
  await page.locator('[data-select-evidence="'+id+'"]').waitFor({state:'detached'});
  assert(!(await saved()).evidence.some(e=>e.id===id));
  assert(await page.locator('#undo').isDisabled());

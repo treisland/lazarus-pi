@@ -23,7 +23,7 @@ Make Sources a recognizable, searchable library of original material with a clea
 
 Choose **Used by** on a source to open the evidence that references it. When a record appears on several boards, its **Related** tab lists the placements.
 
-Select one or more sources and choose **Archive selected**. Undo restores the batch, and citations to archived sources still open their originals. Use **Archived** to restore sources or **Unused** to find sources without references. **Delete permanently…** removes the source record after confirmation and clears the investigation’s Undo history. Referenced sources are protected, and original files are retained.
+Select one or more sources and choose **Archive** in the selection bar. Undo restores the batch, and citations to archived sources still open their originals. Use **Archived** to restore sources or **Unused** to find sources without references. In either view, **Delete permanently…** opens a confirmation for eligible selected records. Referenced sources are protected, and original files are retained. Permanent deletion clears the investigation’s Undo history.
 
 ## Capture web pages
 

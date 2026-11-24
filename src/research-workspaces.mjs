@@ -1,3 +1,4 @@
+import {createSelectionBar} from './selection-bar.mjs';
 import {playDeskEvent} from './desk-audio.mjs';
 import {createFilterPopover, filterResultText, renderFilterChips} from './workspace-filters.mjs';
 import {evidenceCategories,categoryFor} from './evidence-organization.mjs';
@@ -12,7 +13,7 @@ import {evidenceType} from './people.mjs';
 import {isEntity,entityCategory,newClaim,addClaim,updateClaim,placeClaim,promoteConnector,claimNeighborhood,reportingLevels} from './relationship-claims.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 
-export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,removeBoardCards,showEvidenceOnBoard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,filterControls,getFilterEntries,clearFilters,getEvidenceTotal,openBulkClaim,mediaPlacementSize,assignCategory,manageCategories,markSelection,addToWatson,onContextSelectionChange}){
+export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,removeBoardCards,showEvidenceOnBoard,deleteRecord,deleteRecords,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,filterControls,getFilterEntries,clearFilters,getEvidenceTotal,openBulkClaim,mediaPlacementSize,assignCategory,manageCategories,markSelection,addToWatson,onContextSelectionChange}){
  let archiveFilter='active',lastFocus='',center='',mode='direct',depth=1,relationshipQuery='',certainty='';
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=e=>{e.stopPropagation();Promise.resolve().then(fn).catch(e=>toast(e.message,true));};return b;};
  const entities=()=>getProject().evidence.filter(isEntity),name=id=>getProject().evidence.find(e=>e.id===id)?.title||'Unknown record';
@@ -160,14 +161,12 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
    if(next)notice.append(button('Review next result',()=>select(next,'evidence')));
    actions.append(notice);
   }
-  const bulk=el('div',undefined,'evidence-controls evidence-bulk');
-  if(visible.length){
-   const all=keyed(el('input'),'check-all');
-   all.type='checkbox';all.checked=checked.size===visible.length;all.indeterminate=!!checked.size&&!all.checked;
-   all.setAttribute('aria-label','Select all visible evidence');
-   all.onchange=()=>{checked.clear();if(all.checked)for(const id of visibleIds)checked.add(id);rebuild();onContextSelectionChange?.();};
-   bulk.append(all,el('span',checked.size?checked.size+' selected':'Select all'));
-  }
+  const {bar:bulk,all,clear}=createSelectionBar({
+   label:'Select all visible evidence',total:visibleIds.size,count:checked.size,
+   onSelectAll:selectAll=>{checked.clear();if(selectAll)for(const id of visibleIds)checked.add(id);rebuild();onContextSelectionChange?.();},
+   onClear:()=>{checked.clear();rebuild();onContextSelectionChange?.();host.querySelector('[data-evidence-focus="check-all"]')?.focus();}
+  });
+  keyed(all,'check-all');
   if(checked.size){
    const ids=[...checked];
    const current=()=>getProject()===p?ids.filter(id=>p.evidence.some(record=>record.id===id)):[];
@@ -203,10 +202,15 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
    for(const archived of [true,false]){
     if(!visible.some(record=>checked.has(record.evidenceId)&&!!record.attributes?.archived!==archived))continue;
     bulk.append(keyed(button(archived?'Archive':'Restore',()=>change(target=>{
-     for(const id of target)setEvidenceArchived(p,id,archived);
+     for(const id of target)if(!!p.evidence.find(record=>record.id===id)?.attributes?.archived!==archived)setEvidenceArchived(p,id,archived);
     },archived?'Archived evidence':'Restored evidence',archived?'items.archive.succeeded':'items.restore.succeeded')),'bulk-archive-'+archived));
+    labelWithIcon(bulk.lastElementChild,archived?'archive':'undo');
    }
-   bulk.append(button('Clear selection',()=>{checked.clear();rebuild();onContextSelectionChange?.();host.querySelector('[data-evidence-focus="check-all"]')?.focus();}));
+   if(visible.some(record=>checked.has(record.evidenceId)&&record.attributes?.archived)){
+    const remove=keyed(button('Delete permanently…',()=>deleteRecords(current())),'bulk-delete');
+    labelWithIcon(remove,'trash');bulk.append(remove);
+   }
+   bulk.append(clear);
   }
   actions.append(bulk);
   const table=el('div',undefined,'evidence-record-table evidence-'+layout);

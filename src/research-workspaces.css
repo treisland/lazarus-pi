@@ -59,7 +59,7 @@ body.evidence-workspace-open:not(.workspace-focused):not(.media-viewer-open) .in
 .evidence-manage>button{display:block;width:100%;text-align:left}
 .evidence-manage[open]{background:var(--surface);border:1px solid var(--border);border-radius:6px}
 .evidence-bulk:has(button){background:var(--accent-soft);border-radius:6px;padding:8px}
-.evidence-bulk:empty{display:none}
+.evidence-bulk:is(:empty,[hidden]){display:none}
 .evidence-workspace-row{position:relative;min-width:0;background:var(--surface)}
 .evidence-workspace-row.evidence-checked{background:var(--accent-soft)}
 .evidence-list .evidence-workspace-row,.evidence-list-header{display:grid;grid-template-columns:18px minmax(0,2fr) minmax(76px,.75fr) minmax(0,1fr);gap:10px;align-items:center;padding:6px 10px}

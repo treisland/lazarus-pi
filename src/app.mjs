@@ -36,7 +36,7 @@ import {mountWorkspaceLayout} from './workspace-layout.mjs';
 import {mountPersonEvidence} from './person-evidence-ui.mjs';
 import {audioRecord} from './person-evidence-model.mjs';
 import {mountLifecycle} from './lifecycle-ui.mjs';
-import {deletionSummary,setEvidenceArchived,sourceUsage} from './evidence-lifecycle.mjs';
+import {deletionSummary,setEvidenceArchived,sourceUsage,unusedEvidence} from './evidence-lifecycle.mjs';
 import {mountVoiceNotes} from './voice-notes-ui.mjs';
 import {entityImageSourceId,photoEntity,setEntityPortrait,useExistingImageAsPortrait,chooseEntityPortrait,mountEntityImageActions} from './entity-images.mjs';
 import {mountResearchWorkspaces} from './research-workspaces.mjs';
@@ -537,7 +537,7 @@ function form(title,fields,submit='Continue',validate,message,{enterSubmits=fals
  const fieldGroup=fields.filter(f=>f.section==='time');
  $('#dialog-fields').innerHTML=fields.filter(f=>!f.section).map(fieldMarkup).join('')+(fieldGroup.length?'<details class="event-time-fields" '+(fieldGroup.some(f=>f.value)?'open':'')+'><summary>Add time, end time or time zone</summary>'+fieldGroup.map(fieldMarkup).join('')+'</details>':'');
  if(message){
-  const description=document.createElement('p');description.id='dialog-description';description.textContent=message;
+  const description=document.createElement('p');description.id='dialog-description';description.style.whiteSpace='pre-line';description.textContent=message;
   $('#dialog-fields').prepend(description);
   d.setAttribute('aria-describedby',description.id);
  }else d.removeAttribute('aria-describedby');
@@ -2911,7 +2911,8 @@ async function deleteBoardConnections(ids,{confirmPlain=false}={}){
    const result=await chooseBoardDeletion('Remove board connection');
    if(!result||project!==before)return;
    deleteClaims=result.scope==='everywhere';
- }else if(confirmPlain&&!confirm('Delete the selected connection'+(selectedEdges.length===1?'':'s')+'? This can be undone.'))return;
+ }else if(confirmPlain&&!await confirmRemoval('Remove connections','Remove the selected connection'+(selectedEdges.length===1?'':'s')+'? This can be undone.'))return;
+ if(project!==before)return;
  mutate(()=>{
    project.connections=project.connections.filter(edge=>!ids.includes(edge.id));
    for(const view of project.views)if(view.connectionLayout?.some(edge=>ids.includes(edge.id))){
@@ -2933,7 +2934,8 @@ async function deleteSharedClaim(id){
    ]}],'Delete claim');
    if(!result||project!==before)return;
    keepBoardConnections=result.scope==='keep';
- }else if(!confirm('Delete this shared claim? This can be undone.'))return;
+ }else if(!await confirmRemoval('Remove shared claim','Remove this shared claim? This can be undone.'))return;
+ if(project!==before)return;
  mutate(()=>{removeClaim(project,id,{keepBoardConnections});selection=[];playDeskEvent(hasDisplays&&!keepBoardConnections?'board.relationship.removed':'items.delete.succeeded');});
 }
 function commitPermanentDeletion(remove){
@@ -2956,13 +2958,39 @@ function setSourcesArchived(ids,archived){
  });
  toast((archived?'Archived ':'Restored ')+sources.length+(sources.length===1?' source.':' sources.'));
 }
-function deleteSource(id){
- const source=project.sources.find(item=>item.id===id);
- if(!source||source.privateNoteId)return;
- const reasons=sourceUsage(project,id);
- if(reasons.length){toast('This source is referenced by '+reasons.join(', ')+'. Remove those references before deleting it.',true);return;}
- if(!confirm('Permanently delete “'+source.title+'” from this investigation? The original file is kept. This cannot be undone and clears Undo history.'))return;
- commitPermanentDeletion(target=>{target.sources=target.sources.filter(item=>item.id!==id);});
+const permanentWarning='This cannot be undone and clears Undo history.';
+function summarizeItems(items){
+ return items.slice(0,5).join('\n')+(items.length>5?'\nAnd '+(items.length-5)+' more.':'');
+}
+function confirmRemoval(title,message,submit=title){
+ if($('#input-dialog').open)return null;
+ return form(title,[],submit,undefined,message);
+}
+async function deleteSources(ids){
+ const owner=project,chosen=new Set(ids);
+ const candidates=owner.sources.filter(source=>chosen.has(source.id)&&!source.privateNoteId);
+ if(!candidates.length)return;
+ const protectedSources=[],eligible=[];
+ for(const source of candidates){
+  const reasons=sourceUsage(owner,source.id);
+  if(reasons.length)protectedSources.push(source.title+' · '+reasons.join(', '));
+  else eligible.push(source);
+ }
+ const blocked=protectedSources.length?'\n\nProtected sources\n'+summarizeItems(protectedSources):'';
+ if(!eligible.length){
+  await confirmRemoval('Sources are in use','Remove these references before deleting the sources.'+blocked,'Close');
+  return;
+ }
+ const names=summarizeItems(eligible.map(source=>source.title));
+ const result=await confirmRemoval('Delete permanently','Delete '+eligible.length+(eligible.length===1?' source':' sources')+
+  ' from this investigation.\n'+names+'\n\nOriginal files are retained. '+permanentWarning+blocked);
+ if(!result||project!==owner)return;
+ if(eligible.some(source=>!owner.sources.includes(source)||sourceUsage(owner,source.id).length)){
+  toast('Source references changed. Review the selection again.',true);return;
+ }
+ const deleting=new Set(eligible.map(source=>source.id));
+ sourceLibrary.clearArchiveSelection();
+ commitPermanentDeletion(target=>{target.sources=target.sources.filter(source=>!deleting.has(source.id));});
 }
 async function removeBoardCards(ids){
  const before=project, targets=new Set(ids);
@@ -2977,7 +3005,7 @@ async function removeBoardCards(ids){
  const board=before.boards.find(item=>item.id===cards[0].boardId);
  const location=board?.title?' from “'+board.title+'”':' from the board';
  const message=['Remove '+subject+location+'?',...affected,'The evidence stays in the investigation. You can undo this removal.'].join(' ');
- const result=await form('Remove from board',[],'Remove from board',undefined,message);
+ const result=await confirmRemoval('Remove from board',message);
  if(!result||project!==before||!cards.every(card=>project.cards.some(item=>item.id===card.id)))return;
  mutate(()=>{
   for(const card of cards)removeCard(project,card.id);
@@ -2992,7 +3020,8 @@ async function deleteSelection(){
  if(selectedKind==='claim'){await deleteSharedClaim(s.id);return;}
  if(selectedKind==='connection'){await deleteBoardConnections(selection,{confirmPlain:true});return;}
  if(selectedKind==='card'){await removeBoardCards(selection);return;}
- const message=selectedKind==='junction'?'Delete '+s.title+'? Attached lines will need reconnection. This can be undone.':'Delete '+(s.title||s.label)+'? This can be undone.';if(!confirm(message))return;
+ const message=selectedKind==='junction'?'Delete '+s.title+'? Attached lines will need reconnection. This can be undone.':'Delete '+(s.title||s.label)+'? This can be undone.';const before=project,kind=selectedKind;
+ if(!await confirmRemoval('Remove from board',message)||project!==before||selectedKind!==kind||selected()!==s)return;
  mutate(()=>{if(selectedKind==='junction')removeJunction(project,s.id);else if(selectedKind==='section'){project.cards.forEach(c=>{if(c.sectionId===s.id)c.sectionId=null;});removeRankedGroup(project.boards.find(board=>board.id===s.boardId)?.rankedNavigation,s.id);project.sections=project.sections.filter(x=>x.id!==s.id);}selection=[];playDeskEvent('items.delete.succeeded');});
 }
 function toggleSection(id){const s=project.sections.find(s=>s.id===id);if(s)mutate(()=>s.collapsed=!s.collapsed);}
@@ -3050,15 +3079,39 @@ const notesWorkspace=mountNoteWorkspace({getDraftCaseKey:()=>JSON.stringify([pro
 },onAsk:(note,text,isSelection)=>{
  if(!text.trim())return;
  gumshoe.askContext({records:[{title:note.title||'Notebook',text,private:true,references:isSelection?'Selected passage':'Note'}]});
-},panel:$('#notebook-panel'),textarea:$('#notebook'),getProject:()=>project,getBoard:()=>activeBoardId,saveStatus:$('#save-status'),mutate,desktop:window.desktop,onRender:()=>notebookUI.writeMode(),onAssociate:note=>personEvidence.associations('note',note.id),onDelete:note=>{if(note.archived&&confirm('Delete “'+note.title+'” permanently? Note text will be removed. Existing excerpts stay private; recordings remain private until you explicitly clean up unused media. This cannot be undone and clears Undo history.')){voiceNotes.close();commitPermanentDeletion(next=>deleteNote(next,note.id));notesWorkspace.render();}},onContext:link=>run(async()=>{if(link.sourceId&&project.sources.some(s=>s.id===link.sourceId))await preview(link.sourceId,{page:link.page||1,range:link.start!==undefined?{start:link.start,end:link.end??link.start+.1}:null});else if(link.evidenceId)await navigateEvidence(link.evidenceId);}),onRecord:note=>{const identity=project.id,noteId=note.id;openAudioRecorder({desktop:window.desktop,getProject:()=>clone(project),purpose:'note',autoSaveOnStop:true,onSaved:async result=>{if(project.id!==identity||!project.notes.some(n=>n.id===noteId))throw Error('The note is no longer available.');projectPath=result.projectPath;isDraftProject=!!result.isDraft;const source={id:uid(),title:result.name,kind:'audio',asset:result.asset,privateNoteId:noteId,recordedAt:new Date().toISOString(),description:'Private voice note',url:'',date:new Date().toISOString().slice(0,10),audioResearch:{duration:result.duration,markers:[]}};mutate(()=>{project.sources.push(source);const owner=project.notes.find(n=>n.id===noteId);owner.audioSourceIds.push(source.id);owner.updatedAt=new Date().toISOString();},{render:false});await persist();renderAll();voiceNotes.saved(project.notes.find(n=>n.id===noteId));}});},onExcerpt:(note,text)=>run(()=>{let c;mutate(()=>c=noteExcerpt(project,note.id,text,activeBoardId));jumpCard(c.id);})});
+},panel:$('#notebook-panel'),textarea:$('#notebook'),getProject:()=>project,getBoard:()=>activeBoardId,saveStatus:$('#save-status'),mutate,desktop:window.desktop,onRender:()=>notebookUI.writeMode(),onAssociate:note=>personEvidence.associations('note',note.id),onDelete:note=>run(()=>deleteArchivedNote(note)),onContext:link=>run(async()=>{if(link.sourceId&&project.sources.some(s=>s.id===link.sourceId))await preview(link.sourceId,{page:link.page||1,range:link.start!==undefined?{start:link.start,end:link.end??link.start+.1}:null});else if(link.evidenceId)await navigateEvidence(link.evidenceId);}),onRecord:note=>{const identity=project.id,noteId=note.id;openAudioRecorder({desktop:window.desktop,getProject:()=>clone(project),purpose:'note',autoSaveOnStop:true,onSaved:async result=>{if(project.id!==identity||!project.notes.some(n=>n.id===noteId))throw Error('The note is no longer available.');projectPath=result.projectPath;isDraftProject=!!result.isDraft;const source={id:uid(),title:result.name,kind:'audio',asset:result.asset,privateNoteId:noteId,recordedAt:new Date().toISOString(),description:'Private voice note',url:'',date:new Date().toISOString().slice(0,10),audioResearch:{duration:result.duration,markers:[]}};mutate(()=>{project.sources.push(source);const owner=project.notes.find(n=>n.id===noteId);owner.audioSourceIds.push(source.id);owner.updatedAt=new Date().toISOString();},{render:false});await persist();renderAll();voiceNotes.saved(project.notes.find(n=>n.id===noteId));}});},onExcerpt:(note,text)=>run(()=>{let c;mutate(()=>c=noteExcerpt(project,note.id,text,activeBoardId));jumpCard(c.id);})});
 const voiceNotes=mountVoiceNotes({getProject:()=>project,desktop:window.desktop,mutate,openNote:id=>notesWorkspace.open(id),record:evidenceId=>{const placement=project.cards.find(c=>c.evidenceId===evidenceId);if(placement){noteForEvidence(placement.id);document.querySelector('#record-note').click();}}});
 const personEvidence=mountPersonEvidence({getProject:()=>project,apply:fn=>{const next=clone(project);fn(next);validateProject(next);let result;mutate(()=>result=fn(project));return result;},refresh:renderAll,focusPage:()=>{mode='research';panel='list';tagUI.filter.scope='project';selection=[];selectedKind='evidence';},getSelectedId:()=>selectedKind==='evidence'?selection[0]:null,selectEvidence:id=>select(id,'evidence'),openClaim:id=>researchWorkspaces.openClaim(id),openNote:id=>notesWorkspace.open(id),playVoice:(entityId,noteId,sourceId)=>voiceNotes.show(entityId,{noteId,sourceId,play:true}),preview:id=>run(()=>preview(id,{viewer:true})),showEvidence:id=>run(()=>navigateEvidence(id)),pickAudio:()=>pickSource({kind:'audio'}),readAsset:id=>window.desktop.readAsset(id),thumbnail:(host,record)=>{const id=entityImageSourceId(record)||record?.sourceId||(record?.kind?record.id:null),source=project.sources.find(s=>s.id===id);if(source)sourcePreviews.mount(host,source);},toast});
-const lifecycle=mountLifecycle({getProject:()=>project,removeEvidence:ids=>commitPermanentDeletion(next=>ids.forEach(id=>deleteEvidence(next,id))),flush:async()=>{document.activeElement?.blur();await pending;if(dirty)await persist();},desktop:window.desktop,toast,onCleaned:result=>load({project:result.project,path:projectPath,isDraft:isDraftProject,workspace:result.workspace})});
+const lifecycle=mountLifecycle({getProject:()=>project,removeEvidence:ids=>deleteEvidenceRecords(ids,{unusedOnly:true}),flush:async()=>{document.activeElement?.blur();await pending;if(dirty)await persist();},desktop:window.desktop,toast,onCleaned:result=>load({project:result.project,path:projectPath,isDraft:isDraftProject,workspace:result.workspace})});
 function evidenceNotesMarkup(evidenceId,placementId=null){const notes=notesWorkspace.related({evidenceId});return '<button class="secondary wide" '+(placementId?'data-take-note="'+placementId+'"':'data-note-evidence="'+evidenceId+'"')+'>Take note</button><button class="secondary wide" data-record-evidence="'+evidenceId+'">● Record voice note</button>'+notes.map(n=>'<button class="relationship-link" data-open-note="'+n.id+'">'+esc(n.title)+(n.archived?' · Archived':'')+' · '+n.audioSourceIds.length+' voice clip(s)</button>').join('')+(notes.some(n=>!n.archived&&n.audioSourceIds.length)?'<button data-play-evidence="'+evidenceId+'">Play linked recordings</button>':'');}
 function takeCanonicalNote(evidenceId){const e=project.evidence.find(e=>e.id===evidenceId);if(!e)return;const placement=project.cards.find(c=>c.evidenceId===evidenceId);if(placement)noteForEvidence(placement.id);else notesWorkspace.takeNote({evidenceId},e.title);}
-function confirmDeleteEvidence(id){
- if(!id||!project.evidence.some(evidence=>evidence.id===id&&evidence.attributes?.archived)||!confirm(deletionSummary(project,id)))return;
- voiceNotes.close();commitPermanentDeletion(next=>deleteEvidence(next,id));
+async function deleteEvidenceRecords(ids,{unusedOnly=false}={}){
+ const owner=project,chosen=new Set(ids);
+ const available=()=>unusedOnly?new Set(unusedEvidence(owner).filter(record=>record.unused).map(record=>record.id)):
+  new Set(owner.evidence.filter(record=>record.attributes?.archived).map(record=>record.id));
+ const eligible=available();
+ const records=owner.evidence.filter(record=>chosen.has(record.id)&&eligible.has(record.id));
+ if(!records.length)return false;
+ const skipped=owner.evidence.filter(record=>chosen.has(record.id)&&!eligible.has(record.id));
+ const message=records.length===1&&!unusedOnly?deletionSummary(owner,records[0].id):
+  'Delete '+records.length+(records.length===1?' evidence record':' evidence records')+' from this investigation.\n'+
+  summarizeItems(records.map(record=>record.title))+
+  '\n\nAny board placements and linked references to these records will be removed or detached. Source files are retained. '+permanentWarning;
+ const result=await confirmRemoval('Delete permanently',message+(skipped.length?'\n\nActive records will stay in the investigation.\n'+summarizeItems(skipped.map(record=>record.title)):''));
+ if(!result||project!==owner)return false;
+ const current=available();
+ if(records.some(record=>!owner.evidence.includes(record)||!current.has(record.id))){
+  toast('Evidence eligibility changed. Review the selection again.',true);return false;
+ }
+ voiceNotes.close();
+ commitPermanentDeletion(next=>records.forEach(record=>deleteEvidence(next,record.id)));
+ return true;
+}
+async function deleteArchivedNote(note){
+ const owner=project;
+ if(!note.archived||!await confirmRemoval('Delete permanently','Delete “'+note.title+'”? Existing excerpts and recordings stay private. '+permanentWarning))return;
+ if(project!==owner||!owner.notes.some(item=>item===note&&item.archived))return;
+ voiceNotes.close();commitPermanentDeletion(next=>deleteNote(next,note.id));notesWorkspace.render();
 }
 function placementNoteContext(id){
  const card=resolvedCard(project,id);
@@ -3794,7 +3847,7 @@ function saveSourceCapture(run, pages){
 const sourceLibrary=mountSourceLibrary({onMarkEvidence:()=>run(()=>markSelectedRecords({designation:'include'})),onAddToWatson:sourceIds=>addWatsonContext({sourceIds}),onContextSelectionChange:()=>gumshoe.refreshContext(),onAsk:source=>gumshoe.askContext({sourceIds:[source.id]}),saveCapture:saveSourceCapture,host:$('#sources-panel'),getProject:()=>project,getSelected:()=>selectedKind==='source'?selection[0]:null,getGlobalSearch:()=>search,onSelect:id=>select(id,'source'),onPreview:source=>run(()=>preview(source.id,{viewer:!!viewerKind(source)})),onAdd:source=>run(()=>addSourceCard(source.id)),
  clearSharedFilters:kind=>{search=workspaceSearch.value='';if(kind!=='search')Object.assign(sourceClassifications,classificationDefaults());},
  renderRecordFilters:()=>classificationFilters('source'),matchRecordFields:source=>matchesRecordFields(project,source,'source',sourceClassifications),
- onBatch:files=>run(()=>importSourcesIntoIntake({files})),onReview:source=>mutate(()=>{delete source.needsIntake;}),onDelete:source=>deleteSource(source.id),onArchive:setSourcesArchived,onShowUsage:showSourceUsage,
+ onBatch:files=>run(()=>importSourcesIntoIntake({files})),onReview:source=>mutate(()=>{delete source.needsIntake;}),onDelete:source=>run(()=>deleteSources([source.id])),onDeleteSelected:ids=>run(()=>deleteSources(ids)),onArchive:setSourcesArchived,onShowUsage:showSourceUsage,
  onRelink:source=>run(async()=>{await window.desktop.relinkSource(source.id);sourceLibrary.refresh(source.id);assetCache.delete(source.id);renderAll();}),onOpen:source=>run(()=>window.desktop.openSource(source.id)),previews:sourcePreviews,desktop:window.desktop});
 async function importSourcesIntoIntake({files,text=[]}){
  if(intakeBusy)return;
@@ -4028,7 +4081,7 @@ researchWorkspaces=mountResearchWorkspaces({
   select(id,kind);renderAll();
  },
  mutate,refresh:renderAll,form,toast,createRecord:createWorkspaceRecord,placeRecord:placeWorkspaceRecord,showCard:jumpCard,removeBoardCards:ids=>run(()=>removeBoardCards(ids)),
- deleteRecord:confirmDeleteEvidence,deleteClaim:id=>run(()=>deleteSharedClaim(id)),
+ deleteRecord:id=>deleteEvidenceRecords([id]),deleteRecords:deleteEvidenceRecords,deleteClaim:id=>run(()=>deleteSharedClaim(id)),
  reviewUnused:()=>lifecycle.reviewEvidence(),reviewMedia:()=>lifecycle.reviewMedia(),
  assignCategory:evidenceIds=>assignEvidenceCategory(evidenceIds),manageCategories:manageEvidenceCategories,
  tagMarkup:()=>tagUI.inspector(),citationMarkup:citationEditor,cite,preview

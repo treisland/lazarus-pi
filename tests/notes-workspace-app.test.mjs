@@ -47,7 +47,12 @@ try{
  assert(await page.locator('[data-delete-note]').isHidden());
  await page.getByRole('button',{name:'Archive',exact:true}).click();
  await page.locator('[data-delete-note]').waitFor();
- await page.evaluate(()=>window.confirm=()=>false);await page.locator('[data-delete-note]').click();assert((await save()).notes.some(n=>n.id===linked.id));await page.evaluate(()=>window.confirm=()=>true);await page.locator('[data-delete-note]').click();let after=await save();assert(!after.notes.some(n=>n.id===linked.id));assert(after.sources.find(s=>s.id===recording.id).noteOwnerDeleted);assert(await page.locator('#undo').isDisabled());assert.deepEqual(errors,[]);console.log('PASS note text, context, timestamps, filters and pins survive restart; permanent deletion requires archiving and confirmation');
+ const deletion=page.getByRole('dialog',{name:'Delete permanently',exact:true});
+ await page.locator('[data-delete-note]').click();await deletion.getByRole('button',{name:'Cancel'}).click();
+ assert((await save()).notes.some(n=>n.id===linked.id));
+ await page.locator('[data-delete-note]').click();await deletion.getByRole('button',{name:'Delete permanently',exact:true}).click();
+ await page.locator('[data-delete-note]').waitFor({state:'hidden'});
+ let after=await save();assert(!after.notes.some(n=>n.id===linked.id));assert(after.sources.find(s=>s.id===recording.id).noteOwnerDeleted);assert(await page.locator('#undo').isDisabled());assert.deepEqual(errors,[]);console.log('PASS note text, context, timestamps, filters and pins survive restart; permanent deletion requires archiving and confirmation');
  const noteDock=page.locator('#note-dock'),editor=page.locator('#notebook');
  await page.locator('#notes-search').focus();
  await page.keyboard.press('Control+Shift+n');
