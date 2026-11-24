@@ -112,10 +112,17 @@ try{
   await page.waitForFunction(()=>document.activeElement?.matches('#inspector [data-field=title]'));
   await waitForBoardMotion(page);
  };
- const visibleCamera=await camera();
+ const zoom=()=>page.locator('#world').evaluate(world=>new DOMMatrixReadOnly(world.style.transform).a);
+ for(let i=0;i<16;i++)await page.locator('#zoom-out').click();
+ await waitForBoardMotion(page);
+ const wideCamera=await camera(),wideZoom=await zoom();
+ assert(wideZoom<0.5);
  await addNote();
- assert.equal(await camera(),visibleCamera);
+ assert(await zoom()>wideZoom,'Fit Selection should zoom in on a new card even if it was already visible');
  assert.equal(await assertFramed(),1);
+ await page.locator('#return-board-view').click();
+ await waitForBoardMotion(page);
+ assert.equal(await camera(),wideCamera);
 
  const minimap=page.locator('#board-minimap');
  if(await minimap.locator('svg').isHidden())await minimap.getByRole('button').click();
@@ -123,7 +130,7 @@ try{
   for(let i=0;i<60;i++)map.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}));
  });
  const offscreenCamera=await camera();
- assert.notEqual(offscreenCamera,visibleCamera);
+ assert.notEqual(offscreenCamera,wideCamera);
  await addNote();
  assert.notEqual(await camera(),offscreenCamera);
  assert.equal(await assertFramed(),1);
@@ -141,5 +148,5 @@ try{
  await waitForBoardMotion(page);
  assert.equal(await assertFramed(),2);
  assert.deepEqual(errors,[]);
- console.log('PASS visible cards keep the camera, offscreen cards fit with Return view, and batches frame together');
+ console.log('PASS new cards fit from wide and offscreen views, Return view restores the camera, and batches frame together');
 }finally{await app.close();}

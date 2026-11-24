@@ -2284,7 +2284,7 @@ function focusNewBoardCards(ids,{boardId=activeBoardId,editTitle=false,remember=
  const inspector=$('.inspector-shell').getBoundingClientRect();
  const availableWidth=inspector.width&&inspector.left>bounds.left&&inspector.left<bounds.right
   ?inspector.left-bounds.left:bounds.width;
- boardNavigation.fitSelection({ifNeeded:true,availableWidth});
+ boardNavigation.fitSelection({availableWidth});
  if(editTitle){
   const title=$('#inspector [data-field="title"]');
   (title?.getClientRects().length?title:boardCardNode(ids[0]))?.focus({preventScroll:true});
