@@ -16,4 +16,5 @@ Open a fresh sample from Case Desk, switch to **People & places**, and click **B
 1. Press **Enter** twice to open **Harbor Operations**, then **East Gate Crew**.
 2. Press **2** for the **Attendants** rank, then **→** to go from Eleanor Hayes to Ada Bell.
 3. Press **↑** to reach Jonah Mason. Press **Enter** and choose **Consulted → Mara Quinn** to visit an unranked card in **Archive & Records**.
-4. Press **Backspace** to return to Jonah, then press **G** twice to return to the board overview.
+4. Press **Backspace** to return to Jonah. Press **3** or **End** to reach Theo Reed in **Trainees**. Press **Enter** and follow **Listed on → East Gate crew roster** to see the evidence for his rank.
+5. Press **Backspace** to return to Theo. Press **Home** to jump to Jonah, then **G** twice to return to the board overview.

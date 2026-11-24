@@ -49,7 +49,7 @@ export async function createDemo({output,bundle=false,projectId=null}={}){
  const media={id:randomUUID(),title:'Media & excerpts',folderId:mediaFolder.id,kind:'evidence'},people={id:randomUUID(),title:'People & places',folderId:archive.id,kind:'people',peopleLayouts:{mode:'freeform'}};p.boards.push(media,people);
  const srt='1\n00:00:00,000 --> 00:00:02,000\nSynthetic 440 Hz calibration tone begins. No speech.\n\n2\n00:00:03,000 --> 00:00:05,000\nTone rises briefly. This is not witness testimony.\n';
  const audio=encodeWav([Float32Array.from({length:16000*8},(_,i)=>{const t=i/16000,fade=Math.min(1,t*5,(8-t)*5);return Math.sin(2*Math.PI*(t>3&&t<5?660:440)*t)*.18*Math.max(0,fade);})],16000);
- const assets=[['harbor-illustration.png',illustration()],['eleanor-portrait.png',illustration(true)],['calibration-tone.wav',audio],['harbor-register.pdf',Buffer.from(demoPDF())],['oral-history.txt',Buffer.from('FICTIONAL DEMONSTRATION - NOT HISTORICAL EVIDENCE\n\nInterview recorded: 1908-10-16.\n\nInterview paragraph 1: Eleanor Hayes worked at the east gate and named Jonah Mason as her shift supervisor.\nInterview paragraph 2: She recalled the east gate open at about 9:45 PM.\nInterview paragraph 3: Compare the recollection against the register, which lists 9:32 PM.\n\nInterview paragraph 4: An unidentified second visitor was mentioned, but no date was recorded.\n\nAll names, accounts, dates and images in this demonstration are invented.\n')]];
+ const assets=[['harbor-illustration.png',illustration()],['eleanor-portrait.png',illustration(true)],['calibration-tone.wav',audio],['harbor-register.pdf',Buffer.from(demoPDF())],['oral-history.txt',Buffer.from('FICTIONAL DEMONSTRATION - NOT HISTORICAL EVIDENCE\n\nInterview recorded: 1908-10-16.\n\nInterview paragraph 1: Eleanor Hayes worked at the east gate and named Jonah Mason as her shift supervisor.\nInterview paragraph 2: She recalled the east gate open at about 9:45 PM.\nInterview paragraph 3: Compare the recollection against the register, which lists 9:32 PM.\n\nInterview paragraph 4: An unidentified second visitor was mentioned, but no date was recorded.\n\nInterview paragraph 5: A crew roster lists Jonah Mason as shift supervisor, Eleanor Hayes and Ada Bell as attendants, and Theo Reed as a trainee. The roster lists roles but does not identify who supervised Ada or Theo.\n\nAll names, accounts, dates and images in this demonstration are invented.\n')]];
  for(const [name,bytes]of assets)await fs.writeFile(path.join(dir,'assets',name),bytes,{flag:'wx'});
  await fs.writeFile(path.join(dir,'calibration-transcript.srt'),srt,{flag:'wx'});
  const source=(id,title,kind,asset,description)=>({id,title,kind,asset:'assets/'+asset,description,author:'Lazarus PI fictional local demo',date:'1908-10-14',url:''});
@@ -98,14 +98,20 @@ export async function createDemo({output,bundle=false,projectId=null}={}){
   p.sections.push(group);
   return group;
  };
- const operations=navigationSection('Harbor Operations',60,80,680,1010);
- const crew=navigationSection('East Gate Crew',80,405,640,655);
- const records=navigationSection('Archive & Records',795,80,330,355);
+ const operations=navigationSection('Harbor Operations',60,80,680,1295);
+ const crew=navigationSection('East Gate Crew',80,405,640,930);
+ const records=navigationSection('Archive & Records',795,80,330,645);
  const incident=navigationSection('Gate incident evidence',1175,80,370,855);
  function placeInGroup(placement,group,x,y){
   Object.assign(placement,{sectionId:group.id,x,y});
  }
  const attendant=add('person','Ada Bell','Fictional relief attendant. Ada shares Eleanor’s crew rank. Her supervisor is unknown.',430,785,people.id,{attributes:{entityKind:'person',role:'Relief attendant'}});
+ const rosterCitation={sourceId:oral.id,locator:'Interview, paragraph 5'};
+ const trainee=add('person','Theo Reed','Fictional trainee listed on the crew roster. The roster leaves Theo’s reporting line open.',115,1060,people.id,{attributes:{entityKind:'person',role:'Trainee'},citations:[rosterCitation]});
+ const roster=add('source','East Gate crew roster','Lists a supervisor, two attendants, and a trainee. The roster does not name Ada’s or Theo’s supervisor.',830,410,people.id,{sourceId:oral.id,citations:[rosterCitation]});
+ placeInGroup(trainee,crew,115,1060);
+ placeInGroup(roster,records,830,410);
+ p.connections.push(newConnection(people.id,trainee.id,roster.id,{label:'Listed on',hierarchy:false,citations:[rosterCitation]}));
  placeInGroup(authority,operations,115,145);
  placeInGroup(mason,crew,115,470);
  placeInGroup(peopleWitness,crew,115,785);
@@ -117,17 +123,19 @@ export async function createDemo({output,bundle=false,projectId=null}={}){
  const directorRank={id:randomUUID(),title:'Authority'};
  const supervisorRank={id:randomUUID(),title:'Shift supervisor'};
  const attendantRank={id:randomUUID(),title:'Attendants'};
+ const traineeRank={id:randomUUID(),title:'Trainees'};
  people.rankedNavigation={
   tiers:[],
   groups:{
    [operations.id]:{parent:null,tiers:[directorRank]},
-   [crew.id]:{parent:operations.id,tiers:[supervisorRank,attendantRank]}
+   [crew.id]:{parent:operations.id,tiers:[supervisorRank,attendantRank,traineeRank]}
   },
   ranks:{
    [authority.id]:directorRank.id,
    [mason.id]:supervisorRank.id,
    [peopleWitness.id]:attendantRank.id,
-   [attendant.id]:attendantRank.id
+   [attendant.id]:attendantRank.id,
+   [trainee.id]:traineeRank.id
   }
  };
  for(const board of p.boards)board.connectionDefaults={...CONNECTION_DEFAULTS,pinStyle:'metal',pinVisibility:'always',showStatus:true};
@@ -159,7 +167,7 @@ export async function createDemo({output,bundle=false,projectId=null}={}){
  createBookmark(p,{title:'Start · competing accounts',boardId:overview.id,cardId:quote.id,viewport:{x:20,y:10,zoom:.75}});createBookmark(p,{title:'Media lab',boardId:media.id,cardId:audioCard.id,viewport:{x:20,y:20,zoom:.8}});createBookmark(p,{title:'People and disputed reporting lines',boardId:people.id,cardId:peopleWitness.id,viewport:{x:20,y:10,zoom:.7}});
  const watch=createWatch({title:'Paused fictional research watch · no network run',kind:'page',urls:'https://example.com/harbor-demo-page',keywords:'gate',boardId:overview.id,evidenceId:question.evidenceId,intervalMinutes:60,requestBudget:2},Date.parse(DATE));p.research.watches.push(watch);const fixtureText='FICTIONAL LOCAL FIXTURE: the gate timing remains unresolved. No network retrieval was performed.';applyWatchResult(p,watch.id,{items:[{url:watch.urls[0],title:'Fictional gate update · review exercise',text:fixtureText,hash:sha(fixtureText),publisher:'Local demo fixture',publishedAt:'1908-10-14'}]},Date.parse(DATE));watch.paused=true;watch.lastStatus='Paused demonstration fixture; no network request has been made.';p.research.runs[0].status='fixture';p.research.runs[0].message='Generated locally for the review-inbox exercise; not fetched from the URL.';
  await addNewsroomSample(p,dir);
- guide.text+='\n## Try ranked board navigation\n\nOpen People & places from the board picker and choose Browse hierarchy. Press Enter twice to open Harbor Operations, then East Gate Crew. Press 2 to visit Eleanor Hayes, then Right Arrow to select Ada Bell in the same rank. Press Up to find Jonah Mason. Press Enter and choose Consulted → Mara Quinn to visit an unranked card in Archive & Records. Press Backspace to return to Jonah. Press G twice to return through Harbor Operations to the board overview. At the crew level, Home selects Jonah and End selects Ada. Use the Navigation sounds button to mute the cues.\n';
+ guide.text+='\n## Try ranked board navigation\n\nOpen People & places from the board picker and choose Browse hierarchy. Press Enter twice to open Harbor Operations, then East Gate Crew. Press 2 to visit Eleanor Hayes, then Right Arrow to select Ada Bell in the same rank. Press Up to find Jonah Mason. Press Enter and choose Consulted → Mara Quinn to visit an unranked card in Archive & Records. Press Backspace to return to Jonah. Press G twice to return through Harbor Operations to the board overview. At the crew level, Home selects Jonah and End selects Theo Reed in rank 3, Trainees. On Theo, press Enter and follow Listed on → East Gate crew roster to see the evidence for his rank. Use the Navigation sounds button to mute the cues.\n';
  guide.text+='\n## Newsroom exercise\n\nOpen Claims and search for Juniper Hospital. Compare the paper-charts claim with the open data-theft claim. Open each excerpt in the nurse interview. The public post and secondhand report share one origin. To practice updating a reviewed claim, attach the later hospital confirmation from Sources and resolve the open follow-up.\n';
  p.notebook=guide.text;
  validateProject(p);const store=new Store();let bundlePath=null;try{await store.attach(dir,p.id);await store.save(p);if(bundle){bundlePath=path.join(dir,'Harbor-demo.lpbundle');await store.exportBundle(p,bundlePath);}}finally{await store.release();}
