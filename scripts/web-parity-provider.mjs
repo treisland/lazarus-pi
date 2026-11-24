@@ -75,15 +75,16 @@ function loadConfiguration(env) {
   }
   const watson = env.PARITY_WEB_WATSON_ACCESS_TOKEN || '';
   const researchToken = env.PARITY_WEB_RESEARCH_ACCESS_TOKEN || '';
-  if ([watson, researchToken].some(token => token ? !accessToken.test(token) : !local)) {
-    throw Error('Set both PARITY_WEB_WATSON_ACCESS_TOKEN and PARITY_WEB_RESEARCH_ACCESS_TOKEN to 32–256 base64url characters.');
+  if ([watson, researchToken].some(token => token && !accessToken.test(token))) {
+    throw Error('Use 32–256 base64url characters for each configured parity access token.');
   }
   if (watson && watson === researchToken) throw Error('Use distinct Watson and Research access tokens.');
+  const ollamaOrigin = env.PARITY_WEB_OLLAMA_URL || ((local || watson) ? 'http://127.0.0.1:11434' : '');
   let ollama;
-  try { ollama = new URL(env.PARITY_WEB_OLLAMA_URL || 'http://127.0.0.1:11434'); }
+  try { if (ollamaOrigin) ollama = new URL(ollamaOrigin); }
   catch { throw Error('Set PARITY_WEB_OLLAMA_URL to the trusted Ollama service origin.'); }
-  if (!['http:', 'https:'].includes(ollama.protocol) || ollama.username || ollama.password ||
-    ollama.pathname !== '/' || ollama.search || ollama.hash) {
+  if (ollama && (!['http:', 'https:'].includes(ollama.protocol) || ollama.username || ollama.password ||
+    ollama.pathname !== '/' || ollama.search || ollama.hash)) {
     throw Error('PARITY_WEB_OLLAMA_URL must be the trusted Ollama service origin.');
   }
   return { siteOrigin, tokens:{watson:Buffer.from(watson), research:Buffer.from(researchToken)}, ollama,
@@ -142,13 +143,14 @@ function loadConnections(records, config) {
     async get(provider) {
       const record = records?.[provider];
       if (provider === 'ollama') {
+        if (!config.ollama) throw new GumshoeModelError('The site operator has not configured Ollama. Choose a hosted provider and save your API key.');
         const port = Number(config.ollama.port || (config.ollama.protocol === 'https:' ? 443 : 80));
         const settings = connectionOptions({ provider, model: record?.model, port });
         if (/(?:[:\-]cloud)$/i.test(settings.model)) throw Error('Choose an installed local model.');
         return { settings: {...settings, ollamaBaseURL: config.ollama.origin} };
       }
       if (!cloudModels.includes(provider) && !connectors.includes(provider)) throw Error('Choose a configured provider.');
-      if (!record?.key) throw Error('Save the provider key in your browser settings.');
+      if (!record?.key) throw new GumshoeModelError('Save the provider key in your browser settings.');
       return { settings: cloudModels.includes(provider) ? connectionOptions({provider, model: record.model}) : {provider}, key: record.key };
     },
   };
@@ -160,7 +162,7 @@ async function execute(operation, envelope, config, signal, progress) {
   const {input, project} = envelope;
   const connections = loadConnections(envelope.connections, config);
   switch (operation) {
-    case 'models': return localModels(undefined, {baseURL: config.ollama.origin, signal});
+    case 'models': return config.ollama ? localModels(undefined, {baseURL: config.ollama.origin, signal}) : [];
     case 'test': {
       const provider = z.strictObject({provider: z.enum(['ollama', ...cloudModels, ...connectors])}).parse(input).provider;
       const {settings, key} = await connections.get(provider);
@@ -233,7 +235,7 @@ export function createWebParityProvider({env = process.env, audienceMediaOptions
         requiresWatsonAccessToken:Boolean(config?.tokens.watson.length),
         requiresResearchAccessToken:Boolean(config?.tokens.research.length),
         ...(audienceMedia && {audienceMedia:true, briefingExport:true}),
-        ...(config && {ollamaPort:Number(config.ollama.port || (config.ollama.protocol === 'https:' ? 443 : 80))})});
+        ...(config?.ollama && {ollamaPort:Number(config.ollama.port || (config.ollama.protocol === 'https:' ? 443 : 80))})});
       return true;
     }
     function reject(status, error) {

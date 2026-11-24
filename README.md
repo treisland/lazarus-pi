@@ -4,7 +4,7 @@
 
 Lazarus PI is a local-first app for visual investigations and storytelling, available as a Windows desktop app or a self-hosted browser companion. Build evidence boards, trace claims back to sources, and turn your research into a story you can present or export offline.
 
-**1.0.0-alpha.21 · Windows x64 and browser**
+**1.0.0-alpha.27 · Windows x64 and browser**
 
 ![Lazarus PI Family board showing one branching connection from Mom and Dad to Son and Daughter, labeled Parent of and Child of](docs/screenshots/branching-family.png)
 
@@ -30,7 +30,19 @@ Open **Settings** from Case Desk or the editor’s **Case** menu to manage start
 
 ## What's new
 
-**New in alpha.21.** Toggle card-type accents for a board, or apply the theme to every card and undo it in one step. Start open-source research from a case item, preview the exact request, and run, save, or schedule it for review. Both features are available on desktop and web. [Card colors](docs/workspace-appearance.md#board-card-colors) · [Open-source research](docs/gumshoe-jobs.md#follow-a-lead-from-a-case-item)
+**New in alpha.27.** Turn on black-and-white evidence media, inspect an item in original color, or customize group colors across a board. [Workspace appearance](docs/workspace-appearance.md)
+
+**Added in alpha.26.** Browse nested board groups, jump between ranks, and follow connections with optional audio cues. Try the three-rank crew and cross-group roster in The Harbor Archive. [Ranked board navigation](docs/ranked-board-navigation.md)
+
+**Added in alpha.25.** Docker enables Watson and Research by default. Users can enter their own provider keys, and operators can require a separate relay token for either service. [Docker deployment guide](docs/web-docker-deployment.md)
+
+**Added in alpha.24.** See Watson and research watch alerts from the workspace bell. Find investigation actions in the Case menu, and start presentations from Story.
+
+**Added in alpha.23.** Navigation, Details, and Watson animate with Reduce motion support. Press D to toggle Details on the board and other investigation pages with a Details pane.
+
+**Added in alpha.22.** Choose and preview background tracks, mix office ambience and effects, or mute desk audio from the toolbar. Press D on the board to toggle Details. Section boundaries expand as member cards move outside them. [Desk audio](docs/desk-audio.md)
+
+**Added in alpha.21.** Toggle card-type accents for a board, or apply the theme to every card and undo it in one step. Start open-source research from a case item, preview the exact request, and run, save, or schedule it for review. Both features are available on desktop and web. [Card colors](docs/workspace-appearance.md#board-card-colors) · [Open-source research](docs/gumshoe-jobs.md#follow-a-lead-from-a-case-item)
 
 **Gumshoe is now Watson.** Use **Ask Watson** from a saved web source, evidence card, card selection, claim, or Notebook passage. Review the removable attachments and destination model before sending a question. The redesigned Chat panel keeps long source titles within the composer and puts **Speak replies** beside **Ask Watson**. [Watson guide](docs/gumshoe-milestones.md)
 
@@ -53,6 +65,7 @@ This inventory follows `main`. The browser companion shares the editor and store
 
 ### Evidence boards and connections
 
+- Open **Browse hierarchy** to drill into groups, navigate ranked cards, and follow connections with optional sound cues. [Ranked board navigation](docs/ranked-board-navigation.md)
 - Create typed evidence cards or bring content in by paste, drag and drop, or import. Reuse the same evidence on multiple boards and give each placement its own position, size, and appearance. Duplicate boards and move or group cards with multi-selection. [Board intake](docs/board-intake.md) · [Board actions](docs/direct-board-actions.md)
 - Organize boards into folders and sections. Use the evidence tray, tags, filters, stacking, bookmarks, layout presets, spacing, zoom to fit, and undo or redo. [Workspace filters](docs/workspace-filters.md) · [Board actions](docs/direct-board-actions.md)
 - Customize card typography, visible fields, status styles, and board defaults. Toggle color accents by type, override an individual accent, or apply the theme to all cards. [Card typography](docs/card-typography.md) · [Board card colors](docs/workspace-appearance.md#board-card-colors)

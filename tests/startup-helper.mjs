@@ -66,3 +66,10 @@ export async function openEvidencePlacement(page,cardId){
  }
  await placement.click();
 }
+
+export async function openSampleInvestigation(page) {
+ await page.keyboard.press('Control+Shift+p');
+ const palette=page.getByRole('dialog',{name:'Command palette'});
+ await palette.getByRole('searchbox').fill('Open sample investigation');
+ await palette.getByRole('button',{name:'Open sample investigation',exact:true}).click();
+}

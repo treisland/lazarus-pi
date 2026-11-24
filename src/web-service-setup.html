@@ -11,20 +11,18 @@
 <main>
   <h1>Set up Watson and Research</h1>
   <p>Both features need a Node.js service on the same site as the editor. A static deployment of <code>release/web</code> runs the editor and saves cases locally. It cannot answer the Watson or Research API requests by itself.</p>
-  <p>If someone else runs the site, ask them to enable browser services and provide separate Watson and Research access tokens. Save your provider settings under <strong>Case → Settings</strong>. The browser saves them in this profile and sends the selected provider credential to the site's service for authorized requests.</p>
+  <p>If someone else runs the site, ask them to enable browser services. If they configured a relay access token, enter it under Browser service access. Save your provider settings under <strong>Case → Settings</strong>. The browser saves them in this profile and sends the selected provider credential to the site's service for authorized requests.</p>
   <h2>Try the services locally</h2>
   <p>From the repository root, use Node.js 22.13 or newer. Run these commands in PowerShell 7.</p>
 <pre><code>npm ci
 npm run build:web
 $env:PARITY_WEB_ENABLED = '1'
-$env:PARITY_WEB_ORIGIN = 'http://127.0.0.1:4173'
-$env:PARITY_WEB_WATSON_ACCESS_TOKEN = node -p "require('node:crypto').randomBytes(32).toString('base64url')"
-$env:PARITY_WEB_RESEARCH_ACCESS_TOKEN = node -p "require('node:crypto').randomBytes(32).toString('base64url')"</code></pre>
-  <p>Store the two token values in your password manager, then run <code>npm run serve:web</code>. Open <a href="http://127.0.0.1:4173/">the local editor</a>, choose <strong>Case → Settings → Browser service access</strong>, and enter the matching token for each service.</p>
-  <p>Open <strong>Watson configuration</strong> to save and test a model. Open <strong>Research provider settings</strong> to save and test Brave Search and Firecrawl. Configure ElevenLabs under <strong>Watson settings → Voice</strong>. For Ollama, the operator configures the trusted Ollama endpoint with <code>PARITY_WEB_OLLAMA_URL</code>.</p>
+$env:PARITY_WEB_ORIGIN = 'http://127.0.0.1:4173'</code></pre>
+  <p>Run <code>npm run serve:web</code> and open <a href="http://127.0.0.1:4173/">the local editor</a>. Docker Compose enables the browser services by default.</p>
+  <p>Open <strong>Watson configuration</strong> to save and test a model. Open <strong>Research provider settings</strong> to save and test Brave Search and Firecrawl. Configure ElevenLabs under <strong>Watson settings → Voice</strong>. For shared Ollama, the operator configures the trusted Ollama endpoint with <code>PARITY_WEB_OLLAMA_URL</code>.</p>
   <h2>Enable the features on an existing site</h2>
   <ol>
-    <li>Set <code>PARITY_WEB_ORIGIN</code> to the exact public HTTPS origin, with no trailing slash. Generate distinct Watson and Research access tokens on the server and share them through a private channel.</li>
+    <li>Set <code>PARITY_WEB_ORIGIN</code> to the exact public HTTPS origin, with no trailing slash. Set a relay access token for either service if needed. If you set both tokens, use distinct values.</li>
     <li>Run <code>npm run serve:web</code> behind the HTTPS reverse proxy. Keep the editor at its current origin to preserve access to browser-local cases. Route <code>/api/parity/</code> from that origin to the Node service. Preserve <code>Origin</code>, <code>Authorization</code>, and <code>X-Lazarus-Watson-Token</code>. Omit credential headers and request bodies from proxy logs.</li>
     <li>Open <code>/api/parity/status</code> on the hosted site. Expect JSON with <code>"available": true</code>. An HTML page or a 404 means the API route is missing. <code>"available": false</code> means the service is disabled.</li>
   </ol>

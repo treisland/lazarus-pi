@@ -1,3 +1,4 @@
+import {deskAudioAssets} from './desk-audio-assets.mjs';
 import {copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -15,7 +16,7 @@ const marker = '.lazarus-pi-web-build';
 const markerContents = 'Lazarus PI generated web application\n';
 const policy = [
   "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://i.ytimg.com", 'media-src data: blob:', "connect-src 'self'",
+  "img-src 'self' data: blob: https://i.ytimg.com", "media-src 'self' data: blob:", "connect-src 'self'",
   "worker-src 'self' blob:", "object-src 'none'", 'frame-src https://www.youtube-nocookie.com',
   "form-action 'none'", "base-uri 'none'"
 ].join('; ');
@@ -83,6 +84,10 @@ try {
       await copyFile(from, to);
     }
   }
+
+  const audioAssets = await deskAudioAssets(source);
+  await mkdir(path.join(site, 'assets', 'audio'), {recursive: true});
+  for (const file of audioAssets) await copyFile(path.join(source, file), path.join(site, file));
 
   const pdfjs = path.join(root, 'node_modules', 'pdfjs-dist');
   await Promise.all([

@@ -1,3 +1,4 @@
+import {playDeskEvent} from './desk-audio.mjs';
 import {fitCamera} from './board-actions-model.mjs';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 export function mountBoardNavigation({host,getItems,getSelection,getCamera,setCamera,moveCamera,getContext,onJump,onReturn}){
@@ -18,7 +19,7 @@ export function mountBoardNavigation({host,getItems,getSelection,getCamera,setCa
   if(toggle)previous??={...current};
   else if(changed)previous={...current};
   fittedSelection=key;
-  if(changed)moveCamera(next);
+  if(changed){moveCamera(next);playDeskEvent('board.view.adjusted');}
   schedule();
  }
  function fitSelection(options){fitItems(new Set(getSelection()),options);}
@@ -27,7 +28,10 @@ export function mountBoardNavigation({host,getItems,getSelection,getCamera,setCa
   if(!previous)return;
   const next=previous;
   previous=fittedSelection=null;
-  moveCamera(next);onReturn();schedule();
+  const current=getCamera();
+  moveCamera(next);
+  if(Math.abs(next.x-current.x)>1e-6||Math.abs(next.y-current.y)>1e-6||Math.abs(next.zoom-current.zoom)>1e-8)playDeskEvent('board.view.adjusted');
+  onReturn();schedule();
  }
  fit.onclick=()=>fitSelection();back.onclick=returnView;
  let geometry=null,cachedItems=[],itemsDirty=true,shapesDirty=true,viewportRect=null;

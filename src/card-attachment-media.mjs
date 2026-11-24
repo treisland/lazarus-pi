@@ -92,6 +92,7 @@ function mountPreview(slot, source, data, youtube, startTime) {
    poster.append(label);
   } else {
    const image = element('img');
+   image.dataset.noirMedia = '';
    image.src = youtubeThumbnail(youtube);
    image.alt = '';
    image.loading = 'lazy';
@@ -103,6 +104,7 @@ function mountPreview(slot, source, data, youtube, startTime) {
   poster.onclick = () => {
    const frame = createYouTubeFrame(youtube, source.title, {web, autoplay: true, startTime});
    frame.dataset.boardYoutube = '';
+   frame.dataset.noirMedia = '';
    frame.resetBoardAttachment = () => frame.replaceWith(poster);
    poster.replaceWith(frame);
    if (web) frame.focus();
@@ -130,6 +132,7 @@ function mountPreview(slot, source, data, youtube, startTime) {
   preview.dataset.viewMedia = source.id;
   preview.setAttribute('aria-label', 'Open image attachment · ' + source.title);
   const image = element('img');
+  image.dataset.noirMedia = '';
   image.alt = '';
   image.src = data;
   image.draggable = false;
@@ -138,6 +141,7 @@ function mountPreview(slot, source, data, youtube, startTime) {
   slot.append(preview);
  } else if (source.kind === 'video') {
   const video = element('video');
+  video.dataset.noirMedia = '';
   video.controls = true;
   video.preload = 'metadata';
   video.src = data;

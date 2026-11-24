@@ -242,3 +242,27 @@ body.canvas-first.workspace-focused .board-heading { display: none; }
 
 .navigation-collapsed #analysis-navigation > summary { text-align: center; }
 .navigation-collapsed #analysis-navigation > summary span { display: none; }
+
+
+/* Keep the closing Details surface painted while its track narrows. */
+.workspace[data-panel-motion^="dock"] > .sidebar {
+ overflow-x:hidden;
+}
+body:not(.workspace-focused,.media-viewer-open) .workspace[data-panel-motion="dock-details"] > .inspector-shell {
+ display:flex;
+}
+.workspace[data-panel-motion="dock-details"] .inspector-shell > :is(.inspector-panel-header,#inspector) {
+ min-width:var(--panel-motion-details-width,0px);
+}
+body.workspace-focused:not(.media-viewer-open) .workspace[data-panel-motion="focus-details"] > .inspector-shell {
+ display:flex;
+ position:fixed;
+ right:16px;
+ top:65px;
+ bottom:16px;
+ width:min(var(--inspector-width,360px),calc(100vw - 32px));
+ border:1px solid var(--border);
+ border-radius:10px;
+ z-index:35;
+ box-shadow:var(--shadow);
+}

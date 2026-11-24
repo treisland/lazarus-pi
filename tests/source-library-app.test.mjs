@@ -6,6 +6,15 @@ let pdf='%PDF-1.4\n',offsets=[0];const content='BT /F1 16 Tf 25 240 Td (Waterfro
 const p=blankProject('Source library testing'),board=p.boards[0].id,second={id:crypto.randomUUID(),title:'Timeline board',folderId:null};p.boards.push(second);const sources=[{title:'Loading dock image',kind:'image',asset:'assets/image.png',fileName:'image.png'},{title:'North entrance footage',kind:'video',asset:'assets/video.webm'},{title:'Witness interview',kind:'audio',asset:'assets/recording.wav'},{title:'Permit application',kind:'document',asset:'assets/permit.pdf'},{title:'Site notes',kind:'document',asset:'assets/notes.txt'},{title:'https://example.com/harbor/redevelopment?long=query',kind:'url',url:'https://example.com/harbor/redevelopment?long=query'},{title:'Linked map',kind:'image',linked:true},{title:'Missing council minutes',kind:'document',linked:true}].map(s=>({id:crypto.randomUUID(),url:'',description:'',author:'',date:'',...s}));p.sources.push(...sources);const evidence=card('image',100,100);evidence.title='Doorway detail';evidence.sourceId=sources[0].id;addEvidence(p,evidence,board);reuseEvidence(p,p.cards[0].evidenceId,second.id,100,100);await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(p));await fs.writeFile(path.join(profile,'linked-sources.json'),JSON.stringify({[dir+'|'+sources[6].id]:files.image}));const env={...process.env,TH_TEST_DIR:dir,TH_TEST_USERDATA:profile};delete env.ELECTRON_RUN_AS_NODE;const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||require('electron'),args:process.env.TH_PACKAGED_EXE?[]:['.'],env,cwd:process.cwd()}),page=await app.firstWindow(),errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.url().startsWith('http'))requests.push(r.url());});const tile=id=>page.locator('.source-tile[data-inspect-source="'+id+'"]'),save=async()=>{await page.evaluate(()=>window.flushProject());return JSON.parse(await fs.readFile(path.join(dir,'project.json'),'utf8'));};
 try{
  await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=open]').click();await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='Source library testing');await (await boardControl(page, '[data-panel=sources]', "navigation")).click();assert.equal(await page.locator('.source-tile').count(),8);assert((await tile(sources[5].id).locator('h3').innerText()).length<40);await tile(sources[0].id).scrollIntoViewIfNeeded();await page.waitForFunction(id=>document.querySelector('[data-source-thumb="'+id+'"] img')?.naturalWidth>0,sources[0].id);await tile(sources[3].id).scrollIntoViewIfNeeded();await page.waitForFunction(id=>document.querySelector('[data-source-thumb="'+id+'"] img')?.naturalWidth>0,sources[3].id);await tile(sources[2].id).scrollIntoViewIfNeeded();await page.waitForFunction(id=>document.querySelector('[data-source-thumb="'+id+'"] img')?.naturalWidth>0,sources[2].id);assert.equal(requests.length,0);assert(await page.locator('.source-grid').evaluate(n=>n.scrollWidth<=n.clientWidth+1));console.log('PASS wrapping mixed-source grid with decoded local image, PDF and waveform previews and readable URL title');
+ await page.locator('#workspace-view-menu summary').click();
+ await page.locator('#appearance-settings').click();
+ const appearance=page.getByRole('dialog',{name:'Workspace appearance'});
+ await appearance.getByRole('checkbox',{name:'Black-and-white media'}).check();
+ await appearance.getByRole('button',{name:'Apply',exact:true}).click();
+ const thumbFilter=index=>tile(sources[index].id).locator('[data-source-thumb] img').evaluate(node=>getComputedStyle(node).filter);
+ assert.match(await thumbFilter(0),/grayscale/);
+ assert.equal(await thumbFilter(2),'none');
+ assert.equal(await thumbFilter(3),'none');
  const firstMenu=tile(sources[5].id).locator('.source-tile-menu');
  const secondMenu=tile(sources[0].id).locator('.source-tile-menu');
  await firstMenu.locator('summary').click();
@@ -13,7 +22,7 @@ try{
  await page.waitForFunction(()=>document.querySelectorAll('.source-tile-menu[open]').length===1);
  assert.equal(await firstMenu.getAttribute('open'),null);
  await page.locator('#file-menu-button').click();
- assert.equal(await secondMenu.getAttribute('open'),null);
+ await page.waitForFunction(()=>!document.querySelector('.source-tile-menu[open]'));
  assert(await page.locator('#file-menu').isVisible());
  await firstMenu.locator('summary').press('Enter');
  await page.locator('#file-menu').waitFor({state:'hidden'});
@@ -22,7 +31,7 @@ try{
  await secondMenu.locator('summary').click();
  await page.locator('#source-search').click();
  assert.equal(await secondMenu.getAttribute('open'),null);
- console.log('PASS source menus are exclusive with each other and Project, and dismiss on Escape or outside click');
+ console.log('PASS source menus are exclusive with each other and Case, and dismiss on Escape or outside click');
  await tile(sources[3].id).click();
  await page.keyboard.press('Control+Shift+n');
  const quickNote=page.locator('#note-dock');

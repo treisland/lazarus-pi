@@ -151,8 +151,10 @@ try{
  fitted=(await save()).cards.find(card=>card.id===previewCard.id);
  assert.equal(fitted.height,previewCard.height);
  assert.equal(await previewNode.getAttribute('data-title-wrap'),'compact');
- await page.locator('#file-menu-button').click();
- await page.locator('[data-file=auto-link-previews]').click();
+ await page.locator('#workspace-settings-button').click();
+ const settings=page.getByRole('dialog',{name:'Settings',exact:true});
+ await settings.getByRole('checkbox',{name:'Automatic link previews'}).uncheck();
+ await page.keyboard.press('Escape');
  await dropLink('https://board-preview.example/disabled');
  await waitCount(17);
  assert.deepEqual(await app.evaluate(()=>globalThis.dropRequests),['/article','/cover.png']);

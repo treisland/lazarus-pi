@@ -1,0 +1,31 @@
+#ranked-navigation {
+ position: absolute;
+ z-index: 12;
+ top: 46px;
+ right: 12px;
+ width: min(236px, 43%);
+ max-height: calc(100% - 108px);
+ overflow: auto;
+ overscroll-behavior: contain;
+ display: grid;
+ gap: 4px;
+ padding: 10px;
+ border: 1px solid var(--border);
+ border-radius: 10px;
+ background: var(--panel);
+ color: var(--text);
+ box-shadow: 0 4px 18px #0003;
+}
+#ranked-navigation[hidden] { display: none; }
+#ranked-navigation:focus-visible { outline: 2px solid var(--accent); }
+#ranked-navigation strong, #ranked-navigation p, #ranked-navigation button {
+ margin: 0;
+ text-align: left;
+ overflow-wrap: anywhere;
+}
+#ranked-navigation [aria-current] {
+ box-shadow: inset 3px 0 var(--accent);
+ font-weight: 700;
+}
+#ranked-navigation p { font-size: .82rem; }
+#ranked-navigation button:disabled { opacity: .55; }

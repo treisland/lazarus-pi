@@ -22,3 +22,38 @@ body.dark #cards-layer .board-citation, body.dark #cards-layer .board-link-host 
 #cards-layer .board-citation { font-weight:600; }
 #cards-layer .private-label + .board-citation { margin-inline-start:6px; }
 body.dark #cards-layer .private-label { color:#f7e2ad;background:#3e3320;border-radius:4px;padding:1px 4px; }
+
+.workspace-media-toggle{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin-block:18px 8px}
+.workspace-media-toggle input{width:auto;margin:0;accent-color:var(--accent)}
+body[data-black-and-white-media] [data-noir-media],
+body[data-black-and-white-media] .media-viewer-thumbnails img,
+body[data-black-and-white-media] .media-viewer-stage:not([data-original-color]) :is(img,video,iframe){
+ filter:grayscale(1) contrast(1.03);
+}
+body:not([data-black-and-white-media]) .media-viewer-color-toggle{display:none}
+.media-viewer-color-toggle{align-self:flex-start}
+
+body[data-workspace-theme="gilded-noir"][data-workspace-mode="dark"] #cards-layer .evidence-card {
+ box-shadow:0 3px 6px #0007,0 10px 20px #0005;
+}
+
+body[data-workspace-theme] #sections-layer {
+ --theme-group-fill:#dbe9df;
+ --theme-group-border:var(--border);
+ --theme-group-fill-strength:8%;
+}
+body[data-workspace-theme="gilded-noir"] #sections-layer {
+ --theme-group-fill:#c4a570;
+ --theme-group-border:#8c744a;
+ --theme-group-fill-strength:12%;
+}
+body[data-workspace-theme="gilded-noir"] #sections-layer .board-section,
+body[data-workspace-theme] #sections-layer[data-custom-group-colors] .board-section {
+ --group-fill:var(--board-group-fill,var(--theme-group-fill));
+ border-color:var(--board-group-border,var(--theme-group-border));
+ background:color-mix(in srgb,var(--group-fill) var(--theme-group-fill-strength),transparent);
+}
+body[data-workspace-theme="gilded-noir"] #sections-layer .board-section.collapsed,
+body[data-workspace-theme] #sections-layer[data-custom-group-colors] .board-section.collapsed {
+ background:color-mix(in srgb,var(--group-fill) var(--theme-group-fill-strength),var(--surface));
+}

@@ -1,3 +1,4 @@
+import {playDeskEvent} from './desk-audio.mjs';
 import {
   createResearchMonitor, dueResearchMonitors, normalizeResearchSearch, recordResearchMonitorResult,
   recordWebSearch, removeResearchMonitor, reviewResearchFinding, setResearchMonitorScheduled,
@@ -45,7 +46,7 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
   const notice = el('p', 'Checking search providers…', {role: 'status'});
   const status = el('p', '', {role: 'status', 'data-web-research-status': ''});
   const token = el('input', undefined, {type: 'password', maxlength: '256', autocomplete: 'off'});
-  const auth = el('div', undefined, {class: 'web-research-auth'});
+  const auth = el('div', undefined, {class: 'web-research-auth', hidden: ''});
   const body = el('div', undefined, {class: 'web-research-body'});
   const searchForm = el('form', undefined, {class: 'web-research-search', autocomplete: 'off'});
   const backend = el('select', undefined, {name: 'backend'});
@@ -204,6 +205,7 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
     } finally {
       if (statusRequest === controller) statusRequest = null;
     }
+    auth.hidden = !capabilities.available;
     options(backend, capabilities.providers.map(value => [value, providers[value]]));
     notice.textContent = capabilities.available
       ? 'Search and review stay with this investigation. Scheduled checks run in a visible tab with this case open and scheduling enabled.'
@@ -312,7 +314,12 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
     dialog.showModal();
   }
   async function runMonitor(monitor) {
-    if (!capabilities?.providers.includes(monitor.search.backend)) throw Error('This monitor’s provider is unavailable.');
+    if (!capabilities?.providers.includes(monitor.search.backend)) {
+      const error = 'This monitor’s provider is unavailable.';
+      onChange(project => recordResearchMonitorResult(project, monitor.id, {error}));
+      refresh();
+      throw Error(error);
+    }
     await request('search', normalizeResearchSearch(monitor.search), data => {
       if (!Array.isArray(data.results)) throw Error('Research returned an invalid result list.');
       if (!state().monitors.some(item => item.id === monitor.id)) { message('Monitor removed. Results were discarded.'); return; }
@@ -321,6 +328,7 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
       onChange(project => { result = recordResearchMonitorResult(project, monitor.id, {results: data.results}); });
       const summary = result.added ? result.added + ' findings ready to review.' : 'Monitor finished with no changed results.';
       message(result.limited ? 'The review queue is full. Review findings before running this monitor again.' : summary, result.limited);
+      if (result.limited) playDeskEvent('alert.actionable.shown');
     }, error => {
       if (state().monitors.some(item => item.id === monitor.id)) {
         onChange(project => recordResearchMonitorResult(project, monitor.id, {error}));
@@ -421,7 +429,7 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
     monitorsView.replaceChildren(el('h3', 'Monitors'));
     if (!state().monitors.length) monitorsView.append(el('p', 'Save a search as a monitor to run it again or schedule checks.'));
     for (const monitor of state().monitors) {
-      const tile = el('article', undefined, {class: 'web-research-tile'});
+      const tile = el('article', undefined, {class: 'web-research-tile', id:'web-monitor-'+monitor.id, tabindex:'-1'});
       tile.append(el('h4', monitor.title), el('p', describe(monitor.search)),
         el('p', monitor.scheduled ? 'Scheduled every ' + monitor.intervalMinutes + ' minutes' : 'Manual checks'));
       if (monitor.scheduled && scheduleEnabled && approvedSearches.get(monitor.id) !== monitorAuthorization(monitor)) {
@@ -438,6 +446,7 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
           if (!confirm('Remove this monitor and its findings? Sources you saved will stay in the investigation.')) return;
           onChange(project => removeResearchMonitor(project, monitor.id));
           refresh();
+          playDeskEvent('items.delete.succeeded');
         }));
       tile.append(actions);
       monitorsView.append(tile);
@@ -466,6 +475,7 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
     scheduleDialog?.close();
     tickets.clear();
     token.value = '';
+    auth.hidden = true;
     reviewFilter.value = 'pending';
     searchForm.reset();
     message('');
@@ -483,5 +493,12 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
   updateSchedule();
   updateDisclosure();
   show('search');
-  return {open, reset, refresh};
+  function openMonitor(id) {
+    open();
+    show('monitors');
+    const tile = document.getElementById('web-monitor-'+id);
+    tile?.scrollIntoView({block:'nearest'});
+    tile?.focus({preventScroll:true});
+  }
+  return {open, openMonitor, reset, refresh};
 }

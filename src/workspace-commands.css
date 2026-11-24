@@ -45,7 +45,7 @@ body > .topbar:has(#workspace-commands){
  flex:0 0 100%;flex-wrap:wrap;justify-content:flex-start;align-content:center;min-height:32px;
  border-bottom:1px solid var(--border);
 }
-#gumshoe-panel,#file-menu{top:calc(var(--workspace-header-height,76px) + 4px)}
+#gumshoe-panel{top:calc(var(--workspace-header-height,76px) + 4px)}
 #connection-optimizer-preview{
  inset:auto 16px 16px auto; max-width:calc(100vw - 32px);padding:12px;
  color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);

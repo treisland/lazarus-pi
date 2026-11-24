@@ -1,4 +1,4 @@
-export function createWebProviderAdapter(client, {available, audienceMedia, briefingExport, getProject}) {
+export function createWebProviderAdapter(client, {available, audienceMedia, briefingExport, requiresWatsonAccessToken, requiresResearchAccessToken, getProject}) {
   const pending = new Map();
   const chatProgress = new Set();
   const jobsProgress = new Set();
@@ -32,7 +32,9 @@ export function createWebProviderAdapter(client, {available, audienceMedia, brie
     webBriefingExport: Boolean(briefingExport),
     ...(briefingExport && {prepareWatsonBriefing: input => request('briefing-export', input)}),
     webJobConnectionStamp: client.webJobConnectionStamp,
-    openBrowserServiceSettings: client.openAccessSettings,
+    ...((requiresWatsonAccessToken || requiresResearchAccessToken) && {
+      openBrowserServiceSettings: () => client.openAccessSettings({watson:requiresWatsonAccessToken, research:requiresResearchAccessToken}),
+    }),
     gumshoeConnections: client.gumshoeConnections,
     saveGumshoeConnection: client.saveGumshoeConnection,
     gumshoeModels: client.gumshoeModels,

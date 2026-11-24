@@ -17,7 +17,7 @@ export function mountCaseDesk({host,desktop,onAction,getCurrent=()=>null,sampleT
  const links=node('nav',undefined,'case-desk-links');links.setAttribute('aria-label','Getting started');
  const appearance=shortcut('Appearance',()=>document.dispatchEvent(new Event('open-workspace-appearance')),'case-desk-appearance');
  appearance.setAttribute('aria-label','Workspace appearance');
- links.append(shortcut('Feature tour',onTour),shortcut('Use cases',onUseCases),appearance,shortcut('Settings',onSettings));
+ links.append(shortcut('Feature tour',onTour),shortcut('Use cases',onUseCases),appearance,shortcut('Audio settings',()=>document.dispatchEvent(new Event('open-desk-audio'))),shortcut('Settings',onSettings));
  banner.append(brand,links);
  const main=node('div',undefined,'case-desk-main'),header=node('header',undefined,'case-desk-heading'),heading=node('div');heading.append(node('h1','Case Desk'),node('p','Pick up a thread. Start something new.'));
  const actions=node('div',undefined,'case-desk-main-actions');header.append(heading,actions);

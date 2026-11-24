@@ -35,3 +35,27 @@
 #web-watson .web-watson-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 #web-watson [data-web-watson-answer] { margin-top: 16px; }
 #web-watson [hidden] { display: none; }
+
+
+@supports (transition-behavior: allow-discrete) {
+ #web-watson {
+  opacity:0;
+  transform:translateY(12px);
+  transition:opacity 190ms ease,transform 190ms ease,display 190ms allow-discrete,overlay 190ms allow-discrete;
+ }
+ #web-watson[open] {
+  opacity:1;
+  transform:translateY(0);
+  transition-duration:250ms;
+ }
+ #web-watson::backdrop { opacity:0; transition:opacity 190ms ease; }
+ #web-watson[open]::backdrop { opacity:1; transition-duration:250ms; }
+ @starting-style {
+  #web-watson[open] { opacity:0; transform:translateY(12px); }
+  #web-watson[open]::backdrop { opacity:0; }
+ }
+}
+.reduced #web-watson::backdrop { transition:none; }
+@media (prefers-reduced-motion: reduce) {
+ #web-watson::backdrop { transition:none; }
+}
