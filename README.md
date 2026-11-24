@@ -53,6 +53,7 @@ This inventory follows `main`. The browser companion shares the editor and store
 
 ### Evidence boards and connections
 
+- Open **Browse hierarchy** to drill into groups, navigate ranked cards, and follow connections with optional sound cues. [Ranked board navigation](docs/ranked-board-navigation.md)
 - Create typed evidence cards or bring content in by paste, drag and drop, or import. Reuse the same evidence on multiple boards and give each placement its own position, size, and appearance. Duplicate boards and move or group cards with multi-selection. [Board intake](docs/board-intake.md) · [Board actions](docs/direct-board-actions.md)
 - Organize boards into folders and sections. Use the evidence tray, tags, filters, stacking, bookmarks, layout presets, spacing, zoom to fit, and undo or redo. [Workspace filters](docs/workspace-filters.md) · [Board actions](docs/direct-board-actions.md)
 - Customize card typography, visible fields, status styles, and board defaults. Toggle color accents by type, override an individual accent, or apply the theme to all cards. [Card typography](docs/card-typography.md) · [Board card colors](docs/workspace-appearance.md#board-card-colors)

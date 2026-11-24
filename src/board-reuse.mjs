@@ -1,5 +1,6 @@
 import {connectionIds,connectionSides,sideIds,branchRouteKeys} from './branching-connections.mjs';
 import {connectionClaimIds} from './relationship-claims.mjs';
+import {remapRankedNavigation} from './ranked-board.mjs';
 import {newConnection} from './connectors.mjs';
 
 const copy = value => structuredClone(value);
@@ -32,6 +33,7 @@ export function duplicateBoard(project,sourceId,title,includeConnections=true){
   project.connections.push(...copied);
  }
  if(board.arrangement)board.arrangement.freeform=board.arrangement.freeform.filter(point=>ids.has(point.id)).map(point=>({...point,id:ids.get(point.id)}));
+ remapRankedNavigation(board.rankedNavigation,ids);
  project.boards.push(board);
  return board;
 }

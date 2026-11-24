@@ -1,0 +1,163 @@
+{
+  "defaults": {
+    "masterMuted": false,
+    "channels": {
+      "ambience": {
+        "enabled": false,
+        "volume": 0.35
+      },
+      "music": {
+        "enabled": false,
+        "volume": 0.25
+      },
+      "effects": {
+        "enabled": true,
+        "volume": 0.25
+      }
+    }
+  },
+  "sounds": {
+    "office-ambience": {
+      "file": "src/assets/audio/office-ambience.opus",
+      "channel": "ambience",
+      "loop": true,
+      "enabled": true
+    },
+    "background-music": {
+      "file": "src/assets/audio/background-music.opus",
+      "channel": "music",
+      "loop": true,
+      "enabled": true
+    },
+    "folder-open": {
+      "file": "src/assets/audio/folder-open.opus",
+      "channel": "effects",
+      "loop": false,
+      "enabled": true
+    },
+    "page-turn": {
+      "file": "src/assets/audio/page-turn.opus",
+      "channel": "effects",
+      "loop": false,
+      "enabled": true
+    },
+    "photo-place": {
+      "file": "src/assets/audio/photo-place.opus",
+      "channel": "effects",
+      "loop": false,
+      "enabled": true
+    },
+    "evidence-drop": {
+      "file": "src/assets/audio/evidence-drop.opus",
+      "channel": "effects",
+      "loop": false,
+      "enabled": true
+    },
+    "archive": {
+      "file": "src/assets/audio/archive.opus",
+      "channel": "effects",
+      "loop": false,
+      "enabled": true
+    },
+    "delete": {
+      "file": "src/assets/audio/delete.opus",
+      "channel": "effects",
+      "loop": false,
+      "enabled": true
+    },
+    "watson-start": {
+      "file": "src/assets/audio/watson-start.opus",
+      "channel": "effects",
+      "loop": false,
+      "enabled": true
+    },
+    "watson-reply": {
+      "file": "src/assets/audio/watson-reply.opus",
+      "channel": "effects",
+      "loop": false,
+      "enabled": true
+    },
+    "watson-done": {
+      "file": "src/assets/audio/watson-done.opus",
+      "channel": "effects",
+      "loop": false,
+      "enabled": true
+    },
+    "attention": {
+      "file": "src/assets/audio/attention.opus",
+      "channel": "effects",
+      "loop": false,
+      "enabled": true
+    },
+    "connection-made": {
+      "file": "src/assets/audio/connection-made.opus",
+      "channel": "effects",
+      "loop": false,
+      "enabled": false
+    },
+    "undo": {
+      "file": "src/assets/audio/undo.opus",
+      "channel": "effects",
+      "loop": false,
+      "enabled": false
+    },
+    "navigation-tick": {
+      "file": "src/assets/audio/navigation-tick.opus",
+      "channel": "effects",
+      "loop": false,
+      "enabled": true
+    },
+    "navigation-up": {
+      "file": "src/assets/audio/navigation-up.opus",
+      "channel": "effects",
+      "loop": false,
+      "enabled": true
+    },
+    "navigation-down": {
+      "file": "src/assets/audio/navigation-down.opus",
+      "channel": "effects",
+      "loop": false,
+      "enabled": true
+    },
+    "navigation-follow": {
+      "file": "src/assets/audio/navigation-follow.opus",
+      "channel": "effects",
+      "loop": false,
+      "enabled": true
+    }
+  },
+  "events": {
+    "audio.ambience.enabled": "office-ambience",
+    "audio.music.enabled": "background-music",
+    "desk.folder.opened": "folder-open",
+    "viewer.page.changed": "page-turn",
+    "desk.photo.placed": "photo-place",
+    "board.evidence.added-by-drop": "evidence-drop",
+    "items.archive.succeeded": "archive",
+    "items.delete.succeeded": "delete",
+    "watson.investigation.started": "watson-start",
+    "watson.chat.reply.completed": "watson-reply",
+    "watson.investigation.completed": "watson-done",
+    "alert.actionable.shown": "attention",
+    "board.relationship.created": "connection-made",
+    "items.restore.succeeded": "undo",
+    "board.navigation.peer": "navigation-tick",
+    "board.navigation.up": "navigation-up",
+    "board.navigation.down": "navigation-down",
+    "board.navigation.follow": "navigation-follow"
+  },
+  "playback": {
+    "stopLoopsWhenChannelDisabled": true,
+    "attentionCooldownMs": 3000,
+    "attentionTakesPriorityOver": [
+      "watson-reply",
+      "watson-done"
+    ],
+    "investigationResultCue": "watson-done",
+    "batchActionsPlayOnce": [
+      "archive",
+      "delete"
+    ],
+    "navigationMinimumIntervalMs": 90
+  }
+}

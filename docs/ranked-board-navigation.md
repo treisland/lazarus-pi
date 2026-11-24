@@ -1,0 +1,10 @@
+## Ranked board navigation
+
+Click **Browse hierarchy** on a board to open the navigation rail. Existing board sections act as group cards. Create sections from the board’s section controls and use their member controls to assign cards. To nest a section, select it and choose **Set group parent** in the rail. Open a group, choose **Add rank**, then select a member and choose **Set card rank**. **Edit ranks** lets you rename, reorder, or remove tiers.
+
+- In a group overview, use Left and Right to browse groups. Enter opens the focused group. G returns to its parent and focuses the group you opened.
+- Within a ranked group, use Left and Right for peers, Up and Down for ranks, and 1–9 to jump to a tier. Home and End go to the first and last visible ranked cards, or the first and last groups in an overview.
+- On an individual card, Enter opens its connections. Use the arrows and Enter to follow one, or click its entry. Backspace retraces a connection. Escape closes the connection picker or exits hierarchy browsing.
+- The rail shows the current scope, rank, and position among peers. Ranks keep their shortcut numbers when a filter hides their cards.
+
+Use the rail’s **Navigation sounds** button to mute the cues independently. Replace the four navigation files in `src/assets/audio/` with your own Opus clips, or edit their paths in `desk-audio.example.json`. Restart the desktop app or rebuild the browser app after changing the config.
