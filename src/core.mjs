@@ -145,7 +145,11 @@ export function validateProject(p,{legacy=false}={}) {
  validateWatsonChats(p,all);validateRecordFields(p,all);validateSourceAssessments(p);
  const cs=new Map(p.cards.map(x=>[x.id,x])),ss=new Set(p.sources.map(x=>x.id)),sections=new Map(p.sections.map(x=>[x.id,x])),chs=new Set(p.chapters.map(x=>x.id)),boards=new Set(p.boards.map(x=>x.id)),evs=new Set(p.evidence.map(e=>e.id)),folders=new Map(p.folders.map(x=>[x.id,x]));
  const cites=arr=>{assert(Array.isArray(arr)&&arr.length<=100,'Invalid citations.');for(const c of arr){assert(c&&ss.has(c.sourceId)&&str(c.locator,2000),'Invalid citation.');if(c.captureVersion!==undefined)assert(typeof c.captureVersion==='string'&&/^[a-f0-9]{64}$/.test(c.captureVersion),'Invalid citation capture version.');if(c.page!==undefined)assert(Number.isInteger(c.page)&&c.page>0&&c.page<=10000,'Invalid citation page.');if(c.start!==undefined)assert(number(c.start,0,1e7)&&number(c.end,c.start,1e7),'Invalid citation time range.');}};
- for(const b of p.boards){assert(str(b.title,200)&&(!b.folderId||folders.has(b.folderId)),'Invalid board.');validateBoardLayout(b);validateBoardOptimization(b);validateRankedNavigation(b.rankedNavigation);}
+ for(const b of p.boards){assert(str(b.title,200)&&(!b.folderId||folders.has(b.folderId)),'Invalid board.');validateBoardLayout(b);validateBoardOptimization(b);validateRankedNavigation(b.rankedNavigation);
+  if(b.groupColors!==undefined){
+   const colors=b.groupColors;
+   assert(colors&&typeof colors==='object'&&!Array.isArray(colors)&&Object.keys(colors).length===2&&[colors.background,colors.border].every(color=>typeof color==='string'&&/^#[0-9a-f]{6}$/i.test(color)),'Invalid board group colors.');
+  }}
  for(const f of p.folders){assert(str(f.title,200)&&(!f.parentId||folders.has(f.parentId)),'Invalid folder.');const seen=new Set([f.id]);let parent=f.parentId;while(parent){assert(!seen.has(parent),'Folder cycle.');seen.add(parent);parent=folders.get(parent)?.parentId;}}
  for(const e of p.evidence){
  assert(['note','person','event','quote','source','question','image','audio','statement'].includes(e.type),'Invalid card type.');

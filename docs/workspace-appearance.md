@@ -12,6 +12,7 @@ Open Workspace appearance using the diamond icon in the editor's top bar, or App
 - Accents: theme default, Mint, Teal, Blue, Violet, Amber, Gold, Rose and a custom color. Accent shades coordinate button fills/text, selection backgrounds, active navigation, focus rings and attachment targets. Success, warning and error meanings remain independent.
 - Canvas: Dots, Grid or Plain, with an intensity slider. Plain disables the intensity control.
 - Neutral card treatment: Original, Parchment or Dark dossiers. Treatments affect default white cards only. Explicit evidence fills, title/body text overrides, tags and relationship colors retain their meaning. Selecting Gilded Noir from Original previews Parchment; Original can be chosen again.
+- **Black-and-white media** previews photos, video, and their thumbnails in grayscale with a small contrast boost. It starts off and can be used with any theme. In the media viewer, choose **Show original color** for the current item. Story and exports retain their own styling.
 - Reset appearance previews the initial settings. Apply confirms the reset; Cancel restores the prior preferences. Apply/Cancel stay visible while the controls scroll.
 
 The shared palette covers Case Desk, editor/navigation, dialogs, source library, inspector and media viewer. Case Desk retains its serif case-file headings. The media stage retains a dark neutral background for viewing images/video. Gilded Noir uses charcoal rather than featureless black, warm ivory text and restrained matte gold controls; decorative torn-paper textures from the illustrative POC are not required UI assets.
@@ -42,3 +43,7 @@ The complete development gate passed: `test-results/milestone27-full-check.log` 
 On desktop or in the browser, open **Board options** and switch on **Color by card type**. The board shows an accent for each card type and preserves individual colors. Switch it off to hide the type accents.
 
 Open **Board options → Card colors…** to preview the theme. **Apply theme** keeps individual settings. **Apply theme to all cards** replaces individual accent settings on the current board and adds type accents to cards with custom backgrounds. The dialog shows how many individual settings will be replaced. Use **Undo** to restore them.
+
+## Board group colors
+
+Use **Board options → Group colors…** to preview a tint and border for every group on the current board. Use the same swatches, custom picker, hex fields, and recent colors as Connection Defaults. Choose **Use theme colors** to reset the board. Gilded Noir defaults to a translucent warm fill and muted brass border.

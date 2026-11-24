@@ -98,10 +98,10 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
       }
       show();
       button('Create evidence from selection',()=>excerpt());
-    }else if(source.kind==='video'){const data=await desktop.readAsset(source.id);if(disposed)return cleanup;const video=element('video');video.controls=true;video.src=data;video.preload='metadata';if(initialRange?.start!==undefined)video.addEventListener('loadedmetadata',()=>video.currentTime=Math.min(initialRange.start,video.duration||initialRange.start),{once:true});body.append(video);button('Create video evidence',()=>onExcerpt({sourceId:source.id,type:'source',mediaKind:'video',text:source.description||'',locator:'Full video'}));cleanup=()=>{video.pause();video.removeAttribute('src');video.load();};}
+    }else if(source.kind==='video'){const data=await desktop.readAsset(source.id);if(disposed)return cleanup;const video=element('video');video.dataset.noirMedia='';video.controls=true;video.src=data;video.preload='metadata';if(initialRange?.start!==undefined)video.addEventListener('loadedmetadata',()=>video.currentTime=Math.min(initialRange.start,video.duration||initialRange.start),{once:true});body.append(video);button('Create video evidence',()=>onExcerpt({sourceId:source.id,type:'source',mediaKind:'video',text:source.description||'',locator:'Full video'}));cleanup=()=>{video.pause();video.removeAttribute('src');video.load();};}
     else if(source.kind==='image'){
       const data=await desktop.readAsset(source.id);if(disposed)return cleanup;
-      const image=element('img');image.src=data;image.alt=source.title;body.append(image);
+      const image=element('img');image.dataset.noirMedia='';image.src=data;image.alt=source.title;body.append(image);
       button('Create image evidence',()=>onExcerpt({sourceId:source.id,type:'image',text:source.description||'',locator:'Full image'}));
     }else if(source.kind==='audio'){
       cleanup=await mountAudioResearch({body,controls,status,source,desktop,onExcerpt,initialRange,signal,onCreateStatement:options.onCreateStatement,onAddToWatson:options.onAddToWatson,onUpdate:options.onAudioUpdate,onExtract:options.onExtract});

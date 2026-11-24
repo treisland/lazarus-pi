@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.27 — 2026-11-23
+
+- Enable black-and-white photos and video in the workspace, with a per-item original-color override in the media viewer. Story and audience exports retain their own appearance.
+- Gilded Noir adds deeper card shadows in dark mode and a warm, translucent style for board groups.
+- Customize group background and border colors for the current board. Preview them with the same swatches, custom picker, hex inputs, and recent colors as Connection Defaults.
+
 ## 1.0.0-alpha.26 — 2026-11-23
 
 - Browse nested board groups and authored ranks with the keyboard. Open groups with Enter, return with G, and jump to ranks with 1–9.

@@ -1,7 +1,7 @@
 {
   "name": "lazarus-pi",
   "productName": "Lazarus PI",
-  "version": "1.0.0-alpha.26",
+  "version": "1.0.0-alpha.27",
   "private": true,
   "description": "Local-first visual research and storytelling",
   "type": "module",
