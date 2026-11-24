@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-alpha.24 — 2026-11-23
+
+- Review actionable Watson connection failures and research watch errors from the workspace alert bell. Open the affected item directly from the alert.
+- Find investigation actions in the Case menu and automatic link previews in Research settings.
+- Present from the Story toolbar once the Story has a step.
+- Updated the bundled office ambience.
+
 ## 1.0.0-alpha.23 — 2026-11-23
 
 - Open and close Navigation and Details with short, reversible transitions. Board position and keyboard focus stay steady, and Reduce motion switches panels immediately.

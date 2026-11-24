@@ -4,7 +4,7 @@
 
 Lazarus PI is a local-first app for visual investigations and storytelling, available as a Windows desktop app or a self-hosted browser companion. Build evidence boards, trace claims back to sources, and turn your research into a story you can present or export offline.
 
-**1.0.0-alpha.23 · Windows x64 and browser**
+**1.0.0-alpha.24 · Windows x64 and browser**
 
 ![Lazarus PI Family board showing one branching connection from Mom and Dad to Son and Daughter, labeled Parent of and Child of](docs/screenshots/branching-family.png)
 
@@ -30,7 +30,9 @@ Open **Settings** from Case Desk or the editor’s **Case** menu to manage start
 
 ## What's new
 
-**New in alpha.23.** Navigation, Details, and Watson animate with Reduce motion support. Press D to toggle Details on the board and other investigation pages with a Details pane.
+**New in alpha.24.** See Watson and research watch alerts from the workspace bell. Find investigation actions in the Case menu, and start presentations from Story.
+
+**Added in alpha.23.** Navigation, Details, and Watson animate with Reduce motion support. Press D to toggle Details on the board and other investigation pages with a Details pane.
 
 **Added in alpha.22.** Choose and preview background tracks, mix office ambience and effects, or mute desk audio from the toolbar. Press D on the board to toggle Details. Section boundaries expand as member cards move outside them. [Desk audio](docs/desk-audio.md)
 
