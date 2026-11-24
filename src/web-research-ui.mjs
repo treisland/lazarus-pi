@@ -46,7 +46,7 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
   const notice = el('p', 'Checking search providers…', {role: 'status'});
   const status = el('p', '', {role: 'status', 'data-web-research-status': ''});
   const token = el('input', undefined, {type: 'password', maxlength: '256', autocomplete: 'off'});
-  const auth = el('div', undefined, {class: 'web-research-auth'});
+  const auth = el('div', undefined, {class: 'web-research-auth', hidden: ''});
   const body = el('div', undefined, {class: 'web-research-body'});
   const searchForm = el('form', undefined, {class: 'web-research-search', autocomplete: 'off'});
   const backend = el('select', undefined, {name: 'backend'});
@@ -205,6 +205,7 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
     } finally {
       if (statusRequest === controller) statusRequest = null;
     }
+    auth.hidden = !capabilities.available;
     options(backend, capabilities.providers.map(value => [value, providers[value]]));
     notice.textContent = capabilities.available
       ? 'Search and review stay with this investigation. Scheduled checks run in a visible tab with this case open and scheduling enabled.'
@@ -474,6 +475,7 @@ export function mountWebResearch({host, getProject, getCaseId = () => getProject
     scheduleDialog?.close();
     tickets.clear();
     token.value = '';
+    auth.hidden = true;
     reviewFilter.value = 'pending';
     searchForm.reset();
     message('');

@@ -20,6 +20,12 @@ Open [the local editor](http://127.0.0.1:4173/). Docker Compose enables Watson a
 2. In **Case → Settings → Research provider settings**, choose Brave Search or Firecrawl and enter your API key. Select **Save key**, then **Test connection**.
 3. Leave the relay token variables unset for a deployment where users enter only their own provider keys. To require an access token for either service, set its variable below and rerun the same Compose command. **Browser service access** shows only the tokens the operator configured.
 
+### Switch an existing deployment to provider keys only
+
+Check the environment and Compose env file for `PARITY_WEB_RESEARCH_ACCESS_TOKEN` and `PARITY_WEB_WATSON_ACCESS_TOKEN`. Clear both values and keep `PARITY_WEB_ENABLED=1`. Turn off standalone operator-managed services with `RESEARCH_WEB_ENABLED=0` and `WATSON_WEB_ENABLED=0` if you previously enabled them. Rebuild and recreate the web container with the same Compose files you used to deploy it.
+
+Open `/api/parity/status` at the deployed origin. For a provider-key-only deployment it should show `"available": true` and both `requiresWatsonAccessToken` and `requiresResearchAccessToken` should be `false`. If the status is correct and the browser still shows an old screen, save your work, close all tabs at that origin, and reopen the editor so the updated offline cache can activate.
+
 ### Runtime settings
 
 Set the exact origin that users will open. Compose derives it from the local port or, with the HTTPS overlay, from `LAZARUS_WEB_SITE`. Override it for a custom deployment using the exact origin without a trailing slash. Provide secrets as environment variables or through a private, untracked Compose `--env-file`. The build does not consume these settings.

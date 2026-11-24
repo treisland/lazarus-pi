@@ -206,7 +206,7 @@ test('serves Research with explicit search and capture, case-local monitoring, a
   await offlineResearch.getByRole('button', {name: 'Review', exact: true}).click();
   await offlineResearch.getByLabel('Finding status').selectOption('reviewed');
   await offlineResearch.getByText('Changed search excerpt.', {exact: true}).waitFor();
-  assert.equal(await offlineResearch.getByLabel('Research access token').inputValue(), '');
+  assert(await offlineResearch.getByLabel('Research access token').isHidden());
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
 });
