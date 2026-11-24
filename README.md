@@ -4,7 +4,7 @@
 
 Lazarus PI is a local-first app for visual investigations and storytelling, available as a Windows desktop app or a self-hosted browser companion. Build evidence boards, trace claims back to sources, and turn your research into a story you can present or export offline.
 
-**1.0.0-alpha.27 · Windows x64 and browser**
+**1.0.0-alpha.28 · Windows x64 and browser**
 
 ![Lazarus PI Family board showing one branching connection from Mom and Dad to Son and Daughter, labeled Parent of and Child of](docs/screenshots/branching-family.png)
 
@@ -30,7 +30,9 @@ Open **Settings** from Case Desk or the editor’s **Case** menu to manage start
 
 ## What's new
 
-**New in alpha.27.** Turn on black-and-white evidence media, inspect an item in original color, or customize group colors across a board. [Workspace appearance](docs/workspace-appearance.md)
+**New in alpha.28.** Optimize connection paths, mark evidence from Boards, Evidence, or Sources, and use a sticky action bar in Notebook. Press `?` to see keyboard shortcuts.
+
+**Added in alpha.27.** Turn on black-and-white evidence media, inspect an item in original color, or customize group colors across a board. [Workspace appearance](docs/workspace-appearance.md)
 
 **Added in alpha.26.** Browse nested board groups, jump between ranks, and follow connections with optional audio cues. Try the three-rank crew and cross-group roster in The Harbor Archive. [Ranked board navigation](docs/ranked-board-navigation.md)
 

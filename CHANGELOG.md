@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-alpha.28 — 2026-11-24
+
+- Add Organization and Location cards. Fit newly added cards into view and size media placements to their content.
+- Optimize connection routes, pin locations, and card spacing together in a preview before applying changes.
+- Mark records as evidence from Boards, Evidence, and Sources with M. Find marked records in Evidence and navigate from a source to the records that use it.
+- Use consistent selection bars and archive workflows in Evidence and Sources. In-app dialogs confirm permanent deletion and board removal.
+- Open saved notes in read mode. Edit with the pencil, then save or cancel from the sticky Notebook action bar. Use the reading actions to create excerpts, work with Watson, or record a voice note.
+- Press ? to open the grouped keyboard shortcuts guide. The browser companion uses Alt+Shift+W for Watson, Shift+K for investigation search, and Shift+P for the command palette.
+
 ## 1.0.0-alpha.27 — 2026-11-23
 
 - Enable black-and-white photos and video in the workspace, with a per-item original-color override in the media viewer. Story and audience exports retain their own appearance.
