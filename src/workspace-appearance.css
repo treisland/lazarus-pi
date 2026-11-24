@@ -32,3 +32,7 @@ body[data-black-and-white-media] .media-viewer-stage:not([data-original-color]) 
 }
 body:not([data-black-and-white-media]) .media-viewer-color-toggle{display:none}
 .media-viewer-color-toggle{align-self:flex-start}
+
+body[data-workspace-theme="gilded-noir"][data-workspace-mode="dark"] #cards-layer .evidence-card {
+ box-shadow:0 3px 6px #0007,0 10px 20px #0005;
+}
