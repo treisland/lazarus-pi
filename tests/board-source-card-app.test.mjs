@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {createRequire} from 'node:module';
 import {_electron as electron} from 'playwright';
 import {blankProject} from '../src/core.mjs';
-import {boardControl, enterInvestigation} from './startup-helper.mjs';
+import {boardControl, enterInvestigation, waitForBoardMotion} from './startup-helper.mjs';
 
 const temp=await mkdtemp(join(tmpdir(),'lazarus-board-source-'));
 const dir=join(temp,'project');
@@ -94,4 +94,52 @@ try{
  assert(repaired.evidence.some(e=>e.id===legacyCard.evidenceId&&e.title==='Legacy card'&&e.sourceId===reference.id));
  assert.deepEqual(errors,[]);
  console.log('PASS Source picker cancellation, URL and file registration, existing-source reuse, and in-place repair');
+ const camera=()=>page.locator('#world').evaluate(world=>world.style.transform);
+ const boardBounds=async()=>page.locator('#viewport').boundingBox();
+ const assertFramed=async()=>{
+  const bounds=await boardBounds();
+  const selected=await page.locator('.evidence-card.selected').all();
+  for(const card of selected){
+   const box=await card.boundingBox();
+   assert(box.x>=bounds.x-1&&box.y>=bounds.y-1);
+   assert(box.x+box.width<=bounds.x+bounds.width+1&&box.y+box.height<=bounds.y+bounds.height+1);
+  }
+  return selected.length;
+ };
+ const addNote=async()=>{
+  await page.locator('#board-add').click();
+  await page.getByRole('menuitem',{name:'Note',exact:true}).click();
+  await page.waitForFunction(()=>document.activeElement?.matches('#inspector [data-field=title]'));
+  await waitForBoardMotion(page);
+ };
+ const visibleCamera=await camera();
+ await addNote();
+ assert.equal(await camera(),visibleCamera);
+ assert.equal(await assertFramed(),1);
+
+ const minimap=page.locator('#board-minimap');
+ if(await minimap.locator('svg').isHidden())await minimap.getByRole('button').click();
+ await minimap.locator('svg').evaluate(map=>{
+  for(let i=0;i<60;i++)map.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}));
+ });
+ const offscreenCamera=await camera();
+ assert.notEqual(offscreenCamera,visibleCamera);
+ await addNote();
+ assert.notEqual(await camera(),offscreenCamera);
+ assert.equal(await assertFramed(),1);
+ await page.locator('#return-board-view').click();
+ await waitForBoardMotion(page);
+ assert.equal(await camera(),offscreenCamera);
+
+ await page.locator('#viewport').evaluate(host=>{
+  const data=new DataTransfer();
+  data.setData('text/plain','https://example.com/first-batch\nhttps://example.com/second-batch');
+  host.focus();
+  host.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,clipboardData:data}));
+ });
+ await page.waitForFunction(()=>document.querySelectorAll('.evidence-card.selected').length===2);
+ await waitForBoardMotion(page);
+ assert.equal(await assertFramed(),2);
+ assert.deepEqual(errors,[]);
+ console.log('PASS visible cards keep the camera, offscreen cards fit with Return view, and batches frame together');
 }finally{await app.close();}

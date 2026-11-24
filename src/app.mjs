@@ -668,8 +668,7 @@ async function placeTrayEvidence(ids,boardId,event){
  if(!placed.length)return;
  playDeskEvent('board.evidence.added-by-drop');
  connectionReuse.offer(project.id,boardId,targets);
- if(boardId!==activeBoardId)jumpCard(placed[0]);
- else {selectedKind='card';selection=placed;renderAll();}
+ focusNewBoardCards(placed,{boardId,remember:boardId!==activeBoardId});
  toast(placed.length===1?'Linked evidence placed.':'Placed '+placed.length+' linked evidence items.');
 }
 async function chooseTrayBoard(ids){
@@ -731,7 +730,8 @@ async function addTimelineEvent(citation=null,{board=false,placement}={}){
  const navigateFromSource=!!citation;
  if(navigateFromSource){panel='preview';rememberLocation();panel='timeline';}
  mutate(()=>{selection=[addEvidence(project,c,boardId).id];selectedKind='card';if(!board)timelineUI.reveal(selection[0]);});
- if(!workspaceLayout.isFocused)workspaceLayout.showRight();
+ if(board)focusNewBoardCards([c.id],{editTitle:true});
+ else if(!workspaceLayout.isFocused)workspaceLayout.showRight();
  if(navigateFromSource)finishLocation();
 }
 function showInTimeline(id){
@@ -853,7 +853,7 @@ function recordAudio(purpose='research'){
  openAudioRecorder({desktop:window.desktop,getProject:()=>clone(project),purpose,onSaved:async result=>{
  projectPath=result.projectPath;isDraftProject=!!result.isDraft;
  const source={id:uid(),title:result.name,kind:'audio',asset:result.asset,description:'Recorded locally with microphone permission.',author:'',date:new Date().toISOString().slice(0,10),url:'',audioResearch:{duration:result.duration,markers:[]}};
- mutate(()=>{project.sources.push(source);if(narrationView){narrationView.narration={sourceId:source.id,start:0,end:result.duration,delay:0,volume:1,autoplay:false,approved:false};}else{const c=card('audio',200,180);c.title=source.title;c.sourceId=source.id;c.private=true;c.width=340;c.height=230;c.citations=[{sourceId:source.id,locator:'Original microphone recording'}];addEvidence(project,c,activeBoardId);selection=[c.id];selectedKind='card';mode='research';panel='board';}},{render:false});await persist();renderAll();
+ mutate(()=>{project.sources.push(source);if(narrationView){narrationView.narration={sourceId:source.id,start:0,end:result.duration,delay:0,volume:1,autoplay:false,approved:false};}else{const c=card('audio',200,180);c.title=source.title;c.sourceId=source.id;c.private=true;c.width=340;c.height=230;c.citations=[{sourceId:source.id,locator:'Original microphone recording'}];addEvidence(project,c,activeBoardId);selection=[c.id];selectedKind='card';mode='research';panel='board';}},{render:false});if(narrationView)renderAll();else focusNewBoardCards(selection);await persist();
  }});
 }
 function viewControls(v){
@@ -2269,7 +2269,30 @@ function jumpCard(id,{remember=true}={}){
  markBoardDestination(id);finishLocation();
 }
 
-async function addEntity(kind){const r=await form('Add '+kind,[{name:'title',label:kind==='person'?'Full name':'Name',value:'',required:true},{name:'role',label:'Role / description',value:''},{name:'aliases',label:'Aliases / alternate names',value:''}],'Add '+kind);if(!r)return;const occupied=project.cards.filter(c=>c.boardId===activeBoardId),nextX=occupied.length?Math.max(...occupied.map(c=>c.x+c.width))+60:100;const c=card('person',Math.min(99000,nextX),160);c.title=r.title;c.height=280;c.width=280;c.attributes={...c.attributes,entityKind:kind,role:r.role,aliases:r.aliases,linkedEvidenceIds:[]};mutate(()=>addEvidence(project,c,activeBoardId));jumpCard(c.id);}
+function focusNewBoardCards(ids,{boardId=activeBoardId,editTitle=false,remember=false}={}){
+ if(!ids.length)return;
+ if(remember)rememberLocation();
+ activeBoardId=boardId;mode='research';panel='board';
+ selection=ids;selectedKind='card';
+ bulkBranchIds=[];bulkClaimId='';
+ rankedNavigation.syncSelection(ids.length===1?ids[0]:null);
+ const visibleIds=new Set(visibleBoardCards().map(card=>card.id));
+ if(ids.some(id=>!visibleIds.has(id)))tagUI.reset({board:true});
+ renderAll();
+ if(editTitle&&!workspaceLayout.isFocused)workspaceLayout.showRight();
+ const bounds=$('#viewport').getBoundingClientRect();
+ const inspector=$('.inspector-shell').getBoundingClientRect();
+ const availableWidth=inspector.width&&inspector.left>bounds.left&&inspector.left<bounds.right
+  ?inspector.left-bounds.left:bounds.width;
+ boardNavigation.fitSelection({ifNeeded:true,availableWidth});
+ if(editTitle){
+  const title=$('#inspector [data-field="title"]');
+  (title?.getClientRects().length?title:boardCardNode(ids[0]))?.focus({preventScroll:true});
+ }
+ if(remember){markBoardDestination(ids[0]);finishLocation();}
+}
+
+async function addEntity(kind){const r=await form('Add '+kind,[{name:'title',label:kind==='person'?'Full name':'Name',value:'',required:true},{name:'role',label:'Role / description',value:''},{name:'aliases',label:'Aliases / alternate names',value:''}],'Add '+kind);if(!r)return;const occupied=project.cards.filter(c=>c.boardId===activeBoardId),nextX=occupied.length?Math.max(...occupied.map(c=>c.x+c.width))+60:100;const c=card('person',Math.min(99000,nextX),160);c.title=r.title;c.height=280;c.width=280;c.attributes={...c.attributes,entityKind:kind,role:r.role,aliases:r.aliases,linkedEvidenceIds:[]};mutate(()=>addEvidence(project,c,activeBoardId),{render:false});focusNewBoardCards([c.id],{remember:true});}
 async function attachPortrait(evidenceId=null){const p=project,e=evidenceId?p.evidence.find(e=>e.id===evidenceId):selectedKind==='evidence'?selected():evidenceFor(p,selection[0]);if(!e||e.type!=='person')return;const choice=await chooseEntityPortrait(p,e.id,{thumbnail:entityThumbnail});if(!choice||project!==p)return;if(choice.sourceId){const candidate=clone(p);useExistingImageAsPortrait(candidate,choice.sourceId,e.id);if(JSON.stringify(candidate)!==JSON.stringify(p))mutate(()=>useExistingImageAsPortrait(p,choice.sourceId,e.id));return;}const source=await pickSource({kind:'image'});if(!source||project!==p)return;mutate(()=>{p.sources.push(source);setEntityPortrait(p,e.id,source.id);},{render:false});await persist();renderAll();hydrateBoardImages();}
 async function addCard(type,placement){
  const owner=project,boardId=activeBoardId;
@@ -2297,10 +2320,10 @@ async function addCard(type,placement){
   if(mediaSource&&!project.sources.some(source=>source.id===mediaSource.id))project.sources.push(mediaSource);
   addEvidence(project,c,boardId);
   playDeskEvent(c.type==='image'?'desk.photo.placed':'board.evidence.added-by-drop');
- },{render:!mediaSource});
+ },{render:false});
  if(mediaSource)await persist();
  if(!placementIsCurrent())return;
- mode='research';panel='board';select(c.id);renderAll();if(!workspaceLayout.isFocused)workspaceLayout.showRight({animate:true});setTimeout(()=>$('[data-field="title"]')?.focus(),0);
+ focusNewBoardCards([c.id],{editTitle:true});
  if(type==='source')run(()=>fillYouTubeTitle(mediaSource.id));
 }
 function fitSection(s,{expandOnly=false}={}){
@@ -2689,7 +2712,7 @@ async function preview(id,{remember=true,page=1,range=null,viewer=false,locator=
    c.citations=[citation];
    if(excerpt.type==='audio')c.attributes={...c.attributes,audioStart:excerpt.start,audioEnd:excerpt.end};
    if(excerpt.type==='image')c.height=300;if(excerpt.mediaKind==='video'){c.attributes.mediaKind='video';c.width=360;c.height=330;}
-   mutate(()=>addEvidence(project,c,activeBoardId));jumpCard(c.id);
+   mutate(()=>addEvidence(project,c,activeBoardId),{render:false});focusNewBoardCards([c.id],{remember:true});
    const cue=excerpt.type==='image'?'desk.photo.placed':excerpt.mediaKind==='video'?'board.evidence.added-by-drop':'source.excerpt.saved';
    playDeskEvent(cue);
  },page,range,controller.signal,{onAsk:publicLink(source.url)&&!source.gumshoeJobPrivate&&!source.privateNoteId?()=>gumshoe.askContext({sourceIds:[source.id]}):null,onAddToWatson:source.gumshoeJobPrivate||source.privateNoteId?null:passage=>{
@@ -2744,8 +2767,8 @@ async function addSourceCard(id,boardId=activeBoardId,importedSource=null){
  const c=sourceCard(source);
  if(source.kind==='image')fitNewImagePlacement(c,importedImageSizes.get(source)||await imagePlacementSize(c));
  if(owner!==project||!project.boards.some(board=>board.id===boardId))return;
- mutate(()=>{if(importedSource)project.sources.push(importedSource);addEvidence(project,c,boardId);playDeskEvent(source.kind==='image'?'desk.photo.placed':'board.evidence.added-by-drop');});
- jumpCard(c.id);
+ mutate(()=>{if(importedSource)project.sources.push(importedSource);addEvidence(project,c,boardId);playDeskEvent(source.kind==='image'?'desk.photo.placed':'board.evidence.added-by-drop');},{render:false});
+ focusNewBoardCards([c.id],{boardId,remember:true});
  run(()=>fillYouTubeTitle(id));
 }
 async function saveView(){
@@ -3731,7 +3754,7 @@ mountBoardIntake({host:$('#sources-panel'),enabled:()=>!deskOpen&&mode==='resear
  onError:message=>toast(message,true),onReceive:importSourcesIntoIntake});
 mountBoardIntake({host:$('#viewport'),onAttachment:receiveCardAttachment,enabled:()=>!deskOpen&&hasWorkspace&&mode==='research'&&panel==='board'&&!intakeBusy,onError:message=>toast(message,true),onReceive:async({files,text,point})=>{
  if(intakeBusy)return;intakeBusy=true;$('#viewport').setAttribute('aria-busy','true');toast('Adding evidence…');const identity=project.id,boardId=activeBoardId,generation=loadGeneration,rect=$('#viewport').getBoundingClientRect(),location=point?{x:(point.x-rect.left-viewport.x)/viewport.zoom,y:(point.y-rect.top-viewport.y)/viewport.zoom}:{x:(rect.width/2-viewport.x)/viewport.zoom-175,y:(rect.height/2-viewport.y)/viewport.zoom-160};
- try{await pending;const result=await window.desktop.importEvidence(clone(project),files);if(project.id!==identity||loadGeneration!==generation)throw Error('Investigation changed before the import finished.');projectPath=result.projectPath;isDraftProject=!!result.isDraft;const failures=result.results.filter(r=>r.error),items=[...result.results.filter(r=>r.source).map(r=>({source:r.source,imageSize:r.imageSize})),...text];if(items.length){const candidate=clone(project);addIntakeBatch(candidate,boardId,location,items,{compactWebLinks:!!point});validateProject(candidate);let added;mutate(()=>{added=addIntakeBatch(project,boardId,location,items,{compactWebLinks:!!point});selection=added;selectedKind='card';activeBoardId=boardId;},{render:false});if(added.length)playDeskEvent('board.evidence.added-by-drop');for(const item of items)if(item.source)assetCache.delete(item.source.id);renderAll();await persist();const sourceIds=new Set(added.map(id=>evidenceFor(project,id)?.sourceId).filter(Boolean));for(const sourceId of sourceIds)run(()=>fillYouTubeTitle(sourceId));if(point)queueDroppedLinkPreviews(items);}toast((items.length?'Added '+items.length+' evidence card'+(items.length===1?'':'s')+'. ':'')+(failures.length?'Could not import: '+failures.map(r=>r.name+': '+r.error).join('; '):''),!!failures.length);
+ try{await pending;const result=await window.desktop.importEvidence(clone(project),files);if(project.id!==identity||loadGeneration!==generation)throw Error('Investigation changed before the import finished.');projectPath=result.projectPath;isDraftProject=!!result.isDraft;const failures=result.results.filter(r=>r.error),items=[...result.results.filter(r=>r.source).map(r=>({source:r.source,imageSize:r.imageSize})),...text];if(items.length){const candidate=clone(project);addIntakeBatch(candidate,boardId,location,items,{compactWebLinks:!!point});validateProject(candidate);let added;mutate(()=>{added=addIntakeBatch(project,boardId,location,items,{compactWebLinks:!!point});selection=added;selectedKind='card';activeBoardId=boardId;},{render:false});if(added.length)playDeskEvent('board.evidence.added-by-drop');for(const item of items)if(item.source)assetCache.delete(item.source.id);focusNewBoardCards(added,{boardId});await persist();const sourceIds=new Set(added.map(id=>evidenceFor(project,id)?.sourceId).filter(Boolean));for(const sourceId of sourceIds)run(()=>fillYouTubeTitle(sourceId));if(point)queueDroppedLinkPreviews(items);}toast((items.length?'Added '+items.length+' evidence card'+(items.length===1?'':'s')+'. ':'')+(failures.length?'Could not import: '+failures.map(r=>r.name+': '+r.error).join('; '):''),!!failures.length);
  }finally{intakeBusy=false;$('#viewport').setAttribute('aria-busy','false');}
 }});
 $('#viewport').tabIndex=0;$('#viewport').setAttribute('aria-label','Evidence board. Drop files or links here; paste when the board has focus.');
@@ -3945,8 +3968,8 @@ const investigationStarter=mountInvestigationStarter({
     c.sourceId=id;c.citations=[{sourceId:id,locator:'Original source'}];
    }
    addEvidence(project,c,activeBoardId);
-  });
-  fitBoard();
+  },{render:false});
+  focusNewBoardCards([c.id]);
  }),
  importFile:()=>run(async()=>{
   const source=await pickSource();
@@ -3974,7 +3997,7 @@ const investigationStarter=mountInvestigationStarter({
     ...(answer.when?{dateStart:answer.when,dateEnd:answer.when,datePrecision:'exact'}:{})};
    next.push(event);
   }
-  if(next.length){mutate(()=>next.forEach(item=>addEvidence(project,item,boardId)));fitBoard();}
+  if(next.length){mutate(()=>next.forEach(item=>addEvidence(project,item,boardId)),{render:false});focusNewBoardCards(next.map(item=>item.id),{boardId});}
  }),
  addNextStep:()=>run(async()=>{
   const owner=project;

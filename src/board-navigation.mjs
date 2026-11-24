@@ -7,14 +7,18 @@ export function mountBoardNavigation({host,getItems,getSelection,getCamera,setCa
  const map=el('aside');map.id='board-minimap';map.setAttribute('aria-label','Board overview');const toggle=el('button','▧ Board overview');toggle.setAttribute('aria-expanded',String(open));const body=el('div'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 220 150');svg.setAttribute('role','group');svg.setAttribute('tabindex','0');svg.setAttribute('aria-label','Board minimap. Click to focus; drag the viewport rectangle to pan. Arrow keys pan the board; Fit board and Fit selection frame evidence.');body.append(svg);map.append(toggle,body);host.append(map);
  function applyOpen(){body.hidden=!open;toggle.setAttribute('aria-expanded',String(open));host.classList.toggle('minimap-open',open);schedule();}toggle.onclick=()=>{open=!open;autoCollapsed=false;localStorage.setItem('th-board-minimap',String(open));applyOpen();};
  function syncContext(){const context=getContext();if(context!==lastContext){previous=fittedSelection=null;lastContext=context;itemsDirty=shapesDirty=true;}}
- function fitItems(ids,{toggle=false,extraBounds=[]}={}){
+ function fitItems(ids,{toggle=false,extraBounds=[],ifNeeded=false,availableWidth}={}){
   syncContext();
   const items=getItems().filter(item=>ids.has(item.id));
   const key=items.map(item=>item.id).sort().join(',');
   if(toggle&&previous&&(!key||key===fittedSelection)){returnView();return;}
-  const rect=host.getBoundingClientRect(),next=fitCamera([...items,...extraBounds],rect.width,rect.height);
+  const rect=host.getBoundingClientRect(),width=availableWidth??rect.width,current=getCamera();
+  if(ifNeeded&&items.length===1&&!extraBounds.length){
+   const [item]=items,{x,y,zoom}=current;
+   if(x+item.x*zoom>=0&&y+item.y*zoom>=0&&x+(item.x+item.width)*zoom<=width&&y+(item.y+item.height)*zoom<=rect.height)return;
+  }
+  const next=fitCamera([...items,...extraBounds],width,rect.height);
   if(!next)return;
-  const current=getCamera();
   const changed=Math.abs(next.x-current.x)>1e-6||Math.abs(next.y-current.y)>1e-6||Math.abs(next.zoom-current.zoom)>1e-8;
   if(toggle)previous??={...current};
   else if(changed)previous={...current};
