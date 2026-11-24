@@ -1,7 +1,7 @@
 import {boardControl,openEvidencePlacement} from './startup-helper.mjs';
 import {revealInspector} from './inspector-helper.mjs';
 import {inspectorAction,inspectorTab,clickSourceAction,connectionStyle} from './inspector-helper.mjs';
-import {enterInvestigation} from './startup-helper.mjs';
+import {enterInvestigation,openSampleInvestigation} from './startup-helper.mjs';
 import {_electron as electron} from 'playwright';
 import {createRequire} from 'node:module';
 import fs from 'node:fs/promises';
@@ -18,7 +18,7 @@ const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||req
 const page=await app.firstWindow();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
 const checks=[];async function check(name,fn){await fn();checks.push(name);console.log('PASS '+name);}
 try{
- await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=sample]').click();await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='The Harbor Archive');await page.waitForSelector('.evidence-card');await page.waitForTimeout(300);
+ await enterInvestigation(page);await openSampleInvestigation(page);await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='The Harbor Archive');await page.waitForSelector('.evidence-card');await page.waitForTimeout(300);
  const menuHasOwnLeftAlignedRow=()=>page.locator('#workspace-commands').evaluate(menu=>{
   const row=menu.getBoundingClientRect();
   const first=menu.firstElementChild.getBoundingClientRect();
@@ -100,9 +100,18 @@ try{
  await check('editor Settings and Help dialogs return focus to their menus',async()=>{
   const caseMenu=page.locator('#workspace-commands summary').getByText('Case',{exact:true});
   await caseMenu.click();
+  assert.equal(await page.locator('#file-menu button').first().getAttribute('aria-label'),'Case Desk');
+  assert(await page.getByRole('button',{name:'Restore previous save…',exact:true}).isVisible());
+  assert(await page.getByRole('button',{name:'Customize cover…',exact:true}).isVisible());
+  assert.equal(await page.getByRole('button',{name:'Project menu',exact:true}).count(),0);
   await page.getByRole('button',{name:'Settings…',exact:true}).click();
   const settings=page.getByRole('dialog',{name:'Settings',exact:true});
   await settings.getByRole('button',{name:'Reset workspace layout'}).waitFor();
+  const previews=settings.getByRole('checkbox',{name:'Automatic link previews'});
+  await previews.uncheck();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('th-auto-link-previews')),'off');
+  await previews.check();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('th-auto-link-previews')),'on');
   await settings.getByRole('button',{name:'Appearance and interface zoom…'}).click();
   await page.getByRole('dialog',{name:'Workspace appearance'}).getByRole('button',{name:'Cancel'}).click();
   await page.keyboard.press('Escape');

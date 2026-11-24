@@ -33,6 +33,7 @@ export function mountWorkspaceCommands({ groups, paletteItems=()=>[], viewMenu, 
   const button=document.createElement('button');
   button.type='button';
   button.className='workspace-command';
+  if(command.fileAction)button.dataset.file=command.fileAction;
   button.setAttribute('aria-label',command.name);
   const name=document.createElement('span');
   name.textContent=command.name;
@@ -104,6 +105,10 @@ export function mountWorkspaceCommands({ groups, paletteItems=()=>[], viewMenu, 
    const label=document.createElement('summary');
    label.textContent=group;
    menu.append(label,document.createElement('div'));
+  }
+  if(group==='Case'){
+   menu.firstElementChild.id='file-menu-button';
+   menu.lastElementChild.id='file-menu';
   }
   menu.classList.add('workspace-command-menu');
   menu.lastElementChild.classList.add('workspace-command-list');

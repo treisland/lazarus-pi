@@ -46,9 +46,7 @@ export function setupCardMenu({triggers,onChoose,reuse}) {
   function open(trigger,last=false,at=null) {
     if(!at&&!popover.hidden&&trigger===opener){close(true);return;}
     close();opener=trigger;context=at;
-    // The project menu and card picker should never overlap.
-    document.querySelector('#file-menu')?.classList.add('hidden');
-    document.querySelector('#file-menu-button')?.setAttribute('aria-expanded','false');
+    for(const menu of document.querySelectorAll('.workspace-command-menu[open]'))menu.open=false;
     popover.hidden=false;if(!context)opener.setAttribute('aria-expanded','true');
     position();focusItem(last?items.length-1:0);
   }

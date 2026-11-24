@@ -98,7 +98,7 @@ function checkbox(label, onChange) {
   return { field, control };
 }
 
-export function mountApplicationGuide({ needsSample, visit, openAppearance, openWatsonSettings, openResearchSettings, openBrowserServiceSettings, getWatsonEnabled, setWatsonEnabled, getPreferences, setReopenLast, setHideCovers, setReduced, resetLayout, hasWorkspace, web = false }) {
+export function mountApplicationGuide({ needsSample, visit, openAppearance, openWatsonSettings, openResearchSettings, openBrowserServiceSettings, getWatsonEnabled, setWatsonEnabled, getPreferences, setReopenLast, setHideCovers, setAutoLinkPreviews, setReduced, resetLayout, hasWorkspace, web = false }) {
   const workflows = web ? desktopWorkflows.filter(workflow => workflow.id !== 'watson' || openBrowserServiceSettings).map(workflow => {
     if (workflow.id === 'watson') return {...workflow, steps: workflow.steps.map(step => step.replace('Press Ctrl+Shift+W to focus Watson’s question box. Press ? while the Board canvas or a card has keyboard focus to do the same.', 'Press ? while the Board canvas or a card has keyboard focus to open Watson.').replace('Press Ctrl+Shift+P and choose', 'Open the command palette and choose'))};
     if (workflow.id === 'notebook') return {...workflow, steps: workflow.steps.map(step => step.replace('Press Ctrl+Shift+N in an open investigation', 'Press N from the focused board or choose Edit → Take note'))};
@@ -261,8 +261,9 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
     layoutStatus.textContent = 'Workspace layout reset.';
   });
   display.append(motion.field, button('Appearance and interface zoom…', openAppearance), layout, layoutStatus);
-  const research = section('Research providers', 'Connect Brave Search or Firecrawl for search and capture. You can use either provider with Watson turned off.');
-  research.append(button('Research provider settings…', openResearchSettings));
+  const research = section('Research', 'Manage link previews, search, and capture. You can use research providers with Watson turned off.');
+  const linkPreviews = checkbox('Automatic link previews', control => setAutoLinkPreviews(control.checked));
+  research.append(linkPreviews.field, button('Research provider settings…', openResearchSettings));
   const assistant = section('Watson', 'Manage model connections, personality, voice, and response color.');
   const watsonEnabled = checkbox('Enable Watson AI', control => setWatsonEnabled(control.checked));
   assistant.append(watsonEnabled.field, button('Watson configuration…', openWatsonSettings));
@@ -288,6 +289,7 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
       reopen.control.checked = prefs.reopenLast;
       covers.control.checked = prefs.hideCovers;
       motion.control.checked = prefs.reduced;
+      linkPreviews.control.checked = prefs.autoLinkPreviews;
       watsonEnabled.control.checked = getWatsonEnabled();
       layout.hidden = !hasWorkspace();
       feedback.textContent = '';

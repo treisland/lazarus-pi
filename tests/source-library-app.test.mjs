@@ -13,7 +13,7 @@ try{
  await page.waitForFunction(()=>document.querySelectorAll('.source-tile-menu[open]').length===1);
  assert.equal(await firstMenu.getAttribute('open'),null);
  await page.locator('#file-menu-button').click();
- assert.equal(await secondMenu.getAttribute('open'),null);
+ await page.waitForFunction(()=>!document.querySelector('.source-tile-menu[open]'));
  assert(await page.locator('#file-menu').isVisible());
  await firstMenu.locator('summary').press('Enter');
  await page.locator('#file-menu').waitFor({state:'hidden'});
@@ -22,7 +22,7 @@ try{
  await secondMenu.locator('summary').click();
  await page.locator('#source-search').click();
  assert.equal(await secondMenu.getAttribute('open'),null);
- console.log('PASS source menus are exclusive with each other and Project, and dismiss on Escape or outside click');
+ console.log('PASS source menus are exclusive with each other and Case, and dismiss on Escape or outside click');
  await tile(sources[3].id).click();
  await page.keyboard.press('Control+Shift+n');
  const quickNote=page.locator('#note-dock');

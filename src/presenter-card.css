@@ -49,6 +49,8 @@
 .story-editor-open .board-heading{min-height:0;padding:14px 24px}
 .story-editor-open .board-heading h1{margin:0}
 .story-editor-open .board-heading :is(.eyebrow,#panel-subtitle){display:none}
+#story-header-actions button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+#story-header-actions .outline-icon{width:16px;height:16px;flex:none}
 .story-editor-open #next-view{display:none}
 #story-camera-cutout[aria-pressed=true],#toggle-story-rehearsal[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
 #story-rundown{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
