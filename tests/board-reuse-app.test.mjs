@@ -24,9 +24,10 @@ function person(title,x,sectionId=null){
  return addEvidence(project,item,family.id);
 }
 const spouse=person('Dana',120,section.id);
+project.evidence.find(record=>record.id===spouse.evidenceId).attributes.entityKind='organization';
 const relatives=Array.from({length:20},(_,index)=>person('Relative '+String(index+1).padStart(2,'0'),450+index*320,index===0?section.id:null));
 for(const [index,relative] of relatives.entries()){
- const label=index===0?'Spouse of':'Knows';
+ const label=index===0?'Works for':'Knows';
  if(index===0){
   const claim=addClaim(project,newClaim(spouse.evidenceId,relative.evidenceId,{type:label}));
   project.connections.push(newConnection(family.id,spouse.id,relative.id,{claimId:claim.id}));
@@ -49,8 +50,14 @@ try{
  await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='Connection reuse fixture');
  await page.locator('#board-select').selectOption(company.id);
  await page.getByRole('button',{name:'Evidence tray',exact:true}).click();
+ await page.locator('#evidence-tray .workspace-filter-trigger').click();
+ await page.getByLabel('Evidence type',{exact:true}).selectOption('organization');
+ assert.equal(await page.locator('[data-tray-evidence]').count(),1);
  const tile=page.locator('[data-tray-evidence="'+spouse.evidenceId+'"]');
+ await tile.getByText('organization',{exact:true}).waitFor();
+ await page.keyboard.press('Escape');
  await tile.getByRole('button',{name:'Add to board · Dana'}).click();
+ await page.locator('[aria-label="Dana, organization"]').waitFor();
  await page.getByText('3 existing connections available',{exact:true}).waitFor();
  assert.equal((await read()).connections.filter(edge=>edge.boardId===company.id).length,0);
  await page.getByRole('button',{name:'Review connections',exact:true}).click();
@@ -60,7 +67,7 @@ try{
  await review.getByLabel('Show connections to evidence not on this board').check();
  assert.equal(await rows.count(),20);
  assert.equal(await rows.locator('input:disabled').count(),17);
- await review.getByLabel('Search connections').fill('spouse');
+ await review.getByLabel('Search connections').fill('works for');
  await review.getByRole('button',{name:'Select all visible'}).click();
  await review.getByRole('button',{name:'Add 1 connection'}).click();
  await review.waitFor({state:'hidden'});
@@ -68,6 +75,7 @@ try{
  let copied=saved.connections.filter(edge=>edge.boardId===company.id);
  assert.equal(copied.length,1);
  assert.equal(copied[0].claimId,project.relationshipClaims[0].id);
+ assert.equal(saved.evidence.find(record=>record.id===spouse.evidenceId).attributes.entityKind,'organization');
  await page.getByRole('button',{name:'Review connections',exact:true}).click();
  assert.equal(await review.getByText(/Already shown/).count(),1);
  await review.getByRole('button',{name:'Select all visible'}).click();
@@ -116,7 +124,10 @@ try{
  console.log('PASS duplication from Board options and picker preserves linked cards and sections with optional connections');
  await page.locator('#board-select').selectOption(full.id);
  if(await page.locator('#evidence-tray').isHidden())await page.getByRole('button',{name:'Evidence tray',exact:true}).click();
+ await tile.getByText('organization',{exact:true}).waitFor();
+ await page.keyboard.press('Escape');
  await tile.getByRole('button',{name:'Add to board · Dana'}).click();
+ await page.locator('[aria-label="Dana, organization"]').waitFor();
  await page.getByText('20 existing connections available',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Review connections',exact:true}).click();
  assert.equal(await rows.count(),20);

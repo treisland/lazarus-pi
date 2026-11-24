@@ -256,7 +256,7 @@ export function createTagUI({getProject,getEvidenceIds,getSourceIds=()=>[],getCa
     .sort((a,b)=>a.tag.name.localeCompare(b.tag.name));
   const select=(key,title,values)=>'<label>'+title+'<select data-tag-filter="'+key+'"><option value="">All</option>'+values.map(value=>
    '<option value="'+value+'" '+(filter[key]===value?'selected':'')+'>'+displayValue(value)+'</option>').join('')+'</select></label>';
-  const types=['note','person','event','quote','source','question','image','audio','statement'];
+  const types=['note','person','organization','location','event','quote','source','question','image','audio','statement'];
   const states=['Unreviewed','Reported','Documented','Interpretation','Open question'];
   const advanced=filter.privacy||filter.dateFrom||filter.dateTo||filter.untagged||filter.fieldId;
   const tagCount=filter.include.length+filter.exclude.length+(placementScope?filter.cardInclude.length+filter.cardExclude.length:0);

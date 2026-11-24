@@ -20,13 +20,13 @@ const activeType=()=>page.evaluate(()=>document.activeElement?.dataset.addCard);
 async function check(name,fn){await fn();passed.push(name);console.log('PASS '+name);}
 try{
   await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=sample]').click();await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='The Harbor Archive');await page.waitForSelector('.evidence-card');
-  await check('grouped menu exposes eight named SVG options and focuses Note',async()=>{
+  await check('grouped menu exposes ten named SVG options and focuses Note',async()=>{
     await trigger.click();await page.getByRole('menuitem',{name:'Note',exact:true}).waitFor();
     assert.deepEqual(await page.getByRole('menuitem').allTextContents(),[
       'NoteCapture an observation↵','QuotePreserve someone’s words↵','QuestionTrack an open question↵',
-      'PersonIdentify someone involved↵','EventRecord what happened and when↵','SourceReference supporting material↵',
+      'PersonIdentify someone involved↵','OrganizationIdentify a group or institution↵','LocationIdentify a place↵','EventRecord what happened and when↵','SourceReference supporting material↵',
       'ImageAdd visual evidence↵','AudioAdd a recording↵']);
-    assert.equal(await menu.getByRole('group').count(),3);assert.equal(await menu.locator('svg[aria-hidden=true]').count(),8);
+    assert.equal(await menu.getByRole('group').count(),3);assert.equal(await menu.locator('svg[aria-hidden=true]').count(),10);
     assert.equal(await activeType(),'note');assert.equal(await trigger.getAttribute('aria-expanded'),'true');
   });
   await check('arrow keys, Home/End, typeahead, Escape and Tab preserve evidence',async()=>{
@@ -61,7 +61,7 @@ try{
     await page.screenshot({path:'test-results/add-card-menu-short-window.png'});await page.keyboard.press('Escape');
   });
   await check('each icon option creates its existing card type',async()=>{
-    const labels={note:'Note',quote:'Quote',question:'Question',person:'Person',event:'Event',source:'Source',image:'Image',audio:'Audio'};
+    const labels={note:'Note',quote:'Quote',question:'Question',person:'Person',organization:'Organization',location:'Location',event:'Event',source:'Source',image:'Image',audio:'Audio'};
     for(const[type,label]of Object.entries(labels)){
       await app.evaluate((_,file)=>process.env.TH_TEST_ASSET=file,type==='audio'?media.audio:media.image);
       await trigger.click();await page.getByRole('menuitem',{name:label,exact:true}).click();

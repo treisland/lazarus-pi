@@ -1,5 +1,7 @@
 import {createFilterPopover, filterResultText, renderFilterChips} from './workspace-filters.mjs';
 
+import {evidenceType} from './people.mjs';
+
 export const evidenceDragType = 'application/x-true-holmes-evidence';
 
 export function mountEvidenceTray({board, viewport, getContext, preview, place, show, chooseBoard}) {
@@ -79,7 +81,7 @@ export function mountEvidenceTray({board, viewport, getContext, preview, place, 
   const names=new Map(project.tags.map(item=>[item.id,item.name]));
   const placements=new Map();
   for(const card of project.cards)if(card.boardId===boardId&&!placements.has(card.evidenceId))placements.set(card.evidenceId,card.id);
-  options(type,'All types',[...new Set(records.map(r=>r.type))].sort().map(value=>[value,value[0].toUpperCase()+value.slice(1)]));
+  options(type,'All types',[...new Set(records.map(evidenceType))].sort().map(value=>[value,value[0].toUpperCase()+value.slice(1)]));
   options(tag,'All tags',[...names]);
   const needle=search.value.trim().toLowerCase();
   const sources=new Map(project.sources.map(source=>[source.id,source]));
@@ -88,7 +90,7 @@ export function mountEvidenceTray({board, viewport, getContext, preview, place, 
    if(record.type==='person'||(source&&(source.asset||source.linked||!record.text?.trim())))preview(host,record,sources);
    else host.textContent=record.text?.trim().slice(0,180)||source?.title||record.type;
   };
-  const matching=records.filter(record=>(!type.value||type.value===record.type)&&(!tag.value||record.tagIds?.includes(tag.value))&&
+  const matching=records.filter(record=>(!type.value||type.value===evidenceType(record))&&(!tag.value||record.tagIds?.includes(tag.value))&&
    (!absent.checked||!placements.has(record.id))&&(!needle||[record.title,record.text,sources.get(record.sourceId)?.title,
     ...(record.tagIds||[]).map(id=>names.get(id))].join(' ').toLowerCase().includes(needle)));
   menu.setCount([type.value,tag.value,absent.checked].filter(Boolean).length);
@@ -117,7 +119,7 @@ export function mountEvidenceTray({board, viewport, getContext, preview, place, 
    const tile=document.createElement('article');tile.className='tray-tile';tile.dataset.trayEvidence=record.id;tile.draggable=true;
    const media=document.createElement('div');media.className='evidence-record-preview tray-preview';media.dataset.previewId=record.id;
    const title=document.createElement('strong');title.textContent=record.title;
-   const meta=document.createElement('small');meta.textContent=record.type+(existing?' · On this board':'');
+   const meta=document.createElement('small');meta.textContent=evidenceType(record)+(existing?' · On this board':'');
    const select=document.createElement('input');select.type='checkbox';select.checked=chosen.has(record.id);
    select.setAttribute('aria-label','Select '+record.title);
    select.dataset.trayFocus=record.id+'-select';

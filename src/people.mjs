@@ -2,6 +2,7 @@ import {branchRouteKeys, isBranched, sideIds} from './branching-connections.mjs'
 import {allCards,resolvedCard,clone} from './core.mjs';
 export const ENTITY_KINDS=['person','organization','location'];
 export const entityKind=c=>c.type==='person'?(c.attributes?.entityKind||'person'):c.type==='event'?'event':'evidence';
+export const evidenceType=record=>record.type==='person'?entityKind(record):record.type;
 export function supportingEvidence(p,c){const ids=new Set(c.attributes?.linkedEvidenceIds||[]);for(const edge of p.connections){const end=['from','to'].find(end=>sideIds(edge,end).includes(c.id));if(!end)continue;for(const id of sideIds(edge,end==='from'?'to':'from')){const other=resolvedCard(p,id);if(other&&entityKind(other)==='evidence')ids.add(other.evidenceId);}}return p.evidence.filter(e=>e.id!==c.evidenceId&&ids.has(e.id));}
 export function matchesPeople(c,filter={}){return (!filter.kind||entityKind(c)===filter.kind)&&(!filter.status||c.status===filter.status);}
 export function relationshipCertainty(c){return c.claimCertainty==='mixed'?'Mixed certainty':c.claimCertainty==='disputed'?'Disputed':c.certainty==='confirmed'?'Confirmed':'Unverified';}

@@ -16,6 +16,8 @@ const paths = {
   note: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 12h8M8 16h6"/>',
   quote: '<path d="M10 6H5v7h5v-7ZM5 13c0 3-1 4-2 5M21 6h-5v7h5v-7ZM16 13c0 3-1 4-2 5"/>',
   question: '<path d="M21 11a8 8 0 0 1-8 8H8l-5 3 1.5-6A8 8 0 1 1 21 11Z"/><path d="M9 8a3 3 0 0 1 6 0c0 2-3 2-3 4M12 15h.01"/>',
+  organization: '<path d="M3 21h18M5 21V8l8-4v17m0-11h6v11M8 10h2m-2 4h2m-2 4h2m5-4h2m-2 4h2"/>',
+  location: '<path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
   person: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2Z"/>',
   event: '<path d="M8 2v4M16 2v4M21 10V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h6M3 9h18"/><circle cx="17" cy="17" r="5"/><path d="M17 14v3l2 1"/>',
   source: '<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M13 3v6h6l-6-6ZM8 12h5M8 16h2"/><path d="m15 15 2-2a3 3 0 0 1 4 4l-2 2M17 17l-2 2a3 3 0 0 1-4-4l2-2M14 18l4-4"/>',
@@ -71,8 +73,10 @@ export const CARD_GROUPS = [
     {type:'quote',label:'Quote',description:'Preserve someone’s words'},
     {type:'question',label:'Question',description:'Track an open question'},
   ]},
-  {title:'People & events',items:[
+  {title:'Entities & events',items:[
     {type:'person',label:'Person',description:'Identify someone involved'},
+    {type:'organization',label:'Organization',description:'Identify a group or institution'},
+    {type:'location',label:'Location',description:'Identify a place'},
     {type:'event',label:'Event',description:'Record what happened and when'},
   ]},
   {title:'Sources & media',items:[
@@ -81,3 +85,5 @@ export const CARD_GROUPS = [
     {type:'audio',label:'Audio',description:'Add a recording'},
   ]},
 ];
+
+export const CARD_TYPE_OPTIONS = CARD_GROUPS.flatMap(group=>group.items.map(({type,label})=>({value:type,label})));

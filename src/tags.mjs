@@ -1,3 +1,4 @@
+import {evidenceType} from './people.mjs';
 const uid=()=>crypto.randomUUID();
 export const tagKey=name=>String(name).normalize('NFKC').trim().toLocaleLowerCase('en-US');
 export function initializeTags(p){
@@ -65,5 +66,5 @@ export function mergeCardTags(p,from,to){p.cardTags=mergeIn(p.cardTags||[],p.car
 export function deleteCardTag(p,id){replaceTag(p.cards,'cardTagIds',id);p.cardTags=(p.cardTags||[]).filter(tag=>tag.id!==id);}
 export const cardTags=(p,card)=> (card.cardTagIds||[]).map(id=>p.cardTags?.find(t=>t.id===id)).filter(Boolean);
 export const cardTagUsage=(p,id)=>p.cards.filter(card=>card.cardTagIds?.includes(id)).length;
-export function matchesTags(e,f={}){const ids=e.tagIds||[],include=f.include||[],exclude=f.exclude||[];return (!f.type||e.type===f.type)&&(!f.status||e.status===f.status)&&(!f.privacy||(f.privacy==='private'?e.private:!e.private))&&(!f.dateFrom||(e.attributes?.dateEnd||e.attributes?.dateStart||'')>=f.dateFrom)&&(!f.dateTo||(e.attributes?.dateStart||'9999')<=f.dateTo)&&(!f.untagged||ids.length===0)&&!exclude.some(id=>ids.includes(id))&&(!include.length||(f.match==='all'?include.every(id=>ids.includes(id)):include.some(id=>ids.includes(id))));}
+export function matchesTags(e,f={}){const ids=e.tagIds||[],include=f.include||[],exclude=f.exclude||[];return (!f.type||evidenceType(e)===f.type)&&(!f.status||e.status===f.status)&&(!f.privacy||(f.privacy==='private'?e.private:!e.private))&&(!f.dateFrom||(e.attributes?.dateEnd||e.attributes?.dateStart||'')>=f.dateFrom)&&(!f.dateTo||(e.attributes?.dateStart||'9999')<=f.dateTo)&&(!f.untagged||ids.length===0)&&!exclude.some(id=>ids.includes(id))&&(!include.length||(f.match==='all'?include.every(id=>ids.includes(id)):include.some(id=>ids.includes(id))));}
 export const evidenceTags=(p,e)=> (e.tagIds||[]).map(id=>p.tags?.find(t=>t.id===id)).filter(Boolean);

@@ -1,11 +1,12 @@
 import {createFilterPopover, filterResultText, renderFilterChips} from './workspace-filters.mjs';
 import {evidenceCategories,categoryFor} from './evidence-organization.mjs';
-import {icon} from './icons.mjs';
+import {icon,CARD_TYPE_OPTIONS} from './icons.mjs';
 import {connectionClaimIds} from './relationship-claims.mjs';
 import {isBranched, sideIds} from './branching-connections.mjs';
 import {setEvidenceArchived} from './evidence-lifecycle.mjs';
 import {eventDateText} from './timeline-events.mjs';
 import {assignTags,createTag,tagKey} from './tags.mjs';
+import {evidenceType} from './people.mjs';
 import {isEntity,entityCategory,newClaim,addClaim,updateClaim,placeClaim,promoteConnector,claimNeighborhood,reportingLevels} from './relationship-claims.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const reviewStates=['Unreviewed','Reported','Documented','Interpretation','Open question'];
@@ -246,7 +247,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
    const title=el('span',undefined,'evidence-record-name');
    const category=categoryFor(p,record),displayIcon=record.attributes?.icon||category?.icon;
    if(displayIcon)title.insertAdjacentHTML('beforeend',icon(displayIcon));
-   title.append(el('strong',record.title),el('small',[record.attributes?.entityKind||record.type,category?.title,record.private?'Private':'',!record.appearanceCount?'No board appearance':''].filter(Boolean).join(' · ')));
+   title.append(el('strong',record.title),el('small',[evidenceType(record),category?.title,record.private?'Private':'',!record.appearanceCount?'No board appearance':''].filter(Boolean).join(' · ')));
    choose.append(title);
    row.append(checkbox,choose,el('span',record.status,'evidence-status'));
    const citation=record.citations[0],source=sources.get(citation?.sourceId);
@@ -339,13 +340,14 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
  host.append(frame,...Object.values(panels));
  for(const [key,title,type]of [['title','Title','text'],['status','Evidence state','text'],['type','Type','text'],['text','Content','textarea']]){
   if(e.type==='statement'&&['type','text'].includes(key))continue;
-  const input=field(key==='title'?fields:panels.details,title,key,e[key],{type,max:key==='text'?20000:200,choices:key==='type'?['note','person','event','quote','source','question','image','audio'].map(v=>[v,v]):key==='status'?reviewStates.map(v=>[v,v]):null});
+  const input=field(key==='title'?fields:panels.details,title,key,key==='type'?evidenceType(e):e[key],{type,max:key==='text'?20000:200,choices:key==='type'?CARD_TYPE_OPTIONS.map(({value,label})=>[value,label]):key==='status'?reviewStates.map(v=>[v,v]):null});
   input.dataset.field=key;
+  if(key==='type')panels.details.append(el('small','Type applies to this record on every board.','muted'));
   if(key==='title')input.onkeydown=event=>{
    if(event.key==='Enter'){event.preventDefault();event.stopPropagation();input.blur();}
   };
  }
- if(e.type==='person'){const n=field(panels.details,'Entity kind','entityKind',e.attributes.entityKind||'person',{choices:['person','organization','location'].map(v=>[v,v])});n.onchange=()=>mutate(()=>e.attributes.entityKind=n.value);for(const [key,title]of [['role','Role'],['aliases','Aliases'],['profileNotes','Private profile notes']]){const input=field(panels.details,title,key,e.attributes[key],{type:key==='profileNotes'?'textarea':'text',max:key==='profileNotes'?20000:2000});input.dataset.field='attr-'+key;}}
+ if(e.type==='person'){for(const [key,title]of [['role','Role'],['aliases','Aliases'],['profileNotes','Private profile notes']]){const input=field(panels.details,title,key,e.attributes[key],{type:key==='profileNotes'?'textarea':'text',max:key==='profileNotes'?20000:2000});input.dataset.field='attr-'+key;}}
  if(e.type==='event'){
   const dates=el('section',undefined,'event-inspector'),edit=el('button',e.attributes.dateStart?eventDateText(e):'＋ Add date','event-date-chip');
   edit.type='button';edit.dataset.editCanonicalEvent=e.id;
