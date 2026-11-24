@@ -4,7 +4,7 @@
 
 Lazarus PI is a local-first app for visual investigations and storytelling, available as a Windows desktop app or a self-hosted browser companion. Build evidence boards, trace claims back to sources, and turn your research into a story you can present or export offline.
 
-**1.0.0-alpha.24 · Windows x64 and browser**
+**1.0.0-alpha.25 · Windows x64 and browser**
 
 ![Lazarus PI Family board showing one branching connection from Mom and Dad to Son and Daughter, labeled Parent of and Child of](docs/screenshots/branching-family.png)
 
@@ -30,7 +30,9 @@ Open **Settings** from Case Desk or the editor’s **Case** menu to manage start
 
 ## What's new
 
-**New in alpha.24.** See Watson and research watch alerts from the workspace bell. Find investigation actions in the Case menu, and start presentations from Story.
+**New in alpha.25.** Docker enables Watson and Research by default. Users can enter their own provider keys, and operators can require a separate relay token for either service. [Docker deployment guide](docs/web-docker-deployment.md)
+
+**Added in alpha.24.** See Watson and research watch alerts from the workspace bell. Find investigation actions in the Case menu, and start presentations from Story.
 
 **Added in alpha.23.** Navigation, Details, and Watson animate with Reduce motion support. Press D to toggle Details on the board and other investigation pages with a Details pane.
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.25 — 2026-11-23
+
+- Enable Watson and Research by default for Docker deployments. Users can configure their own provider API keys in the browser.
+- Let operators require a Watson or Research relay token independently. Show access-token settings only for services that require one.
+- Hide the legacy Research access-token field when its service is unavailable.
+
 ## 1.0.0-alpha.24 — 2026-11-23
 
 - Review actionable Watson connection failures and research watch errors from the workspace alert bell. Open the affected item directly from the alert.
