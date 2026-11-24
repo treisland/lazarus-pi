@@ -25,7 +25,8 @@ export function sourceUsage(p,id){
  add((p.bulkRelationshipClaims||[]).some(claim=>claim.sourceId===id),'Bulk relationship claim citation');
  add(investigationUsesSource(p,id),'Witness statement or investigation claim citation');
  add(p.views.some(v=>v.narration?.sourceId===id),'Story narration');
+ add(p.materialProviders?.some(link=>link.kind==='source'&&link.materialId===id),'Provided source');
  return reasons;
 }
 export function setEvidenceArchived(p,id,value){const e=p.evidence.find(e=>e.id===id);if(!e)throw Error('Evidence unavailable.');e.attributes={...e.attributes,archived:!!value};}
-export function deletionSummary(p,id){const e=p.evidence.find(e=>e.id===id),u=evidenceUsage(p,id);return 'Delete “'+(e?.title||'Evidence')+'” everywhere?\n\n'+u.placements+' board placements · '+u.connections+' connections · '+u.claims+' affected claims ('+u.removedClaims+' removed) · '+u.views+' story views · '+u.notes+' linked notes · '+u.bookmarks+' bookmarks · '+u.research+' research references · '+u.linked+' evidence references.\n\nEndpoint claims and connections are removed; supporting/contradicting references on other claims are detached. Linked note text and source files stay saved; deleted evidence links are detached. Undo is available.';}
+export function deletionSummary(p,id){const e=p.evidence.find(e=>e.id===id),u=evidenceUsage(p,id);return 'Delete “'+(e?.title||'Evidence')+'” everywhere?\n\n'+u.placements+' board placements · '+u.connections+' connections · '+u.claims+' affected claims ('+u.removedClaims+' removed) · '+u.views+' story views · '+u.notes+' linked notes · '+u.bookmarks+' bookmarks · '+u.research+' research references · '+u.linked+' evidence references.\n\nEndpoint claims and connections are removed; supporting/contradicting references on other claims are detached. Linked note text and source files stay saved; deleted evidence links are detached. This cannot be undone and clears Undo history.';}

@@ -1,3 +1,5 @@
+import {labelWithIcon} from './icons.mjs';
+import {sourceUsage} from './evidence-lifecycle.mjs';
 import {createFilterPopover,filterResultText,renderFilterChips} from './workspace-filters.mjs';
 import {publicLink} from './gumshoe-context.mjs';
 import {mountSourceCapture} from "./source-capture-ui.mjs";
@@ -11,16 +13,16 @@ export function sourceCategory(s){return ['image','video','audio'].includes(s.ki
 export function sourceUse(project,id){return project.evidence.filter(e=>e.sourceId===id||e.attributes?.portraitSourceId===id||e.mediaAttachments?.some(attachment=>attachment.sourceId===id)||e.citations.some(c=>c.sourceId===id));}
 export function sourceTitle(source){if(!/^https?:\/\//i.test(source.title))return source.title;try{const u=new URL(source.url||source.title);return /(^|\.)youtu(?:be\.com|\.be)$/.test(u.hostname)?'YouTube video':decodeURIComponent(u.pathname.split('/').filter(Boolean).at(-1)||u.hostname).replace(/[-_]/g,' ');}catch{return source.title;}}
 export function sourceMetadata(source){if(source.kind==='image'&&source.fileName)return source.fileName;if(source.url){try{return new URL(source.url).hostname;}catch{return source.url;}}return source.fileName||source.author||source.title;}
-export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,onSelect,onPreview,onAdd,onAsk,onAddToWatson,onContextSelectionChange,onRelink,onOpen,onBatch,onReview,onDelete,saveCapture,previews,desktop,
+export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,onSelect,onPreview,onAdd,onAsk,onAddToWatson,onMarkEvidence,onContextSelectionChange,onRelink,onOpen,onBatch,onReview,onDelete,onArchive,onShowUsage,saveCapture,previews,desktop,
  renderRecordFilters,clearSharedFilters,matchRecordFields=()=>true}){
  let query='',tab='sources',type='all',missing=false,unused=false,caseTag='',sort='newest',view=localStorage.getItem('th-source-view')||'grid',epoch=0,frame=null,observer=null,scan=false;const info=new Map(),versions=new Map();
  let assessmentType='',assessmentRating='';
  const toolbar=el('div',undefined,'source-library-toolbar'),add=el('details',undefined,'source-add-menu'),summary=el('summary','＋ Add source'),actions=el('div',undefined,'source-add-actions');add.append(summary,actions);for(const [id,label]of [['import-source','Import file'],['link-source','Link local file'],['record-audio','Record audio'],['add-source','Add reference / link']]){const button=el('button',label);button.type='button';if(id==='record-audio')button.dataset.recordAudio='';else button.id=id;button.addEventListener('click',()=>add.open=false);actions.append(button);}toolbar.append(add);
  const tabs=el('nav',undefined,'source-library-tabs');tabs.setAttribute('aria-label','Source views');
- const tabNames={sources:'Sources',assets:'Assets',intake:'Intake'};
+ const tabNames={sources:'Sources',assets:'Assets',intake:'Intake',archived:'Archived',unused:'Unused'};
  const tabButtons=Object.fromEntries(Object.entries(tabNames).map(([value,label])=>{
   const button=el('button',label);button.type='button';button.dataset.sourceTab=value;
-  button.onclick=()=>{tab=value;type='all';paint();};tabs.append(button);return [value,button];
+  button.onclick=()=>{tab=value;type='all';checkedSources.clear();paint();};tabs.append(button);return [value,button];
  }));
  const batch=el('input');batch.type='file';batch.multiple=true;batch.hidden=true;
  batch.setAttribute('aria-label','Choose files for intake');
@@ -29,12 +31,25 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
  toolbar.append(importBatch,batch);
  const checkedSources=new Set(),addContext=el('button','Add to Watson context');
  const contextEligible=source=>!source.privateNoteId&&!source.gumshoeJobPrivate;
- const contextSelection=()=>{
+ const sourceSelection=eligible=>{
   const ids=checkedSources.size?checkedSources:new Set([getSelected()]);
-  return getProject().sources.filter(source=>ids.has(source.id)&&contextEligible(source)).map(source=>source.id);
+  return getProject().sources.filter(source=>ids.has(source.id)&&eligible(source)).map(source=>source.id);
  };
+ const contextSelection=()=>sourceSelection(contextEligible);
+ const markSelection=()=>sourceSelection(source=>!source.privateNoteId);
+ const mark=el('button','Mark as evidence…');
+ mark.type='button';
+ mark.setAttribute('aria-keyshortcuts','M');
+ mark.onclick=onMarkEvidence;
+ const archive=el('button','Archive selected');archive.type='button';
+ const archiveSelection=()=>sourceSelection(source=>!source.privateNoteId&&!!source.archived===(tab==='archived'));
+ archive.onclick=()=>onArchive(archiveSelection(),tab!=='archived');
+ toolbar.append(mark,archive);
  function updateContextAction(){
   const count=contextSelection().length;
+  mark.disabled=!markSelection().length;
+  archive.disabled=!archiveSelection().length;
+  labelWithIcon(archive,tab==='archived'?'undo':'archive',tab==='archived'?'Restore selected':'Archive selected');
   addContext.hidden=!onAddToWatson||!count;
   addContext.textContent=count>1?'Add '+count+' sources to Watson context':'Add to Watson context';
  }
@@ -93,14 +108,14 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
   fetchAll.hidden=tab!=='sources';
   const progress=capture.batchProgress();
   const fetching=Boolean(progress?.remaining);
-  fetchAll.disabled=fetching||!sources().some(capture.canFetch);
+  fetchAll.disabled=fetching||!sources().some(source=>!source.archived&&capture.canFetch(source));
   fetchAll.textContent=fetching?'Fetching sources…':'Fetch all';
   fetchProgress.hidden=fetchAll.hidden||!progress;
   fetchProgress.dataset.captureState=fetching?'fetching':'ready';
   fetchProgress.textContent=progress?(progress.total-progress.remaining)+' of '+progress.total+' processed'
    +(progress.failed?' · '+progress.failed+' failed':'')+(progress.stopped?' · '+progress.stopped+' stopped':''):'';
  }
- fetchAll.onclick=()=>capture.fetchAll(sources());
+ fetchAll.onclick=()=>capture.fetchAll(sources().filter(source=>!source.archived));
  function schedule(){if(frame)return;frame=requestAnimationFrame(()=>{frame=null;paint();});}
  function sources(){return getProject().sources.filter(s=>!s.privateNoteId);}
  function resetAssessmentFilters(){
@@ -115,9 +130,10 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
  async function scanMissing(){if(scan)return;scan=true;const generation=epoch,items=sources().filter(s=>s.asset||s.linked);status.textContent='Checking source availability…';try{for(let i=0;i<items.length;i+=4){if(generation!==epoch)return;await Promise.all(items.slice(i,i+4).map(async s=>{const version=versions.get(s.id)||0;try{const data=await desktop.sourceInfo(s.id);if(generation===epoch&&version===(versions.get(s.id)||0))info.set(s.id,{missing:!data.available,...data});}catch(e){if(generation===epoch&&version===(versions.get(s.id)||0))info.set(s.id,{missing:true,error:e.message});}}));schedule();}}finally{if(generation===epoch){scan=false;status.textContent='';schedule();}}}
  function paint(){
   updateContextAction();updateFetchAll();const p=getProject(),available=sources(),
-   all=available.filter(source=>tab==='assets'?source.asset||source.linked:tab==='intake'?source.needsIntake:true),
+   all=available.filter(source=>tab==='archived'?source.archived:tab==='unused'?!sourceUsage(p,source.id).length:
+    !source.archived&&(tab==='assets'?source.asset||source.linked:tab==='intake'?source.needsIntake:true)),
    selected=getSelected(),terms=[query,getGlobalSearch()].map(term=>term.trim().toLowerCase()).filter(Boolean),usage=new Map(all.map(s=>[s.id,sourceUse(p,s.id)]));for(const [value,button] of Object.entries(tabButtons))button.setAttribute('aria-pressed',String(value===tab));
- tabButtons.intake.textContent='Intake ('+available.filter(source=>source.needsIntake).length+')';
+ tabButtons.intake.textContent='Intake ('+available.filter(source=>source.needsIntake&&!source.archived).length+')';
  for(const [value,button]of Object.entries(typeButtons))button.setAttribute('aria-pressed',String(type===value));gridButton.setAttribute('aria-pressed',String(view==='grid'));listButton.setAttribute('aria-pressed',String(view==='list'));grid.classList.toggle('source-list-view',view==='list');observer?.disconnect();grid.replaceChildren();capture.beginPaint();
   const tagIds=new Set(available.flatMap(source=>source.tagIds||[]));
   const tags=(p.tags||[]).filter(tag=>tagIds.has(tag.id));
@@ -169,10 +185,10 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
    return b.index-a.index;
   }).map(row=>row.source);
   observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);const source=all.find(s=>s.id===entry.target.dataset.sourceThumb);if(source){previews.mount(entry.target,source);const generation=epoch,version=versions.get(source.id)||0;previews.get(source).then(result=>{if(generation!==epoch||version!==(versions.get(source.id)||0))return;if(result.missing&&!info.get(source.id)?.missing){info.set(source.id,{missing:true});if(missing)schedule();else{const footer=entry.target.closest('.source-tile')?.querySelector('.source-tile-body>small:last-child');if(footer)footer.textContent='Missing file · Locate file';}}});}}},{root:host,rootMargin:'100px'});
-  for(const source of rows){const tile=el('article',undefined,'source-tile');tile.tabIndex=0;tile.setAttribute('role','button');tile.setAttribute('aria-label',sourceTitle(source));tile.setAttribute('aria-pressed',String(source.id===selected));tile.dataset.inspectSource=source.id;const thumb=el('div',source.kind,'source-thumbnail');thumb.dataset.sourceThumb=source.id;const body=el('div',undefined,'source-tile-body'),badge=el('small',sourceCategory(source).toUpperCase(),'source-type-badge'),title=el('h3',sourceTitle(source)),meta=el('p',sourceMetadata(source)+(source.date?' · '+source.date:''),'source-tile-meta'),storage=source.asset?'Copied into project':source.linked?'Linked file':'Web reference',uses=usage.get(source.id).length,footer=el('small',info.get(source.id)?.missing?'Missing file · Locate file':storage+' · '+(uses?'Used by '+uses:'Not used by evidence'));const thumbnail=source.webCaptures?.at(-1)?.thumbnail;if(thumbnail){const img=el('img');img.src=thumbnail;img.alt='';img.loading='lazy';thumb.replaceChildren(img);}title.title=source.title;meta.title=source.url||source.fileName||source.title;body.append(badge,title,meta);body.insertAdjacentHTML('beforeend',tagChips(p,source));const assessment=sourceAssessmentSummary(source);if(assessment)body.append(assessment);body.append(footer);const menu=el('details',undefined,'source-tile-menu');menu.append(el('summary','…'));for(const [label,callback]of [['Preview',()=>onPreview(source)],['Add to current board',()=>onAdd(source)],['Open original',()=>onOpen(source)],...(source.kind==='url'&&publicLink(source.url)&&!source.gumshoeJobPrivate?[['Ask Watson',()=>onAsk(source)]]:[]),...capture.actions(source),...(source.needsIntake?[['Mark reviewed',()=>onReview(source)]]:[]),...(source.linked?[['Locate / relink file',()=>onRelink(source)]]:[]),['Delete source…',()=>onDelete(source)]]){const b=el('button',label);b.type='button';if(label==='Ask Watson')b.dataset.watsonAction='';b.onclick=e=>{e.stopPropagation();menu.open=false;callback();};menu.append(b);}capture.mount(source,body);tile.append(thumb,body,menu);
-   if(onAddToWatson&&contextEligible(source)){
+  for(const source of rows){const tile=el('article',undefined,'source-tile');tile.tabIndex=0;tile.setAttribute('role','button');tile.setAttribute('aria-label',sourceTitle(source));tile.setAttribute('aria-pressed',String(source.id===selected));tile.dataset.inspectSource=source.id;const thumb=el('div',source.kind,'source-thumbnail');thumb.dataset.sourceThumb=source.id;const body=el('div',undefined,'source-tile-body'),badge=el('small',sourceCategory(source).toUpperCase(),'source-type-badge'),title=el('h3',sourceTitle(source)),meta=el('p',sourceMetadata(source)+(source.date?' · '+source.date:''),'source-tile-meta'),storage=source.asset?'Copied into project':source.linked?'Linked file':'Web reference',uses=usage.get(source.id).length,footer=el('small',info.get(source.id)?.missing?'Missing file · Locate file':storage+(uses?'':' · Not used by evidence'));const thumbnail=source.webCaptures?.at(-1)?.thumbnail;if(thumbnail){const img=el('img');img.src=thumbnail;img.alt='';img.loading='lazy';thumb.replaceChildren(img);}title.title=source.title;meta.title=source.url||source.fileName||source.title;body.append(badge,title,meta);body.insertAdjacentHTML('beforeend',tagChips(p,source));const assessment=sourceAssessmentSummary(source);if(assessment)body.append(assessment);body.append(footer);if(uses){const used=el('button','Used by · '+uses);used.type='button';used.onclick=event=>{event.stopPropagation();onShowUsage(source.id);};body.append(used);}const menu=el('details',undefined,'source-tile-menu');menu.append(el('summary','…'));for(const [label,callback]of [['Preview',()=>onPreview(source)],['Add to current board',()=>onAdd(source)],['Open original',()=>onOpen(source)],...(source.kind==='url'&&publicLink(source.url)&&!source.gumshoeJobPrivate?[['Ask Watson',()=>onAsk(source)]]:[]),...capture.actions(source),...(source.needsIntake?[['Mark reviewed',()=>onReview(source)]]:[]),...(source.linked?[['Locate / relink file',()=>onRelink(source)]]:[]),[source.archived?'Restore source':'Archive source',()=>onArchive([source.id],!source.archived)],...(tab==='archived'||tab==='unused'?[['Delete permanently…',()=>onDelete(source)]]:[])]){const b=el('button',label);b.type='button';if(label==='Ask Watson')b.dataset.watsonAction='';if(label==='Archive source')labelWithIcon(b,'archive');if(label==='Delete permanently…')labelWithIcon(b,'trash');b.onclick=e=>{e.stopPropagation();menu.open=false;callback();};menu.append(b);}capture.mount(source,body);tile.append(thumb,body,menu);
+   if(onArchive||onAddToWatson&&contextEligible(source)){
     const check=el('input');check.type='checkbox';check.className='source-context-check';
-    check.setAttribute('aria-label','Select '+sourceTitle(source)+' for Watson context');
+    check.setAttribute('aria-label','Select '+sourceTitle(source));
     check.checked=checkedSources.has(source.id);
     check.onclick=event=>event.stopPropagation();
     check.ondblclick=event=>event.stopPropagation();
@@ -196,8 +212,8 @@ export function mountSourceLibrary({host,getProject,getSelected,getGlobalSearch,
   resetAssessmentFilters();clearSharedFilters?.();paint();
  }
  function showSelected(){
-  tab='sources';clearFilters();
+  tab=getProject().sources.find(source=>source.id===getSelected())?.archived?'archived':'sources';clearFilters();
   grid.querySelector('[aria-pressed="true"]')?.focus();
  }
- return {contextSelection,showIntake(){tab='intake';type='all';resetAssessmentFilters();paint();},showSelected,render:paint,selectionChanged(){updateContextAction();const selected=getSelected();for(const tile of grid.querySelectorAll('[data-inspect-source]'))tile.setAttribute('aria-pressed',String(tile.dataset.inspectSource===selected));},refresh(id){versions.set(id,(versions.get(id)||0)+1);info.delete(id);previews.reset(id);paint();},reset(){checkedSources.clear();updateContextAction();capture.reset();epoch++;scan=false;query='';tab='sources';type='all';caseTag='';missing=unused=false;search.value='';missingCheck.checked=unusedCheck.checked=false;resetAssessmentFilters();info.clear();versions.clear();observer?.disconnect();if(filterMenu.panel.matches(':popover-open'))filterMenu.panel.hidePopover();},closeMenu(){add.open=false;if(filterMenu.panel.matches(':popover-open'))filterMenu.panel.hidePopover();}};
+ return {contextSelection,markSelection,clearArchiveSelection(){checkedSources.clear();},showIntake(){tab='intake';type='all';resetAssessmentFilters();paint();},showSelected,render:paint,selectionChanged(){updateContextAction();const selected=getSelected();for(const tile of grid.querySelectorAll('[data-inspect-source]'))tile.setAttribute('aria-pressed',String(tile.dataset.inspectSource===selected));},refresh(id){versions.set(id,(versions.get(id)||0)+1);info.delete(id);previews.reset(id);paint();},reset(){checkedSources.clear();updateContextAction();capture.reset();epoch++;scan=false;query='';tab='sources';type='all';caseTag='';missing=unused=false;search.value='';missingCheck.checked=unusedCheck.checked=false;resetAssessmentFilters();info.clear();versions.clear();observer?.disconnect();if(filterMenu.panel.matches(':popover-open'))filterMenu.panel.hidePopover();},closeMenu(){add.open=false;if(filterMenu.panel.matches(':popover-open'))filterMenu.panel.hidePopover();}};
 }

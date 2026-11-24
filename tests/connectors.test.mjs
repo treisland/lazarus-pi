@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sampleProject,validateProject,duplicateCards,removeCard,audienceProjection,History,clone,card,addEvidence,blankProject} from '../src/core.mjs';
 import {newConnection,endpointPosition,detachEndpoint,createJunction,removeJunction,routePoints,segmentBlocked,routedPath,sectionJunctions,createRoutingContext} from '../src/connectors.mjs';
-import {countConnectionConflicts,planBoardConnections,planBoardRoom,planConnectionOptimization} from '../src/connection-optimizer.mjs';
+import {measureConnectionClearance,planBoardConnections,planBoardRoom,planConnectionOptimization} from '../src/connection-optimizer.mjs';
 
 test('optimization separates overlapping automatic routes while leaving fixed connections alone',()=>{
  const cards=[{id:'one',x:0,y:0,width:160,height:120},{id:'two',x:420,y:0,width:160,height:120}];
@@ -24,7 +24,7 @@ test('combined optimization opens a padded label gap and switches pins on overla
  const edge={id:'edge',from:'a',to:'b',fromAnchor:'bottom',toAnchor:'top',eligible:true,
   points:[{x:180,y:200},{x:200,y:280},{x:450,y:280},{x:450,y:50},{x:305,y:100}],
   label:{x:235,y:150,width:173,height:27}};
- assert(countConnectionConflicts(cards,[edge])>0);
+ assert(measureConnectionClearance(cards,[edge]).conflicts>0);
  const plan=planBoardConnections(cards,[edge],{movable:new Set(['a','b']),gap:48});
  assert.equal(plan.conflicts,0);
  assert(!plan.moves.fixed);
@@ -33,8 +33,18 @@ test('combined optimization opens a padded label gap and switches pins on overla
  assert(plan.routes.edge.anchors);
  const moved=cards.map(card=>({...card,...plan.moves[card.id]}));
  const route=plan.routes.edge;
- assert.equal(countConnectionConflicts(moved,[{...edge,points:route.points,label:{...edge.label,...route.label}}]),0);
+ assert.equal(measureConnectionClearance(moved,[{...edge,points:route.points,label:{...edge.label,...route.label}}]).conflicts,0);
  assert.equal(planBoardConnections(cards,[edge],{movable:new Set(['a','b']),deadline:0}).conflicts,null);
+});
+
+test('dense stacks escape beyond the local search radius and leave fixed cards in place',()=>{
+ const cards=['fixed','a','b','c'].map(id=>({id,x:0,y:0,width:420,height:420}));
+ const plan=planBoardConnections(cards,[],{movable:new Set(['a','b','c']),gap:48});
+ assert.equal(plan.conflicts,0);
+ assert.equal(plan.moves.fixed,undefined);
+ assert.equal(Object.keys(plan.moves).length,3);
+ const placed=cards.map(card=>({...card,...plan.moves[card.id]}));
+ assert.equal(measureConnectionClearance(placed,[]).cardOverlaps,0);
 });
 
 test('free endpoints and shared junctions preserve references and history',()=>{const p=sampleProject(),c=p.connections[0],oldFrom=c.from,oldTo=c.to,h=new History();h.record(p);const j=createJunction(p,c,'to');assert.equal(p.connections.at(-1).to,oldTo);assert.equal(c.to,j.id);assert.equal(c.from,oldFrom);validateProject(p);j.x+=80;assert.equal(endpointPosition(p,c,'to').x,j.x);removeJunction(p,j.id);assert.equal(c.to,null);assert.equal(p.connections.at(-1).from,null);validateProject(p);assert.equal(h.undo(p).connections.length,3);});

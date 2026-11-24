@@ -1,4 +1,4 @@
-import {fitNewImagePlacement} from './media-fit.mjs';
+import {fitNewMediaPlacement} from './media-fit.mjs';
 import {evidenceDragType} from './evidence-tray.mjs';
 import {card,addEvidence} from './core.mjs';
 import {linkSourceTitle} from './youtube-titles.mjs';
@@ -95,7 +95,8 @@ export function addIntakeBatch(project,boardId,point,items,{compactWebLinks=fals
   c.width=350;c.height=compactWebLinks&&item.kind==='url'&&!youtubeId(item.url)?164:320;
   c.title=(source?.title||item.text.split('\n')[0]||'Pasted evidence').slice(0,200);c.text=item.text||'';
   if(source){c.sourceId=source.id;c.citations=[{sourceId:source.id,locator:type==='quote'?'Selected passage':'Original source'}];if(source.kind==='video')c.attributes.mediaKind='video';}
-  if(type==='image')fitNewImagePlacement(c,item.imageSize);
+  if(type==='image')fitNewMediaPlacement(c,item.imageSize);
+  else if(source?.kind==='video'||youtubeId(source?.url))fitNewMediaPlacement(c,{width:16,height:9});
   addEvidence(project,c,boardId);ids.push(c.id);
  }return ids;
 }

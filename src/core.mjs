@@ -125,7 +125,7 @@ function upgradeCollections(p){
 }
 export function validateProject(p,{legacy=false}={}) {
  if(p?.cover!==undefined)assert(validCover(p.cover),'Invalid investigation cover.');
- if(Array.isArray(p?.sources))assert(p.sources.every(source=>source?.needsIntake===undefined||typeof source.needsIntake==='boolean'),'Invalid intake status.');
+ if(Array.isArray(p?.sources))assert(p.sources.every(source=>(source?.needsIntake===undefined||typeof source.needsIntake==='boolean')&&(source?.archived===undefined||typeof source.archived==='boolean')),'Invalid source archive or intake status.');
  validateResearch(p);
  if(p)validateWebResearch(p);
  validateJobs(p);

@@ -19,6 +19,12 @@ Make Sources a recognizable, searchable library of original material with a clea
 - A resizable Source Details panel with preview, editable title/metadata/context, original URL/file identity, preview/open-original actions and clickable Used by evidence entries. Add to board is the primary action, with destination selection when needed.
 - Source import creates or reuses canonical source records; adding to a board creates the appropriate evidence/placement. Coordinate the inspector with milestone 21 and media viewing/shared-playback work so previews do not introduce overlapping audio.
 
+## Follow source references and archive sources
+
+Choose **Used by** on a source to open the evidence that references it. When a record appears on several boards, its **Related** tab lists the placements.
+
+Select one or more sources and choose **Archive selected**. Undo restores the batch, and citations to archived sources still open their originals. Use **Archived** to restore sources or **Unused** to find sources without references. **Delete permanently…** removes the source record after confirmation and clears the investigation’s Undo history. Referenced sources are protected, and original files are retained.
+
 ## Capture web pages
 
 1. Save a public URL in **Sources → Add source → Add reference / link**.

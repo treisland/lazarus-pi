@@ -247,15 +247,33 @@ export function planBoardRoom(cards, { movable, gap=boardSpacing.comfortable, se
   };
   const baseline=score(card);
   if(!baseline)continue;
-  let best=card,bestScore=baseline;
-  for(let shift=24;shift<=maxShift;shift+=24)for(const [dx,dy] of [[shift,0],[-shift,0],[0,shift],[0,-shift]]){
-   if(performance.now()>deadline)break;
-   const candidate={...card,x:card.x+dx,y:card.y+dy};
-   if(Math.abs(candidate.x)>100000||Math.abs(candidate.y)>100000||section&&(
-    candidate.x<section.x||candidate.y<section.y||candidate.x+candidate.width>section.x+section.width||candidate.y+candidate.height>section.y+section.height))continue;
-   if(others.some(other=>overlaps(candidate,other)&&!overlaps(card,other)))continue;
-   const value=score(candidate)+shift*.5;
-   if(value<bestScore){best=candidate;bestScore=value;}
+  const collisions=others.filter(other=>overlaps(card,other));
+  const intersecting=new Set(collisions.map(other=>other.id));
+  let best=card,bestScore=baseline,bestOverlaps=collisions.length;
+  const tryPosition=(x,y)=>{
+   if(Math.abs(x)>100000||Math.abs(y)>100000||section&&(
+    x<section.x||y<section.y||x+card.width>section.x+section.width||y+card.height>section.y+section.height))return;
+   const candidate={...card,x,y};
+   const overlapsNow=others.filter(other=>overlaps(candidate,other));
+   if(overlapsNow.length>bestOverlaps||overlapsNow.some(other=>!intersecting.has(other.id)))return;
+   const value=score(candidate)+length(card,candidate)*.5;
+   if(overlapsNow.length<bestOverlaps||value<bestScore){
+    best=candidate;bestScore=value;bestOverlaps=overlapsNow.length;
+   }
+  };
+  for(let shift=24;shift<=maxShift&&performance.now()<deadline;shift+=24){
+   for(const [dx,dy] of [[shift,0],[-shift,0],[0,shift],[0,-shift]])tryPosition(card.x+dx,card.y+dy);
+  }
+  if(bestOverlaps){
+   const nearby=others.filter(other=>overlaps(pad(card,gap),other));
+   const left=Math.min(...nearby.map(other=>other.x))-card.width-gap;
+   const right=Math.max(...nearby.map(other=>other.x+other.width))+gap;
+   const top=Math.min(...nearby.map(other=>other.y))-card.height-gap;
+   const bottom=Math.max(...nearby.map(other=>other.y+other.height))+gap;
+   for(const x of [card.x,left,right])for(const y of [card.y,top,bottom]){
+    if(performance.now()>deadline)break;
+    tryPosition(x,y);
+   }
   }
   if(best!==card){
    moves[card.id]={x:best.x,y:best.y};
@@ -267,13 +285,13 @@ export function planBoardRoom(cards, { movable, gap=boardSpacing.comfortable, se
 
 
 function assessLayout(cards,edges,{gap,deadline}){
- let conflicts=0,cost=0;
+ let conflicts=0,cardOverlaps=0,cost=0;
  const lines=edges.map(edge=>segments(edge.points));
  const labels=edges.map(edge=>edge.labels?.map(labelBounds)||(edge.label?[labelBounds(edge.label)]:[]));
  for(let i=0;i<cards.length;i++){
   if(performance.now()>deadline)return null;
   for(let j=i+1;j<cards.length;j++){
-   if(overlaps(cards[i],cards[j]))conflicts++;
+   if(overlaps(cards[i],cards[j])){conflicts++;cardOverlaps++;}
    if(overlaps(pad(cards[i],gap),cards[j]))cost+=40;
   }
  }
@@ -298,7 +316,7 @@ function assessLayout(cards,edges,{gap,deadline}){
   const simplified=segments(simplify(edge.points));
   cost+=simplified.reduce((sum,[a,b])=>sum+length(a,b),0)*.08+Math.max(0,simplified.length-1)*8;
  }
- return {conflicts,cost};
+ return {conflicts,cardOverlaps,cost};
 }
 
 export function planBoardConnections(cards,edges,{movable,gap=boardSpacing.comfortable,sections=[],deadline=performance.now()+650}){
@@ -330,7 +348,8 @@ export function planBoardConnections(cards,edges,{movable,gap=boardSpacing.comfo
   const assessment=assessLayout(nextCards,planned,settings);
   if(!assessment)break;
   assessment.cost+=nextCards.reduce((sum,card)=>sum+length(card,original.get(card.id)),0)*.18;
-  if(assessment.conflicts>best.conflicts||assessment.conflicts===best.conflicts&&assessment.cost>=best.cost-.25)break;
+  const worseClearance=assessment.conflicts>best.conflicts||assessment.conflicts===best.conflicts&&assessment.cost>=best.cost-.25;
+  if(assessment.cardOverlaps>best.cardOverlaps||assessment.cardOverlaps===best.cardOverlaps&&worseClearance)break;
   best=assessment;cards=nextCards;edges=planned;moves={...moves,...shifts};
   for(const id of new Set([...Object.keys(movedRoutes),...Object.keys(adjustments)])){
    routes[id]={...routes[id],...movedRoutes[id],...adjustments[id]};
@@ -340,6 +359,6 @@ export function planBoardConnections(cards,edges,{movable,gap=boardSpacing.comfo
  return {moves,routes,conflicts:best.conflicts};
 }
 
-export function countConnectionConflicts(cards,edges,{deadline=performance.now()+120}={}){
- return assessLayout(cards,edges,{gap:0,deadline})?.conflicts??null;
+export function measureConnectionClearance(cards,edges,{deadline=performance.now()+120}={}){
+ return assessLayout(cards,edges,{gap:0,deadline})??null;
 }

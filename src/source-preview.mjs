@@ -23,6 +23,7 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
   const controls=element('div',undefined,'reader-actions');container.append(controls);
   const status=element('p','','muted');status.setAttribute('role','status');container.append(status);
   const button=(title,fn)=>{const b=element('button',title);b.type='button';b.onclick=()=>Promise.resolve().then(()=>{if(!disposed)return fn();}).catch(e=>{if(!disposed)status.textContent=e.message;});controls.append(b);return b;};
+  if(options.onMarkEvidence)button('Mark as evidence…',options.onMarkEvidence).setAttribute('aria-keyshortcuts','M');
   if(options.onAsk)button('Ask Watson',options.onAsk).dataset.watsonAction='';
   let extractionSnapshot;
   const extract=options.onExtract&&source.kind!=='audio' ? button('Extract evidence with Watson',()=>options.onExtract(extractionSnapshot)) : null;

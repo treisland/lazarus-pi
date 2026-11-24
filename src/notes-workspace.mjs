@@ -1,3 +1,4 @@
+import {labelWithIcon} from './icons.mjs';
 import {playDeskEvent} from './desk-audio.mjs';
 import {createFilterPopover,filterResultText,renderFilterChips} from './workspace-filters.mjs';
 import {ensureNotes,createNote,updateNote,relatedNotes,noteTimestamp} from './notes-model.mjs';
@@ -27,7 +28,8 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
   status.textContent=draft?'Unsaved note':saveStatus.textContent;
   saveDraft.hidden=!draft;saveDraft.disabled=!draft?.text.trim();
   record.disabled=!!draft;record.title=draft?'Save the note before recording':'';
-  for(const control of [pin,archive,remove,associate,metadata])control.hidden=!!draft;
+  for(const control of [pin,archive,associate,metadata])control.hidden=!!draft;
+  remove.hidden=!!draft||!current().archived;
  }
  new MutationObserver(syncSave).observe(saveStatus,{childList:true,characterData:true,subtree:true});
  editor.prepend(head,destination,context);editor.append(clips,footer);panel.append(editor);
@@ -46,7 +48,7 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
  count.setAttribute('role','status');filterSummary.append(chips,count);
  library.append(searchRow,quickViews,filterSummary,list);
  document.querySelector('#notebook-header-actions').append(newButton);panel.prepend(library);panel.classList.add('notes-workspace');
- const sort=el('select'),metadata=el('div',undefined,'note-timestamps'),scope=el('select'),archiveFilter=el('select'),remove=el('button','Delete note…');
+ const sort=el('select'),metadata=el('div',undefined,'note-timestamps'),scope=el('select'),archiveFilter=el('select'),remove=el('button','Delete permanently…');labelWithIcon(remove,'trash');
  sort.id='notes-sort';sort.setAttribute('aria-label','Sort notes');
  sort.append(new Option('Recently updated','updated'),new Option('Newest created','created'),new Option('Title A–Z','title'));
  scope.setAttribute('aria-label','Filter notes by board');
@@ -109,7 +111,7 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
    list.append(empty);
   }
  }
- function render(){const p=getProject(),n=current();syncSave();metadata.replaceChildren(el('span','Created '+noteTimestamp(n.createdAt)),el('span','Last edited '+noteTimestamp(n.updatedAt)));if(document.activeElement!==title)title.value=n.title;if(document.activeElement!==textarea)textarea.value=n.text;pin.textContent=n.pinned?'Unpin':'Pin';pin.setAttribute('aria-pressed',String(n.pinned));archive.textContent=n.archived?'Restore note':'Archive';board.replaceChildren(new Option('Investigation-wide',''),...p.boards.map(item=>new Option(item.title,item.id)));board.value=n.boardId||'';renderContext(p,n);const key=n.id+'|'+n.audioSourceIds.join('|');if(key!==clipKey){stopClips();clipKey=key;const generation=clipsGeneration;for(const id of n.audioSourceIds){const source=p.sources.find(s=>s.id===id),row=el('div'),audio=el('audio');audio.controls=true;audio.preload='metadata';audio.setAttribute('aria-label',source?.title||'Voice note');row.append(el('span',source?.title||'Unavailable recording'),el('small',(source?.recordedAt?'Recorded ':source?.importedAt?'Imported ':'Recorded ')+noteTimestamp(source?.recordedAt||source?.importedAt||source?.date)),audio);clips.append(row);desktop.readAsset(id).then(data=>{if(generation!==clipsGeneration)return;if(typeof data!=='string')throw Error('Recording unavailable.');audio.src=data;}).catch(()=>{if(generation===clipsGeneration)row.append(el('p','Voice recording unavailable.'));});}}renderList();}
+ function render(){const p=getProject(),n=current();syncSave();metadata.replaceChildren(el('span','Created '+noteTimestamp(n.createdAt)),el('span','Last edited '+noteTimestamp(n.updatedAt)));if(document.activeElement!==title)title.value=n.title;if(document.activeElement!==textarea)textarea.value=n.text;pin.textContent=n.pinned?'Unpin':'Pin';pin.setAttribute('aria-pressed',String(n.pinned));labelWithIcon(archive,n.archived?'undo':'archive',n.archived?'Restore note':'Archive');board.replaceChildren(new Option('Investigation-wide',''),...p.boards.map(item=>new Option(item.title,item.id)));board.value=n.boardId||'';renderContext(p,n);const key=n.id+'|'+n.audioSourceIds.join('|');if(key!==clipKey){stopClips();clipKey=key;const generation=clipsGeneration;for(const id of n.audioSourceIds){const source=p.sources.find(s=>s.id===id),row=el('div'),audio=el('audio');audio.controls=true;audio.preload='metadata';audio.setAttribute('aria-label',source?.title||'Voice note');row.append(el('span',source?.title||'Unavailable recording'),el('small',(source?.recordedAt?'Recorded ':source?.importedAt?'Imported ':'Recorded ')+noteTimestamp(source?.recordedAt||source?.importedAt||source?.date)),audio);clips.append(row);desktop.readAsset(id).then(data=>{if(generation!==clipsGeneration)return;if(typeof data!=='string')throw Error('Recording unavailable.');audio.src=data;}).catch(()=>{if(generation===clipsGeneration)row.append(el('p','Voice recording unavailable.'));});}}renderList();}
  function renderContext(project,note){
   context.replaceChildren();
   for(const link of note.links){

@@ -1,7 +1,7 @@
-import {playDeskEvent} from './desk-audio.mjs';
+import {labelWithIcon} from './icons.mjs';
 import {unusedEvidence} from './evidence-lifecycle.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-export function mountLifecycle({getProject,removeEvidence,mutate,flush,desktop,onCleaned,toast}){
+export function mountLifecycle({getProject,removeEvidence,flush,desktop,onCleaned,toast}){
  let active=false;
  async function review(media=false){
   if(active)return;active=true;let modal;
@@ -29,7 +29,8 @@ export function mountLifecycle({getProject,removeEvidence,mutate,flush,desktop,o
     }
     modal.append(details);
    }
-   const error=el('p',undefined,'danger'),actions=el('footer'),cancel=el('button','Cancel'),apply=el('button',media?'Purge selected files…':'Delete selected evidence…');
+   const error=el('p',undefined,'danger'),actions=el('footer'),cancel=el('button','Cancel'),apply=el('button',media?'Purge selected files…':'Delete permanently…');
+   labelWithIcon(apply,'trash');
    function sync(){
     const count=choices.filter(check=>check.checked).length;
     apply.disabled=!count;all.checked=count>0&&count===choices.length;all.indeterminate=count>0&&count<choices.length;
@@ -37,7 +38,7 @@ export function mountLifecycle({getProject,removeEvidence,mutate,flush,desktop,o
    all.onchange=()=>{for(const check of choices)check.checked=all.checked;sync();};
    apply.dataset.cleanupApply='';cancel.onclick=()=>modal.close();choices.forEach(check=>check.onchange=sync);sync();
    actions.append(cancel,apply);modal.append(error,actions);document.body.append(modal);modal.showModal();
-   apply.onclick=async()=>{const ids=choices.filter(c=>c.checked).map(c=>c.dataset.cleanupId);apply.disabled=true;cancel.disabled=true;all.disabled=true;choices.forEach(check=>check.disabled=true);try{await flush();if(getProject().id!==identity)throw Error('Project changed. Close and review again.');if(media){const result=await desktop.purgeMediaCleanup(review.token,ids);if(result){onCleaned(result);toast(result.failed.length?'Project cleaned; '+result.failed.length+' file(s) could not be removed. Review again.':result.removed.length+' copied media file(s) purged.');modal.close();}}else if(confirm('Delete '+ids.length+' unused evidence record(s) everywhere? Source files stay saved. Undo is available.')){const current=unusedEvidence(getProject());if(ids.some(id=>!current.find(e=>e.id===id)?.unused))throw Error('Evidence references changed. Review again.');mutate(()=>ids.forEach(removeEvidence));modal.close();playDeskEvent('items.delete.succeeded');}}catch(e){error.textContent=e.message;}finally{choices.forEach(check=>check.disabled=false);all.disabled=false;cancel.disabled=false;sync();}};
+   apply.onclick=async()=>{const ids=choices.filter(c=>c.checked).map(c=>c.dataset.cleanupId);apply.disabled=true;cancel.disabled=true;all.disabled=true;choices.forEach(check=>check.disabled=true);try{await flush();if(getProject().id!==identity)throw Error('Project changed. Close and review again.');if(media){const result=await desktop.purgeMediaCleanup(review.token,ids);if(result){onCleaned(result);toast(result.failed.length?'Project cleaned; '+result.failed.length+' file(s) could not be removed. Review again.':result.removed.length+' copied media file(s) purged.');modal.close();}}else if(confirm('Delete '+ids.length+' unused evidence record(s) everywhere? Source files stay saved. This cannot be undone and clears Undo history.')){const current=unusedEvidence(getProject());if(ids.some(id=>!current.find(e=>e.id===id)?.unused))throw Error('Evidence references changed. Review again.');removeEvidence(ids);modal.close();}}catch(e){error.textContent=e.message;}finally{choices.forEach(check=>check.disabled=false);all.disabled=false;cancel.disabled=false;sync();}};
    await new Promise(resolve=>modal.addEventListener('close',resolve,{once:true}));
   }catch(e){toast(e.message,true);}finally{modal?.remove();active=false;}
  }
