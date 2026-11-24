@@ -69,6 +69,12 @@ try{
         await page.locator('#dialog-fields input[name=title]').fill('Observed event');
         await page.locator('#dialog-submit').click();
       }
+      if(type==='source'){
+        await page.locator('#input-dialog select[name=method]').selectOption('url');
+        await page.locator('#dialog-submit').click();
+        await page.getByLabel('Web URL',{exact:true}).fill('https://example.com/reference');
+        await page.locator('#dialog-submit').click();
+      }
       await page.waitForFunction(type=>document.querySelector('[data-field=type]')?.value===type,type);
       assert.equal(await page.locator('.evidence-card').count(),6);await page.locator('#undo').click();
       assert.equal(await page.locator('.evidence-card').count(),5);

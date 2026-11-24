@@ -1455,6 +1455,7 @@ function openEventCitation(event){
  const cite=event?.citations[0];if(!cite)return;
  return preview(cite.sourceId,{locator:cite.locator,quote:cite.captureVersion?cite.locator:undefined,captureVersion:cite.captureVersion,page:cite.page||1,range:cite.start!==undefined&&cite.end>cite.start?{start:cite.start,end:cite.end}:null});
 }
+const linkSourceButton='<button type="button" class="secondary wide" data-action="link-source-card">Link a source…</button>';
 function citationEditor(item){return '<div class="inspector-block"><h3>Source references <span>'+item.citations.length+'</span></h3>'+item.citations.map((c,i)=>'<div class="citation"><button class="citation-source" data-open-citation="'+c.sourceId+'" data-page="'+(c.page||1)+'"'+(c.start!==undefined?' data-start="'+c.start+'" data-end="'+c.end+'"':'')+'>'+esc(project.sources.find(s=>s.id===c.sourceId)?.title)+'</button><small>'+esc(c.locator)+(c.start!==undefined?' · '+citationTime(c.start)+'–'+citationTime(c.end):c.page&&!c.locator.toLowerCase().includes('page '+c.page)?' · Page '+c.page:'')+'</small><button data-remove-citation="'+i+'" aria-label="Remove citation">×</button></div>').join('')+'<button class="secondary wide" data-action="cite">＋ Attach citation</button></div>';}
 function askWatsonAboutEvidence(ids){
  const records=project.evidence.filter(item=>ids.includes(item.id));
@@ -1514,6 +1515,7 @@ function renderInspector(){
   const activeTab=el.contains(document.activeElement)?document.activeElement.dataset.evidenceDossierTab:null;
   const panels=researchWorkspaces.renderEvidenceInspector(el,s.id,sameSubject?el.dataset.evidenceDossierTab:null);
   dossier.decorate(el,'evidence',s);appendEvidenceOrganization(el,s);
+  if(s.type==='source'&&!s.sourceId)panels.sources.prepend(document.createRange().createContextualFragment(linkSourceButton));
   panels.details.append(recordFields.render('evidence',s.id));
   appendProvidedMaterial(panels.details,s,s.id);
   el.querySelector('.evidence-dossier-identity')?.append(watsonButton('Ask Watson',()=>askWatsonAboutEvidence([s.id])),
@@ -1590,7 +1592,8 @@ function renderInspector(){
  body+='<div class="card-size-fields">'+label('Width',input('card-width',s.width,'number'))+label('Height',input('card-height',s.height,'number'))+'</div>'+label('Title',input('title',s.title))+label('Type',options('type',evidenceType(s),CARD_TYPE_OPTIONS))+label('Content',area('text',s.text))+label('State',options('status',s.status,statuses))+tagUI.inspector()+label('Card color',input('color',s.color,'color'))+
  label('Section',options('sectionId',s.sectionId||'',[{value:'',label:'No section'},...project.sections.filter(section=>section.boardId===s.boardId).map(x=>({value:x.id,label:x.title}))]))+
  '<label class="check-field"><input type="checkbox" data-field="private" '+(s.attributes?.noteId||project.sources.find(source=>source.id===s.sourceId)?.privateNoteId?'disabled ':'')+(s.private||s.attributes?.noteId||project.sources.find(source=>source.id===s.sourceId)?.privateNoteId?'checked':'')+'> Private research only</label>'+citationEditor(s);
- body+=label('Original source',options('sourceId',s.sourceId||'',[{value:'',label:'No original file'},...project.sources.filter(source=>!source.privateNoteId||source.id===s.sourceId).map(source=>({value:source.id,label:source.title}))]));
+ if(s.type==='source'&&!s.sourceId)body+=linkSourceButton;
+ else body+=label('Original source',options('sourceId',s.sourceId||'',[{value:'',label:'No original file'},...project.sources.filter(source=>!source.privateNoteId||source.id===s.sourceId).map(source=>({value:source.id,label:source.title}))]));
  if((s.type==='audio'||s.attributes?.mediaKind==='video')&&!project.sources.find(source=>source.id===s.sourceId)?.privateNoteId&&!s.attributes?.noteId)body+='<label class="check-field"><input type="checkbox" data-field="audienceMedia" '+(s.audienceMedia?'checked':'')+'> Approve rendered audio/video for audience delivery</label><p class="inspector-help">Review the entire selected clip. Audience delivery strips file metadata and includes up to five minutes; private sources are blocked.</p>';
  if(s.type==='image'||entityImageSourceId(s))body+='<label class="check-field"><input type="checkbox" data-field="audienceImage" '+(s.audienceImage?'checked':'')+'> Allow the whole rendered '+(s.type==='image'?'image':'portrait')+' in audience views</label><p class="inspector-help">Review the image for private details before approving it.</p>';
  if(s.type==='person')body+=label('Role',input('attr-role',s.attributes.role||''))+label('Aliases',input('attr-aliases',s.attributes.aliases||''))+personInspector(project,s);
@@ -2192,7 +2195,8 @@ function jumpCard(id,{remember=true}={}){
 async function addEntity(kind){const r=await form('Add '+kind,[{name:'title',label:kind==='person'?'Full name':'Name',value:'',required:true},{name:'role',label:'Role / description',value:''},{name:'aliases',label:'Aliases / alternate names',value:''}],'Add '+kind);if(!r)return;const occupied=project.cards.filter(c=>c.boardId===activeBoardId),nextX=occupied.length?Math.max(...occupied.map(c=>c.x+c.width))+60:100;const c=card('person',Math.min(99000,nextX),160);c.title=r.title;c.height=280;c.width=280;c.attributes={...c.attributes,entityKind:kind,role:r.role,aliases:r.aliases,linkedEvidenceIds:[]};mutate(()=>addEvidence(project,c,activeBoardId));jumpCard(c.id);}
 async function attachPortrait(evidenceId=null){const p=project,e=evidenceId?p.evidence.find(e=>e.id===evidenceId):selectedKind==='evidence'?selected():evidenceFor(p,selection[0]);if(!e||e.type!=='person')return;const choice=await chooseEntityPortrait(p,e.id,{thumbnail:entityThumbnail});if(!choice||project!==p)return;if(choice.sourceId){const candidate=clone(p);useExistingImageAsPortrait(candidate,choice.sourceId,e.id);if(JSON.stringify(candidate)!==JSON.stringify(p))mutate(()=>useExistingImageAsPortrait(p,choice.sourceId,e.id));return;}const source=await pickSource({kind:'image'});if(!source||project!==p)return;mutate(()=>{p.sources.push(source);setEntityPortrait(p,e.id,source.id);},{render:false});await persist();renderAll();hydrateBoardImages();}
 async function addCard(type,placement){
- const placementIsCurrent=()=>!placement||(placement.generation===loadGeneration&&placement.boardId===activeBoardId&&!deskOpen);
+ const owner=project,boardId=activeBoardId;
+ const placementIsCurrent=()=>project===owner&&activeBoardId===boardId&&!deskOpen&&(!placement||(placement.generation===loadGeneration&&placement.boardId===boardId));
  if(!placementIsCurrent())return;
  if(type==='event'){
   const rect=$('#viewport').getBoundingClientRect();
@@ -2201,12 +2205,25 @@ async function addCard(type,placement){
   return addTimelineEvent(null,{board:true,placement:placement||center});
  }
  if(!Object.hasOwn(icons,type))return;
- const mediaSource=['image','audio'].includes(type)?await pickSource({kind:type}):null;if(['image','audio'].includes(type)&&!mediaSource)return;
+ const needsSource=['source','image','audio'].includes(type);
+ const mediaSource=type==='source'?await chooseCardSource('Add source to board'):needsSource?await pickSource({kind:type}):null;
+ if(needsSource&&!mediaSource)return;
  if(!placementIsCurrent())return;
  mode='research';panel='board';renderAll();
- const rect=$('#viewport').getBoundingClientRect(),c=createTypedCard(type,placement?.x??Math.max(0,(rect.width/2-viewport.x)/viewport.zoom-130),placement?.y??Math.max(0,(rect.height/2-viewport.y)/viewport.zoom-90));
- if(mediaSource){c.title=mediaSource.title;c.sourceId=mediaSource.id;c.citations=[{sourceId:mediaSource.id,locator:'Original source'}];c.width=type==='audio'?340:300;c.height=type==='image'?320:230;if(type==='image')fitNewImagePlacement(c,importedImageSizes.get(mediaSource));}
- mutate(()=>{if(mediaSource)project.sources.push(mediaSource);addEvidence(project,c,activeBoardId);},{render:!mediaSource});if(mediaSource)await persist();mode='research';panel='board';select(c.id);renderAll();if(!workspaceLayout.isFocused)workspaceLayout.showRight();setTimeout(()=>$('[data-field="title"]')?.focus(),0);
+ const rect=$('#viewport').getBoundingClientRect();
+ const x=placement?.x??Math.max(0,(rect.width/2-viewport.x)/viewport.zoom-130);
+ const y=placement?.y??Math.max(0,(rect.height/2-viewport.y)/viewport.zoom-90);
+ const c=mediaSource?sourceCard(mediaSource):createTypedCard(type,x,y);
+ c.x=x;c.y=y;
+ if(c.type==='image'&&mediaSource)fitNewImagePlacement(c,importedImageSizes.get(mediaSource));
+ mutate(()=>{
+  if(mediaSource&&!project.sources.some(source=>source.id===mediaSource.id))project.sources.push(mediaSource);
+  addEvidence(project,c,boardId);
+ },{render:!mediaSource});
+ if(mediaSource)await persist();
+ if(!placementIsCurrent())return;
+ mode='research';panel='board';select(c.id);renderAll();if(!workspaceLayout.isFocused)workspaceLayout.showRight();setTimeout(()=>$('[data-field="title"]')?.focus(),0);
+ if(type==='source')run(()=>fillYouTubeTitle(mediaSource.id));
 }
 function fitSection(s){
  const cards=project.cards.filter(c=>c.sectionId===s.id);if(!cards.length)return;
@@ -2493,6 +2510,42 @@ async function pickSource({linked=false,kind,forReplacement=false}={}){
   if(r.imageSize)importedImageSizes.set(source,r.imageSize);
   return source;
  }finally{importing=false;}
+}
+async function chooseCardSource(title){
+ const owner=project;
+ const existing=owner.sources.filter(source=>!source.privateNoteId);
+ const methods=[{value:'file',label:'Import a file'},{value:'url',label:'Enter a web URL'}];
+ if(existing.length)methods.unshift({value:'existing',label:'Choose an existing source'});
+ const result=await form(title,[{name:'method',label:'Source',type:'select',options:methods}]);
+ if(!result||project!==owner)return null;
+ if(result.method==='file')return pickSource();
+ if(result.method==='existing'){
+  const selected=await form('Choose an existing source',[{name:'id',label:'Source',type:'select',searchLabel:'Search sources',options:existing.map(source=>({value:source.id,label:source.title+' · '+source.kind}))}],'Use source');
+  return project===owner&&selected?owner.sources.find(source=>source.id===selected.id&&!source.privateNoteId)||null:null;
+ }
+ const link=await form('Add a web source',[
+  {name:'url',label:'Web URL',type:'url',required:true,max:4000},
+  {name:'title',label:'Source title (optional)'}
+ ],'Use source',({url})=>{if(!safeLink(url.trim()))throw Error('Enter a valid HTTP or HTTPS URL.');});
+ if(!link||project!==owner)return null;
+ const url=safeLink(link.url.trim());
+ return owner.sources.find(source=>!source.privateNoteId&&!source.gumshoeJobPrivate&&safeLink(source.url)===url)||
+  {id:uid(),kind:'url',url,title:link.title.trim()||linkSourceTitle(url),description:'',author:'',date:''};
+}
+async function linkUnattachedSource(evidenceId){
+ const owner=project;
+ const source=await chooseCardSource('Link a source');
+ if(!source||project!==owner)return;
+ const record=owner.evidence.find(item=>item.id===evidenceId);
+ if(record?.type!=='source'||record.sourceId)return;
+ mutate(()=>{
+  if(!owner.sources.some(item=>item.id===source.id))owner.sources.push(source);
+  record.sourceId=source.id;
+  if(source.gumshoeJobPrivate)record.private=true;
+  if(source.kind==='video')record.attributes.mediaKind='video';
+  if(!record.citations.some(citation=>citation.sourceId===source.id))record.citations.push({sourceId:source.id,locator:'Original source'});
+ });
+ await persist();
 }
 async function importSource(linked=false){
  const source=await pickSource({linked});if(!source)return;
@@ -2956,6 +3009,7 @@ document.addEventListener('click',e=>run(async()=>{
  if(action==='clear-bend'){const s=selected();if(s)mutate(()=>{delete s.bend;delete s.bends;});return;}
  if(action==='deselect'){select(null);return;}
  if(action==='cite'){await cite();return;}
+ if(action==='link-source-card'){const item=selected();await linkUnattachedSource(item?.evidenceId||item?.id);return;}
  if(action==='duplicate'){mutate(()=>selection=duplicateCards(project,selection));return;}
  if(action==='portrait'){await attachPortrait();return;}
  if(action==='remove-portrait'){const e=evidenceFor(project,selection[0]);mutate(()=>setEntityPortrait(project,e.id,null));return;}
