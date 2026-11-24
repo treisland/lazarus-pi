@@ -25,10 +25,6 @@ if (publicSite !== undefined) {
       throw Error('Set ' + service + '_ORIGIN to the exact public HTTPS origin.');
     }
   }
-  if (process.env.PARITY_WEB_ENABLED === '1' &&
-      (!process.env.PARITY_WEB_WATSON_ACCESS_TOKEN || !process.env.PARITY_WEB_RESEARCH_ACCESS_TOKEN)) {
-    throw Error('Set both parity access tokens for the public HTTPS deployment.');
-  }
 }
 const {WATSON_WEB_ENABLED, RESEARCH_WEB_ENABLED, WATSON_WEB_ACCESS_TOKEN, RESEARCH_WEB_ACCESS_TOKEN} = process.env;
 if (WATSON_WEB_ENABLED === '1' && RESEARCH_WEB_ENABLED === '1' &&

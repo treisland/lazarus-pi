@@ -12,49 +12,30 @@ docker compose ps
 curl --fail http://127.0.0.1:4173/
 ```
 
-Open [the local editor](http://127.0.0.1:4173/) from Windows when testing with Ubuntu WSL2. You can use the editor with all provider services disabled. If port 4173 is in use, set `LAZARUS_WEB_PORT` before starting and use that port in the browser and service origin settings.
+Open [the local editor](http://127.0.0.1:4173/). Docker Compose enables Watson and Research by default. If port 4173 is in use, set `LAZARUS_WEB_PORT` and use the new port in the browser. Set `PARITY_WEB_ENABLED=0` for an editor-only deployment.
 
-## Enable provider connections
+## Configure providers in the browser
 
-### Worked example with OpenAI, Brave, and Firecrawl on WSL2
-
-In the folder that contains `compose.yaml`, create a plain-text file named `.env` with these two lines. If you already have a `.env` file, add or update the lines there. You can also set the same variables in your shell before running Docker Compose.
-
-```dotenv
-PARITY_WEB_ENABLED=1
-PARITY_WEB_ORIGIN=http://127.0.0.1:4173
-```
-
-From that folder, run:
-
-```sh
-docker compose up -d --build --wait
-```
-
-Open [the local editor](http://127.0.0.1:4173/) in your browser and configure your providers. Access tokens are optional for this same-machine setup.
-
-1. In **Case → Settings → Watson configuration**, choose **OpenAI**, enter your OpenAI API key, and choose a model available to your account. Select **Save connection**, then **Test connection**.
-2. In **Case → Settings → Research provider settings**, choose **Brave**, enter your Brave API key, and select **Save key** and **Test connection**. Repeat with **Firecrawl** and its own API key.
-3. Open a sample case. In **Research → Search**, run a Brave search with **Past 24 hours**, then a Firecrawl search with **Past hour**. Open Watson and ask a question to check that the selected OpenAI model responds.
-
-For a public deployment, add `PARITY_WEB_WATSON_ACCESS_TOKEN` and `PARITY_WEB_RESEARCH_ACCESS_TOKEN` to the `.env` file or your environment. Use two distinct random values and keep any `.env` file containing secrets out of Git. Users enter those access tokens under **Case → Settings → Browser service access**. Each user enters their own provider API keys in the provider settings above. After changing the environment settings, rerun the same Compose command to apply them.
+1. In **Case → Settings → Watson configuration**, choose a hosted provider, enter your API key, and choose a model. Select **Save connection**, then **Test connection**.
+2. In **Case → Settings → Research provider settings**, choose Brave Search or Firecrawl and enter your API key. Select **Save key**, then **Test connection**.
+3. Leave the relay token variables unset for a deployment where users enter only their own provider keys. To require an access token for either service, set its variable below and rerun the same Compose command. **Browser service access** shows only the tokens the operator configured.
 
 ### Runtime settings
 
-Set the exact origin that users will open. For the local preview it is `http://127.0.0.1:4173`. For a hosted deployment it is the public HTTPS origin without a trailing slash. Provide secrets as environment variables or through a private, untracked Compose `--env-file`. The build does not consume these settings.
+Set the exact origin that users will open. Compose derives it from the local port or, with the HTTPS overlay, from `LAZARUS_WEB_SITE`. Override it for a custom deployment using the exact origin without a trailing slash. Provide secrets as environment variables or through a private, untracked Compose `--env-file`. The build does not consume these settings.
 
 | Runtime setting | Purpose |
 | --- | --- |
-| `PARITY_WEB_ENABLED=1` | Enable personal provider connections. |
+| `PARITY_WEB_ENABLED=1` | Enable personal provider connections. Defaults to `1` in Compose. |
 | `PARITY_WEB_ORIGIN` | Identify the exact origin allowed to submit provider requests. |
-| `PARITY_WEB_WATSON_ACCESS_TOKEN` | Authenticate users to the Watson relay. |
-| `PARITY_WEB_RESEARCH_ACCESS_TOKEN` | Authenticate users to the Research relay. Generate a different random token from the Watson token. |
+| `PARITY_WEB_WATSON_ACCESS_TOKEN` | Optionally require a Watson relay token. |
+| `PARITY_WEB_RESEARCH_ACCESS_TOKEN` | Optionally require a Research relay token. Use a distinct value if both are set. |
 | `PARITY_WEB_OLLAMA_URL` | Select the operator-controlled Ollama instance when local model support is enabled. The Compose profile uses `http://ollama:11434`. |
 | `PARITY_WEB_AUDIENCE_MEDIA=1` | Enable private briefing exports with Watson service access and explicitly approved audience media with Research service access. Both use temporary container storage. |
 
 Browser Settings are where users configure their individual providers. The relay uses the credential supplied for each operation. For a deployment using operator-managed defaults, the Compose file also forwards the environment variables listed in the [Watson guide](web-watson-deployment.md) and [Research guide](web-research-deployment.md). If both operator-managed services are enabled, use a distinct access token for each one.
 
-Access tokens entered in **Settings → Browser service access** survive a refresh in the same tab. Use the clear buttons there to remove them. Provider settings are saved separately in the browser profile.
+Optional relay tokens must be 32–256 base64url characters. Access tokens entered in **Settings → Browser service access** survive a refresh in the same tab. Use the clear buttons there to remove them. Provider settings are saved separately in the browser profile.
 
 To run the optional Ollama service and pull a model:
 
@@ -64,11 +45,11 @@ docker compose --profile ollama up -d --build --wait
 docker compose --profile ollama exec ollama ollama pull qwen2.5:0.5b
 ```
 
-In browser Settings, discover the installed model, select it and test the connection. The Ollama port is available only on the Compose network. The `ollama-models` volume retains downloaded models across restarts.
+In browser Settings, discover the installed model, select it and test the connection. An explicitly configured Ollama endpoint is shared with users who can reach the Watson relay. The Ollama port is available only on the Compose network. The `ollama-models` volume retains downloaded models across restarts.
 
 ## Deploy with HTTPS
 
-1. Point a dedicated DNS name at the host. Set `LAZARUS_WEB_SITE` to that name and set the enabled service origins to its public HTTPS origin.
+1. Point a dedicated DNS name at the host. Set `LAZARUS_WEB_SITE` to that name. The overlay sets the shared relay origin from it. If you enable legacy operator-managed services, set their origins explicitly.
 2. Make ports 80 and 443 available to Caddy. If you already have an HTTPS proxy, keep the base Compose stack on loopback and route the whole public origin to the published editor port.
 3. Start the proxy overlay. Add `--profile ollama` if using the local model service. Use the same set of Compose files with lifecycle commands such as `ps`, `logs`, and `down`.
 
@@ -76,7 +57,7 @@ In browser Settings, discover the installed model, select it and test the connec
 docker compose -f compose.yaml -f compose.https.yaml up -d --build --wait
 ```
 
-Caddy obtains the public certificate and stores its state in `proxy-data`. The editor and APIs share the HTTPS origin. The overlay checks that every enabled relay uses that exact HTTPS origin and the relay requires its credentials at startup. Set `LAZARUS_WEB_PUBLIC_SITE` to the public host name when running the Node service behind your own proxy to apply the same validation. The supplied proxy omits request headers from its runtime logs. Requests can carry case excerpts or provider credentials, so omit request headers and bodies from any additional reverse-proxy logging. [Caddy runtime logging](https://caddyserver.com/docs/caddyfile/options#log)
+Caddy obtains the public certificate and stores its state in `proxy-data`. The editor and APIs share the HTTPS origin. The overlay checks that every enabled relay uses that exact HTTPS origin. Relay tokens are optional for each service. Configure access control at your reverse proxy if you want to restrict access to the whole site. Set `LAZARUS_WEB_PUBLIC_SITE` to the public host name when running the Node service behind your own proxy to apply the same validation. The supplied proxy omits request headers from its runtime logs. Requests can carry case excerpts or provider credentials, so omit request headers and bodies from any additional reverse-proxy logging. [Caddy runtime logging](https://caddyserver.com/docs/caddyfile/options#log)
 
 If you use another reverse proxy and enable private briefing exports, allow request bodies of up to 76 MiB and allow up to 90 seconds each for upload and rendering.
 

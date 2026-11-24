@@ -29,7 +29,7 @@ async function harness(t, configuration) {
     status: async () => (await fetch(url + '/api/parity/status')).json(),
     post: (operation, input, options = {}) => fetch(url + '/api/parity/' + operation, {
       method:'POST',
-      headers:{Origin:origin, Authorization:'Bearer ' + (options.token ?? token), 'Content-Type':'application/json', ...options.headers},
+      headers:{Origin:origin, ...(options.token !== null && {Authorization:'Bearer ' + (options.token ?? token)}), 'Content-Type':'application/json', ...options.headers},
       body:JSON.stringify({input, connections:options.connections, project:options.project}),
     }),
   };
@@ -40,7 +40,7 @@ test('parity provider endpoints are optional and protected by origin and operato
   assert.deepEqual(await disabled.status(), {available:false, requiresAccessToken:false,
     requiresWatsonAccessToken:false, requiresResearchAccessToken:false});
   assert.equal((await disabled.post('models', {})).status, 503);
-  assert.throws(() => createWebParityProvider({env:{...env, PARITY_WEB_WATSON_ACCESS_TOKEN:''}}), /ACCESS_TOKEN/);
+  assert.throws(() => createWebParityProvider({env:{...env, PARITY_WEB_WATSON_ACCESS_TOKEN:'short'}}), /base64url/);
   assert.throws(() => createWebParityProvider({env:{...env, PARITY_WEB_RESEARCH_ACCESS_TOKEN:token}}), /distinct/);
   assert.throws(() => createWebParityProvider({env:{...env, PARITY_WEB_OLLAMA_URL:'http://localhost/private'}}), /origin/);
 
@@ -57,6 +57,22 @@ test('parity provider endpoints are optional and protected by origin and operato
   const failure = await app.post('test', {provider:'openai'});
   assert.equal(failure.status, 502);
   assert(!JSON.stringify(await failure.json()).includes(token));
+});
+
+test('HTTPS relay tokens are optional and checked independently', async t => {
+  for (const [watson, research] of [['', ''], [token, ''], ['', researchToken]]) {
+    const app = await harness(t, {...env, PARITY_WEB_WATSON_ACCESS_TOKEN:watson, PARITY_WEB_RESEARCH_ACCESS_TOKEN:research});
+    const {requiresWatsonAccessToken, requiresResearchAccessToken} = await app.status();
+    assert.equal(requiresWatsonAccessToken, Boolean(watson));
+    assert.equal(requiresResearchAccessToken, Boolean(research));
+    for (const [provider, required] of [['openai', watson], ['brave', research]]) {
+      const response = await app.post('test', {provider}, {token:null});
+      assert.equal(response.status, required ? 401 : 502);
+      if (!required) assert.match((await response.json()).error, /provider key/i);
+    }
+    assert.equal((await app.post('test', {provider:'openai'}, {token:null, headers:{Origin:'https://other.test'}})).status, 403);
+    if (!watson) assert.deepEqual(await (await app.post('models', {}, {token:null})).json(), {result:[]});
+  }
 });
 
 test('the shared model uses the configured service for chat, reviewable drafts, extraction and briefings', async t => {

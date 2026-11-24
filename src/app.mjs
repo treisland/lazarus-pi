@@ -4085,7 +4085,8 @@ async function visitTourWorkspace(destination){
 }
 const applicationGuide=mountApplicationGuide({
  web: webCompanion,
- openBrowserServiceSettings:sharedBrowserServices?window.desktop.openBrowserServiceSettings:undefined,
+ browserProviderSettings:sharedBrowserServices,
+ openBrowserServiceSettings:Object.hasOwn(window.desktop,'openBrowserServiceSettings')?window.desktop.openBrowserServiceSettings:undefined,
  needsSample:()=>deskOpen&&!hasWorkspace,
  visit:visitTourWorkspace,
  openAppearance:()=>workspaceAppearance.show(),

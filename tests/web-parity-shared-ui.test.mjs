@@ -13,13 +13,52 @@ async function listen(t, listener) {
   return server;
 }
 
+async function startPreview(t, settings) {
+  const reserved = await listen(t);
+  const port = reserved.address().port;
+  await new Promise(resolve => reserved.close(resolve));
+  const origin = 'http://127.0.0.1:' + port;
+  const child = spawn(process.execPath, ['scripts/serve-web.mjs', String(port)], {
+    windowsHide: true,
+    env: {...process.env, LAZARUS_WEB_BIND: '127.0.0.1', WATSON_WEB_ENABLED: '', RESEARCH_WEB_ENABLED: '',
+      PARITY_WEB_ENABLED: '1', PARITY_WEB_ORIGIN: origin, PARITY_WEB_OLLAMA_URL: '', LAZARUS_WEB_PUBLIC_SITE: undefined,
+      PARITY_WEB_WATSON_ACCESS_TOKEN: '', PARITY_WEB_RESEARCH_ACCESS_TOKEN: '', ...settings},
+  });
+  const exited = once(child, 'exit');
+  t.after(async () => { if (child.exitCode === null) child.kill(); await exited; });
+  await Promise.race([once(child.stdout, 'data'), exited.then(() => { throw Error('Web preview did not start.'); })]);
+  return origin;
+}
+
+test('a public provider-key-only deployment exposes both provider settings without a token prompt', {timeout: 30000}, async t => {
+  const publicSite = 'lazarus.example.test';
+  const publicOrigin = 'https://' + publicSite;
+  const preview = await startPreview(t, {LAZARUS_WEB_PUBLIC_SITE:publicSite, PARITY_WEB_ORIGIN:publicOrigin});
+  const status = await (await fetch(preview + '/api/parity/status')).json();
+  assert.equal(status.available, true);
+  assert.equal(status.requiresAccessToken, false);
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(preview);
+  await page.locator('html[data-startup-state=ready][data-web-providers=enabled]').waitFor();
+  await page.locator('#case-desk').getByRole('button', {name:'Settings', exact:true}).click();
+  assert.equal(await page.getByRole('button', {name:'Browser service access…', exact:true}).count(), 0);
+  await page.getByRole('button', {name:'Watson configuration…'}).click();
+  const watson = page.getByRole('dialog', {name:'Watson settings'});
+  await watson.locator('[name=gumshoe-settings-provider]').selectOption('openai');
+  await watson.getByLabel('API key', {exact:true}).waitFor();
+  await watson.getByRole('button', {name:'Done', exact:true}).click();
+  await page.getByRole('button', {name:'Research provider settings…'}).click();
+  await page.getByRole('dialog', {name:'Research providers'}).getByLabel('API key').waitFor();
+});
+
 test('served browser uses desktop provider settings, Watson Chat, Research Search and Jobs', {timeout: 60000}, async t => {
   const providerCalls = [];
   const answer = 'The fixture model answered from the selected board.';
   const passage = 'Maya Chen checked the east gate at 21:32.';
   const proposalTitle = 'East gate check';
   const watsonToken = 'fixture-watson-access-token-00001';
-  const researchToken = 'fixture-research-access-token-0002';
   const modelServer = await listen(t, async (request, response) => {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
@@ -42,19 +81,10 @@ test('served browser uses desktop provider settings, Watson Chat, Research Searc
       : {summary: answer, citations: [], followups: []};
     response.end(JSON.stringify({done_reason: 'stop', message: {content: JSON.stringify(result)}}));
   });
-  const reserved = await listen(t);
-  const port = reserved.address().port;
-  await new Promise(resolve => reserved.close(resolve));
-  const origin = 'http://127.0.0.1:' + port;
-  const child = spawn(process.execPath, ['scripts/serve-web.mjs', String(port)], {
-    windowsHide: true,
-    env: {...process.env, LAZARUS_WEB_BIND: '127.0.0.1', WATSON_WEB_ENABLED: '', RESEARCH_WEB_ENABLED: '',
-      PARITY_WEB_ENABLED: '1', PARITY_WEB_ORIGIN: origin, PARITY_WEB_OLLAMA_URL: 'http://127.0.0.1:' + modelServer.address().port,
-      PARITY_WEB_WATSON_ACCESS_TOKEN: watsonToken, PARITY_WEB_RESEARCH_ACCESS_TOKEN: researchToken},
+  const origin = await startPreview(t, {
+    PARITY_WEB_OLLAMA_URL: 'http://127.0.0.1:' + modelServer.address().port,
+    PARITY_WEB_WATSON_ACCESS_TOKEN: watsonToken,
   });
-  const exited = once(child, 'exit');
-  t.after(async () => { if (child.exitCode === null) child.kill(); await exited; });
-  await Promise.race([once(child.stdout, 'data'), exited.then(() => { throw Error('Web preview did not start.'); })]);
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const profile = await browser.newContext({viewport: {width: 1440, height: 900}});
@@ -73,7 +103,7 @@ test('served browser uses desktop provider settings, Watson Chat, Research Searc
   });
   await page.route('**/api/parity/youtube-title', route => route.fulfill({json: {result: 'Harbor interview video'}}));
   await page.route('**/api/parity/search', async route => {
-    assert.equal(await route.request().headerValue('authorization'), 'Bearer ' + researchToken);
+    assert.equal(await route.request().headerValue('authorization'), null);
     researchRequests.push(route.request().postDataJSON());
     await route.fulfill({json: {result: {
       results: [{title: 'Harbor announcement', url: 'https://example.org/harbor', description: 'Fixture research result.'},
@@ -89,8 +119,7 @@ test('served browser uses desktop provider settings, Watson Chat, Research Searc
   const access = page.getByRole('dialog', {name: 'Browser service access'});
   await access.getByLabel('Watson access token').fill(watsonToken);
   await access.getByRole('button', {name: 'Use Watson token'}).click();
-  await access.getByLabel('Research access token').fill(researchToken);
-  await access.getByRole('button', {name: 'Use Research token'}).click();
+  assert.equal(await access.getByLabel('Research access token').count(), 0);
   await access.getByRole('button', {name: 'Done', exact: true}).click();
   await page.getByRole('button', {name: 'Watson configuration…'}).click();
   const watsonSettings = page.getByRole('dialog', {name: 'Watson settings'});

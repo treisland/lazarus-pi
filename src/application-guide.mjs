@@ -98,8 +98,8 @@ function checkbox(label, onChange) {
   return { field, control };
 }
 
-export function mountApplicationGuide({ needsSample, visit, openAppearance, openWatsonSettings, openResearchSettings, openBrowserServiceSettings, getWatsonEnabled, setWatsonEnabled, getPreferences, setReopenLast, setHideCovers, setAutoLinkPreviews, setReduced, resetLayout, hasWorkspace, web = false }) {
-  const workflows = web ? desktopWorkflows.filter(workflow => workflow.id !== 'watson' || openBrowserServiceSettings).map(workflow => {
+export function mountApplicationGuide({ needsSample, visit, openAppearance, openWatsonSettings, openResearchSettings, browserProviderSettings, openBrowserServiceSettings, getWatsonEnabled, setWatsonEnabled, getPreferences, setReopenLast, setHideCovers, setAutoLinkPreviews, setReduced, resetLayout, hasWorkspace, web = false }) {
+  const workflows = web ? desktopWorkflows.filter(workflow => workflow.id !== 'watson' || browserProviderSettings).map(workflow => {
     if (workflow.id === 'watson') return {...workflow, steps: workflow.steps.map(step => step.replace('Press Ctrl+Shift+W to focus Watson’s question box. Press ? while the Board canvas or a card has keyboard focus to do the same.', 'Press ? while the Board canvas or a card has keyboard focus to open Watson.').replace('Press Ctrl+Shift+P and choose', 'Open the command palette and choose'))};
     if (workflow.id === 'notebook') return {...workflow, steps: workflow.steps.map(step => step.replace('Press Ctrl+Shift+N in an open investigation', 'Press N from the focused board or choose Edit → Take note'))};
     if (workflow.id === 'story') return {...workflow, steps: [
@@ -270,10 +270,10 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
   const audio = section('Audio', 'Set background music, office ambience, and sound effects.');
   audio.append(button('Audio settings…', () => document.dispatchEvent(new Event('open-desk-audio'))));
   settings.append(startup, display, audio);
-  if (!web || openBrowserServiceSettings) settings.append(research, assistant);
-  if (web && openBrowserServiceSettings) {
+  if (!web || browserProviderSettings) settings.append(research, assistant);
+  if (web && browserProviderSettings) {
     const browser = section('Browser services', 'Provider keys and settings are saved in this browser profile. Other people using this profile can use those connections. Provider keys are sent to this site’s service for authorized requests.');
-    browser.append(button('Browser service access…', openBrowserServiceSettings));
+    if (openBrowserServiceSettings) browser.append(button('Browser service access…', openBrowserServiceSettings));
     settings.append(browser);
     const connections = document.querySelector('[data-gumshoe-settings] [data-setting-section="connections"]');
     connections?.prepend(element('p', 'Model settings and API keys are saved in this browser profile. Ollama connections use the site operator’s configured service.'));

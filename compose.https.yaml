@@ -1,6 +1,7 @@
 services:
   web:
     environment:
+      PARITY_WEB_ORIGIN: ${PARITY_WEB_ORIGIN:-https://${LAZARUS_WEB_SITE:?Set LAZARUS_WEB_SITE to the public host name}}
       LAZARUS_WEB_PUBLIC_SITE: ${LAZARUS_WEB_SITE:?Set LAZARUS_WEB_SITE to the public host name}
   proxy:
     image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
