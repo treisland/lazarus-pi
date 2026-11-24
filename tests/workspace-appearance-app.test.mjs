@@ -4,8 +4,7 @@ const require=createRequire(import.meta.url),root=await fs.mkdtemp(path.join(os.
 try{
  await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=open]').click();await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='Gilded Noir testing');await page.waitForFunction(()=>document.querySelector('[data-card] video')?.readyState>=1);await node(video.id).locator('video').evaluate(n=>{window.themeVideo=n;n.currentTime=1;});const before=await fs.readFile(path.join(dir,'project.json'),'utf8'),initial=await body(),stroke=await page.locator('#connections-layer .connection-line').first().getAttribute('stroke');await page.locator('#workspace-view-menu summary').click();await page.locator('#appearance-settings').click();const cardShadow=()=>node(image.id).evaluate(card=>getComputedStyle(card).boxShadow);const originalShadow=await cardShadow();await choice('theme','gilded-noir').click();assert.equal(await cardShadow(),originalShadow);await choice('mode','dark').click();assert.notEqual(await cardShadow(),originalShadow);assert.equal((await body()).canvas,'#111214');assert.equal((await body()).accent,'#d4b46a');await choice('cardTreatment','dark').click();assert.equal(await node(image.id).evaluate(n=>n.style.backgroundColor),'rgb(37, 38, 42)');assert.equal(await node(p.cards[1].id).evaluate(n=>n.style.backgroundColor),'rgb(237, 198, 192)');assert.equal(await node(p.cards[0].id).locator('h3').evaluate(n=>n.style.color),'rgb(36, 91, 143)');await choice('accent','violet').click();await choice('canvas','grid').click();await dialog.getByLabel('Canvas intensity',{exact:true}).fill('60');await dialog.getByLabel('Canvas intensity',{exact:true}).dispatchEvent('input');assert((await page.locator('#viewport').evaluate(n=>getComputedStyle(n).backgroundImage)).includes('linear-gradient'));assert.equal(await page.locator('#connections-layer .connection-line').first().getAttribute('stroke'),stroke);assert(await node(video.id).locator('video').evaluate(n=>n===window.themeVideo&&n.currentTime>=.9));await dialog.getByRole('button',{name:'Cancel',exact:true}).click();assert.deepEqual(await body(),initial);assert.equal(await cardShadow(),originalShadow);assert.equal(await fs.readFile(path.join(dir,'project.json'),'utf8'),before);assert.equal(await page.evaluate(()=>localStorage.getItem('th-appearance-v1')),null);console.log('PASS live Gilded Noir/accent/canvas/card preview, preserved evidence colors and video identity, and complete Cancel rollback');
  await page.locator('#workspace-view-menu summary').click();await page.locator('#appearance-settings').click();await choice('theme','gilded-noir').click();await choice('mode','dark').click();await choice('accent','gold').click();await choice('cardTreatment','parchment').click();await dialog.getByRole('checkbox',{name:'Black-and-white media'}).check();await dialog.getByRole('button',{name:'Apply',exact:true}).click();assert.equal(await node(image.id).evaluate(n=>n.style.backgroundColor),'rgb(242, 232, 210)');assert.equal(JSON.parse(await page.evaluate(()=>localStorage.getItem('th-appearance-v1'))).theme,'gilded-noir');await page.locator('#workspace-view-menu summary').click();await page.locator('#appearance-settings').click();await choice('theme','paper').click();await choice('mode','light').click();await page.keyboard.press('Escape');assert.equal((await body()).theme,'gilded-noir');assert.equal((await body()).mode,'dark');assert.equal(await fs.readFile(path.join(dir,'project.json'),'utf8'),before);console.log('PASS Apply persists personal preferences while Escape restores them without project changes');
- const group=page.locator('#sections-layer .board-section').first();
- const groupStyle=()=>group.evaluate(node=>({fill:getComputedStyle(node).backgroundColor,border:getComputedStyle(node).borderTopColor}));
+ const groupStyle=()=>page.evaluate(()=>{const style=getComputedStyle(document.querySelector('#sections-layer .board-section'));return {fill:style.backgroundColor,border:style.borderTopColor};});
  const noirGroup=await groupStyle();
  assert.equal(noirGroup.border,'rgb(140, 116, 74)');
  async function groupColors(){
@@ -15,20 +14,29 @@ try{
  }
  let groupDialog=await groupColors();
  assert(await groupDialog.getByLabel('Use theme colors').isChecked());
- await groupDialog.getByLabel('Group background').fill('#82aaff');
- await groupDialog.getByLabel('Group border').fill('#3467aa');
+ await groupDialog.getByRole('button',{name:'Group background Blue',exact:true}).click();
+ await groupDialog.getByLabel('Group border hex',{exact:true}).fill('#3467aa');
+ await groupDialog.getByLabel('Group border hex',{exact:true}).press('Tab');
+ assert.equal(await page.locator('#sections-layer').evaluate(node=>node.style.getPropertyValue('--board-group-border')),'#3467aa');
  assert(!await groupDialog.getByLabel('Use theme colors').isChecked());
  await groupDialog.getByRole('button',{name:'Apply',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('#sections-layer').style.getPropertyValue('--board-group-border')==='#3467aa');
+ await page.waitForFunction(()=>document.querySelector('#save-status').textContent==='Unsaved changes');
+ await page.waitForFunction(()=>{const group=document.querySelector('#sections-layer .board-section');return group&&getComputedStyle(group).borderTopColor==='rgb(52, 103, 170)'&&!document.querySelector('#input-dialog').open;});
  assert.equal((await groupStyle()).border,'rgb(52, 103, 170)');
  assert.notEqual((await groupStyle()).fill,noirGroup.fill);
  await page.evaluate(()=>window.flushProject());
- assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir,'project.json'),'utf8')).boards[0].groupColors,{background:'#82aaff',border:'#3467aa'});
+ assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir,'project.json'),'utf8')).boards[0].groupColors,{background:'#467dbb',border:'#3467aa'});
  await page.locator('#workspace-view-menu summary').click();
  await page.locator('#appearance-settings').click();
  await choice('theme','paper').click();
  assert.equal((await groupStyle()).border,'rgb(52, 103, 170)');
  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+ groupDialog=await groupColors();
+ assert(await groupDialog.locator('[data-group-color=border]').getByRole('button',{name:'Recent #3467aa'}).isVisible());
+ await groupDialog.getByRole('button',{name:'Group border Red',exact:true}).click();
+ assert.equal(await page.locator('#sections-layer').evaluate(node=>node.style.getPropertyValue('--board-group-border')),'#bd4545');
+ await groupDialog.getByRole('button',{name:'Cancel',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#sections-layer').style.getPropertyValue('--board-group-border')==='#3467aa');
  groupDialog=await groupColors();
  await groupDialog.getByLabel('Use theme colors').check();
  await groupDialog.getByRole('button',{name:'Apply',exact:true}).click();

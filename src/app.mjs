@@ -761,24 +761,49 @@ async function editBoard(){
 async function editBoardGroupColors(){
  const board=project.boards.find(b=>b.id===activeBoardId);
  if(!board)return;
- const theme=getComputedStyle($('#sections-layer'));
+ const layer=$('#sections-layer'),theme=getComputedStyle(layer);
+ const defaults={
+  background:theme.getPropertyValue('--theme-group-fill').trim(),
+  border:theme.getPropertyValue('--theme-group-border').trim(),
+ };
+ let colors={...defaults,...board.groupColors};
  const response=form('Group colors',[
   {name:'useDefaults',label:'Use theme colors',type:'checkbox',value:'theme',checked:!board.groupColors},
-  {name:'background',label:'Group background',type:'color',value:board.groupColors?.background||theme.getPropertyValue('--theme-group-fill').trim()},
-  {name:'border',label:'Group border',type:'color',value:board.groupColors?.border||theme.getPropertyValue('--theme-group-border').trim()},
- ],'Apply',values=>{
-  if(!values.useDefaults&&![values.background,values.border].every(color=>/^#[0-9a-f]{6}$/i.test(color)))throw Error('Choose valid group colors.');
- });
- const fields=$('#input-dialog form').elements;
- for(const name of ['background','border'])fields.namedItem(name).onchange=()=>{fields.namedItem('useDefaults').checked=false;};
+ ],'Apply');
+ const useDefaults=$('#input-dialog form').elements.namedItem('useDefaults');
+ const pickers=document.createElement('div');
+ useDefaults.closest('label').after(pickers);
+ function renderPickers(){
+  const active=document.activeElement;
+  const key=active.closest('[data-group-color]')?.dataset.groupColor;
+  const label=active.getAttribute('aria-label');
+  pickers.replaceChildren(...[['background','Group background'],['border','Group border']].map(([field,title])=>{
+   const picker=connectionUI.colorPicker(title,colors[field],value=>{
+    colors[field]=value;
+    useDefaults.checked=false;
+    applyBoardGroupColors(layer,colors);
+    renderPickers();
+   });
+   picker.dataset.groupColor=field;
+   return picker;
+  }));
+  if(key&&label)[...pickers.querySelectorAll('[data-group-color="'+key+'"] [aria-label]')]
+   .find(control=>control.getAttribute('aria-label')===label)?.focus({preventScroll:true});
+ }
+ useDefaults.onchange=()=>{
+  if(useDefaults.checked)colors={...defaults};
+  applyBoardGroupColors(layer,useDefaults.checked?null:colors);
+  renderPickers();
+ };
+ renderPickers();
  const result=await response;
- if(!result)return;
  const current=project.boards.find(b=>b.id===board.id);
- if(!current||result.useDefaults&&!current.groupColors)return;
- if(!result.useDefaults&&result.background===current.groupColors?.background&&result.border===current.groupColors?.border)return;
+ if(activeBoardId===board.id)applyBoardGroupColors(layer,current?.groupColors);
+ if(!result||!current||result.useDefaults&&!current.groupColors)return;
+ if(!result.useDefaults&&colors.background===current.groupColors?.background&&colors.border===current.groupColors?.border)return;
  mutate(()=>{
   if(result.useDefaults)delete current.groupColors;
-  else current.groupColors={background:result.background,border:result.border};
+  else current.groupColors=colors;
  },{reviewViews:false});
 }
 async function newFolder(){
@@ -1251,6 +1276,13 @@ async function optimizeBoardConnections(){
  optimizerPanel.querySelector('[data-optimizer-apply]').focus();
 }
 
+function applyBoardGroupColors(layer,colors){
+ layer.toggleAttribute('data-custom-group-colors',Boolean(colors));
+ for(const [property,value] of [['--board-group-fill',colors?.background],['--board-group-border',colors?.border]]){
+  if(value)layer.style.setProperty(property,value);
+  else layer.style.removeProperty(property);
+ }
+}
 function renderBoard(){
  renderBoardBreadcrumb();
  renderGumshoePreview();
@@ -1261,11 +1293,7 @@ function renderBoard(){
  const previousCardIds=new Set([...document.querySelectorAll('[data-card]')].map(n=>n.dataset.card));
  const sectionsLayer=$('#sections-layer');
  const colors=project.boards.find(board=>board.id===activeBoardId)?.groupColors;
- sectionsLayer.toggleAttribute('data-custom-group-colors',Boolean(colors));
- for(const [property,value] of [['--board-group-fill',colors?.background],['--board-group-border',colors?.border]]){
-  if(value)sectionsLayer.style.setProperty(property,value);
-  else sectionsLayer.style.removeProperty(property);
- }
+ applyBoardGroupColors(sectionsLayer,colors);
  const previousSections=new Map([...sectionsLayer.querySelectorAll(':scope > [data-section]')].map(n=>[n.dataset.section,{width:n.style.width,height:n.style.height}]));
  transformWorld();
  sectionsLayer.innerHTML=project.sections.filter(s=>s.boardId===activeBoardId).map(s=>'<div class="board-section '+(s.collapsed?'collapsed':'')+(selection.includes(s.id)?' selected':'')+'" data-section="'+s.id+'" style="left:'+s.x+'px;top:'+s.y+'px;width:'+(s.collapsed?Math.min(s.width,300):s.width)+'px;height:'+(s.collapsed?68:s.height)+'px"><div class="section-heading"><span class="section-grip" aria-hidden="true">&#x283f;</span><button data-toggle-section="'+s.id+'" aria-label="'+(s.collapsed?'Expand ':'Collapse ')+esc(s.title)+'">'+(s.collapsed?'▸':'▾')+'</button><button data-select-section="'+s.id+'">'+esc(s.title)+' <small>'+project.cards.filter(c=>c.sectionId===s.id).length+'</small></button><button type="button" draggable="true" data-section-connect="'+s.id+'" aria-label="Connect '+esc(s.title)+'">↗</button></div>'+(!s.collapsed?'<div class="section-resize" data-section-resize="'+s.id+'" title="Resize section"></div>':'')+'</div>').join('');

@@ -46,4 +46,4 @@ Open **Board options → Card colors…** to preview the theme. **Apply theme** 
 
 ## Board group colors
 
-Use **Board options → Group colors…** to choose a tint and border for every group on the current board. Choose **Use theme colors** to reset the board. Gilded Noir defaults to a translucent warm fill and muted brass border.
+Use **Board options → Group colors…** to preview a tint and border for every group on the current board. Use the same swatches, custom picker, hex fields, and recent colors as Connection Defaults. Choose **Use theme colors** to reset the board. Gilded Noir defaults to a translucent warm fill and muted brass border.
