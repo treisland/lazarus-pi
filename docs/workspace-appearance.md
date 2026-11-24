@@ -11,7 +11,7 @@ Open Workspace appearance using the diamond icon in the editor's top bar, or App
 - Themes: Forest, Graphite, Paper and Gilded Noir. Each supports Light, Dark and System modes. The existing light/dark shortcut remains available and switches to an explicit mode.
 - Accents: theme default, Mint, Teal, Blue, Violet, Amber, Gold, Rose and a custom color. Accent shades coordinate button fills/text, selection backgrounds, active navigation, focus rings and attachment targets. Success, warning and error meanings remain independent.
 - Canvas: Dots, Grid or Plain, with an intensity slider. Plain disables the intensity control.
-- Neutral card treatment: Original, Parchment or Dark dossiers. Treatments affect default white cards only. Explicit evidence fills, title/body text overrides, tags and relationship colors retain their meaning. Selecting Gilded Noir from Original previews Parchment; Original can be chosen again. Gilded Noir gives evidence cards a muted brass border on the board.
+- Neutral card treatment: Original, Parchment or Dark dossiers. Treatments affect default white cards only. Explicit evidence fills, title/body text overrides, tags and relationship colors retain their meaning. Selecting Gilded Noir from Original previews Parchment; Original can be chosen again.
 - **Black-and-white media** previews photos, video, and their thumbnails in grayscale with a small contrast boost. It starts off and can be used with any theme. In the media viewer, choose **Show original color** for the current item. Story and exports retain their own styling.
 - Reset appearance previews the initial settings. Apply confirms the reset; Cancel restores the prior preferences. Apply/Cancel stay visible while the controls scroll.
 
