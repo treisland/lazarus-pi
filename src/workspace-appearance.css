@@ -22,3 +22,13 @@ body.dark #cards-layer .board-citation, body.dark #cards-layer .board-link-host 
 #cards-layer .board-citation { font-weight:600; }
 #cards-layer .private-label + .board-citation { margin-inline-start:6px; }
 body.dark #cards-layer .private-label { color:#f7e2ad;background:#3e3320;border-radius:4px;padding:1px 4px; }
+
+.workspace-media-toggle{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin-block:18px 8px}
+.workspace-media-toggle input{width:auto;margin:0;accent-color:var(--accent)}
+body[data-black-and-white-media] [data-noir-media],
+body[data-black-and-white-media] .media-viewer-thumbnails img,
+body[data-black-and-white-media] .media-viewer-stage:not([data-original-color]) :is(img,video,iframe){
+ filter:grayscale(1) contrast(1.03);
+}
+body:not([data-black-and-white-media]) .media-viewer-color-toggle{display:none}
+.media-viewer-color-toggle{align-self:flex-start}

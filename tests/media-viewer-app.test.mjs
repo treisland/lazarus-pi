@@ -10,9 +10,33 @@ const viewer=page.locator('#media-viewer'),pick=id=>viewer.locator('[data-media-
 try{
  await page.route('https://i.ytimg.com/**',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=','base64')}));
  await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=open]').click();await page.waitForSelector('[data-card="'+p.cards[0].id+'"]');await page.locator('[data-card="'+p.cards[0].id+'"] h3').click();await (await boardControl(page, '#inspector [data-view-media]', "dossier")).click();await page.waitForFunction(()=>document.querySelector('#media-viewer .media-viewer-stage img')?.naturalWidth>0);assert(await page.locator('#board-panel').isVisible());
+ const toggleAppearance=async (enabled,action)=>{
+  await page.locator('#workspace-view-menu summary').click();
+  await page.locator('#appearance-settings').click();
+  const appearance=page.getByRole('dialog',{name:'Workspace appearance'});
+  await appearance.getByRole('checkbox',{name:'Black-and-white media'}).setChecked(enabled);
+  await appearance.getByRole('button',{name:action,exact:true}).click();
+ };
+ const imageFilter=()=>viewer.locator('.media-viewer-stage img').evaluate(node=>getComputedStyle(node).filter);
+ assert.equal(await imageFilter(),'none');
+ assert(await viewer.getByRole('button',{name:'Show original color'}).isHidden());
+ await toggleAppearance(true,'Cancel');
+ assert.equal(await imageFilter(),'none');
+ await toggleAppearance(true,'Apply');
+ assert.match(await imageFilter(),/grayscale/);
+ await viewer.getByRole('button',{name:'Show original color'}).click();
+ assert.equal(await imageFilter(),'none');
+ const boardImage=page.locator('[data-card="'+p.cards[0].id+'"] img');
+ assert.match(await boardImage.evaluate(node=>getComputedStyle(node).filter),/grayscale/);
+ await pick(sources[2].id).click();
+ await viewer.locator('.media-viewer-stage img').waitFor();
+ assert.match(await imageFilter(),/grayscale/);
+ await pick(sources[0].id).click();
+ await viewer.locator('.media-viewer-stage img').waitFor();
+ console.log('PASS opt-in monochrome preview, cancellation, and per-item original color');
  await viewer.getByRole('button',{name:'Zoom in',exact:true}).click();assert.match(await viewer.locator('output').innerText(),/%/);await viewer.getByRole('button',{name:'Fit',exact:true}).click();assert.equal(await viewer.locator('output').innerText(),'Fit');const separator=viewer.getByRole('separator');await separator.focus();const width=await viewer.evaluate(n=>n.getBoundingClientRect().width);await page.keyboard.press('ArrowLeft');assert((await viewer.evaluate(n=>n.getBoundingClientRect().width))>width);await fs.mkdir('test-results',{recursive:true});await page.screenshot({path:'test-results/media-viewer-panel.png'});console.log('PASS attached image, zoom/fit, board visibility and keyboard resizing');
  await pick(sources[2].id).click();await page.waitForFunction(()=>document.querySelector('#media-viewer .media-viewer-stage img')?.naturalWidth>0);await pick(sources[3].id).click();await page.waitForFunction(()=>document.querySelector('#media-viewer [role=status]').textContent.includes('unavailable'));console.log('PASS linked media and actionable missing-file state');
- await pick(sources[1].id).click();await page.waitForFunction(()=>document.querySelector('#media-viewer video')?.readyState>=1);await viewer.locator('video').evaluate(async n=>{n.muted=true;n.currentTime=1;window.retainedViewerVideo=n;await n.play();});await viewer.getByRole('button',{name:'Full screen',exact:true}).click();assert(await viewer.evaluate(n=>n.classList.contains('expanded')));assert(await viewer.locator('video').evaluate(n=>n===window.retainedViewerVideo&&n.currentTime>=1&&!n.paused));await page.keyboard.press('Escape');assert(!await viewer.evaluate(n=>n.classList.contains('expanded')));assert(await viewer.locator('video').evaluate(n=>n===window.retainedViewerVideo&&n.currentTime>=1));console.log('PASS full screen and Esc preserve actual video element and playback');
+ await pick(sources[1].id).click();await page.waitForFunction(()=>document.querySelector('#media-viewer video')?.readyState>=1);await viewer.locator('video').evaluate(async n=>{n.muted=true;n.currentTime=1;window.retainedViewerVideo=n;await n.play();});assert.match(await viewer.locator('video').evaluate(node=>getComputedStyle(node).filter),/grayscale/);await viewer.getByRole('button',{name:'Show original color'}).click();assert(await viewer.locator('video').evaluate(n=>n===window.retainedViewerVideo&&!n.paused&&getComputedStyle(n).filter==='none'));await viewer.getByRole('button',{name:'Full screen',exact:true}).click();assert(await viewer.evaluate(n=>n.classList.contains('expanded')));assert(await viewer.locator('video').evaluate(n=>n===window.retainedViewerVideo&&n.currentTime>=1&&!n.paused));await page.keyboard.press('Escape');assert(!await viewer.evaluate(n=>n.classList.contains('expanded')));assert(await viewer.locator('video').evaluate(n=>n===window.retainedViewerVideo&&n.currentTime>=1));console.log('PASS full screen and Esc preserve actual video element and playback');
  await pick(sources[5].id).click();await page.waitForFunction(()=>document.querySelector('#media-viewer video')?.readyState>=1);assert(await viewer.locator('video').evaluate(n=>n.duration>0));
  // Deterministic embed fixtures exercise the real cross-origin frame/message boundary.
  let blocked=false;await page.route('https://www.youtube-nocookie.com/embed/**',route=>route.fulfill({contentType:'text/html',body:`<html><body><button id="play">${blocked?'Embedding disabled':'Play fixture'}</button><script>addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.func==='pauseVideo')document.body.dataset.paused='true';if(m.event==='listening')parent.postMessage(JSON.stringify({event:'${blocked?'onError':'onReady'}',info:${blocked?101:0}}),'*');});</script></body></html>`}));

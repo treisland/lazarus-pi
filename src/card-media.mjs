@@ -23,13 +23,14 @@ export function mountCardMedia(layer,cards,cache,sources,previews=null){
    const external=document.createElement('button');external.type='button';external.textContent='Open on YouTube';external.onclick=()=>window.desktop.openResearchURL('https://www.youtube.com/watch?v='+youtube).catch(()=>{external.textContent='Could not open. Try again';});
    const web=window.desktop.web;
    const poster=document.createElement('button');poster.type='button';poster.className='youtube-card-poster';poster.setAttribute('aria-label','Play '+card.title+' on board');
-   if(!web){const image=document.createElement('img');image.src=youtubeThumbnail(youtube);image.alt='';image.referrerPolicy='no-referrer';image.loading='lazy';image.onerror=()=>image.remove();poster.append(image);}
+   if(!web){const image=document.createElement('img');image.dataset.noirMedia='';image.src=youtubeThumbnail(youtube);image.alt='';image.referrerPolicy='no-referrer';image.loading='lazy';image.onerror=()=>image.remove();poster.append(image);}
    const play=document.createElement('span');play.textContent=web?'▶ Load YouTube video':'▶ Play YouTube video';poster.append(play);
    if(web)poster.setAttribute('aria-label','Load YouTube video on board · '+card.title);
    const larger=document.createElement('button');larger.type='button';larger.dataset.viewMedia=reference.id;larger.textContent='Open viewer';actions.append(larger,external);const screen=document.createElement('div');screen.className='youtube-card-screen';screen.append(poster);slot.append(screen,actions);
    poster.onclick=()=>{
     const frame=createYouTubeFrame(youtube,card.title,{web,autoplay:true,api:true});
     frame.dataset.boardYoutube='';
+    frame.dataset.noirMedia='';
     if(web)frame.resetBoardAttachment=()=>frame.replaceWith(poster);
     poster.replaceWith(frame);
     if(web)frame.focus();
@@ -51,9 +52,9 @@ export function mountCardMedia(layer,cards,cache,sources,previews=null){
   };
   if(!source||data?.error){unavailable();continue;}
   if(typeof data!=='string'){const message=document.createElement('span');message.className='media-placeholder';message.textContent='Loading '+card.type+'…';slot.append(message);continue;}
-  if(card.attributes?.mediaKind==='video'){const video=document.createElement('video');video.controls=true;video.preload='metadata';video.src=data;video.setAttribute('aria-label','Play '+card.title);video.onerror=unavailable;slot.append(video);}
+  if(card.attributes?.mediaKind==='video'){const video=document.createElement('video');video.dataset.noirMedia='';video.controls=true;video.preload='metadata';video.src=data;video.setAttribute('aria-label','Play '+card.title);video.onerror=unavailable;slot.append(video);}
   else if(card.type==='image'){
-   const image=document.createElement('img');image.className='source-image';image.onerror=unavailable;image.src=data;image.alt=card.title;image.draggable=false;slot.append(image);
+   const image=document.createElement('img');image.className='source-image';image.dataset.noirMedia='';image.onerror=unavailable;image.src=data;image.alt=card.title;image.draggable=false;slot.append(image);
   }else{
    const audio=document.createElement('audio');audio.controls=true;audio.preload='metadata';audio.onerror=unavailable;audio.src=data;audio.setAttribute('aria-label','Play '+card.title);
    const start=Number.isFinite(card.attributes?.audioStart)?card.attributes.audioStart:0;
