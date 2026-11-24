@@ -4412,6 +4412,12 @@ function takeWorkspaceNote(){
  return researchPanels.activate('note',()=>notesWorkspace.focusQuickNote(context?.link,context?.title,context?.boardId));
 }
 function focusWatson(returnFocus){return webCompanion&&!sharedBrowserServices?webWatson?.open():researchPanels.activate('watson',()=>gumshoe.focusChat({returnFocus}));}
+function toggleWatson(){
+ if(webWatson?.isOpen)return webWatson.close();
+ const panel=$('#gumshoe-panel');
+ if(!panel.hidden&&!panel.inert)return gumshoe.dismissChat();
+ return focusWatson(document.activeElement);
+}
 async function askWatsonAboutSelection(){
  const context=workspaceWatsonContext();
  if(!context)return;
@@ -4432,9 +4438,13 @@ function focusedBoard(event){
  return mode==='research'&&panel==='board'&&event.target.matches('#viewport,#cards-layer [data-card]')&&!shortcutOverlay();
 }
 document.addEventListener('keydown',event=>{
- if(event.defaultPrevented||event.isComposing||event.repeat||event.altKey||investigationRequired()||document.querySelector('dialog[open], #media-viewer[aria-modal=true]'))return;
+ if(event.defaultPrevented||event.isComposing||event.repeat||event.altKey||investigationRequired())return;
+ if(matchesShortcut(event,bindings.watson)&&!watsonRequired()&&
+    (webWatson?.isOpen||!document.querySelector('dialog[open], #media-viewer[aria-modal=true]'))){
+  event.preventDefault();event.stopImmediatePropagation();toggleWatson();return;
+ }
+ if(document.querySelector('dialog[open], #media-viewer[aria-modal=true]'))return;
  const board=focusedBoard(event);
- const canvasQuestion=board&&matchesShortcut(event,'?');
  const markSurface=panel==='board'?'#board-panel,#board-tools,#focus-toolbar,#inspector':
   panel==='list'?'#list-panel,#inspector':panel==='sources'?'#sources-panel,#inspector':panel==='preview'?'#preview-panel,#inspector':null;
  if(mode==='research'&&markSurface&&(event.target===document.body||event.target.closest(markSurface))&&matchesShortcut(event,bindings.mark)&&!shortcutOverlay()&&
@@ -4443,7 +4453,7 @@ document.addEventListener('keydown',event=>{
  }
  let action;
  if((!webCompanion||board)&&matchesShortcut(event,bindings.note))action=takeWorkspaceNote;
- else if((canvasQuestion||(!webCompanion&&matchesShortcut(event,bindings.watson)))&&!watsonRequired())action=()=>focusWatson(webCompanion?event.target:undefined);
+ else if(board&&matchesShortcut(event,bindings.help))action=showKeyboardShortcuts;
  else if(webCompanion&&board&&matchesShortcut(event,bindings.find))action=findInvestigation;
  else if((!webCompanion||board)&&matchesShortcut(event,bindings.palette))action=()=>workspaceCommands.openPalette();
  if(!action)return;
@@ -4528,8 +4538,7 @@ function showKeyboardShortcuts(){
    ['Mark as evidence',bindings.mark,'Board, Evidence, Sources · Requires an eligible selection'],
    ['Take note',bindings.note,boardScope],
    ['Find in investigation',bindings.find,boardScope],
-   ['Ask Watson',webCompanion?'':bindings.watson],
-   ['Ask Watson from the board canvas','?']
+   ['Toggle Watson',bindings.watson]
   ]],
   ['Board',[
    ['Select all board cards',bindings.selectAll],
@@ -4545,6 +4554,7 @@ function showKeyboardShortcuts(){
    ['Redo',bindings.redo]
   ]],
   ['Interface',[
+   ['Keyboard shortcuts',bindings.help,'Board canvas or card focus'],
    ['Open command palette',bindings.palette,boardScope],
    ['Toggle Focus mode',bindings.focus,'Board and Evidence'],
    ['Reset interface zoom to 100%',bindings.zoom],
@@ -4654,7 +4664,7 @@ const commandGroups={
  ],
  Research:[
   command('Mark as evidence…',()=>markSelectedRecords({designation:'include'}),()=>getMarkTargets().length?'':'Select records on Boards, Evidence, or Sources.',bindings.mark),
-  command('Ask Watson',focusWatson,watsonRequired,bindings.watson),
+  command('Toggle Watson',toggleWatson,watsonRequired,bindings.watson),
   command('Ask Watson about selection',askWatsonAboutSelection,()=>watsonRequired()||researchBusy()||(workspaceWatsonContext()?'':'Select a card, evidence record, source, or note.')),
   command('Ask Watson about this source',()=>gumshoe.askContext({sourceIds:[selection[0]]}),()=>researchBusy()||(hasSavedWebSource()?'':'Select a saved public web link.')),
   command('Draft board',()=>gumshoe.openWorkflow('generate'),needsResearchEvidence),
@@ -4675,7 +4685,7 @@ const commandGroups={
   command('Feature tour',applicationGuide.showTour),
   command('Use cases',applicationGuide.showUseCases),
   command('Command palette…',()=>workspaceCommands.openPalette(),null,bindings.palette),
-  command('Keyboard shortcuts',showKeyboardShortcuts),
+  command('Keyboard shortcuts',showKeyboardShortcuts,null,bindings.help),
   command('About Lazarus PI',()=>showHelp('About Lazarus PI','Visual investigations and storytelling · '+$('.sidebar-footer span:last-child').textContent)),
   command('Watson guide',applicationGuide.showWatsonGuide)
  ]
@@ -4691,7 +4701,7 @@ if(webCompanion){
  }),investigationRequired));
  if(!sharedBrowserServices)commandGroups.Research=[
   command('Open Research',()=>openWorkspacePanel('research-hub'),investigationRequired),
-  command('Ask Watson',focusWatson,watsonRequired,bindings.watson),
+  command('Toggle Watson',toggleWatson,watsonRequired,bindings.watson),
  ];
  commandGroups.Research.push(command('Set up Watson and Research…',()=>window.open('./web-service-setup.html','_blank','noopener')));
 
@@ -4794,6 +4804,7 @@ if(webCompanion&&!sharedBrowserServices){
    window.addEventListener('pagehide',()=>webWatson.reset());
    const button=document.createElement('button');
    button.type='button';button.id='web-watson-toggle';button.textContent='Watson';
+   button.setAttribute('aria-keyshortcuts',bindings.watson.replace('Ctrl','Control'));
    button.onpointerdown=event=>event.preventDefault();
    button.onclick=focusWatson;
    $('#gumshoe-toggle').after(button);

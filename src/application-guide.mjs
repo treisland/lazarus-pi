@@ -39,7 +39,7 @@ const desktopWorkflows = [
     steps: [
       'Open Settings, then Watson. Save and test a model connection.',
       'Open Watson from a card or a saved source. Check the destination model and attachments before sending.',
-      'Press Ctrl+Shift+W to focus Watson’s question box. Press ? while the Board canvas or a card has keyboard focus to do the same.',
+      'Press Ctrl+Shift+W to open Watson and focus the question box. Press it again to close Watson.',
       'Press Ctrl+Shift+P and choose Ask Watson about selection to add the selection to Context. Review the attachments and press Shift+Enter to send when ready.',
       'Open citations and review any proposed cards or claims before applying them.',
     ],
@@ -100,7 +100,7 @@ function checkbox(label, onChange) {
 
 export function mountApplicationGuide({ needsSample, visit, openAppearance, openWatsonSettings, openResearchSettings, browserProviderSettings, openBrowserServiceSettings, getWatsonEnabled, setWatsonEnabled, getPreferences, setReopenLast, setHideCovers, setAutoLinkPreviews, setReduced, resetLayout, hasWorkspace, web = false }) {
   const workflows = web ? desktopWorkflows.filter(workflow => workflow.id !== 'watson' || browserProviderSettings).map(workflow => {
-    if (workflow.id === 'watson') return {...workflow, steps: workflow.steps.map(step => step.replace('Press Ctrl+Shift+W to focus Watson’s question box. Press ? while the Board canvas or a card has keyboard focus to do the same.', 'Press ? while the Board canvas or a card has keyboard focus to open Watson.').replace('Press Ctrl+Shift+P and choose', 'Open the command palette and choose'))};
+    if (workflow.id === 'watson') return {...workflow, steps: workflow.steps.map(step => step.replace('Press Ctrl+Shift+W to open Watson and focus the question box. Press it again to close Watson.', 'Use the Watson button or choose Research → Toggle Watson. Ctrl+Shift+W works when the browser passes it to the app.').replace('Press Ctrl+Shift+P and choose', 'Open the command palette and choose'))};
     if (workflow.id === 'notebook') return {...workflow, steps: workflow.steps.map(step => step.replace('Press Ctrl+Shift+N in an open investigation', 'Press N from the focused board or choose Edit → Take note'))};
     if (workflow.id === 'story') return {...workflow, steps: [
       workflow.steps[0], 'Review the evidence that appears in the audience preview, then rehearse with Next cue.',
@@ -189,8 +189,8 @@ export function mountApplicationGuide({ needsSample, visit, openAppearance, open
   );
 
   const shortcuts = section('Keep writing while Watson answers', web
-    ? 'Choose Watson from the Research menu, or press ? while the board canvas or a card has keyboard focus. Press N from the focused board or choose Edit → Take note for Quick note.'
-    : 'Press Ctrl+Shift+N for Quick note and Ctrl+Shift+W for Watson. Each shortcut returns you to its editor and keeps both drafts in the current investigation.');
+    ? 'Use the Watson button or choose Research → Toggle Watson. Press N from the focused board or choose Edit → Take note for Quick note.'
+    : 'Press Ctrl+Shift+N to take a quick note and Ctrl+Shift+W to open or close Watson. Both drafts stay in the current investigation.');
   shortcuts.append(
     element('p', 'In a compact window, use the Quick note and Watson buttons to switch between open panels. Press Escape to dismiss a popover first. With both panels open, Escape from an editor returns keyboard focus to the workspace.'),
     element('p', 'In Quick note, choose Add note to Watson context for the whole note, or highlight a passage and choose Add selection to Watson context. Review what you added in the Context pill.'),

@@ -179,12 +179,14 @@ test('browser Watson sends reviewed material only, renders citations, and leaves
   await editor.focus();
   await editor.evaluate((input, end) => input.setSelectionRange(0, end), notePassage.length);
   const watsonButton = page.getByRole('button', {name: 'Watson', exact: true});
-  assert.equal(await watsonButton.getAttribute('aria-keyshortcuts'), null);
-  await watsonButton.click();
+  assert.equal(await watsonButton.getAttribute('aria-keyshortcuts'), 'Control+Shift+W');
+  await page.keyboard.press('Control+Shift+w');
   await dialog.getByText(notePassage, {exact: true}).waitFor();
   assert.equal(await dialog.getByText(/UNSELECTED_NOTE_TAIL/).count(), 0);
   assert.equal(await dialog.getByRole('checkbox', {name: 'Send private material from QA Notebook'}).isChecked(), false);
-  await dialog.getByRole('button', {name: 'Close Watson', exact: true}).click();
+  await page.keyboard.press('Control+Shift+w');
+  await dialog.waitFor({state: 'hidden'});
+  assert(await editor.evaluate(node => document.activeElement === node));
   assert.equal(sent.length, 2, 'Preview and cancellation never submit context.');
 
   await (await boardControl(page, '[data-panel=board]', 'navigation')).click();

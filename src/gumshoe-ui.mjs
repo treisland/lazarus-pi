@@ -2333,7 +2333,7 @@ export function setupGumshoe({ desktop, getContext, getWorkspaceContext, apply, 
       if (trigger?.isConnected && panel.contains(trigger)) trigger.focus();
     };
   }
-  return { reset, close, refreshContext, openConnections, openWorkflow, focusChat, addContext, askContext, askCapture, openSettings, openResearchSettings, enabled, setEnabled, suspendForResearch,
+  return { reset, close, dismissChat, refreshContext, openConnections, openWorkflow, focusChat, addContext, askContext, askCapture, openSettings, openResearchSettings, enabled, setEnabled, suspendForResearch,
     listExtractionModels, extractSource, cancelSourceExtraction,
     hasReview: () => Boolean(draftReady && result || pendingClaimReview()), busy: () => Boolean(active || extraction || briefingRequest),
     hasEvidence: () => {

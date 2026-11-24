@@ -226,6 +226,7 @@ export function mountWebWatson({getContext, onOpenSource, endpoint = '/api/watso
   closeButton.onclick = close;
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
   return {
+    get isOpen() { return dialog.open; },
     open() {
       if (dialog.open) return;
       previousFocus = document.activeElement;

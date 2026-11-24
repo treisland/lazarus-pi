@@ -103,6 +103,19 @@ try {
   await focus(board);
 
   await page.keyboard.type('?');
+  const shortcuts = page.getByRole('dialog', {name: 'Keyboard shortcuts'});
+  await shortcuts.waitFor();
+  assert(await composer.isHidden());
+  await page.keyboard.press('Escape');
+  await focus(board);
+
+  await page.keyboard.press('Control+Shift+w');
+  await focus(composer);
+  assert.equal(await composer.inputValue(), 'A question to finish later.');
+  await page.keyboard.press('Control+Shift+w');
+  await watson.waitFor({state: 'hidden'});
+  await focus(board);
+  await page.keyboard.press('Control+Shift+w');
   await focus(composer);
   assert.equal(await composer.inputValue(), 'A question to finish later.');
   await page.keyboard.press('Escape');

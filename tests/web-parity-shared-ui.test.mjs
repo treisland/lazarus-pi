@@ -159,8 +159,17 @@ test('served browser uses desktop provider settings, Watson Chat, Research Searc
   await page.locator('#cards-layer [data-card]').filter({has: page.locator('p')}).first().click();
   const canvas = page.locator('#viewport');
   await canvas.press('?');
+  const shortcuts = page.getByRole('dialog', {name: 'Keyboard shortcuts'});
+  await shortcuts.waitFor();
+  await page.keyboard.press('Escape');
+  assert(await canvas.evaluate(node => document.activeElement === node));
+  await page.keyboard.press('Control+Shift+w');
   const panel = page.getByRole('complementary', {name: 'Watson assistant'});
   assert(await panel.locator('[name=gumshoe-question]').evaluate(node => document.activeElement === node));
+  await page.keyboard.press('Control+Shift+w');
+  await panel.waitFor({state: 'hidden'});
+  assert(await canvas.evaluate(node => document.activeElement === node));
+  await page.keyboard.press('Control+Shift+w');
   await panel.getByRole('tab', {name: 'Chat History'}).waitFor();
   await panel.locator('[data-open-context]').click();
   await panel.locator('[data-attach-selection]').click();
