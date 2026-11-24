@@ -1,6 +1,6 @@
 import {
   RECORD_FIELD_SCOPES, createFieldOption, createRecordField, fieldsForRecord, mergeFieldOptions,
-  renameFieldOption, renameRecordField, retireFieldOption, setRecordField, setRecordReviewStatus,
+  renameFieldOption, renameRecordField, retireFieldOption, setRecordField,
 } from './record-fields.mjs';
 
 function element(tag, text, className) {
@@ -48,7 +48,6 @@ function submit(text, form, onSubmit, prominent = true) {
 }
 
 const optionLabel = option => option.name + (option.retired ? ' (retired)' : '');
-const reviewStatuses = [['unreviewed', 'Unreviewed'], ['reviewed', 'Reviewed']];
 const fieldModes = [['single', 'Single select'], ['multiple', 'Multi-select']];
 const modeLabel = mode => fieldModes.find(([id]) => id === mode)?.[1] || '';
 const scopes = () => Object.entries(RECORD_FIELD_SCOPES);
@@ -237,12 +236,6 @@ export function mountRecordFields({ getProject, apply }) {
       }
       catch (error) { reset(); feedback.textContent = error.message; }
     };
-    const review = options(reviewStatuses, record.reviewStatus || 'unreviewed');
-    review.dataset.recordFieldFocus = 'review';
-    review.onchange = () => updateValue(review, p => setRecordReviewStatus(p, kind, id, review.value), () => {
-      review.value = record.reviewStatus || 'unreviewed';
-    });
-    area.append(label('Review status', review));
     const fields = fieldsForRecord(project, record, kind);
     if (fields.length) area.append(element('h3', 'Custom fields'));
     for (const field of fields) {
@@ -296,10 +289,6 @@ export function mountRecordFields({ getProject, apply }) {
         [...document.querySelectorAll(selector)].find(node => node.getClientRects().length)?.focus({ preventScroll: true });
       }
     };
-    const review = options([['', 'Any review status'], ...reviewStatuses], filter.reviewStatus || '');
-    review.dataset.recordFilterInput = 'review';
-    review.onchange = () => changeFilter(review, { reviewStatus: review.value });
-    area.append(label('Review status', review));
     const fields = (getProject().recordFields || []).filter(field => (field.scope === 'source') === (kind === 'source'));
     if (!fields.length) return area;
     const field = options([['', 'Any field'], ...fields.map(item => [item.id, item.name + ' · ' + RECORD_FIELD_SCOPES[item.scope]])], filter.fieldId || '');

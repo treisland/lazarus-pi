@@ -27,7 +27,7 @@ test('classification follows the canonical record while a card tag follows one p
  const evidenceState=record.status;
  setRecordReviewStatus(project,'evidence',record.id,'reviewed');
  assert.equal(record.status,evidenceState);
- assert(matchesRecordFields(project,source,'source',{reviewStatus:'unreviewed',fieldId:field.id,optionId:verified.id}));
+ assert(matchesRecordFields(project,source,'source',{reviewStatus:'reviewed',fieldId:field.id,optionId:verified.id}));
  assert.equal(reused.evidenceId,record.id);
  assert.equal(reused.cardTagIds,undefined);
  validateProject(project);

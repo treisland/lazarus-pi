@@ -48,8 +48,8 @@ export function mountBoardToolbar(connectionDefaults, onLayout) {
  const toolbarAdd = document.createElement('button');
  toolbarAdd.id = 'board-add';
  toolbarAdd.type = 'button';
- toolbarAdd.textContent = '＋ Add';
- toolbarAdd.setAttribute('aria-label', 'Add evidence');
+ toolbarAdd.textContent = '＋ Add to board';
+ toolbarAdd.setAttribute('aria-label', 'Add to board');
  document.querySelector('#connect').before(toolbarAdd);
  document.querySelector('#connect').after(connectionDefaults);
  const zoom = document.querySelector('.zoom-controls');

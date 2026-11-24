@@ -15,7 +15,7 @@ const select=async(id,multi=false)=>{await node(id).focus();await page.keyboard.
 try{
  await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=open]').click();await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='Direct board actions');await page.waitForFunction(()=>document.querySelector('.source-image')?.naturalWidth>0);await page.locator('#fit').click();await waitForBoardMotion(page);
  await node(a.id).locator('.source-image').dblclick({position:{x:12,y:12}});await page.waitForFunction(()=>document.querySelector('#media-viewer .media-viewer-stage img')?.naturalWidth>0);assert.equal((await save()).evidence.find(e=>e.id===p.cards[0].evidenceId).sourceId,source.id);await page.getByRole('button',{name:'Close viewer',exact:true}).click();
- await select(b.id);assert(await page.locator('#inspector [data-tag-entry]').isHidden());await revealInspector(page,'#inspector [data-tag-entry]');await select(a.id);assert(await page.locator('#inspector [data-tag-entry]').isVisible());await select(b.id);await node(b.id).locator('h3').click({button:'right'});await menu.getByRole('menuitem',{name:'Stacking',exact:true}).waitFor({state:'visible'});const topActions=await menu.locator(':scope > button, :scope > details > summary').allTextContents();for(const [before,after] of [['Show details','Edit content'],['Edit content','Fit selection'],['Fit selection','Evidence state'],['Stacking','Remove from board']])assert(topActions.indexOf(before)>=0&&topActions.indexOf(before)<topActions.indexOf(after));await page.keyboard.press('Escape');assert.equal(await node(b.id).evaluate(n=>n===document.activeElement),true);await node(b.id).getByRole('button',{name:'Actions for Witness account',exact:true}).click();await menu.getByRole('menuitem',{name:'Edit content',exact:true}).waitFor({state:'visible'});await page.keyboard.press('Escape');await node(b.id).locator('h3').dblclick();await inline.getByLabel('Card title',{exact:true}).fill('Changed witness title');await page.keyboard.press('Escape');assert.equal((await save()).evidence.find(e=>e.id===p.cards[1].evidenceId).title,b.title);await node(b.id).locator('h3').dblclick();await inline.getByLabel('Card title',{exact:true}).fill('Witness statement');await page.keyboard.press('Enter');assert.equal(await node(b.id).locator('h3').textContent(),'Witness statement');await page.locator('#undo').click();assert.equal(await node(b.id).locator('h3').textContent(),b.title);await page.locator('#redo').click();await node(b.id).locator('p').dblclick();await inline.getByLabel('Card content',{exact:true}).fill('A revised account\nwith two lines');await page.keyboard.press('Control+Enter');assert.equal((await save()).evidence.find(e=>e.id===p.cards[1].evidenceId).text,'A revised account\nwith two lines');
+ await select(b.id);assert(await page.locator('#inspector [data-tag-entry]').isHidden());await revealInspector(page,'#inspector [data-tag-entry]');await select(a.id);assert(await page.locator('#inspector [data-tag-entry]').isVisible());await select(b.id);await node(b.id).locator('h3').click({button:'right'});await menu.getByRole('menuitem',{name:'Stacking',exact:true}).waitFor({state:'visible'});const topActions=await menu.locator(':scope > button, :scope > details > summary').allTextContents();for(const [before,after] of [['Show details','Edit content'],['Edit content','Fit selection'],['Fit selection','State'],['Stacking','Remove from board']])assert(topActions.indexOf(before)>=0&&topActions.indexOf(before)<topActions.indexOf(after));await page.keyboard.press('Escape');assert.equal(await node(b.id).evaluate(n=>n===document.activeElement),true);await node(b.id).getByRole('button',{name:'Actions for Witness account',exact:true}).click();await menu.getByRole('menuitem',{name:'Edit content',exact:true}).waitFor({state:'visible'});await page.keyboard.press('Escape');await node(b.id).locator('h3').dblclick();await inline.getByLabel('Card title',{exact:true}).fill('Changed witness title');await page.keyboard.press('Escape');assert.equal((await save()).evidence.find(e=>e.id===p.cards[1].evidenceId).title,b.title);await node(b.id).locator('h3').dblclick();await inline.getByLabel('Card title',{exact:true}).fill('Witness statement');await page.keyboard.press('Enter');assert.equal(await node(b.id).locator('h3').textContent(),'Witness statement');await page.locator('#undo').click();assert.equal(await node(b.id).locator('h3').textContent(),b.title);await page.locator('#redo').click();await node(b.id).locator('p').dblclick();await inline.getByLabel('Card content',{exact:true}).fill('A revised account\nwith two lines');await page.keyboard.press('Control+Enter');assert.equal((await save()).evidence.find(e=>e.id===p.cards[1].evidenceId).text,'A revised account\nwith two lines');
  console.log('PASS exact-field anchored title/content editing, Escape cancellation, one-edit Undo/Redo and keyboard save');await context(b.id);const rootBefore=await menu.boundingBox(),appearanceTrigger=menu.getByRole('menuitem',{name:'Appearance',exact:true});await appearanceTrigger.hover();const appearancePanel=menu.getByRole('menu',{name:'Appearance options',exact:true});await appearancePanel.waitFor({state:'visible'});const rightPanel=await appearancePanel.boundingBox(),rootAfter=await menu.boundingBox();assert(Math.abs(rootAfter.height-rootBefore.height)<1);assert(Math.abs(rootAfter.y-rootBefore.y)<1);assert(rightPanel.x>=rootAfter.x+rootAfter.width-2);assert(rightPanel.y>=8&&rightPanel.y+rightPanel.height<=await page.evaluate(()=>innerHeight)-7);await appearancePanel.getByRole('menuitem',{name:'Card color Gold',exact:true}).hover();assert(await appearancePanel.isVisible());await page.screenshot({path:'test-results/context-flyout-right.png'});await appearancePanel.getByRole('menuitem',{name:'Card color Gold',exact:true}).click();assert.equal((await save()).evidence.find(e=>e.id===p.cards[1].evidenceId).color,'#f2e0ae');await page.locator('#undo').click();
  if(await page.locator('#inspector').isVisible())await page.locator('#toggle-inspector').click();
  const beforeEdge=await node(c.id).boundingBox();
@@ -252,5 +252,35 @@ try{
  assert.equal(await camera(),sectionCamera);
  assert.deepEqual(errors,[]);
  console.log('PASS board breadcrumb follows selection and navigates to the section and board framing');
+
+ await select(a.id);
+ await node(a.id).focus();
+ await page.keyboard.press('Delete');
+ const removal=page.getByRole('dialog',{name:'Remove from board',exact:true});
+ await removal.getByText(/Warehouse photograph.*Board connections.*saved views/).waitFor();
+ await page.keyboard.press('Escape');
+ await removal.waitFor({state:'hidden'});
+ assert((await save()).cards.some(card=>card.id===a.id));
+
+ await select(a.id);
+ await select(b.id,true);
+ await context(a.id);
+ await action(null,'Remove from board');
+ await removal.getByText(/2 cards.*connections.*bookmarks.*saved views/).waitFor();
+ await removal.getByRole('button',{name:'Remove from board',exact:true}).click();
+ await node(a.id).waitFor({state:'detached'});
+ const removed=await save();
+ assert(!removed.cards.some(card=>[a.id,b.id].includes(card.id)));
+ assert(removed.evidence.some(record=>record.id===p.cards[0].evidenceId));
+ assert(!removed.connections.some(edge=>edge.id===link.id));
+ assert.equal(removed.bookmarks[0].cardId,null);
+ assert(removed.views[0].needsReview);
+ await page.locator('#undo').click();
+ const restored=await save();
+ assert(restored.cards.some(card=>card.id===a.id)&&restored.cards.some(card=>card.id===b.id));
+ assert(restored.connections.some(edge=>edge.id===link.id));
+ assert.equal(restored.bookmarks[0].cardId,b.id);
+ assert.deepEqual(errors,[]);
+ console.log('PASS board removal confirms keyboard and bulk actions and restores references with one Undo');
 
 }catch(error){console.log('RENDERER',errors);await page.screenshot({path:'test-results/board-actions-failure.png'});throw error;}finally{await app.close();}

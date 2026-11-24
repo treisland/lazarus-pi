@@ -27,10 +27,7 @@ try {
   await page.locator('#cards-layer').getByRole('heading', { name: 'Eleanor Hayes', exact: true }).click();
   if (await page.locator('#restore-inspector').isVisible()) await page.locator('#restore-inspector').click();
   const dossier = page.locator('#inspector .record-fields-inspector');
-  const reviewStatus = dossier.getByLabel('Review status', { exact: true });
-  await reviewStatus.focus();
-  await reviewStatus.selectOption('reviewed');
-  assert(await reviewStatus.evaluate(control => document.activeElement === control));
+  assert.equal(await dossier.getByLabel('Review status', { exact: true }).count(), 0);
   await dossier.getByRole('checkbox', { name: 'Witness', exact: true }).check();
 
   await dossier.getByRole('button', { name: 'Manage custom fields…', exact: true }).click();
@@ -50,6 +47,7 @@ try {
     await filterDisclosure.click();
   }
   const field = page.locator('#tag-filters').getByLabel('Custom field', { exact: true });
+  assert.equal(await page.locator('#tag-filters').getByLabel('Review status', { exact: true }).count(), 0);
   await field.focus();
   await field.selectOption({ label: 'Investigation role · Person' });
   assert(await field.evaluate(control => document.activeElement === control));
@@ -63,9 +61,10 @@ try {
   const provenance = sourceFields.getByLabel('Provenance', { exact: true });
   await provenance.selectOption({ label: 'Firsthand' });
   assert.equal(await provenance.locator('option:checked').textContent(), 'Firsthand');
-  assert.equal(await sourceFields.getByLabel('Review status', { exact: true }).inputValue(), 'unreviewed');
+  assert.equal(await sourceFields.getByLabel('Review status', { exact: true }).count(), 0);
   await page.locator('#sources-panel .workspace-filter-trigger').click();
   const sourceFilters = page.locator('#sources-panel .record-fields-filters');
+  assert.equal(await sourceFilters.getByLabel('Review status', { exact: true }).count(), 0);
   await sourceFilters.getByLabel('Custom field', { exact: true }).selectOption({ label: 'Provenance · Source' });
   await sourceFilters.getByLabel('Field option', { exact: true }).selectOption({ label: 'Firsthand' });
   assert.equal(await page.locator('#sources-panel [data-inspect-source]').count(), 1);

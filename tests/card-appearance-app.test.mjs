@@ -21,15 +21,15 @@ try{
  assert.equal((await save()).cards.find(item=>item.id===a.id).boardColorAccent, 'original');
  await node(a.id).locator('h3').click();
  await inspectorTab(page,'Appearance');
- await page.getByRole('checkbox',{name:'Evidence state',exact:true}).check();
+ await page.getByRole('checkbox',{name:'State',exact:true}).check();
  const status=node(a.id).locator('.status-chip');
  assert.equal(await status.evaluate(n=>getComputedStyle(n).fontSize),'12px');
- await page.getByLabel('Evidence state style').selectOption('stamp');
+ await page.getByLabel('State style').selectOption('stamp');
  assert.equal(await node(a.id).getAttribute('data-status-style'),'stamp');
  assert.equal(await status.evaluate(n=>getComputedStyle(n).textTransform),'uppercase');
  await page.getByRole('button',{name:'Board card defaults…',exact:true}).click();
  const statusDefaults=page.locator('#card-defaults-dialog');
- await statusDefaults.getByLabel('Evidence state style').selectOption('large');
+ await statusDefaults.getByLabel('State style').selectOption('large');
  await statusDefaults.getByRole('button',{name:'Done',exact:true}).click();
  assert.equal(await node(b.id).locator('.status-chip').evaluate(n=>getComputedStyle(n).fontSize),'15px');
  assert.equal(await node(a.id).getAttribute('data-status-style'),'stamp');
@@ -37,7 +37,7 @@ try{
  assert.equal(statusSaved.boards.find(item=>item.id===board).cardDefaults.statusStyle,'large');
  assert.equal(statusSaved.cards.find(item=>item.id===a.id).cardAppearance.statusStyle,'stamp');
  assert.equal(statusSaved.evidence.find(item=>item.id===p.cards[0].evidenceId).status,a.status);
- await page.getByRole('checkbox',{name:'Evidence state',exact:true}).uncheck();
+ await page.getByRole('checkbox',{name:'State',exact:true}).uncheck();
  console.log('PASS review status styles use board inheritance, placement overrides and canonical status');
  await page.getByLabel('Title font',{exact:true}).selectOption('serif');await page.getByLabel('Title size',{exact:true}).fill('24');await page.getByLabel('Title size',{exact:true}).blur();await page.getByRole('button',{name:'Title color Blue',exact:true}).click();await page.getByLabel('Title alignment',{exact:true}).selectOption('center');await page.getByLabel('Title weight',{exact:true}).selectOption('700');await page.getByRole('button',{name:'Theme color',exact:true}).click();assert(await node(a.id).locator('h3').evaluate(n=>getComputedStyle(n).color==='rgb(35, 59, 54)'));await page.getByRole('button',{name:'Title color Blue',exact:true}).click();assert(await node(a.id).locator('h3').evaluate(n=>{const s=getComputedStyle(n);return s.fontFamily.includes('Georgia')&&s.fontSize==='24px'&&s.color==='rgb(36, 91, 143)'&&s.textAlign==='center'&&s.fontWeight==='700';}));await page.locator('[data-typography-part=body]').click();await page.getByLabel('Body font',{exact:true}).selectOption('mono');await page.getByLabel('Body style',{exact:true}).selectOption('true');await page.getByLabel('Body size',{exact:true}).fill('18');await page.getByLabel('Body size',{exact:true}).blur();await page.getByRole('button',{name:'Body color Burgundy',exact:true}).click();await page.getByLabel('Body text',{exact:true}).check();assert(await node(a.id).locator('p').evaluate(n=>getComputedStyle(n).fontFamily.includes('Consolas')&&getComputedStyle(n).fontStyle==='italic'&&getComputedStyle(n).fontSize==='18px'&&getComputedStyle(n).color==='rgb(123, 38, 61)'));assert.equal((await save()).cards.find(c=>c.id===reused.id).cardAppearance,undefined);console.log('PASS independent title/body typography, live colors, alignment and placement-local overrides');
  await page.getByRole('button',{name:'Board card defaults…',exact:true}).click();const dialog=page.locator('#card-defaults-dialog');await dialog.getByLabel('Title font',{exact:true}).selectOption('mono');await dialog.getByRole('button',{name:'Done',exact:true}).click();assert(await node(b.id).locator('h3').evaluate(n=>getComputedStyle(n).fontFamily.includes('Consolas')));assert(await node(a.id).locator('h3').evaluate(n=>getComputedStyle(n).fontFamily.includes('Georgia')));await page.getByRole('button',{name:'Reset to board default',exact:true}).click();assert(await node(a.id).locator('h3').evaluate(n=>getComputedStyle(n).fontFamily.includes('Consolas')));await page.locator('#undo').click();assert(await node(a.id).locator('h3').evaluate(n=>getComputedStyle(n).fontFamily.includes('Georgia')));console.log('PASS board defaults preserve individual properties and reset supports Undo');

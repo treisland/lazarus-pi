@@ -131,7 +131,6 @@ export function setRecordReviewStatus(project,kind,id,status) {
 }
 
 export function matchesRecordFields(project,record,kind,filter = {}) {
- if (filter.reviewStatus&&(record.reviewStatus||'unreviewed')!==filter.reviewStatus) return false;
  if (!filter.fieldId || !filter.optionId) return true;
  return fieldsForRecord(project,record,kind).some(field=>field.id===filter.fieldId&&field.options.some(option=>option.id===filter.optionId))
   && Boolean(record.fieldValues?.[filter.fieldId]?.includes(filter.optionId));

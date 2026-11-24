@@ -18,7 +18,7 @@ The editor retains its saved-state indicator and provides Choose permanent locat
 
 ## Opening, importing and sharing
 
-- **Open investigation…** explains three choices before the native picker: open an investigation folder, select its project.json, or import a .lpbundle. Ordinary images, PDFs and video belong under Add evidence.
+- **Open investigation…** explains three choices before the native picker: open an investigation folder, select its project.json, or import a .lpbundle. Ordinary images, PDFs and video belong under Add to board.
 - **Import bundle…** previews the investigation name, board/source counts and the inclusion of private research. The user chooses a parent folder and confirms a readable destination such as `Harbor case (imported)`. A collision gets a new numbered folder; the source bundle and existing investigation are unchanged.
 - **Backup & share…** distinguishes an editable research bundle (.lpbundle, including private research and original sources) from an audience story (.html, approved audience content with private research excluded). If no story view exists, the audience option explains the prerequisite and leads to Story.
 - Folder drops explain that they open the existing investigation in place. Bundle drops use the same separate-copy import review. The existing drop area identifies the supported folder/project.json/.lpbundle inputs.
@@ -27,7 +27,7 @@ The editor retains its saved-state indicator and provides Choose permanent locat
 
 1. Create several local drafts and return to Case Desk. Confirm only three rows appear on launch, with the correct total. Open Manage drafts; search, sort, filter recovery, switch pages, and select a batch. Cancel discard and verify nothing changes. Discard disposable drafts and verify Recycle Bin behavior. The active draft must be protected.
 2. Continue a draft, then Choose permanent location. Inspect the name/location/destination preview. Cancel, then save into a new folder. Inspect project.json and copied assets using Show folder. Save again; no new picker should appear. Try a duplicate or invalid folder name; existing files must remain unchanged.
-3. Open an investigation by folder and project.json. Cancel each chooser. Try another JSON file and verify the explanation. Add source files through Add evidence.
+3. Open an investigation by folder and project.json. Cancel each chooser. Try another JSON file and verify the explanation. Add source files through Add to board.
 4. Export a research bundle using Backup & share. Import it through the Case Desk action and by dropping the bundle. Review the private-content explanation and destination. Cancel at both review stages. Import twice and verify readable distinct destination folders and an unchanged source investigation.
 5. Choose Audience story without saved views, then create a story and export it. Verify approved media and private-research exclusion using the existing audience workflow.
 6. Check both grid/list recent views, pin/unpin, return/resume, the smallest supported Case Desk window, keyboard focus and reduced motion.

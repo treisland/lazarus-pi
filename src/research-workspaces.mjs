@@ -4,13 +4,12 @@ import {icon} from './icons.mjs';
 import {connectionClaimIds} from './relationship-claims.mjs';
 import {isBranched, sideIds} from './branching-connections.mjs';
 import {setEvidenceArchived} from './evidence-lifecycle.mjs';
-import {removeCard} from './core.mjs';
 import {eventDateText} from './timeline-events.mjs';
 import {assignTags,createTag,tagKey} from './tags.mjs';
 import {isEntity,entityCategory,newClaim,addClaim,updateClaim,placeClaim,promoteConnector,claimNeighborhood,reportingLevels} from './relationship-claims.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const reviewStates=['Unreviewed','Reported','Documented','Interpretation','Open question'];
-export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,showEvidenceOnBoard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,filterControls,getFilterEntries,clearFilters,getEvidenceTotal,openBulkClaim,assignCategory,manageCategories,addToWatson,onContextSelectionChange}){
+export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,removeBoardCards,showEvidenceOnBoard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,filterControls,getFilterEntries,clearFilters,getEvidenceTotal,openBulkClaim,assignCategory,manageCategories,addToWatson,onContextSelectionChange}){
  let archiveFilter='active',lastFocus='',center='',mode='direct',depth=1,relationshipQuery='',certainty='';
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=e=>{e.stopPropagation();Promise.resolve().then(fn).catch(e=>toast(e.message,true));};return b;};
  const entities=()=>getProject().evidence.filter(isEntity),name=id=>getProject().evidence.find(e=>e.id===id)?.title||'Unknown record';
@@ -378,7 +377,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   const trigger=el('summary','⋯');
   trigger.setAttribute('aria-label','Placement actions on '+board);
   const menu=el('div',undefined,'evidence-dossier-action-list');
-  menu.append(button('Remove from this board',()=>mutate(()=>removeCard(p,c.id))));
+  menu.append(button('Remove from this board',()=>removeBoardCards([c.id])));
   actions.append(trigger,menu);
   row.append(show,actions);
   placementRows.push(row);

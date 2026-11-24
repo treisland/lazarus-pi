@@ -218,7 +218,7 @@ export function createTagUI({getProject,getEvidenceIds,getSourceIds=()=>[],getCa
   const values=[];
   const add=(label,clear)=>values.push({label,remove:()=>{clear();refresh();}});
   if(getSearch())add('Search · '+getSearch(),()=>clearSearch?.());
-  for(const [field,label] of [['type','Type'],['status','State'],['privacy','Visibility'],['dateFrom','From'],['dateTo','To'],['reviewStatus','Review']]){
+  for(const [field,label] of [['type','Type'],['status','State'],['privacy','Visibility'],['dateFrom','From'],['dateTo','To']]){
    if(filter[field])add(label+' · '+displayValue(filter[field]),()=>filter[field]='');
   }
   if(filter.optionId){
@@ -258,7 +258,7 @@ export function createTagUI({getProject,getEvidenceIds,getSourceIds=()=>[],getCa
    '<option value="'+value+'" '+(filter[key]===value?'selected':'')+'>'+displayValue(value)+'</option>').join('')+'</select></label>';
   const types=['note','person','event','quote','source','question','image','audio','statement'];
   const states=['Unreviewed','Reported','Documented','Interpretation','Open question'];
-  const advanced=filter.privacy||filter.dateFrom||filter.dateTo||filter.untagged||filter.reviewStatus||filter.fieldId;
+  const advanced=filter.privacy||filter.dateFrom||filter.dateTo||filter.untagged||filter.fieldId;
   const tagCount=filter.include.length+filter.exclude.length+(placementScope?filter.cardInclude.length+filter.cardExclude.length:0);
   node.innerHTML=(placementScope?'<div class="workspace-filter-heading"><strong>Board filters</strong><button type="button" class="workspace-filter-clear" data-tags-clear>Clear all</button></div>'+
    '<p class="workspace-filter-results" aria-live="polite">'+filterResultText(cards.length,total,'card')+'</p>':'')+

@@ -15,7 +15,7 @@ const desktopWorkflows = [
     id: 'board', title: 'Map the evidence', destination: 'Boards',
     summary: 'Lay out the people, events, and questions behind a case.',
     steps: [
-      'Open Boards and choose a board. Use Add evidence to place a note, person, or event.',
+      'Open Boards and choose a board. Use Add to board to place a note, person, or event.',
       'Use Board filters to narrow the cards on that canvas. In Evidence, choose case or board scope and use the review shortcuts above the results.',
       'Use Connect to draw a relationship. Give it a label that explains the link.',
       'Use Claims or Relationships to review the supporting citations and record certainty when evidence conflicts.',

@@ -203,7 +203,7 @@ export function mountInvestigationClaims({host, project, mutate, form, run, open
     const result = await form((claim ? 'Review ' : 'Add ') + noun, [
       field('title', 'Assertion', claim?.title, {required: true, max: 500}),
       choose('kind', 'Assertion type', claim?.kind || kind, [option('claim', 'Claim'), option('hypothesis', 'Hypothesis')]),
-      choose('status', 'Review status', claim?.status || 'open', claimStatuses.map(value => option(value))),
+      choose('status', 'Claim state', claim?.status || 'open', claimStatuses.map(value => option(value))),
       area('rationale', 'Review rationale', claim?.rationale)
     ], 'Save ' + noun, values => requireText(values.title, 'an assertion', 500));
     if (!result) return;
@@ -491,7 +491,7 @@ export function mountInvestigationClaims({host, project, mutate, form, run, open
       filter.prepend(swatch);
       legend.append(filter);
     }
-    chart.setAttribute('aria-label', 'Review status distribution. ' + descriptions.join(', '));
+    chart.setAttribute('aria-label', 'Claim state distribution. ' + descriptions.join(', '));
     detail.append(chart, legend);
     const table = el('table', '', 'investigation-summary-table');
     const headers = table.createTHead().insertRow();

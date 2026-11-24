@@ -8,7 +8,7 @@ Status: implemented locally and automatically verified. User acceptance and pack
 
 - Cards can be complete with a title alone. Empty body content creates no board placeholder; the inspector retains an editable content field.
 - Appearance provides separate title/body font (theme default, Interface, Serif, Monospace), size, weight, italic/regular, alignment, named color swatches, custom color and theme-color reset, with a live sample.
-- Visible information switches control body text, type badge, review status, citation footer and tags. Hiding information retains its content, citations and review state. A private-research marker remains explicit.
+- Visible information switches control body text, type badge, evidence state, citation footer and tags. Hiding information retains its content, citations and evidence state. A private-research marker remains explicit.
 - Minimal hides optional information; Standard shows type/body/tags; Detailed also shows review state/citations. Media previews remain available under each preset.
 - Card defaults belong to each board. Placement overrides change only the chosen property and reset to board defaults; reused evidence can have independent typography and visibility. Duplicate/save/reopen and Undo/Redo preserve choices.
 - New relationships may have an empty optional label and no visible status. Existing labeled relationships and existing certainty are preserved. Unlabeled lines remain keyboard selectable with endpoint-based accessible names.

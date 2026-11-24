@@ -2,7 +2,7 @@
 
 Implemented locally on `codex/roadmap-local-implementation`; user accepted on November 17, 2026. Run `npm start` after restarting the application. The existing portable build has not been rebuilt for this work.
 
-## Add evidence on the board
+## Add to board
 
 - Drop local images, audio, video, PDFs or TXT documents onto the Evidence board. A highlighted drop target appears. Original files are copied into project assets. Large local videos are copied and hashed in streams and played through a local byte-range protocol; they are not sent through IPC as base64.
 - Drag browser links or selected text to the board. Paste links, plain text, selected passages or clipboard images/screenshots after clicking the canvas. Normal paste inside text fields is preserved.

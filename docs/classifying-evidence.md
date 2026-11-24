@@ -1,6 +1,6 @@
 # Classify evidence and sources
 
-Use tags for labels that cut across record types, custom fields for values specific to one record type, and review status to track which records you have looked at.
+Use tags for labels that cut across record types and custom fields for values specific to one record type.
 
 ## Choose a tag scope
 
@@ -24,8 +24,6 @@ The case starts with these fields. Choose an option from the relevant record’s
 
 Under **Manage custom fields…**, choose **New field**, enter its name, choose a **Record type**, and set **Selection type** to **Single select** or **Multi-select**. Add options with **Add option**. Rename an option to update its label on every record that uses it. Merge it into an active option to move its existing assignments. Retire an option to keep its existing assignments while removing it from new selections. Restore it to make it available again.
 
-## Track review separately
+## Filter records
 
-Use **Review status** to mark a record **Reviewed** or **Unreviewed**. Records start as Unreviewed. **Evidence state** describes the evidence itself, such as Reported or Documented. An event can be Reviewed and still carry Disputed verification.
-
-Filter by review status or choose a **Custom field** and **Field option** to find matching records. On a board, match case tags and card-only tags with their respective tag filters.
+Choose a **Custom field** and **Field option** to find matching records. On the board, **State** describes the evidence itself, such as Reported or Documented. Use the case tag and card-only tag filters to match those tags.

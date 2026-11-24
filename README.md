@@ -60,7 +60,7 @@ This inventory follows `main`. The browser companion shares the editor and store
 
 ### Evidence, people, claims, and timelines
 
-- Browse evidence in Grid or List and open dossiers for details, attachments, citations, and backlinks. Use tags, custom fields, review status, privacy, and archive or restore. [Evidence dossier](docs/evidence-dossier.md) · [Evidence classification](docs/classifying-evidence.md)
+- Browse evidence in Grid or List and open dossiers for details, attachments, citations, and backlinks. Use tags, custom fields, privacy, and archive or restore. [Evidence dossier](docs/evidence-dossier.md) · [Evidence classification](docs/classifying-evidence.md)
 - Build profiles for people and other entities with portraits, linked evidence, sourced statements, and relationship views. Explore hierarchies and networks from the same case records. [People workspaces](docs/people-workspaces.md) · [Image and entity cards](docs/image-entity-cards.md)
 - Record dated and undated events, link related records, and review chronology. Track shared claims, certainty, and supporting or contradicting evidence. Review open hypotheses and maintain claim identity across board appearances. [Timeline and relationship workspaces](docs/timeline-and-relationship-workspaces.md) · [Hypothesis review](docs/hypothesis-review.md)
 
