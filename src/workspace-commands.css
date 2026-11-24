@@ -53,3 +53,42 @@ body > .topbar:has(#workspace-commands){
 #connection-optimizer-preview p{margin-bottom:8px}
 #connection-optimizer-preview button+button{margin-left:6px}
 #viewport.board-label-overview [data-connection]:not(.nearby-connection) :is(.connection-label,.connection-label-background){opacity:0}
+
+.keyboard-shortcuts-dialog[open] {
+ display:grid;
+ grid-template-rows:auto minmax(0,1fr) auto;
+ gap:12px;
+ width:560px;
+ max-width:calc(100% - 24px);
+ max-height:calc(100dvh - 24px);
+ padding:clamp(14px,4vw,26px);
+ overflow:hidden;
+}
+.keyboard-shortcuts-dialog h2 {margin:0}
+.keyboard-shortcuts-dialog > button {justify-self:end}
+.shortcut-list {overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.shortcut-list table {width:100%;border-collapse:collapse;text-align:left}
+.shortcut-list th,.shortcut-list td {padding:5px 8px;vertical-align:top}
+.shortcut-list thead th {
+ position:sticky;
+ top:0;
+ background:var(--surface);
+ box-shadow:inset 0 -1px var(--border);
+}
+.shortcut-list th[scope=rowgroup] {padding-top:14px;color:var(--muted)}
+.shortcut-list td:first-child {width:100%;overflow-wrap:anywhere}
+.shortcut-list td small {display:block;margin-top:3px;color:var(--muted)}
+.shortcut-keys {display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.shortcut-keys kbd {
+ padding:2px 5px;
+ min-width:1.65em;
+ border:1px solid var(--border);
+ border-radius:4px;
+ background:var(--panel);
+ font-family:inherit;
+ font-size:.85em;
+ font-weight:600;
+ line-height:1.25;
+ text-align:center;
+}
+.shortcut-plus {font-size:.8em;color:var(--muted)}

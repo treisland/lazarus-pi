@@ -146,7 +146,10 @@ try{
   for(const label of ['Case','Edit','View','Board','Research','Story'])assert(await bar.getByText(label,{exact:true}).isVisible());
   await page.keyboard.press('Control+Shift+p');
   const palette=page.getByRole('dialog',{name:'Command palette'});
-  await palette.getByRole('searchbox').fill('toggle minimap');
+  const search=palette.getByRole('searchbox');
+  await search.pressSequentially('mfd');
+  assert.equal(await search.inputValue(),'mfd');
+  await search.fill('toggle minimap');
   await page.keyboard.press('ArrowDown');
   assert(await palette.getByRole('button',{name:'Toggle minimap',exact:true}).evaluate(button=>button===document.activeElement));
   await page.keyboard.press('Enter');
@@ -156,7 +159,23 @@ try{
   await bar.getByText('Help',{exact:true}).click();
   await page.getByRole('button',{name:'Keyboard shortcuts',exact:true}).click();
   const shortcuts=page.getByRole('dialog',{name:'Keyboard shortcuts'});
-  assert.match(await shortcuts.innerText(),/Ctrl\+Shift\+P/);
+  const list=shortcuts.getByRole('region',{name:'Shortcut list'});
+  assert.deepEqual(await list.locator('th[scope=rowgroup]').allTextContents(),['Investigate','Board','Project','Interface']);
+  assert.deepEqual(await list.getByRole('row',{name:/Open command palette/}).locator('kbd').allTextContents(),['Ctrl','Shift','P']);
+  assert.deepEqual(await list.getByRole('row',{name:/Take note/}).locator('kbd').allTextContents(),['Ctrl','Shift','N']);
+  assert.match(await list.getByRole('row',{name:/Mark as evidence/}).innerText(),/Board, Evidence, Sources/);
+  const columns=await list.locator('.shortcut-keys').evaluateAll(keys=>keys.map(key=>key.getBoundingClientRect().left));
+  assert(columns.every(left=>left===columns[0]));
+  for(const key of ['m','f','d','Control+Shift+n'])await page.keyboard.press(key);
+  assert.equal(await page.locator('dialog[open]').count(),1);
+  assert(await shortcuts.isVisible());
+  await shortcuts.evaluate(dialog=>{dialog.style.width='330px';dialog.style.maxHeight='320px';});
+  assert(await list.evaluate(region=>region.scrollHeight>region.clientHeight&&region.scrollWidth===region.clientWidth));
+  await list.evaluate(region=>{region.scrollTop=region.scrollHeight;});
+  assert(await shortcuts.getByRole('button',{name:'Close'}).evaluate(button=>{
+   const bounds=button.getBoundingClientRect(),dialog=button.closest('dialog').getBoundingClientRect();
+   return bounds.top>=dialog.top&&bounds.bottom<=dialog.bottom;
+  }));
   await shortcuts.getByRole('button',{name:'Close'}).click();
  });
  await check('save, rename, and autosave local project',async()=>{await page.keyboard.press('Control+s');await page.waitForFunction(()=>document.querySelector('#save-status').textContent==='Saved locally');const p=JSON.parse(await fs.readFile(path.join(projectDir,'project.json')));assert.equal(p.title,'The Harbor Archive');await page.locator('#project-title').click();await page.locator('#input-dialog input[name=title]').fill('Local alpha test');await page.locator('#dialog-submit').click();await page.waitForTimeout(1000);assert.equal(JSON.parse(await fs.readFile(path.join(projectDir,'project.json'))).title,'Local alpha test');});

@@ -4511,14 +4511,56 @@ const needsStory=()=>project.views.length?'':'Create a Story step first.';
 const researchBusy=()=>!gumshoe.enabled()?'Enable Watson in Settings.':gumshoe.busy()?'Wait for the current Watson run.':'';
 const hasSavedWebSource=()=>selectedKind==='source'&&project.sources.some(source=>source.id===selection[0]&&!source.privateNoteId&&!source.gumshoeJobPrivate&&/^https?:\/\//i.test(source.url||''));
 const needsResearchEvidence=()=>researchBusy()||(hasSavedWebSource()||['card','board-items'].includes(selectedKind)&&selectedBoardCards().length||gumshoe.hasEvidence()?'':'Select a card or saved web link, or attach evidence in Watson.');
-const showHelp=(title,message)=>{
+const showHelp=(title,message,className='')=>{
  const dialog=document.createElement('dialog');
+ dialog.className=className;
  const heading=document.createElement('h2');heading.textContent=title;
- const content=document.createElement('p');content.textContent=message;content.style.whiteSpace='pre-line';
+ const content=typeof message==='string'?document.createElement('p'):message;
+ if(typeof message==='string'){content.textContent=message;content.style.whiteSpace='pre-line';}
  const close=document.createElement('button');close.type='button';close.textContent='Close';close.onclick=()=>dialog.close();
  dialog.setAttribute('aria-label',title);dialog.append(heading,content,close);
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
 };
+function showKeyboardShortcuts(){
+ const boardScope=webCompanion?'Board canvas or card focus':'';
+ const groups=[
+  ['Investigate',[
+   ['Mark as evidence',bindings.mark,'Board, Evidence, Sources · Requires an eligible selection'],
+   ['Take note',bindings.note,boardScope],
+   ['Find in investigation',bindings.find,boardScope],
+   ['Ask Watson',webCompanion?'':bindings.watson],
+   ['Ask Watson from the board canvas','?']
+  ]],
+  ['Board',[
+   ['Select all board cards',bindings.selectAll],
+   ['Preview selected card',bindings.preview,'Focus a board card'],
+   ['Toggle Details',bindings.details,'Also works on other pages with Details'],
+   ['Fit selection',bindings.fit],
+   ['Fit board',bindings.fitBoard],
+   ['Return view',bindings.returnView]
+  ]],
+  ['Project',[
+   ['Save project',bindings.save],
+   ['Undo',bindings.undo],
+   ['Redo',bindings.redo]
+  ]],
+  ['Interface',[
+   ['Open command palette',bindings.palette,boardScope],
+   ['Toggle Focus mode',bindings.focus,'Board and Evidence'],
+   ['Reset interface zoom to 100%',bindings.zoom],
+   ['Toggle desk audio mute',bindings.muteDeskAudio]
+  ]]
+ ];
+ const list=document.createElement('div');list.className='shortcut-list';list.tabIndex=0;
+ list.setAttribute('role','region');list.setAttribute('aria-label','Shortcut list');
+ const rows=groups.map(([group,items])=>'<tbody><tr><th scope="rowgroup" colspan="2">'+esc(group)+'</th></tr>'+
+  items.filter(([,binding])=>binding).map(([action,binding,scope])=>'<tr><td>'+esc(action)+
+   (scope?'<small>'+esc(scope)+'</small>':'')+'</td><td><span class="shortcut-keys">'+
+   binding.split('+').map(key=>'<kbd>'+esc(key)+'</kbd>').join('<span class="shortcut-plus">+</span>')+
+   '</span></td></tr>').join('')+'</tbody>').join('');
+ list.innerHTML='<table><thead><tr><th scope="col">Action</th><th scope="col">Shortcut</th></tr></thead>'+rows+'</table>';
+ showHelp('Keyboard shortcuts',list,'keyboard-shortcuts-dialog');
+}
 const connectSelection=()=>{
  const [from,to]=selectedBoardCards();
  run(()=>finishEntityConnection(inheritConnection(project,newConnection(activeBoardId,from.id,to.id))));
@@ -4633,10 +4675,7 @@ const commandGroups={
   command('Feature tour',applicationGuide.showTour),
   command('Use cases',applicationGuide.showUseCases),
   command('Command palette…',()=>workspaceCommands.openPalette(),null,bindings.palette),
-  command('Keyboard shortcuts',()=>showHelp('Keyboard shortcuts',[
-   ...[...Object.values(commandGroups).flat(),muteDeskAudioCommand].filter(item=>item.shortcut).map(item=>item.shortcut+'  '+item.name),
-   ...(!webCompanion?['?  Ask Watson from the board canvas']:['Single-key shortcuts work when the board canvas or a card has focus.', 'Use Case to save, and View to toggle Focus mode.']),
-  ].join('\n'))),
+  command('Keyboard shortcuts',showKeyboardShortcuts),
   command('About Lazarus PI',()=>showHelp('About Lazarus PI','Visual investigations and storytelling · '+$('.sidebar-footer span:last-child').textContent)),
   command('Watson guide',applicationGuide.showWatsonGuide)
  ]
