@@ -50,6 +50,6 @@ npm run test:web
 ```
 ## Keyboard shortcuts in the browser
 
-With focus on the board canvas or a card, press `N` for Quick note, `/` to find in the investigation, or `>` for the command palette. Press `?` from any investigation workspace to open Keyboard shortcuts. These keys stay inactive while you type or use a dialog. Use the Watson button or **Research → Toggle Watson** to open Watson. `Ctrl+Shift+W` also toggles Watson when the browser passes the shortcut to the app.
+With focus on the board canvas or a card, press `N` for Quick note, `Shift+K` to find in the investigation, or `Shift+P` for the command palette. Press `?` from any investigation workspace to open Keyboard shortcuts. These keys stay inactive while you type or use a dialog. Press `Alt+Shift+W` to open or close Watson. You can also use the Watson button or **Research → Toggle Watson**.
 
 Use **Case → Save project** to save explicitly, the app’s zoom menu to reset interface zoom, and **View → Toggle Focus mode** for Focus mode. The browser keeps its own save, zoom, address-bar search, and window shortcuts.

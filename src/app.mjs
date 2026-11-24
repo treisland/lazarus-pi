@@ -47,7 +47,7 @@ import {mountBoardActions} from './board-actions-ui.mjs';
 import {mountBoardNavigation} from './board-navigation.mjs';
 import {fitCamera,stackedCards,mediaReplacementImpact,replaceEvidenceMedia} from './board-actions-model.mjs';
 import {mountWorkspaceAppearance} from './workspace-appearance-ui.mjs';
-import {keyboardBindings,matchesShortcut} from './keyboard-shortcuts.mjs';
+import {keyboardBindings,matchesKeyboardHelp,matchesShortcut} from './keyboard-shortcuts.mjs';
 import {mountInterfaceZoom} from './interface-zoom.mjs';
 import {applyWorkspaceCardTreatment} from './workspace-appearance.mjs';
 import {projectFilesUI} from './project-files-ui.mjs';
@@ -4437,12 +4437,12 @@ function focusedBoard(event){
  return mode==='research'&&panel==='board'&&event.target.matches('#viewport,#cards-layer [data-card]')&&!shortcutOverlay();
 }
 document.addEventListener('keydown',event=>{
- if(event.defaultPrevented||event.isComposing||event.repeat||event.altKey||investigationRequired())return;
+ if(event.defaultPrevented||event.isComposing||event.repeat||investigationRequired())return;
  if(matchesShortcut(event,bindings.watson)&&!watsonRequired()&&
     (webWatson?.isOpen||!document.querySelector('dialog[open], #media-viewer[aria-modal=true]'))){
   event.preventDefault();event.stopImmediatePropagation();toggleWatson();return;
  }
- if(document.querySelector('dialog[open], #media-viewer[aria-modal=true]'))return;
+ if(event.altKey||document.querySelector('dialog[open], #media-viewer[aria-modal=true]'))return;
  const board=focusedBoard(event);
  const markSurface=panel==='board'?'#board-panel,#board-tools,#focus-toolbar,#inspector':
   panel==='list'?'#list-panel,#inspector':panel==='sources'?'#sources-panel,#inspector':panel==='preview'?'#preview-panel,#inspector':null;
@@ -4452,7 +4452,7 @@ document.addEventListener('keydown',event=>{
  }
  let action;
  if((!webCompanion||board)&&matchesShortcut(event,bindings.note))action=takeWorkspaceNote;
- else if(matchesShortcut(event,bindings.help)&&!shortcutOverlay()&&
+ else if(matchesKeyboardHelp(event,bindings.help)&&!shortcutOverlay()&&
     !event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox],audio,video'))action=showKeyboardShortcuts;
  else if(webCompanion&&board&&matchesShortcut(event,bindings.find))action=findInvestigation;
  else if((!webCompanion||board)&&matchesShortcut(event,bindings.palette))action=()=>workspaceCommands.openPalette();

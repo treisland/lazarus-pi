@@ -100,7 +100,7 @@ function checkbox(label, onChange) {
 
 export function mountApplicationGuide({ needsSample, visit, openAppearance, openWatsonSettings, openResearchSettings, browserProviderSettings, openBrowserServiceSettings, getWatsonEnabled, setWatsonEnabled, getPreferences, setReopenLast, setHideCovers, setAutoLinkPreviews, setReduced, resetLayout, hasWorkspace, web = false }) {
   const workflows = web ? desktopWorkflows.filter(workflow => workflow.id !== 'watson' || browserProviderSettings).map(workflow => {
-    if (workflow.id === 'watson') return {...workflow, steps: workflow.steps.map(step => step.replace('Press Ctrl+Shift+W to open Watson and focus the question box. Press it again to close Watson.', 'Use the Watson button or choose Research → Toggle Watson. Ctrl+Shift+W works when the browser passes it to the app.').replace('Press Ctrl+Shift+P and choose', 'Open the command palette and choose'))};
+    if (workflow.id === 'watson') return {...workflow, steps: workflow.steps.map(step => step.replace('Press Ctrl+Shift+W to open Watson and focus the question box. Press it again to close Watson.', 'Press Alt+Shift+W to open or close Watson. You can also use the Watson button or choose Research → Toggle Watson.').replace('Press Ctrl+Shift+P and choose', 'Open the command palette and choose'))};
     if (workflow.id === 'notebook') return {...workflow, steps: workflow.steps.map(step => step.replace('Press Ctrl+Shift+N in an open investigation', 'Press N from the focused board or choose Edit → Take note'))};
     if (workflow.id === 'story') return {...workflow, steps: [
       workflow.steps[0], 'Review the evidence that appears in the audience preview, then rehearse with Next cue.',
