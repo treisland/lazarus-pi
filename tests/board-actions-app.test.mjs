@@ -282,5 +282,73 @@ try{
  assert.equal(restored.bookmarks[0].cardId,b.id);
  assert.deepEqual(errors,[]);
  console.log('PASS board removal confirms keyboard and bulk actions and restores references with one Undo');
+ const mark=page.locator('#input-dialog');
+ const state=mark.locator('select[name=status]');
+ const designation=mark.locator('select[name=designation]');
+ const record=(saved,id)=>saved.evidence.find(item=>item.id===saved.cards.find(card=>card.id===id).evidenceId);
+ const openMark=async id=>{
+  await node(id).focus();
+  await page.keyboard.press('m');
+  await mark.waitFor();
+ };
+ const markSaved=await save();
+ assert(!record(markSaved,a.id).markedEvidence);
+ await select(a.id);
+ await openMark(a.id);
+ await designation.selectOption('include');
+ await state.selectOption('Unreviewed');
+ await state.press('Enter');
+ await mark.getByRole('alert').filter({hasText:'Choose a state other than Unreviewed'}).waitFor();
+ await state.selectOption('Documented');
+ await state.press('Enter');
+ await mark.waitFor({state:'hidden'});
+ assert.equal(record(await save(),a.id).markedEvidence,true);
+
+ await select(b.id);
+ await select(c.id,true);
+ await openMark(c.id);
+ await mark.getByRole('heading',{name:'Mark cards'}).waitFor();
+ await state.selectOption('Interpretation');
+ await designation.selectOption('exclude');
+ await page.keyboard.press('Escape');
+ await mark.waitFor({state:'hidden'});
+ assert.equal(record(await save(),b.id).status,record(markSaved,b.id).status);
+ await openMark(c.id);
+ await state.selectOption('Interpretation');
+ await state.press('Enter');
+ await mark.waitFor({state:'hidden'});
+ const interpreted=await save();
+ assert.equal(record(interpreted,b.id).status,'Interpretation');
+ assert.equal(record(interpreted,c.id).status,'Interpretation');
+ assert(!record(interpreted,b.id).markedEvidence);
+ await page.locator('#undo').click();
+ const unmarked=await save();
+ assert.equal(record(unmarked,b.id).status,record(markSaved,b.id).status);
+ assert.equal(record(unmarked,c.id).status,record(markSaved,c.id).status);
+
+ await select(b.id);
+ await openMark(b.id);
+ await state.selectOption('Open question');
+ await state.press('Enter');
+ await mark.waitFor({state:'hidden'});
+ await (await boardControl(page,'[data-panel=list]','navigation')).click();
+ await page.getByRole('button',{name:/^All records \(/}).waitFor();
+ const evidenceRow=id=>page.locator('[data-select-evidence="'+record(markSaved,id).id+'"]');
+ await evidenceRow(b.id).waitFor();
+ await page.getByRole('button',{name:/^Marked evidence \(1\)$/}).click();
+ await evidenceRow(a.id).waitFor();
+ assert.equal(await evidenceRow(b.id).count(),0);
+ await page.getByRole('button',{name:/^All records \(/}).click();
+ await evidenceRow(b.id).waitFor();
+
+ await (await boardControl(page,'[data-panel=board]','navigation')).click();
+ await select(a.id);
+ await openMark(a.id);
+ await state.selectOption('Unreviewed');
+ await state.press('Enter');
+ await mark.waitFor({state:'hidden'});
+ assert(!record(await save(),a.id).markedEvidence);
+ assert.deepEqual(errors,[]);
+ console.log('PASS M marks canonical records, bulk Undo and Escape, All records and Marked evidence, and Unreviewed clears designation');
 
 }catch(error){console.log('RENDERER',errors);await page.screenshot({path:'test-results/board-actions-failure.png'});throw error;}finally{await app.close();}

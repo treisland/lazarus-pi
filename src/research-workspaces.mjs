@@ -7,10 +7,11 @@ import {isBranched, sideIds} from './branching-connections.mjs';
 import {setEvidenceArchived} from './evidence-lifecycle.mjs';
 import {eventDateText} from './timeline-events.mjs';
 import {assignTags,createTag,tagKey} from './tags.mjs';
+import {EVIDENCE_STATES,markEvidence} from './evidence-state.mjs';
 import {evidenceType} from './people.mjs';
 import {isEntity,entityCategory,newClaim,addClaim,updateClaim,placeClaim,promoteConnector,claimNeighborhood,reportingLevels} from './relationship-claims.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-const reviewStates=['Unreviewed','Reported','Documented','Interpretation','Open question'];
+
 export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProject,getBoard,getSelection,select,mutate,refresh,form,toast,createRecord,placeRecord,showCard,removeBoardCards,showEvidenceOnBoard,deleteRecord,deleteClaim,reviewUnused,reviewMedia,tagMarkup,citationMarkup,cite,preview,thumbnail,recordPreview,citationLabel,openRecordCitation,getScope,setScope,searchInput,filterControls,getFilterEntries,clearFilters,getEvidenceTotal,openBulkClaim,assignCategory,manageCategories,addToWatson,onContextSelectionChange}){
  let archiveFilter='active',lastFocus='',center='',mode='direct',depth=1,relationshipQuery='',certainty='';
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=e=>{e.stopPropagation();Promise.resolve().then(fn).catch(e=>toast(e.message,true));};return b;};
@@ -45,7 +46,8 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
   const keyed=(node,key)=>{node.dataset.evidenceFocus=key;return node;};
   const contradicted=new Set((p.relationshipClaims||[]).flatMap(claim=>claim.contradictingEvidenceIds));
   const views=[
-   ['all','All',()=>true],
+   ['all','All records',()=>true],
+   ['marked','Marked evidence',record=>record.markedEvidence===true],
    ['unreviewed','Unreviewed',record=>record.status==='Unreviewed'],
    ['uncited','Missing citation',record=>!record.citations.length],
    ['contradicts','Contradicts a claim',record=>contradicted.has(record.evidenceId)]
@@ -175,8 +177,8 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
    bulk.append(
     keyed(button('Assign category…',()=>assignCategory(current())),'bulk-category'),
     keyed(button('Change status',async()=>{
-     const result=await form('Change evidence state',[{name:'status',label:'Evidence state',type:'select',options:reviewStates}],'Apply status');
-     if(result)change(target=>{for(const record of p.evidence)if(target.includes(record.id))record.status=result.status;},'Changed status');
+     const result=await form('Change evidence state',[{name:'status',label:'Evidence state',type:'select',options:EVIDENCE_STATES}],'Apply status');
+     if(result)change(target=>{for(const record of p.evidence)if(target.includes(record.id))markEvidence(record,{status:result.status});},'Changed status');
     }),'bulk-status'),
     keyed(button('Add tag',async()=>{
      const result=await form('Tag selected evidence',[{name:'tag',label:'Tag name',required:true,max:200}],'Add tag');
@@ -251,7 +253,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
    if(displayIcon)title.insertAdjacentHTML('beforeend',icon(displayIcon));
    title.append(el('strong',record.title),el('small',[evidenceType(record),category?.title,record.private?'Private':'',!record.appearanceCount?'No board appearance':''].filter(Boolean).join(' · ')));
    choose.append(title);
-   row.append(checkbox,choose,el('span',record.status,'evidence-status'));
+   row.append(checkbox,choose,el('span',record.status+(record.markedEvidence?' · Marked evidence':''),'evidence-status'));
    const citation=record.citations[0],source=sources.get(citation?.sourceId);
    if(citation&&source){
     const citeButton=button(citationLabel(citation)||source.title,()=>openRecordCitation(citation));
@@ -342,7 +344,7 @@ export function mountResearchWorkspaces({evidenceHost,relationshipsHost,getProje
  host.append(frame,...Object.values(panels));
  for(const [key,title,type]of [['title','Title','text'],['status','Evidence state','text'],['type','Type','text'],['text','Content','textarea']]){
   if(e.type==='statement'&&['type','text'].includes(key))continue;
-  const input=field(key==='title'?fields:panels.details,title,key,key==='type'?evidenceType(e):e[key],{type,max:key==='text'?20000:200,choices:key==='type'?CARD_TYPE_OPTIONS.map(({value,label})=>[value,label]):key==='status'?reviewStates.map(v=>[v,v]):null});
+  const input=field(key==='title'?fields:panels.details,title,key,key==='type'?evidenceType(e):e[key],{type,max:key==='text'?20000:200,choices:key==='type'?CARD_TYPE_OPTIONS.map(({value,label})=>[value,label]):key==='status'?EVIDENCE_STATES.map(v=>[v,v]):null});
   input.dataset.field=key;
   if(key==='type')panels.details.append(el('small','Type applies to this record on every board.','muted'));
   if(key==='title')input.onkeydown=event=>{

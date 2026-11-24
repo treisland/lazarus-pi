@@ -1,3 +1,4 @@
+import {EVIDENCE_STATES,markEvidence} from './evidence-state.mjs';
 import {playDeskEvent,playTransferComplete} from './desk-audio.mjs';
 import {mountWorkspaceAlerts} from './workspace-alerts.mjs';
 import {toggleDeskAudioMute} from './desk-audio-ui.mjs';
@@ -155,7 +156,7 @@ const narrationUI=setupNarration({getProject:()=>project,getView:()=>project.vie
 const cardAppearanceUI=createCardAppearanceUI({getProject:()=>project,getBoard:()=>activeBoardId,mutate});
 document.addEventListener('card-appearance-change',()=>{renderBoard();if(mode==='story')renderStory();});
 const mediaFitUI=createMediaFitUI({getProject:()=>project,mutate,renderBoard,toast});
-const statuses=['Unreviewed','Reported','Documented','Interpretation','Open question'];
+
 initializeRecordFields(initializeTags(project));ensureNotes(project);initializeConnectionSettings(project);
 const classificationDefaults=()=>({fieldId:'',optionId:''});
 const sourceClassifications=classificationDefaults();
@@ -530,7 +531,7 @@ async function showCaseDesk(){webWatson?.reset();recordFields.close();personStat
 async function caseDeskAction(action,payload={}){if(caseActionBusy)return false;caseActionBusy=true;try{if(!await maySwitch())return false;if(action==='current'&&hasWorkspace){await window.desktop.setCaseDeskMode(false);deskOpen=false;caseDeskUI.hide();restoreDeskWorkspace(lastDeskWorkspace);renderAll();transformWorld();if(panel==='preview')run(()=>preview(selection[0],{remember:false}));return true;}let result;if(action==='new'){const name=await form('New investigation',[{name:'title',label:'Investigation name',placeholder:'Untitled investigation',required:true}],'Create investigation');if(!name)return false;result=await window.desktop.createCase('new',name.title);}if(action==='sample')result=await window.desktop.createCase('sample');if(action==='open')result=await filesUI.open();if(action==='import')result=await window.desktop.importProject();if(action==='resume')result=await window.desktop.openRecent(payload.id,{automatic:payload.automatic===true});if(action==='locate')result=await window.desktop.locateRecent(payload.id);if(action==='recover-draft'||action==='save-draft')result=await window.desktop.recoverCaseDraft(payload.id);if(action==='drop')result=await window.desktop.openDroppedProject(payload.file,payload.directory);if(result){if(action==='new')investigationStarter.enableFor(result.project.id);if(action==='new'||action==='sample')for(const board of result.project.boards)board.connectionDefaults??=newBoardConnectionDefaults();await window.desktop.setCaseDeskMode(false);await load(result);if(action==='save-draft')await saveProject();if(action==='import'||action==='drop')playTransferComplete(result);return true;}return false;}catch(e){await caseDeskUI.refresh();caseDeskUI.setMessage(e.message,true);return false;}finally{caseActionBusy=false;}}
 
 $('#input-dialog [value=cancel]').onclick=()=>$('#input-dialog').close('cancel');
-function form(title,fields,submit='Continue',validate,message){
+function form(title,fields,submit='Continue',validate,message,{enterSubmits=false}={}){
  return new Promise(resolve=>{
  const d=$('#input-dialog');$('#dialog-title').textContent=title;$('#dialog-submit').textContent=submit;
  const fieldMarkup=f=>'<label>'+esc(f.label)+(f.type==='select'?'<select name="'+esc(f.name)+'">'+f.options.map(o=>'<option value="'+esc(o.value??o)+'" '+((o.value??o)===f.value?'selected':'')+'>'+esc(o.label??o)+'</option>').join('')+'</select>':f.type==='textarea'?'<textarea name="'+esc(f.name)+'" maxlength="'+(f.max||20000)+'"'+(f.readOnly?' readonly':'')+'>'+esc(f.value||'')+'</textarea>':'<input name="'+esc(f.name)+'" type="'+esc(f.type||'text')+'" maxlength="'+(f.max||200)+'" '+(f.type==='number'?'step="any" ':'')+'value="'+esc(f.value||'')+'" '+(f.placeholder?'placeholder="'+esc(f.placeholder)+'" ':'')+(f.required?'required ':'')+(f.checked?'checked':'')+'>')+'</label>';
@@ -553,10 +554,16 @@ function form(title,fields,submit='Continue',validate,message){
   });
  }
  const check=event=>{if(!validate||event.submitter?.value!=='ok')return;try{validate(Object.fromEntries(new FormData(formNode)));error.hidden=true;}catch(cause){event.preventDefault();error.textContent=cause.message;error.hidden=false;}};
+ const submitOnEnter=event=>{
+  if(event.key==='Enter'&&!event.isComposing&&event.target.matches('select')){
+   event.preventDefault();formNode.requestSubmit($('#dialog-submit'));
+  }
+ };
  formNode.addEventListener('submit',check);
+ if(enterSubmits)formNode.addEventListener('keydown',submitOnEnter);
  d.returnValue='';d.showModal();
  if(message)d.querySelector('[value=cancel]').focus();
- const done=()=>{d.removeEventListener('close',done);formNode.removeEventListener('submit',check);resolve(d.returnValue==='ok'?Object.fromEntries(new FormData(d.querySelector('form'))):null);};d.addEventListener('close',done);
+ const done=()=>{d.removeEventListener('close',done);formNode.removeEventListener('submit',check);formNode.removeEventListener('keydown',submitOnEnter);resolve(d.returnValue==='ok'?Object.fromEntries(new FormData(d.querySelector('form'))):null);};d.addEventListener('close',done);
  const focusFirstField=()=>d.querySelector('input,select,textarea')?.focus();
  if(webCompanion)focusFirstField();else setTimeout(focusFirstField,20);
  });
@@ -1340,7 +1347,7 @@ function renderBoard(){
  const title='<h3 title="'+esc(c.title)+'">'+esc(c.title)+'</h3>';
  const heading=webLink?'<div class="board-link-heading">'+(thumbnail?'<img data-link-thumbnail alt="" draggable="false">':'')+
   '<div>'+title+'<small class="board-link-host">'+esc(new URL(webLink).hostname)+'</small></div></div>':title;
- return '<article class="evidence-card '+c.type+(!previousCardIds.has(c.id)?' entering':'')+(selection.includes(c.id)?' selected':'')+(c.private?' private-card':'')+(c.attributes?.gumshoeAutoFit||c.attributes?.gumshoe?' gumshoe-fitted-card':'')+'" tabindex="0" role="button" aria-keyshortcuts="P" aria-label="'+esc(c.title)+', '+esc(evidenceType(c))+(c.private?', private':'')+'" data-card="'+c.id+'" style="left:'+c.x+'px;top:'+c.y+'px;width:'+c.width+'px;height:'+c.height+'px;background:'+c.color+';z-index:'+ranks.get(c.id)+'"><button type="button" class="card-actions-trigger" data-card-menu="'+c.id+'" aria-label="Actions for '+esc(c.title)+'">⋯</button><div class="card-meta"><span class="card-kind">'+(c.attributes?.icon||categoryFor(project,c)?.icon?icon(c.attributes?.icon||categoryFor(project,c)?.icon):cardIcon(evidenceType(c)))+' '+esc(evidenceType(c))+'</span><span class="status-chip">'+esc(c.status)+'</span></div>'+
+ return '<article class="evidence-card '+c.type+(!previousCardIds.has(c.id)?' entering':'')+(selection.includes(c.id)?' selected':'')+(c.private?' private-card':'')+(c.attributes?.gumshoeAutoFit||c.attributes?.gumshoe?' gumshoe-fitted-card':'')+'" tabindex="0" role="button" aria-keyshortcuts="P M" aria-label="'+esc(c.title)+', '+esc(evidenceType(c))+(c.private?', private':'')+(c.markedEvidence?', marked evidence':'')+'" data-card="'+c.id+'" style="left:'+c.x+'px;top:'+c.y+'px;width:'+c.width+'px;height:'+c.height+'px;background:'+c.color+';z-index:'+ranks.get(c.id)+'"><button type="button" class="card-actions-trigger" data-card-menu="'+c.id+'" aria-label="Actions for '+esc(c.title)+'">⋯</button><div class="card-meta"><span class="card-kind">'+(c.attributes?.icon||categoryFor(project,c)?.icon?icon(c.attributes?.icon||categoryFor(project,c)?.icon):cardIcon(evidenceType(c)))+' '+esc(evidenceType(c))+'</span><span class="status-chip"'+(c.markedEvidence?' title="Marked evidence"':'')+'>'+esc(c.status)+(c.markedEvidence?' ✓':'')+'</span></div>'+
  (c.type==='person'?profileMarkup(project,c,assetCache):'')+
 
  heading+eventCardDetails(c)+mediaMarkup(c,project.sources)+(c.text?'<p>'+esc(c.text)+'</p>':'')+tagChips(project,c)+'<footer>'+ (c.private?'<span class="private-label">◈ Private</span>':'')+(c.citations.length?'<span class="board-citation" title="'+esc((sourcesById.get(c.citations[0].sourceId)?.title||'Source')+' · '+c.citations[0].locator)+'">▤ '+esc(sourcesById.get(c.citations[0].sourceId)?.title)+' · '+esc(c.citations[0].locator)+'</span>':!c.private?'<span class="uncited">No citation yet</span>':'')+'</footer>'+['top','right','bottom','left'].map(side=>'<button type="button" class="pin '+side+'" data-pin="'+side+'" data-pin-card="'+c.id+'" aria-label="Connect '+esc(c.title)+' from '+side+' pin"></button>').join('')+'<button type="button" class="resize-handle" data-resize="'+c.id+'" title="Drag to resize; use arrow keys when focused" aria-label="Resize '+esc(c.title)+'"></button></article>';
@@ -1661,7 +1668,7 @@ function renderInspector(){
  if(selectedKind==='card'){
  body+='<section class="evidence-notes-section"><h3>Linked notes</h3>'+evidenceNotesMarkup(s.evidenceId,s.id)+'</section>';
 
- body+='<div class="card-size-fields">'+label('Width',input('card-width',s.width,'number'))+label('Height',input('card-height',s.height,'number'))+'</div>'+label('Title',input('title',s.title))+label('Type',options('type',evidenceType(s),CARD_TYPE_OPTIONS))+label('Content',area('text',s.text))+label('State',options('status',s.status,statuses))+tagUI.inspector()+label('Card color',input('color',s.color,'color'))+
+ body+='<div class="card-size-fields">'+label('Width',input('card-width',s.width,'number'))+label('Height',input('card-height',s.height,'number'))+'</div>'+label('Title',input('title',s.title))+label('Type',options('type',evidenceType(s),CARD_TYPE_OPTIONS))+label('Content',area('text',s.text))+label('State',options('status',s.status,EVIDENCE_STATES))+tagUI.inspector()+label('Card color',input('color',s.color,'color'))+
  label('Section',options('sectionId',s.sectionId||'',[{value:'',label:'No section'},...project.sections.filter(section=>section.boardId===s.boardId).map(x=>({value:x.id,label:x.title}))]))+
  '<label class="check-field"><input type="checkbox" data-field="private" '+(s.attributes?.noteId||project.sources.find(source=>source.id===s.sourceId)?.privateNoteId?'disabled ':'')+(s.private||s.attributes?.noteId||project.sources.find(source=>source.id===s.sourceId)?.privateNoteId?'checked':'')+'> Private research only</label>'+citationEditor(s);
  if(s.type==='source'&&!s.sourceId)body+=linkSourceButton;
@@ -2946,7 +2953,7 @@ $('#inspector').addEventListener('change',e=>{
  if(field==='type'&&value!=='person'){const evidenceId=selectedKind==='evidence'?s.id:s.evidenceId;if((project.relationshipClaims||[]).some(c=>c.fromEvidenceId===evidenceId||c.toEvidenceId===evidenceId)||project.evidence.some(e=>e.attributes.associatedEntityIds?.includes(evidenceId)||e.attributes.statement?.personId===evidenceId)){toast('This entity is used by shared claims. Remove those claims and entity associations before changing its type.',true);renderInspector();return;}}
  if(selectedKind==='connection'&&((field==='from'&&value===s.to)||(field==='to'&&value===s.from))){toast('Choose two different cards.');renderInspector();return;}
  const keepInspector=['title','text','notes','label','author','date','description'].includes(field);
- mutate(()=>{const target=(selectedKind==='card'||selectedKind==='evidence')&&CONTENT_FIELDS.includes(field)||field==='audienceImage'?(selectedKind==='evidence'?s:evidenceFor(project,s.id)):selectedKind==='card'?project.cards.find(c=>c.id===s.id):s;if(['card','evidence'].includes(selectedKind)&&(field==='sourceId'||field==='type')){if(field==='sourceId'&&target.sourceId!==value){delete target.attributes.audioStart;delete target.attributes.audioEnd;}target.audienceImage=false;delete target.audienceImageHash;target.audienceMedia=false;delete target.audienceMediaHash;if((field==='type'?value:target.type)==='source'&&project.sources.find(s=>s.id===(field==='sourceId'?value:target.sourceId))?.kind==='video')target.attributes.mediaKind='video';else delete target.attributes.mediaKind;}if(field==='sourceId'&&selectedKind==='card'&&s.sourceId!==value&&project.sources.find(source=>source.id===value)?.kind!=='audio')for(const e of project.evidence)for(const key of ['attachedAudioEvidenceIds','pinnedAudioEvidenceIds'])if(e.attributes[key])e.attributes[key]=e.attributes[key].filter(id=>id!==target.id);target[field]=field==='private'&&target.attributes?.noteId?true:field==='width'?Number(value):field==='sectionId'?value||null:value;if(field==='type'&&['card','evidence'].includes(selectedKind)){if(newEntityKind)target.attributes.entityKind=newEntityKind;else delete target.attributes.entityKind;if(!['statement','quote'].includes(value))delete target.assessment;if(project.materialProviders)project.materialProviders=project.materialProviders.filter(link=>(link.personId!==target.id||value==='person')&&(link.kind!=='statement'||link.materialId!==target.id||['statement','quote'].includes(value)));}if(['sourceId','type'].includes(field)&&['card','evidence'].includes(selectedKind)&&!audioRecord(project,target))for(const e of project.evidence)for(const key of ['attachedAudioEvidenceIds','pinnedAudioEvidenceIds'])if(e.attributes[key])e.attributes[key]=e.attributes[key].filter(id=>id!==target.id);if(field==='sectionId'&&value)fitSection(project.sections.find(s=>s.id===value));},{render:!keepInspector});if(keepInspector){renderBoard();renderSources();renderList();renderTimeline();}
+ mutate(()=>{const target=(selectedKind==='card'||selectedKind==='evidence')&&CONTENT_FIELDS.includes(field)||field==='audienceImage'?(selectedKind==='evidence'?s:evidenceFor(project,s.id)):selectedKind==='card'?project.cards.find(c=>c.id===s.id):s;if(['card','evidence'].includes(selectedKind)&&(field==='sourceId'||field==='type')){if(field==='sourceId'&&target.sourceId!==value){delete target.attributes.audioStart;delete target.attributes.audioEnd;}target.audienceImage=false;delete target.audienceImageHash;target.audienceMedia=false;delete target.audienceMediaHash;if((field==='type'?value:target.type)==='source'&&project.sources.find(s=>s.id===(field==='sourceId'?value:target.sourceId))?.kind==='video')target.attributes.mediaKind='video';else delete target.attributes.mediaKind;}if(field==='sourceId'&&selectedKind==='card'&&s.sourceId!==value&&project.sources.find(source=>source.id===value)?.kind!=='audio')for(const e of project.evidence)for(const key of ['attachedAudioEvidenceIds','pinnedAudioEvidenceIds'])if(e.attributes[key])e.attributes[key]=e.attributes[key].filter(id=>id!==target.id);target[field]=field==='private'&&target.attributes?.noteId?true:field==='width'?Number(value):field==='sectionId'?value||null:value;if(field==='status'&&['card','evidence'].includes(selectedKind))markEvidence(target,{status:value});if(field==='type'&&['card','evidence'].includes(selectedKind)){if(newEntityKind)target.attributes.entityKind=newEntityKind;else delete target.attributes.entityKind;if(!['statement','quote'].includes(value))delete target.assessment;if(project.materialProviders)project.materialProviders=project.materialProviders.filter(link=>(link.personId!==target.id||value==='person')&&(link.kind!=='statement'||link.materialId!==target.id||['statement','quote'].includes(value)));}if(['sourceId','type'].includes(field)&&['card','evidence'].includes(selectedKind)&&!audioRecord(project,target))for(const e of project.evidence)for(const key of ['attachedAudioEvidenceIds','pinnedAudioEvidenceIds'])if(e.attributes[key])e.attributes[key]=e.attributes[key].filter(id=>id!==target.id);if(field==='sectionId'&&value)fitSection(project.sections.find(s=>s.id===value));},{render:!keepInspector});if(keepInspector){renderBoard();renderSources();renderList();renderTimeline();}
 });
 function bindNotes(selector,assign,isDraft=()=>false){
  const node=$(selector);let editing=false;
@@ -3511,6 +3518,9 @@ document.addEventListener('keydown',e=>{
  const boardShortcut=(!webCompanion||focusedBoard(e))&&mode==='research'&&panel==='board'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.defaultPrevented&&
   !document.querySelector(':popover-open,.board-context-menu,.workspace-command-menu[open]');
  const boardKey=boardShortcut&&!e.target.closest('button,a,summary,iframe,.card-media,.board-inspection');
+ if(boardKey&&focusedBoard(e)&&matchesShortcut(e,bindings.mark)&&selectedKind==='card'&&selectedBoardCards().length){
+  e.preventDefault();if(!e.repeat)run(markSelectedCards);return;
+ }
  if(boardShortcut&&matchesShortcut(e,bindings.returnView)&&(boardKey||e.target.closest('.zoom-controls button'))&&boardNavigation.canReturn()){
   e.preventDefault();if(!e.repeat)boardNavigation.returnView();return;
  }
@@ -4301,6 +4311,38 @@ document.addEventListener('keydown',event=>{
  event.preventDefault();event.stopImmediatePropagation();action();
 },true);
 const selectedBoardCards=()=>project.cards.filter(card=>card.boardId===activeBoardId&&selection.includes(card.id));
+async function markSelectedCards(){
+ if(selectedKind!=='card'||$('#input-dialog').open)return;
+ const owner=project,boardId=activeBoardId;
+ const ids=new Set(selectedBoardCards().map(card=>card.evidenceId));
+ const records=owner.evidence.filter(record=>ids.has(record.id));
+ if(!records.length)return;
+ const [first]=records;
+ const commonState=records.every(record=>record.status===first.status)&&EVIDENCE_STATES.includes(first.status)?first.status:'';
+ const marked=records.filter(record=>record.markedEvidence).length;
+ const summary=records.length===1?first.title:records.length+' records selected';
+ const focusedCard=document.activeElement?.closest('[data-card]')?.dataset.card;
+ const result=await form(records.length===1?'Mark card':'Mark cards',[
+  {name:'status',label:'State',type:'select',value:commonState,options:[{value:'',label:'Keep current state'},...EVIDENCE_STATES]},
+  {name:'designation',label:'Count as evidence',type:'select',value:'keep',options:[
+   {value:'keep',label:marked===0?'Keep unmarked':marked===records.length?'Keep marked':'Keep current designations'},
+   {value:'include',label:'Yes'},
+   {value:'exclude',label:'No'}
+  ]}
+ ],'Apply',values=>{
+  if(values.designation==='include'&&records.some(record=>(values.status||record.status)==='Unreviewed'))
+   throw Error('Choose a state other than Unreviewed to count these records as evidence.');
+ },summary+'. Setting a record to Unreviewed clears its evidence designation.',{enterSubmits:true});
+ if(!result||project!==owner||activeBoardId!==boardId||records.some(record=>!owner.evidence.includes(record)))return;
+ const updates=records.map(record=>{
+  const next={...record};
+  markEvidence(next,{status:result.status||record.status,designation:result.designation});
+  return {record,next};
+ }).filter(({record,next})=>record.status!==next.status||record.markedEvidence!==next.markedEvidence);
+ if(!updates.length)return;
+ mutate(()=>{for(const {record,next} of updates)markEvidence(record,{status:next.status,designation:next.markedEvidence?'include':'exclude'});});
+ (boardCardNode(focusedCard)||$('#viewport'))?.focus({preventScroll:true});
+}
 const needsCard=()=>boardRequired()||(selectedBoardCards().length?'':'Select at least one card on this board.');
 const needsTwoCards=()=>boardRequired()||(selectedBoardCards().length===2?'':'Select two cards on this board.');
 const needsStory=()=>project.views.length?'':'Create a Story step first.';
@@ -4399,6 +4441,7 @@ const commandGroups={
   command('Board spacing…',()=>run(changeBoardSpacing),boardRequired),
   command('Fit board',()=>fitBoard({audible:true}),boardRequired,bindings.fitBoard),
   command('Fit selection',()=>boardNavigation.fitSelection(),needsCard,bindings.fit),
+  command('Mark selected cards…',markSelectedCards,()=>needsCard()||(selectedKind==='card'?'':'Select cards on this board.'),bindings.mark),
   command('Return view',()=>boardNavigation.returnView(),()=>boardRequired()||(boardNavigation.canReturn()?'':'No previous board view to restore.'),bindings.returnView),
   command('Preview selected card',()=>boardInspection.open(selection[0],'preview'),needsCard,bindings.preview),
   command('Browse card connections',()=>boardInspection.open(selection[0],'connections'),needsCard),

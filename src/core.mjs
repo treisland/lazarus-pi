@@ -154,6 +154,7 @@ export function validateProject(p,{legacy=false}={}) {
  for(const e of p.evidence){
  assert(['note','person','event','quote','source','question','image','audio','statement'].includes(e.type),'Invalid card type.');
  assert(str(e.title,200)&&str(e.text)&&str(e.tags,2000)&&str(e.status,100),'Invalid card text.');
+ assert(e.markedEvidence===undefined||typeof e.markedEvidence==='boolean'&&(!e.markedEvidence||e.status!=='Unreviewed'),'Invalid evidence designation.');
  assert(/^#[a-fA-F0-9]{6}$/.test(e.color)&&typeof e.private==='boolean','Invalid card appearance.');
  assert(!e.sourceId||ss.has(e.sourceId),'Missing source.');cites(e.citations);
  assert(e.attributes&&typeof e.attributes==='object'&&!Array.isArray(e.attributes),'Invalid attributes.');

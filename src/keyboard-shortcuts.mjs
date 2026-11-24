@@ -17,6 +17,7 @@ export function keyboardBindings(web) {
     fitBoard: 'Shift+F',
     returnView: 'R',
     preview: 'P',
+    mark: 'M',
   };
 }
 

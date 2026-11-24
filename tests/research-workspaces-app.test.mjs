@@ -115,7 +115,7 @@ assert.equal(await recordButton(reviewIds[1]).getAttribute('aria-pressed'),'true
 assert.equal(await scope.inputValue(),'board');
 await page.getByRole('button',{name:'Close evidence dossier'}).click();
 assert.equal(await recordButton(reviewIds[1]).evaluate(el=>document.activeElement===el),true);
-await quick('All').click();
+await quick('All records').click();
 await scope.selectOption('project');
 await query.evaluate(input=>{input.value='  Paragraph 1  ';});
 await query.press('Enter');
@@ -132,7 +132,7 @@ await page.locator('[data-evidence-row="'+evidence.id+'"] .evidence-citation').c
 await page.locator('#asset-preview').getByText('A reported appointment in January.',{exact:false}).first().waitFor();
 await page.locator('#history-back').click();
 assert.equal(await recordButton(evidence.id).getAttribute('aria-pressed'),'true');
-await quick('All').click();
+await quick('All records').click();
 
 const pick=id=>page.locator('[data-evidence-row="'+id+'"] input[type=checkbox]');
 const selectedIds=[records[0].id,evidence.id];

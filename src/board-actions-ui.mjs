@@ -1,3 +1,4 @@
+import {EVIDENCE_STATES,markEvidence} from './evidence-state.mjs';
 import {isBranched} from './branching-connections.mjs';
 import {entityImageSourceId} from './entity-images.mjs';
 import {updateClaim} from './relationship-claims.mjs';
@@ -102,7 +103,7 @@ export function mountBoardActions({host,previewCard,browseConnections,fitConnect
    if(single&&cards[0]?.type==='image'&&p.sources.some(s=>s.id===cards[0].sourceId&&s.kind==='image')){const create=sub('Create entity from image');for(const [kind,title]of [['person','Person'],['organization','Organization'],['location','Place']])add(create,title,()=>convertImage(id,kind));add(menu,'Use as portrait for…',()=>usePortrait(id));}
    if(cards.length&&useForCover)add(menu,'Use for investigation cover…',()=>useForCover(ids));
    separator();
-   const state=sub('State');for(const status of ['Unreviewed','Reported','Documented','Interpretation','Open question'])add(state,status,()=>mutate(()=>cards.forEach(c=>p.evidence.find(e=>e.id===c.evidenceId).status=status)));
+   const state=sub('State');for(const status of EVIDENCE_STATES)add(state,status,()=>mutate(()=>cards.forEach(c=>markEvidence(p.evidence.find(e=>e.id===c.evidenceId),{status}))));
    const appearance=sub('Appearance');for(const [name,color]of [['Ivory','#ffffff'],['Mint','#d7eadd'],['Gold','#f2e0ae'],['Rose','#edc6c0'],['Blue','#c7ddeb']])add(appearance,'Card color '+name,()=>mutate(()=>{for(const evidenceId of new Set(cards.map(c=>c.evidenceId)))p.evidence.find(e=>e.id===evidenceId).color=color;}));for(const [name,value]of Object.entries(CARD_PRESETS))add(appearance,name+' information',()=>mutate(()=>ids.forEach(id=>{const c=p.cards.find(c=>c.id===id);c.cardAppearance={...c.cardAppearance,...value};})));if(single)add(appearance,'More appearance…',()=>inspect('appearance'));
    const arrange=sub('Stacking');for(const [action,label]of [['forward','Bring forward'],['backward','Send backward'],['front','Bring to front'],['back','Send to back']])add(arrange,label,()=>{const copy=structuredClone(p);if(arrangeCards(copy,getBoard(),ids,action))mutate(()=>arrangeCards(p,getBoard(),ids,action));});
    if(single)add(menu,'Fit to title',()=>fitCardTitle(id));
