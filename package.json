@@ -43,7 +43,7 @@
     "test:source-library": "node --test tests/source-assessment-security.test.mjs && node tests/source-library-app.test.mjs && node tests/person-statements-app.test.mjs",
     "test:board-actions": "node --test tests/board-actions.test.mjs && node tests/board-actions-app.test.mjs",
     "test:connection-editing": "node --test tests/connection-settings.test.mjs && node tests/connection-editing-app.test.mjs && node tests/connection-workbench-app.test.mjs",
-    "test:intake": "node --test tests/board-intake.test.mjs && node tests/board-intake-app.test.mjs",
+    "test:intake": "node --test tests/board-intake.test.mjs && node tests/board-source-card-app.test.mjs && node tests/board-intake-app.test.mjs",
     "test:card-attachments": "node --test tests/card-attachments.test.mjs && node tests/card-attachments-app.test.mjs",
     "test:viewer": "node --test tests/media-viewer.test.mjs && node tests/media-viewer-app.test.mjs",
     "test:case-desk": "node --test tests/case-desk.test.mjs && node tests/case-desk-app.test.mjs",
