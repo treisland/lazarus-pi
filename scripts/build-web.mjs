@@ -1,3 +1,4 @@
+import {deskAudioAssets} from './desk-audio-assets.mjs';
 import {copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -61,13 +62,6 @@ try {
   const vendor = path.join(site, 'vendor', 'pdfjs');
   await mkdir(vendor, {recursive: true});
 
-  const audio = path.join(site, 'assets', 'audio');
-  await mkdir(audio, {recursive: true});
-  for (const name of await readdir(path.join(source, 'assets', 'audio'))) {
-    await copyFile(path.join(source, 'assets', 'audio', name), path.join(audio, name));
-  }
-  await copyFile(path.join(root, 'desk-audio.example.json'), path.join(site, 'desk-audio.example.json'));
-
   const entries = await readdir(source, {withFileTypes: true});
   for (const entry of entries) {
     const {name} = entry;
@@ -83,9 +77,6 @@ try {
         html = html.replace('</head>', '<link rel="stylesheet" href="web.css"></head>');
       }
       await writeFile(to, html);
-    } else if (name === 'ranked-board-ui.mjs') {
-      const module = await readFile(from, 'utf8');
-      await writeFile(to, module.replace('../desk-audio.example.json', './desk-audio.example.json'));
     } else if (name === 'source-preview.mjs' || name === 'source-previews.mjs') {
       const module = await readFile(from, 'utf8');
       await writeFile(to, module.replaceAll('../node_modules/pdfjs-dist/build/', './vendor/pdfjs/'));
@@ -93,6 +84,10 @@ try {
       await copyFile(from, to);
     }
   }
+
+  const audioAssets = await deskAudioAssets(source);
+  await mkdir(path.join(site, 'assets', 'audio'), {recursive: true});
+  for (const file of audioAssets) await copyFile(path.join(source, file), path.join(site, file));
 
   const pdfjs = path.join(root, 'node_modules', 'pdfjs-dist');
   await Promise.all([

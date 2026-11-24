@@ -96,7 +96,8 @@ button.evidence-citation{text-align:left;color:var(--accent);border-color:transp
 @media(max-width:1000px){
  body.evidence-workspace-open:not(.workspace-focused):not(.media-viewer-open) .workspace{grid-template-columns:var(--navigation-effective) minmax(0,1fr)}
  body.evidence-workspace-open:not(.workspace-focused):not(.media-viewer-open) .inspector-shell{display:none}
- body.evidence-workspace-open:not(.workspace-focused):not(.media-viewer-open) .inspector-shell:has(.evidence-dossier-header){display:flex;position:absolute;right:0;top:0;bottom:0;width:min(90vw,var(--inspector-width,360px));z-index:34;box-shadow:var(--shadow)}
+ body.evidence-workspace-open:not(.workspace-focused):not(.media-viewer-open):not(.inspector-collapsed) .inspector-shell:has(.evidence-dossier-header),
+ body.evidence-workspace-open:not(.workspace-focused):not(.media-viewer-open) .workspace[data-panel-motion="evidence-details"] .inspector-shell:has(.evidence-dossier-header){display:flex;position:absolute;right:0;top:0;bottom:0;width:min(90vw,var(--inspector-width,360px));z-index:34;box-shadow:var(--shadow)}
  body.evidence-workspace-open:not(.workspace-focused):not(.media-viewer-open) .inspector-resize{display:none}
 }
 .workspace-actions{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:20px}.workspace-actions h2{margin:0;flex:1}.workspace-actions label{min-width:150px;flex:1}.workspace-actions label input,.workspace-actions label select{margin-top:6px;width:100%}.workspace-tabs{display:flex;gap:8px;border-bottom:1px solid var(--border);padding-bottom:12px;margin:16px 0}.workspace-tabs [aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}

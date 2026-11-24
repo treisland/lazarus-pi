@@ -115,6 +115,7 @@ test('browser Watson sends reviewed material only, renders citations, and leaves
   await boardCard(privateCard.title).press('Shift+Enter');
   await page.getByRole('button', {name: 'Watson', exact: true}).click();
   const dialog = page.getByRole('dialog', {name: 'Watson', exact: true});
+  assert.match(await dialog.evaluate(element=>getComputedStyle(element).transitionDuration), /0\.25s/);
   await dialog.waitFor();
   await dialog.getByText(keep.text, {exact: true}).waitFor();
   await dialog.getByText(remove.text, {exact: true}).waitFor();

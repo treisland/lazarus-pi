@@ -178,6 +178,13 @@ for (const name of selected) {
       await projectAction(page, 'case-desk');
       await page.locator('body.case-desk-open').waitFor();
       await newCase(page);
+      const present = page.getByRole('button', {name: 'Present', exact: true});
+      assert(await present.isHidden());
+      await page.locator('[data-mode=story]').click();
+      assert(await present.isVisible());
+      assert(await present.isDisabled());
+      await page.getByText('Add a step or save a board view to start your Story.').waitFor();
+      await page.locator('[data-mode=research]').click();
 
       await addCard(page, 'Note', 'Observation');
       await addCard(page, 'Question', 'Open question about the observation');

@@ -1,3 +1,4 @@
+import {playDeskEvent} from './desk-audio.mjs';
 import {createFilterPopover,filterResultText,renderFilterChips} from './workspace-filters.mjs';
 import {ensureNotes,createNote,updateNote,relatedNotes,noteTimestamp} from './notes-model.mjs';
 const el=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
@@ -190,7 +191,7 @@ export function mountNoteWorkspace({panel,textarea,getProject,getBoard,getDraftC
   origin=null;
  }
  function related(context){return relatedNotes(getProject(),context);}
- title.onchange=()=>{editNote({title:title.value.trim()||'Untitled note'});render();};pin.onclick=()=>{mutate(()=>updateNote(getProject(),current().id,{pinned:!current().pinned}),{render:false});render();};archive.onclick=()=>{mutate(()=>updateNote(getProject(),current().id,{archived:!current().archived}),{render:false});render();};search.oninput=event=>{if(event.isComposing)return;query=search.value.trim().toLowerCase();renderList();};newButton.onclick=()=>{if(!discardDraft())return;let n;mutate(()=>n=createNote(getProject()),{render:false});open(n.id,{dock:false});};close.onclick=()=>dismissQuickNote();
+ title.onchange=()=>{editNote({title:title.value.trim()||'Untitled note'});render();};pin.onclick=()=>{mutate(()=>updateNote(getProject(),current().id,{pinned:!current().pinned}),{render:false});render();};archive.onclick=()=>{const archived=!current().archived;mutate(()=>updateNote(getProject(),current().id,{archived}),{render:false});render();playDeskEvent(archived?'items.archive.succeeded':'items.restore.succeeded');};search.oninput=event=>{if(event.isComposing)return;query=search.value.trim().toLowerCase();renderList();};newButton.onclick=()=>{if(!discardDraft())return;let n;mutate(()=>n=createNote(getProject()),{render:false});open(n.id,{dock:false});};close.onclick=()=>dismissQuickNote();
  expand.onclick=()=>{
   const {selectionStart,selectionEnd,selectionDirection,scrollTop}=textarea;
   setDock(false);

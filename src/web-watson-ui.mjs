@@ -1,3 +1,4 @@
+import {playDeskEvent} from './desk-audio.mjs';
 const sourceLimit = 12;
 const sourceTextLimit = 8000;
 const contextLimit = 36000;
@@ -169,6 +170,7 @@ export function mountWebWatson({getContext, onOpenSource, endpoint = '/api/watso
     const authorization = 'Bearer ' + token.value.trim();
     output.hidden = true;
     status.textContent = 'Waiting for Watson…';
+    playDeskEvent('watson.chat.waiting');
     refreshSend();
     try {
       const deadline = AbortSignal.timeout(55000);
@@ -183,6 +185,7 @@ export function mountWebWatson({getContext, onOpenSource, endpoint = '/api/watso
         for (const source of sources) source.approved = false;
         renderContext();
         status.textContent = 'The Watson destination changed. Review the current destination before sending again.';
+        playDeskEvent('alert.actionable.shown');
         await discover();
         return;
       }
@@ -190,8 +193,12 @@ export function mountWebWatson({getContext, onOpenSource, endpoint = '/api/watso
       if (typeof result?.answer !== 'string' || !result.answer.trim()) throw new Error('Watson returned an empty answer.');
       renderAnswer(result, sentSources);
       status.textContent = 'Watson answered.';
+      playDeskEvent('watson.chat.reply.completed');
     } catch (error) {
-      if (!pending.signal.aborted) status.textContent = error.name === 'TimeoutError' ? 'Watson timed out. Try again.' : error instanceof SyntaxError ? 'Watson is unavailable on this deployment.' : error.message;
+      if (!pending.signal.aborted) {
+        status.textContent = error.name === 'TimeoutError' ? 'Watson timed out. Try again.' : error instanceof SyntaxError ? 'Watson is unavailable on this deployment.' : error.message;
+        playDeskEvent('alert.actionable.shown');
+      }
     } finally {
       if (controller === pending) { controller = null; refreshSend(); }
     }

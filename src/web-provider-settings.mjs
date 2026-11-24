@@ -211,7 +211,7 @@ export function createBrowserProviderClient({storage = globalThis.localStorage, 
     return {bytes: new Uint8Array(await new Blob(parts).arrayBuffer()), type, duration};
   }
 
-  function openAccessSettings() {
+  function openAccessSettings(required) {
     if (!accessDialog) {
       const create = (tag, label) => {
         const node = document.createElement(tag);
@@ -229,11 +229,11 @@ export function createBrowserProviderClient({storage = globalThis.localStorage, 
       close.onclick = () => dialog.close();
       header.append(title, close);
       const content = create('section');
-      const description = create('p', 'Get separate Watson and Research access tokens from the site operator. Tokens survive a refresh in this tab. Use Clear token to remove access.');
+      const description = create('p', 'Enter the access tokens requested by this deployment. Tokens survive a refresh in this tab.');
       const health = create('p');
       health.setAttribute('role', 'status');
       content.append(description, health);
-      const controls = ['watson', 'research'].map(lane => {
+      const controls = ['watson', 'research'].filter(lane => required[lane]).map(lane => {
         const name = lane === 'watson' ? 'Watson' : 'Research';
         const label = create('label', name + ' access token');
         const token = create('input');

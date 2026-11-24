@@ -1,3 +1,4 @@
+import {playDeskEvent} from './desk-audio.mjs';
 import {mountAudioResearch} from './audio-research.mjs';
 import {savedJobCaptureText} from './research-capture-text.mjs';
 const noteContexts=new WeakMap();
@@ -122,8 +123,8 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
         const canvas=element('canvas');canvas.setAttribute('aria-label','PDF page preview');body.append(canvas);
         const text=element('pre','','document-text pdf-text');text.setAttribute('aria-label','Selectable PDF page text');body.append(text);
         let generation=0,renderTask;
-        async function show(pageNumber){
-          if(disposed)return;
+        async function show(pageNumber,{interactive=false}={}){
+          if(disposed||(interactive&&pageNumber===currentPage))return;
           setExtraction(null);
           const token=++generation;renderTask?.cancel();currentPage=pageNumber;
           const page=await pdf.getPage(pageNumber);if(disposed||token!==generation)return;
@@ -135,9 +136,10 @@ export async function mountSourcePreview(container,source,desktop,onExcerpt,init
           transcript=content.items.map(item=>item.str+(item.hasEOL?'\n':' ')).join('');showPassage(text,transcript,pageNumber===initialPage?options.highlightQuote:'');
           setExtraction(transcript,{locator:'PDF page '+pageNumber,page:pageNumber});
           count.textContent='Page '+pageNumber+' of '+pdf.numPages;previous.disabled=pageNumber<=1;next.disabled=pageNumber>=pdf.numPages;status.textContent='Select text below the page to create a cited excerpt.';
+          if(interactive)playDeskEvent('viewer.page.changed');
         }
-        previous.onclick=()=>show(Math.max(1,currentPage-1)).catch(e=>{if(!disposed&&e.name!=='RenderingCancelledException')status.textContent=e.message;});
-        next.onclick=()=>show(Math.min(pdf.numPages,currentPage+1)).catch(e=>{if(!disposed&&e.name!=='RenderingCancelledException')status.textContent=e.message;});
+        previous.onclick=()=>show(Math.max(1,currentPage-1),{interactive:true}).catch(e=>{if(!disposed&&e.name!=='RenderingCancelledException')status.textContent=e.message;});
+        next.onclick=()=>show(Math.min(pdf.numPages,currentPage+1),{interactive:true}).catch(e=>{if(!disposed&&e.name!=='RenderingCancelledException')status.textContent=e.message;});
         button('Create cited excerpt from selection',excerpt);await show(Math.max(1,Math.min(pdf.numPages,initialPage)));
       }
     }else{

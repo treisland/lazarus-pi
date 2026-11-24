@@ -1,7 +1,7 @@
 import {boardControl,openEvidencePlacement} from './startup-helper.mjs';
 import {revealInspector} from './inspector-helper.mjs';
 import {inspectorAction,inspectorTab,clickSourceAction,connectionStyle} from './inspector-helper.mjs';
-import {enterInvestigation} from './startup-helper.mjs';
+import {enterInvestigation,openSampleInvestigation} from './startup-helper.mjs';
 import {_electron as electron} from 'playwright';
 import {createRequire} from 'node:module';
 import fs from 'node:fs/promises';
@@ -18,7 +18,7 @@ const app=await electron.launch({executablePath:process.env.TH_PACKAGED_EXE||req
 const page=await app.firstWindow();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
 const checks=[];async function check(name,fn){await fn();checks.push(name);console.log('PASS '+name);}
 try{
- await enterInvestigation(page);await page.locator('#file-menu-button').click();await page.locator('[data-file=sample]').click();await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='The Harbor Archive');await page.waitForSelector('.evidence-card');await page.waitForTimeout(300);
+ await enterInvestigation(page);await openSampleInvestigation(page);await page.waitForFunction(()=>document.querySelector('#project-title').textContent==='The Harbor Archive');await page.waitForSelector('.evidence-card');await page.waitForTimeout(300);
  const menuHasOwnLeftAlignedRow=()=>page.locator('#workspace-commands').evaluate(menu=>{
   const row=menu.getBoundingClientRect();
   const first=menu.firstElementChild.getBoundingClientRect();
@@ -100,9 +100,18 @@ try{
  await check('editor Settings and Help dialogs return focus to their menus',async()=>{
   const caseMenu=page.locator('#workspace-commands summary').getByText('Case',{exact:true});
   await caseMenu.click();
+  assert.equal(await page.locator('#file-menu button').first().getAttribute('aria-label'),'Case Desk');
+  assert(await page.getByRole('button',{name:'Restore previous save…',exact:true}).isVisible());
+  assert(await page.getByRole('button',{name:'Customize cover…',exact:true}).isVisible());
+  assert.equal(await page.getByRole('button',{name:'Project menu',exact:true}).count(),0);
   await page.getByRole('button',{name:'Settings…',exact:true}).click();
   const settings=page.getByRole('dialog',{name:'Settings',exact:true});
   await settings.getByRole('button',{name:'Reset workspace layout'}).waitFor();
+  const previews=settings.getByRole('checkbox',{name:'Automatic link previews'});
+  await previews.uncheck();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('th-auto-link-previews')),'off');
+  await previews.check();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('th-auto-link-previews')),'on');
   await settings.getByRole('button',{name:'Appearance and interface zoom…'}).click();
   await page.getByRole('dialog',{name:'Workspace appearance'}).getByRole('button',{name:'Cancel'}).click();
   await page.keyboard.press('Escape');
@@ -165,6 +174,22 @@ try{
  const dx=p.sections[0].x-before.sections[0].x,dy=p.sections[0].y-before.sections[0].y;assert(dx>0);assert(dy>0);assert.equal(p.cards.find(c=>c.id===member.id).x-before.cards.find(c=>c.id===member.id).x,dx);
  await page.locator('#viewport').focus();await page.keyboard.press('Control+z');p=await save();assert.equal(p.sections[0].x,before.sections[0].x);
  await page.locator('[data-select-section="'+id+'"]').click();await (await boardControl(page, '[data-action=fit-section]', "dossier")).click();await page.waitForTimeout(250);
+ before=await save();
+ const outer=before.cards.filter(c=>c.sectionId===id).sort((a,b)=>(b.x+b.width)-(a.x+a.width))[0];
+ const card=page.locator('[data-card="'+outer.id+'"] h3');
+ const moveCard=async dx=>{
+  const rect=await card.boundingBox();
+  const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx,y,{steps:5});await page.mouse.up();
+ };
+ await moveCard(55);p=await save();
+ const moved=p.cards.find(c=>c.id===outer.id),expanded=p.sections[0];
+ assert.equal(moved.sectionId,id);
+ assert(expanded.x+expanded.width>before.sections[0].x+before.sections[0].width);
+ assert(expanded.x+expanded.width>=moved.x+moved.width+25-1e-6);
+ await moveCard(-55);p=await save();assert.deepEqual(p.sections[0],expanded);
+ await page.locator('#viewport').focus();await page.keyboard.press('Control+z');await page.keyboard.press('Control+z');
+ p=await save();assert.deepEqual(p.sections[0],before.sections[0]);assert.deepEqual(p.cards.find(c=>c.id===outer.id),outer);
  const handle=page.locator('[data-section-resize="'+id+'"]');await handle.scrollIntoViewIfNeeded();const h=await handle.boundingBox();before=await save();await page.mouse.move(h.x+10,h.y+10);await page.mouse.down();await page.mouse.move(h.x+55,h.y+40,{steps:5});await page.mouse.up();p=await save();assert(p.sections[0].width>before.sections[0].width);
  await page.locator('#viewport').focus();await page.keyboard.press('Control+z');
  await page.keyboard.press('Escape');before=await save();await (await boardControl(page, '#add-section', "navigation")).click();await page.locator('input[name=title]').fill('Empty section');await page.locator('#dialog-submit').click();p=await save();const empty=p.sections.at(-1);assert(p.cards.every(c=>c.sectionId!==empty.id));assert(empty.x>Math.max(...before.cards.map(c=>c.x+c.width),...before.sections.map(c=>c.x+c.width)));

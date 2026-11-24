@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.0.0-alpha.26 — 2026-11-23
+
+- Browse nested board groups and authored ranks with the keyboard. Open groups with Enter, return with G, and jump to ranks with 1–9.
+- Follow connections across groups, retrace your path, and see your place in the rank rail. Navigation cues use the desk audio mix and have an independent toggle.
+- Try the three-rank East Gate Crew and linked roster evidence in a fresh Harbor Archive sample.
+
+## 1.0.0-alpha.25 — 2026-11-23
+
+- Enable Watson and Research by default for Docker deployments. Users can configure their own provider API keys in the browser.
+- Let operators require a Watson or Research relay token independently. Show access-token settings only for services that require one.
+- Hide the legacy Research access-token field when its service is unavailable.
+
+## 1.0.0-alpha.24 — 2026-11-23
+
+- Review actionable Watson connection failures and research watch errors from the workspace alert bell. Open the affected item directly from the alert.
+- Find investigation actions in the Case menu and automatic link previews in Research settings.
+- Present from the Story toolbar once the Story has a step.
+- Updated the bundled office ambience.
+
+## 1.0.0-alpha.23 — 2026-11-23
+
+- Open and close Navigation and Details with short, reversible transitions. Board position and keyboard focus stay steady, and Reduce motion switches panels immediately.
+- Press D from the board or supported investigation pages to toggle Details. The compact Evidence layout animates its record overlay.
+- Open, close, widen, and narrow Watson without interrupting a streaming reply. The standalone browser Watson dialog also animates.
+
+## 1.0.0-alpha.22 — 2026-11-23
+
+- Customize desk audio on Windows and in the browser with a background music picker, track preview and shuffle, office ambience, and separate effects volume. Use the speaker button or Ctrl+Shift+M to mute the desk.
+- Hear cues for board actions, source excerpts, Watson activity, and actionable alerts. Time-sensitive clips preload for faster playback.
+- Press D on the board to toggle Details. Section boundaries expand when member cards move outside them, with the move and expansion in one Undo step.
+
 ## 1.0.0-alpha.21 — 2026-11-23
 
 - Toggle card colors by type on desktop and web. Preview the theme, preserve individual accents, or apply it to every card on the board with Undo.

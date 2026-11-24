@@ -1,5 +1,6 @@
 import {newRankedNavigation, verticalDestination} from './ranked-board.mjs';
-import audioConfig from '../desk-audio.example.json' with {type: 'json'};
+import audioConfig from './desk-audio-config.mjs';
+import {playDeskEvent} from './desk-audio.mjs';
 
 const arrows = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 const muteKey = 'lazarus-ranked-navigation-muted';
@@ -9,23 +10,12 @@ export function mountRankedNavigation({host, toggle, getModel, getSelection, sho
  let reason = '';
  let trail = [], visited = new Map(), lastSound = -Infinity;
  let muted = localStorage.getItem(muteKey) === 'true';
- const audio = new Map();
 
  function play(cue) {
-  const sound = audioConfig.sounds[audioConfig.events['board.navigation.' + cue]];
-  const channel = audioConfig.defaults.channels.effects;
-  if (muted || audioConfig.defaults.masterMuted || !channel.enabled || !sound?.enabled ||
-   performance.now() - lastSound < (audioConfig.playback.navigationMinimumIntervalMs ?? 90)) return;
-  lastSound = performance.now();
-  for (const player of audio.values()) player.pause();
-  if (!audio.has(cue)) {
-   const player = new Audio(new URL(sound.file.replace(/^src\//, './'), import.meta.url));
-   player.volume = Math.min(1, Math.max(0, channel.volume));
-   audio.set(cue, player);
-  }
-  const player = audio.get(cue);
-  player.currentTime = 0;
-  player.play().catch(() => {});
+  const time = performance.now();
+  if (muted || time - lastSound < audioConfig.playback.navigationMinimumIntervalMs) return;
+  lastSound = time;
+  playDeskEvent('board.navigation.' + cue);
  }
 
  function reset() {
@@ -329,7 +319,6 @@ export function mountRankedNavigation({host, toggle, getModel, getSelection, sho
   else if (action === 'mute') {
    muted = !muted;
    localStorage.setItem(muteKey, String(muted));
-   if (muted) for (const player of audio.values()) player.pause();
    render();
   } else return edit(action, value);
  };

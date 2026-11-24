@@ -55,7 +55,7 @@ await store.release();
 
 const env = {...process.env, TH_TEST_DIR: dir, TH_TEST_USERDATA: path.join(temp, 'profile')};
 delete env.ELECTRON_RUN_AS_NODE;
-const app = await electron.launch({executablePath: require('electron'), args: ['.'], env});
+const app = await electron.launch({executablePath: process.env.TH_PACKAGED_EXE || require('electron'), args: process.env.TH_PACKAGED_EXE ? [] : ['.'], env});
 const page = await app.firstWindow();
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
@@ -91,7 +91,7 @@ try {
  });
  await page.locator('#ranked-browse').click();
  await contains(status, 'Legislative');
- await page.waitForFunction(() => window.navigationPlayback.includes('navigation-tick.opus'));
+ await page.waitForFunction(() => window.navigationPlayback.includes('navigation-tick.wav'));
  await rail.getByRole('button', {name: 'Navigation sounds on'}).click();
  await rail.focus();
  await press('End');
@@ -137,7 +137,7 @@ try {
  await press('g');
  await contains(status, 'Legislative');
  const audio = await page.evaluate(() => window.navigationPlayback);
- assert.deepEqual(audio, ['navigation-tick.opus']);
+ assert.deepEqual(audio, ['navigation-tick.wav']);
  await press('Escape');
  await rail.waitFor({state: 'hidden'});
  await page.evaluate(() => window.flushProject());

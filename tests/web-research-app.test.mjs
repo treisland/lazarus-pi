@@ -79,6 +79,7 @@ test('serves Research with explicit search and capture, case-local monitoring, a
   t.after(() => browser.close());
   const context = await browser.newContext({viewport: {width: 1440, height: 900}, acceptDownloads: true});
   const sent = [], external = [], errors = [];
+  let failMonitor = false;
   await context.route('**/*', async route => {
     const request = route.request(), target = new URL(request.url());
     if (target.origin !== new URL(url).origin) {
@@ -97,6 +98,7 @@ test('serves Research with explicit search and capture, case-local monitoring, a
         capturedAt: '2026-11-22T12:00:00Z', version: 'a'.repeat(64),
       }});
     }
+    if (failMonitor) return route.fulfill({status:503,json:{error:'Provider temporarily unavailable.'}});
     const searches = sent.filter(entry => entry.path.endsWith('/search')).length;
     return route.fulfill({json: {
       results: [{url: trackedURL, title: 'Harbor register', description: searches >= 3 ? 'Changed search excerpt.' : 'Original search excerpt.',
@@ -160,6 +162,21 @@ test('serves Research with explicit search and capture, case-local monitoring, a
   await changed.getByText('Reviewed', {exact: true}).waitFor();
   assert(sent.every(entry => entry.authorization === 'Bearer ' + token));
 
+  const bell = page.locator('#workspace-alerts-button');
+  assert.match(await bell.getAttribute('aria-label'), /none need attention/);
+  await hub.getByRole('button', {name:'Monitors',exact:true}).click();
+  failMonitor = true;
+  await monitors.getByRole('button', {name:'Run now'}).click();
+  await page.waitForFunction(() => document.querySelector('#workspace-alerts-button').getAttribute('aria-label').includes('1 alert needs attention'));
+  await page.locator('[data-panel=board]').click();
+  await bell.click();
+  await page.locator('#workspace-alerts').getByRole('button',{name:'Open monitor'}).click();
+  assert.equal(await monitors.locator('article').evaluate(tile=>document.activeElement===tile),true);
+  failMonitor = false;
+  await monitors.getByRole('button', {name:'Run now'}).click();
+  await page.waitForFunction(() => document.querySelector('#workspace-alerts-button').getAttribute('aria-label').includes('none need attention'));
+
+
   await page.locator('#file-menu-button').click();
   await page.locator('[data-file=export]').click();
   const download = page.waitForEvent('download');
@@ -189,7 +206,7 @@ test('serves Research with explicit search and capture, case-local monitoring, a
   await offlineResearch.getByRole('button', {name: 'Review', exact: true}).click();
   await offlineResearch.getByLabel('Finding status').selectOption('reviewed');
   await offlineResearch.getByText('Changed search excerpt.', {exact: true}).waitFor();
-  assert.equal(await offlineResearch.getByLabel('Research access token').inputValue(), '');
+  assert(await offlineResearch.getByLabel('Research access token').isHidden());
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
 });

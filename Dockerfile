@@ -8,7 +8,8 @@ COPY scripts ./scripts
 RUN npm run build:web
 
 FROM node:22.23.5-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee
-ENV NODE_ENV=production LAZARUS_WEB_BIND=0.0.0.0
+ENV NODE_ENV=production LAZARUS_WEB_BIND=0.0.0.0 \
+    PARITY_WEB_ENABLED=1 PARITY_WEB_ORIGIN=http://127.0.0.1:4173
 WORKDIR /app
 COPY --from=build /app /app
 USER node
