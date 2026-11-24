@@ -96,18 +96,22 @@ try {
   assert.equal(await editor.inputValue(), 'A private unfinished note.');
   assert.deepEqual(await editor.evaluate(input => [input.selectionStart, input.selectionEnd]), [2, 11]);
   await editor.press('End');
-  await page.keyboard.type('?');
+  await page.keyboard.press('Shift+Slash');
   assert.equal(await editor.inputValue(), 'A private unfinished note.?');
   await focus(editor);
   await page.keyboard.press('Escape');
   await focus(board);
 
-  await page.keyboard.type('?');
+  const toolbar = page.locator('#fit');
+  await toolbar.focus();
+  await focus(toolbar);
+  await page.keyboard.press('Shift+Slash');
   const shortcuts = page.getByRole('dialog', {name: 'Keyboard shortcuts'});
   await shortcuts.waitFor();
   assert(await composer.isHidden());
   await page.keyboard.press('Escape');
-  await focus(board);
+  await focus(toolbar);
+  await board.focus();
 
   await page.keyboard.press('Control+Shift+w');
   await focus(composer);

@@ -4453,7 +4453,8 @@ document.addEventListener('keydown',event=>{
  }
  let action;
  if((!webCompanion||board)&&matchesShortcut(event,bindings.note))action=takeWorkspaceNote;
- else if(board&&matchesShortcut(event,bindings.help))action=showKeyboardShortcuts;
+ else if(matchesShortcut(event,bindings.help)&&!shortcutOverlay()&&
+    !event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox],audio,video'))action=showKeyboardShortcuts;
  else if(webCompanion&&board&&matchesShortcut(event,bindings.find))action=findInvestigation;
  else if((!webCompanion||board)&&matchesShortcut(event,bindings.palette))action=()=>workspaceCommands.openPalette();
  if(!action)return;
@@ -4554,7 +4555,7 @@ function showKeyboardShortcuts(){
    ['Redo',bindings.redo]
   ]],
   ['Interface',[
-   ['Keyboard shortcuts',bindings.help,'Board canvas or card focus'],
+   ['Keyboard shortcuts',bindings.help],
    ['Open command palette',bindings.palette,boardScope],
    ['Toggle Focus mode',bindings.focus,'Board and Evidence'],
    ['Reset interface zoom to 100%',bindings.zoom],
