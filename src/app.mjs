@@ -758,6 +758,29 @@ async function duplicateActiveBoard(){
 async function editBoard(){
  const board=project.boards.find(b=>b.id===activeBoardId);const r=await form('Board settings',[{name:'title',label:'Board name',value:board.title,required:true},{name:'folderId',label:'Folder',type:'select',value:board.folderId||'',options:[{value:'',label:'No folder'},...project.folders.map(f=>({value:f.id,label:folderPath(f.id)}))]}]);if(r)mutate(()=>{board.title=r.title;board.folderId=r.folderId||null;});
 }
+async function editBoardGroupColors(){
+ const board=project.boards.find(b=>b.id===activeBoardId);
+ if(!board)return;
+ const theme=getComputedStyle($('#sections-layer'));
+ const response=form('Group colors',[
+  {name:'useDefaults',label:'Use theme colors',type:'checkbox',value:'theme',checked:!board.groupColors},
+  {name:'background',label:'Group background',type:'color',value:board.groupColors?.background||theme.getPropertyValue('--theme-group-fill').trim()},
+  {name:'border',label:'Group border',type:'color',value:board.groupColors?.border||theme.getPropertyValue('--theme-group-border').trim()},
+ ],'Apply',values=>{
+  if(!values.useDefaults&&![values.background,values.border].every(color=>/^#[0-9a-f]{6}$/i.test(color)))throw Error('Choose valid group colors.');
+ });
+ const fields=$('#input-dialog form').elements;
+ for(const name of ['background','border'])fields.namedItem(name).onchange=()=>{fields.namedItem('useDefaults').checked=false;};
+ const result=await response;
+ if(!result)return;
+ const current=project.boards.find(b=>b.id===board.id);
+ if(!current||result.useDefaults&&!current.groupColors)return;
+ if(!result.useDefaults&&result.background===current.groupColors?.background&&result.border===current.groupColors?.border)return;
+ mutate(()=>{
+  if(result.useDefaults)delete current.groupColors;
+  else current.groupColors={background:result.background,border:result.border};
+ },{reviewViews:false});
+}
 async function newFolder(){
  const r=await form('Create folder',[{name:'title',label:'Folder name',required:true},{name:'parentId',label:'Parent folder',type:'select',options:[{value:'',label:'Top level'},...project.folders.map(f=>({value:f.id,label:folderPath(f.id)}))]}]);if(r)mutate(()=>project.folders.push({id:uid(),title:r.title,parentId:r.parentId||null}));
 }
@@ -1236,9 +1259,16 @@ function renderBoard(){
  updateBulkSelection();
  renderConnectionLegend(appearanceProject);
  const previousCardIds=new Set([...document.querySelectorAll('[data-card]')].map(n=>n.dataset.card));
- const previousSections=new Map([...document.querySelectorAll('#sections-layer > [data-section]')].map(n=>[n.dataset.section,{width:n.style.width,height:n.style.height}]));
+ const sectionsLayer=$('#sections-layer');
+ const colors=project.boards.find(board=>board.id===activeBoardId)?.groupColors;
+ sectionsLayer.toggleAttribute('data-custom-group-colors',Boolean(colors));
+ for(const [property,value] of [['--board-group-fill',colors?.background],['--board-group-border',colors?.border]]){
+  if(value)sectionsLayer.style.setProperty(property,value);
+  else sectionsLayer.style.removeProperty(property);
+ }
+ const previousSections=new Map([...sectionsLayer.querySelectorAll(':scope > [data-section]')].map(n=>[n.dataset.section,{width:n.style.width,height:n.style.height}]));
  transformWorld();
- $('#sections-layer').innerHTML=project.sections.filter(s=>s.boardId===activeBoardId).map(s=>'<div class="board-section '+(s.collapsed?'collapsed':'')+(selection.includes(s.id)?' selected':'')+'" data-section="'+s.id+'" style="left:'+s.x+'px;top:'+s.y+'px;width:'+(s.collapsed?Math.min(s.width,300):s.width)+'px;height:'+(s.collapsed?68:s.height)+'px"><div class="section-heading"><span class="section-grip" aria-hidden="true">&#x283f;</span><button data-toggle-section="'+s.id+'" aria-label="'+(s.collapsed?'Expand ':'Collapse ')+esc(s.title)+'">'+(s.collapsed?'▸':'▾')+'</button><button data-select-section="'+s.id+'">'+esc(s.title)+' <small>'+project.cards.filter(c=>c.sectionId===s.id).length+'</small></button><button type="button" draggable="true" data-section-connect="'+s.id+'" aria-label="Connect '+esc(s.title)+'">↗</button></div>'+(!s.collapsed?'<div class="section-resize" data-section-resize="'+s.id+'" title="Resize section"></div>':'')+'</div>').join('');
+ sectionsLayer.innerHTML=project.sections.filter(s=>s.boardId===activeBoardId).map(s=>'<div class="board-section '+(s.collapsed?'collapsed':'')+(selection.includes(s.id)?' selected':'')+'" data-section="'+s.id+'" style="left:'+s.x+'px;top:'+s.y+'px;width:'+(s.collapsed?Math.min(s.width,300):s.width)+'px;height:'+(s.collapsed?68:s.height)+'px"><div class="section-heading"><span class="section-grip" aria-hidden="true">&#x283f;</span><button data-toggle-section="'+s.id+'" aria-label="'+(s.collapsed?'Expand ':'Collapse ')+esc(s.title)+'">'+(s.collapsed?'▸':'▾')+'</button><button data-select-section="'+s.id+'">'+esc(s.title)+' <small>'+project.cards.filter(c=>c.sectionId===s.id).length+'</small></button><button type="button" draggable="true" data-section-connect="'+s.id+'" aria-label="Connect '+esc(s.title)+'">↗</button></div>'+(!s.collapsed?'<div class="section-resize" data-section-resize="'+s.id+'" title="Resize section"></div>':'')+'</div>').join('');
  const sectionCards=new Map();
  for(const placement of project.cards)if(placement.boardId===activeBoardId&&placement.sectionId){
    if(!sectionCards.has(placement.sectionId))sectionCards.set(placement.sectionId,[]);
@@ -2953,6 +2983,7 @@ document.addEventListener('click',e=>run(async()=>{
  case'new-board':await newBoard();break;
  case'board-settings':await editBoard();break;
  case'board-card-colors':cardAppearanceUI.showColors();break;
+ case'board-group-colors':await editBoardGroupColors();break;
  case'board-toggle-card-colors':{
   const board=project.boards.find(item=>item.id===activeBoardId);
   if(board)mutate(()=>{
@@ -3390,7 +3421,7 @@ const timelineUI=mountTimeline({host:$('#timeline-panel'),getEvents:timelineEntr
 const boardToolbar=mountBoardToolbar(connectionDefaultsButton,layout=>run(()=>arrangeBoard(layout)));
 const boardOptions=document.createElement('details');
 boardOptions.id='board-options';
-boardOptions.innerHTML='<summary aria-label="Board options" title="Board options"><span>Board options</span><span aria-hidden="true">⋯</span></summary><div><button id="board-take-note" type="button">Take note</button><button id="board-settings" type="button">Board settings</button><button id="board-card-colors" type="button">Card colors…</button><button id="duplicate-board" type="button">Duplicate board…</button><button id="board-bulk-claims" type="button" hidden>Bulk claims</button></div>';
+boardOptions.innerHTML='<summary aria-label="Board options" title="Board options"><span>Board options</span><span aria-hidden="true">⋯</span></summary><div><button id="board-take-note" type="button">Take note</button><button id="board-settings" type="button">Board settings</button><button id="board-card-colors" type="button">Card colors…</button><button id="board-group-colors" type="button">Group colors…</button><button id="duplicate-board" type="button">Duplicate board…</button><button id="board-bulk-claims" type="button" hidden>Bulk claims</button></div>';
 boardOptions.querySelector('#board-bulk-claims').onclick=()=>showBulkClaims('*');
 const colorToggle=document.createElement('button');
 colorToggle.id='board-toggle-card-colors';

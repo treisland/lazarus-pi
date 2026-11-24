@@ -43,3 +43,7 @@ The complete development gate passed: `test-results/milestone27-full-check.log` 
 On desktop or in the browser, open **Board options** and switch on **Color by card type**. The board shows an accent for each card type and preserves individual colors. Switch it off to hide the type accents.
 
 Open **Board options → Card colors…** to preview the theme. **Apply theme** keeps individual settings. **Apply theme to all cards** replaces individual accent settings on the current board and adds type accents to cards with custom backgrounds. The dialog shows how many individual settings will be replaced. Use **Undo** to restore them.
+
+## Board group colors
+
+Use **Board options → Group colors…** to choose a tint and border for every group on the current board. Choose **Use theme colors** to reset the board. Gilded Noir defaults to a translucent warm fill and muted brass border.

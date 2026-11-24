@@ -36,3 +36,24 @@ body:not([data-black-and-white-media]) .media-viewer-color-toggle{display:none}
 body[data-workspace-theme="gilded-noir"][data-workspace-mode="dark"] #cards-layer .evidence-card {
  box-shadow:0 3px 6px #0007,0 10px 20px #0005;
 }
+
+body[data-workspace-theme] #sections-layer {
+ --theme-group-fill:#dbe9df;
+ --theme-group-border:var(--border);
+ --theme-group-fill-strength:8%;
+}
+body[data-workspace-theme="gilded-noir"] #sections-layer {
+ --theme-group-fill:#c4a570;
+ --theme-group-border:#8c744a;
+ --theme-group-fill-strength:12%;
+}
+body[data-workspace-theme="gilded-noir"] #sections-layer .board-section,
+body[data-workspace-theme] #sections-layer[data-custom-group-colors] .board-section {
+ --group-fill:var(--board-group-fill,var(--theme-group-fill));
+ border-color:var(--board-group-border,var(--theme-group-border));
+ background:color-mix(in srgb,var(--group-fill) var(--theme-group-fill-strength),transparent);
+}
+body[data-workspace-theme="gilded-noir"] #sections-layer .board-section.collapsed,
+body[data-workspace-theme] #sections-layer[data-custom-group-colors] .board-section.collapsed {
+ background:color-mix(in srgb,var(--group-fill) var(--theme-group-fill-strength),var(--surface));
+}
