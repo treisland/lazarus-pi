@@ -6,7 +6,7 @@ html[data-platform="web"]:not([data-web-audience-media="enabled"]) :is(
 ),
 html[data-platform="web"]:not([data-web-providers="enabled"]) :is(
   #gumshoe-toggle, #gumshoe-jobs-toggle, #watson-guide-button, #gumshoe-jobs,
-  [data-panel="research"], [data-panel="watson-drafts"], [data-watson-action], .source-context-check,
+  [data-panel="research"], [data-panel="watson-drafts"], [data-watson-action],
   [data-file="auto-link-previews"]
 ),
 html[data-platform="web"]:not([data-web-recording="enabled"]) :is(
@@ -16,3 +16,17 @@ html[data-platform="web"]:not([data-web-recording="enabled"]) :is(
 }
 #browser-service-access label { display: grid; gap: 4px; margin-block: 12px; }
 #browser-service-access .gumshoe-actions { justify-content: flex-start; margin-block-end: 14px; }
+
+@media (max-width: 620px) {
+  html[data-platform="web"] .notes-workspace:not(.hidden) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 28%) minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+  }
+  html[data-platform="web"] .notes-workspace > .note-library {
+    padding: 0 0 6px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+}
