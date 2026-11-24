@@ -92,6 +92,44 @@ export async function createDemo({output,bundle=false,projectId=null}={}){
  for(const c of [report,competing,employer,locationClaim,acquaintance])placeClaim(p,c.id,people.id);
  const secondDisplay=placeClaim(p,report.id,media.id);for(const [key,x]of [['from',100],['to',500]]){const c=p.cards.find(c=>c.id===secondDisplay[key]);c.x=x;c.y=820;}
  secondDisplay.appearanceOverrides={color:'#b65343',style:'dashed',showStatus:true};
+ // The authored navigation tiers are independent of the competing reporting claims.
+ const navigationSection=(title,x,y,width,height)=>{
+  const group={id:randomUUID(),boardId:people.id,title,x,y,width,height,collapsed:false};
+  p.sections.push(group);
+  return group;
+ };
+ const operations=navigationSection('Harbor Operations',60,80,680,1010);
+ const crew=navigationSection('East Gate Crew',80,405,640,655);
+ const records=navigationSection('Archive & Records',795,80,330,355);
+ const incident=navigationSection('Gate incident evidence',1175,80,370,855);
+ function placeInGroup(placement,group,x,y){
+  Object.assign(placement,{sectionId:group.id,x,y});
+ }
+ const attendant=add('person','Ada Bell','Fictional relief attendant. Ada shares Eleanor’s crew rank. Her supervisor is unknown.',430,785,people.id,{attributes:{entityKind:'person',role:'Relief attendant'}});
+ placeInGroup(authority,operations,115,145);
+ placeInGroup(mason,crew,115,470);
+ placeInGroup(peopleWitness,crew,115,785);
+ placeInGroup(attendant,crew,430,785);
+ placeInGroup(curator,records,830,145);
+ placeInGroup(gate,incident,1230,145);
+ placeInGroup(peopleQuote,incident,1230,405);
+ placeInGroup(peopleEvent,incident,1230,665);
+ const directorRank={id:randomUUID(),title:'Authority'};
+ const supervisorRank={id:randomUUID(),title:'Shift supervisor'};
+ const attendantRank={id:randomUUID(),title:'Attendants'};
+ people.rankedNavigation={
+  tiers:[],
+  groups:{
+   [operations.id]:{parent:null,tiers:[directorRank]},
+   [crew.id]:{parent:operations.id,tiers:[supervisorRank,attendantRank]}
+  },
+  ranks:{
+   [authority.id]:directorRank.id,
+   [mason.id]:supervisorRank.id,
+   [peopleWitness.id]:attendantRank.id,
+   [attendant.id]:attendantRank.id
+  }
+ };
  for(const board of p.boards)board.connectionDefaults={...CONNECTION_DEFAULTS,pinStyle:'metal',pinVisibility:'always',showStatus:true};
  image.mediaFit={mode:'fit',x:.5,y:.5};imageReuse.mediaFit={mode:'fill',x:.62,y:.48};
  quote.cardAppearance={bodyFont:'serif',bodyItalic:true,titleColor:'#247665'};
@@ -121,6 +159,7 @@ export async function createDemo({output,bundle=false,projectId=null}={}){
  createBookmark(p,{title:'Start · competing accounts',boardId:overview.id,cardId:quote.id,viewport:{x:20,y:10,zoom:.75}});createBookmark(p,{title:'Media lab',boardId:media.id,cardId:audioCard.id,viewport:{x:20,y:20,zoom:.8}});createBookmark(p,{title:'People and disputed reporting lines',boardId:people.id,cardId:peopleWitness.id,viewport:{x:20,y:10,zoom:.7}});
  const watch=createWatch({title:'Paused fictional research watch · no network run',kind:'page',urls:'https://example.com/harbor-demo-page',keywords:'gate',boardId:overview.id,evidenceId:question.evidenceId,intervalMinutes:60,requestBudget:2},Date.parse(DATE));p.research.watches.push(watch);const fixtureText='FICTIONAL LOCAL FIXTURE: the gate timing remains unresolved. No network retrieval was performed.';applyWatchResult(p,watch.id,{items:[{url:watch.urls[0],title:'Fictional gate update · review exercise',text:fixtureText,hash:sha(fixtureText),publisher:'Local demo fixture',publishedAt:'1908-10-14'}]},Date.parse(DATE));watch.paused=true;watch.lastStatus='Paused demonstration fixture; no network request has been made.';p.research.runs[0].status='fixture';p.research.runs[0].message='Generated locally for the review-inbox exercise; not fetched from the URL.';
  await addNewsroomSample(p,dir);
+ guide.text+='\n## Try ranked board navigation\n\nOpen People & places from the board picker and choose Browse hierarchy. Press Enter twice to open Harbor Operations, then East Gate Crew. Press 2 to visit Eleanor Hayes, then Right Arrow to select Ada Bell in the same rank. Press Up to find Jonah Mason. Press Enter and choose Consulted → Mara Quinn to visit an unranked card in Archive & Records. Press Backspace to return to Jonah. Press G twice to return through Harbor Operations to the board overview. At the crew level, Home selects Jonah and End selects Ada. Use the Navigation sounds button to mute the cues.\n';
  guide.text+='\n## Newsroom exercise\n\nOpen Claims and search for Juniper Hospital. Compare the paper-charts claim with the open data-theft claim. Open each excerpt in the nurse interview. The public post and secondhand report share one origin. To practice updating a reviewed claim, attach the later hospital confirmation from Sources and resolve the open follow-up.\n';
  p.notebook=guide.text;
  validateProject(p);const store=new Store();let bundlePath=null;try{await store.attach(dir,p.id);await store.save(p);if(bundle){bundlePath=path.join(dir,'Harbor-demo.lpbundle');await store.exportBundle(p,bundlePath);}}finally{await store.release();}

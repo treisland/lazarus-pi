@@ -8,3 +8,12 @@ Click **Browse hierarchy** on a board to open the navigation rail. Existing boar
 - The rail shows the current scope, rank, and position among peers. Ranks keep their shortcut numbers when a filter hides their cards.
 
 Use the rail’s **Navigation sounds** button to mute the cues independently. Replace the four navigation files in `src/assets/audio/` with your own Opus clips, or edit their paths in `desk-audio.example.json`. Restart the desktop app or rebuild the browser app after changing the config.
+
+### Try it in The Harbor Archive
+
+Open a fresh sample from Case Desk, switch to **People & places**, and click **Browse hierarchy**. The board overview includes **Harbor Operations**, **Archive & Records**, and **Gate incident evidence**.
+
+1. Press **Enter** twice to open **Harbor Operations**, then **East Gate Crew**.
+2. Press **2** for the **Attendants** rank, then **→** to go from Eleanor Hayes to Ada Bell.
+3. Press **↑** to reach Jonah Mason. Press **Enter** and choose **Consulted → Mara Quinn** to visit an unranked card in **Archive & Records**.
+4. Press **Backspace** to return to Jonah, then press **G** twice to return to the board overview.
